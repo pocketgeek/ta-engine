@@ -239,7 +239,7 @@
         sounds_.setSfxVolume(s.sfxVol);
         sounds_.setVoiceLimit(s.soundVoices);
         sounds_.setEvenOut(s.evenSoundLevels);
-        emgSoundEvery_ = std::clamp(s.emgSoundEvery, 1, 10);
+        emgSoundEvery_ = std::clamp(s.emgSoundEvery, 1, 20);
         unitSpeech_ = std::clamp(s.unitSpeech, 0, 10);       // Options: UNIT SPEECH
         unitChatText_ = std::clamp(s.unitChatText, 0, 10);   // Options: UNIT CHAT TEXT
         for (int i = 0; i < sounds_.channelCount(); ++i) sounds_.setChannelGain(i, s.chanGain[i]);

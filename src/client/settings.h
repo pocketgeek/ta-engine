@@ -132,7 +132,7 @@ struct Settings {
                                    // 8..256). Retail's default is 8: the registry's
                                    // MixingBuffers, 8 when absent (TotalA.exe 0x42fe78,
                                    // stored unclamped by 0x4cf210). Owner: 32 by default.
-    int   emgSoundEvery = 1;       // E.M.G. fire sounds (Brawler, Flash, Peewee): play every Nth, 1..10
+    int   emgSoundEvery = 1;       // E.M.G. fire sounds (Brawler, Flash, Peewee): play every Nth, 1..20
     bool  evenSoundLevels = true;  // raise quiet effects (client/soundlevel.h); off = retail
                                    // (owner: on by default)
     // TotalA.exe's unit speech and unit chat text levels (Options: the sounds page's

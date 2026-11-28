@@ -240,7 +240,7 @@ Settings loadSettings(bool* fileFound) {
         else if (key == "sfxVol")          s.sfxVol = asInt(0, 256);
         else if (key == "soundVoices")     s.soundVoices = asInt(8, 256);
         else if (key == "evenSoundLevels") s.evenSoundLevels = asBool();
-        else if (key == "emgSoundEvery")   s.emgSoundEvery = asInt(1, 10);
+        else if (key == "emgSoundEvery")   s.emgSoundEvery = asInt(1, 20);
         else if (key == "unitSpeech")      s.unitSpeech = asInt(0, 2) * 5;
         else if (key == "unitChatText")    s.unitChatText = asInt(0, 2) * 5;
         else if (key == "mouseZoomSpeed")  s.mouseZoomSpeed = asFloat(0.25f, 4.0f);

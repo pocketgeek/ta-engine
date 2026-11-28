@@ -433,15 +433,15 @@ void OptionsScreen::buildAudio() {
     };
     // E.M.G. (the Brawler's, the Flash's and the Peewee's rapid fire): only every Nth
     // shot's sound plays, so a squadron does not drown the battle.
-    slider("EMG SOUNDS", 1, 10, [&] { return float(s_.emgSoundEvery); },
-           [&](float v) { s_.emgSoundEvery = std::clamp(int(v + 0.5f), 1, 10); },
-           [](float v) { const int n = std::clamp(int(v + 0.5f), 1, 10);
+    slider("EMG SOUNDS", 1, 20, [&] { return float(s_.emgSoundEvery); },
+           [&](float v) { s_.emgSoundEvery = std::clamp(int(v + 0.5f), 1, 20); },
+           [](float v) { const int n = std::clamp(int(v + 0.5f), 1, 20);
                          return n == 1 ? std::string("ALL") : n == 2 ? std::string("EVERY 2ND") : n == 3 ? std::string("EVERY 3RD")
                                        : "EVERY " + std::to_string(n) + "TH"; });
     ctls_.back().help = [] {
         return std::vector<std::string>{
             "THE BRAWLER, FLASH AND PEEWEE FIRE THEIR E.M.G. VERY FAST.",
-            "PLAY ONLY EVERY 2ND TO 10TH OF THOSE SHOTS' SOUNDS, OR ALL OF THEM."};
+            "PLAY ONLY EVERY 2ND TO 20TH OF THOSE SHOTS' SOUNDS, OR ALL OF THEM."};
     };
     // Raise quiet effects (some were mastered 4-12 dB under the
     // rest) toward one loudness, capped so none clips; off plays every file as retail.
