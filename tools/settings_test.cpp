@@ -675,7 +675,7 @@ int main() {
             { std::ofstream(path) << body; }
             return ta::loadSettings().soundVoices;
         };
-        check("voices: default 128", ta::Settings{}.soundVoices == 128 && voicesFrom("masterVol = 7\n") == 128);
+        check("voices: default 32", ta::Settings{}.soundVoices == 32 && voicesFrom("masterVol = 7\n") == 32);
         Settings saved;
         saved.soundVoices = 96;
         check("voices: save", ta::saveSettings(saved));

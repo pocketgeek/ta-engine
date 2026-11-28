@@ -125,11 +125,13 @@ struct Settings {
 
     // ---- audio (0..256, matching SoundBank's internal scale) ----
     int   masterVol  = 256;        // global gain over everything
-    int   bgmVol      = 128;       // background music (SoundBank music + MenuMusic); 50%
+    int   bgmVol      = 256;       // background music (SoundBank music + MenuMusic); 100% (owner)
     int   sfxVol      = 256;       // unit / world / UI sound effects
     float chanGain[8] = {1, 1, 1, 1, 1, 1, 1, 1};   // per-output-speaker trim, 0..1
-    int   soundVoices = 128;       // sound effects playing at once (SoundBank::setVoiceLimit,
-                                   // 8..256); 32 is retail's voice pool (owner: 128 by default)
+    int   soundVoices = 32;        // sound effects playing at once (SoundBank::setVoiceLimit,
+                                   // 8..256). Retail's default is 8: the registry's
+                                   // MixingBuffers, 8 when absent (TotalA.exe 0x42fe78,
+                                   // stored unclamped by 0x4cf210). Owner: 32 by default.
     bool  evenSoundLevels = true;  // raise quiet effects (client/soundlevel.h); off = retail
                                    // (owner: on by default)
     // TotalA.exe's unit speech and unit chat text levels (Options: the sounds page's
