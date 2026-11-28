@@ -360,6 +360,18 @@ void TaGuiView::draw(const GuiLayout& L) {
                                          : std::min(base + status, n - 1);
             }
             if (f) drawFrame(*f, frame, fr, L, false);
+            if (s && !s->labelOverride.empty()) {
+                // The blank last frame over the baked label, then the code's label.
+                if (f && !f->tex.empty() && f->tex.back() && s->coverW > 0) {
+                    const auto& geo = f->geo.back();
+                    const int cw = std::min(s->coverW, geo.w);
+                    const SDL_Rect src{0, 0, cw, geo.h};
+                    const SDL_FRect dst = L.rect(r.x, r.y, float(cw), float(geo.h));
+                    SDL_RenderCopyF(ren_, f->tex.back(), &src, &dst);
+                }
+                drawText(g, s->labelOverride, r.x + 5, r.y + (down ? 1.0f : 0.0f), false, L);
+                break;
+            }
             const Rect rr = rectOf(g);   // may have been resized
             std::string label = g.text;
             if (g.stages > 0) {
@@ -559,6 +571,11 @@ int TaGuiView::stage(const std::string& n) const { const State* s = stc(n); retu
 void TaGuiView::setPressed(const std::string& n, bool v) { st(n).pressed = v; }
 bool TaGuiView::pressed(const std::string& n) const { const State* s = stc(n); return s && s->pressed; }
 void TaGuiView::setVisible(const std::string& n, bool v) { st(n).visible = v; }
+void TaGuiView::setLabelOverride(const std::string& n, const std::string& label, int coverW) {
+    auto& s = st(n);
+    s.labelOverride = label;
+    s.coverW = coverW;
+}
 bool TaGuiView::visible(const std::string& n) const { const State* s = stc(n); return !s || s->visible; }
 void TaGuiView::setList(const std::string& n, std::vector<std::string> items) {
     auto& s = st(n);

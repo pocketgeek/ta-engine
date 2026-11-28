@@ -386,6 +386,75 @@ int main(int argc,char** argv) {
               "the pad in the freed lower slot leads the list, not the lower id");
     }
 
+    // Engine features: the sidebar's REPAIR on an aircraft (Cmd::AirRepair) and
+    // AUTO REPAIR (Cmd::AutoRepair): off by default; on, a check every 30 ticks
+    // sends a flyer under 3/4 health to a random own pad in reach, ahead of its
+    // order; it then refuses new orders until whole (Stop still reaches it, and
+    // holds the auto repair until the flyer is hit again), and its order resumes.
+    {
+        Field f;setup(f,registry,"armasp",1400,1400,0);
+        World& w=f.w;
+        auto cmd=[&](ta::net::Cmd k,int unit,int target=0,float x=0,float z=0) {
+            ta::net::Command c;c.kind=k;c.player=0;c.unitId=unit;c.targetId=target;c.x=x;c.z=z;
+            applyCommand(w,registry,c);
+        };
+        auto landing=[&](int id) {
+            const Unit* u=w.unit(id);
+            return u && !u->orders.empty() && u->orders.front().airPad==Order::kAirPadLanding;
+        };
+        // REPAIR: a whole fighter goes at once; no auto lock.
+        const UnitType* fig=registry.find("armfig");
+        const int whole=w.spawn(fig,1800,1800,0.f,0);w.unit(whole)->fireState=0;
+        for (int t=0;t<30;++t) w.tick(kTick);
+        cmd(ta::net::Cmd::AirRepair,whole);
+        check(landing(whole) && w.unit(whole)->orders.front().airPadId==f.pad && !w.unit(whole)->autoRepairLock,
+              "REPAIR sends an aircraft to its pad at once, unlocked");
+        cmd(ta::net::Cmd::Stop,whole);
+
+        // AUTO REPAIR: off by default.
+        const int hurt=damagedFighter(w,registry,2200,2200,0.4f);
+        check(!w.unit(hurt)->autoRepair,"auto repair starts off");
+        cmd(ta::net::Cmd::Move,hurt,0,3800,3800);
+        bool went=false;
+        for (int t=0;t<120 && !went;++t) { w.tick(kTick);went=landing(hurt); }
+        check(!went,"off, a damaged fighter on a move does not go to the pad");
+        cmd(ta::net::Cmd::AutoRepair,hurt,1);
+        int waited=0;
+        for (;waited<40 && !landing(hurt);++waited) w.tick(kTick);
+        check(landing(hurt) && w.unit(hurt)->autoRepairLock,"on, within a second it heads for the pad ("+
+              std::to_string(waited)+" ticks)");
+        check(w.unit(hurt)->orders.size()>=2 && w.unit(hurt)->orders[1].goal,"its move waits behind the landing");
+        cmd(ta::net::Cmd::Move,hurt,0,500,3800);
+        check(landing(hurt) && w.unit(hurt)->orders.size()>=2 &&
+              std::abs(w.unit(hurt)->orders[1].x.toFloat()-3800.f)<20.f,"it refuses a new order on the way");
+        Fighter a;a.id=hurt;
+        bool resumed=false;
+        for (int t=0;t<3000 && !resumed;++t) {
+            w.tick(kTick);watch(w,a,f.pad,t);
+            const Unit* u=w.unit(hurt);
+            resumed=a.repaired && u && !landing(hurt) && !u->orders.empty() &&
+                    std::abs(u->orders.front().x.toFloat()-3800.f)<20.f && !u->autoRepairLock;
+        }
+        check(a.landed && a.repaired,"it lands and is mended");
+        check(resumed,"whole, it resumes its move, and takes orders again");
+
+        // Stop releases it, and holds the auto repair until it is hit again.
+        const int other=damagedFighter(w,registry,2400,1800,0.4f);
+        cmd(ta::net::Cmd::AutoRepair,other,1);
+        for (int t=0;t<40 && !landing(other);++t) w.tick(kTick);
+        check(landing(other) && w.unit(other)->autoRepairLock,"a second damaged fighter heads for the pad");
+        cmd(ta::net::Cmd::Stop,other);
+        cmd(ta::net::Cmd::Move,other,0,3800,600);
+        const Unit* o=w.unit(other);
+        check(!landing(other) && !o->autoRepairLock && !o->orders.empty(),"Stop releases it and it takes a new order");
+        bool again=false;
+        for (int t=0;t<90 && !again;++t) { w.tick(kTick);again=landing(other); }
+        check(!again,"stopped, it is left alone while it is not hit again");
+        w.unit(other)->hp=w.unit(other)->hp-Fixed::fromInt(5);
+        for (int t=0;t<40 && !again;++t) { w.tick(kTick);again=landing(other); }
+        check(again,"hit again, it heads for the pad");
+    }
+
     std::printf("air_pad: %d failures\n",failures);
     return failures?1:0;
 }

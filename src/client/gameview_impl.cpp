@@ -1202,6 +1202,7 @@
         s.selectable = u.selectable;
         s.replacementModel=nullptr;s.replacementOpacity=-1;
         s.cloaked = u.cloaked; s.cloakOn = u.cloakOn; s.active = u.active;
+        s.autoRepair = u.autoRepair; s.autoRepairLock = u.autoRepairLock;
         // The sim counts these in TICKS now (retail's representation); the HUD
         // wants seconds, so the conversion happens here, at the render boundary.
         s.paralyzedFor = float(u.paralyzedFor) / 30.0f;

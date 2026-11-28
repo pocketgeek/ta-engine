@@ -3488,7 +3488,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const float cx=float(mapView_.map().blocksX)*16.0f,cz=float(mapView_.map().blocksY)*16.0f;
             const int me=localPlayer_;
             std::map<std::string,int> ids;
-            const char* kinds[]={"armcv","armpw","armcom","armatlas","armsolar","armspy","armck"};
+            const char* kinds[]={"armcv","armpw","armcom","armatlas","armsolar","armspy","armck","armpeep","armasp"};
             for (size_t i=0;i<std::size(kinds);++i) {
                 ids[kinds[i]]=spawn(kinds[i],cx-240+float(i%4)*120,cz-120+float(i/4)*160,0,me);
                 check(ids[kinds[i]]>=0,std::string("spawned ")+kinds[i]);
@@ -3585,6 +3585,33 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const bool on0=world_.unit(ids["armsolar"])->active;
             press("ONOFF");
             check(world_.unit(ids["armsolar"])->active!=on0,"ONOFF switches the solar collector");
+            // Engine features on an aircraft: REPAIR sends it to a pad, and ONOFF's slot
+            // is AUTO REPAIR (off at first).
+            show({ids["armpeep"]},"armpeep");
+            check(state("REPAIR")=="on" && state("ONOFF")=="on","armpeep: REPAIR and AUTO REPAIR (ONOFF's slot) work");
+            check(taPage(taHudPage_)->stage(pre+"ONOFF")==0 && !world_.unit(ids["armpeep"])->autoRepair,
+                  "armpeep: AUTO REPAIR starts off");
+            press("ONOFF");
+            check(world_.unit(ids["armpeep"])->autoRepair && taPage(taHudPage_)->stage(pre+"ONOFF")==1,
+                  "AUTO REPAIR switches on, and the button shows it");
+            if (const char* cap=ta::devEnv("TA_ORDER_PAGE_CAPTURE")) {
+                captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
+                std::vector<uint8_t> px(size_t(W)*H*4);
+                const SDL_Rect r{0,0,W,H};
+                if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
+                    ta::png::write(std::string(cap)+"armpeep-on.png",W,H,px);
+                endFrame();
+            }
+            press("ONOFF");
+            check(!world_.unit(ids["armpeep"])->autoRepair,"and off again");
+            // The pad lists are rebuilt every 30 ticks (0x40b2c0): a fresh pad needs one.
+            for (int i=0;i<40;++i) writableWorld().tick(1.f/30);
+            press("REPAIR");
+            {
+                const auto* u=world_.unit(ids["armpeep"]);
+                check(u && !u->orders.empty() && u->orders.front().airPad && u->orders.front().airPadId==ids["armasp"],
+                      "REPAIR sends the Peeper to the repair pad");
+            }
             std::fprintf(stderr,"PASS: order page\n");
             return;
         }

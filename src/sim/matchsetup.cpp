@@ -134,6 +134,14 @@ void applyCommand(World& world, const TypeRegistry& reg, const ta::net::Command&
     // waits meanwhile; see tickProduction).
     // Stance sets the stance its output starts with (World::setStance's outputStance).
     if (repeatingMobile && c.kind!=Cmd::Stop && c.kind!=Cmd::Assist && c.kind!=Cmd::Move && c.kind!=Cmd::Patrol && c.kind!=Cmd::Attack && c.kind!=Cmd::AttackMove && c.kind!=Cmd::GiveUnit && c.kind!=Cmd::ShareResources && c.kind!=Cmd::Disco && c.kind!=Cmd::Headbang && c.kind!=Cmd::PowerCode && c.kind!=Cmd::Stance) return;
+    // AUTO REPAIR (engine feature): a flyer the auto repair sent to a pad takes
+    // no new order until it is repaired; Stop (and self-destruct) still reach it,
+    // as do the settings that are no order (World::airRepairLocked).
+    if (world.airRepairLocked(c.unitId) && c.kind != Cmd::Stop && c.kind != Cmd::Destroy &&
+        c.kind != Cmd::StandingOrder && c.kind != Cmd::Stance && c.kind != Cmd::AutoRepair &&
+        c.kind != Cmd::SetSquad && c.kind != Cmd::Cloak && c.kind != Cmd::SetActive &&
+        c.kind != Cmd::GiveUnit && c.kind != Cmd::ShareResources && c.kind != Cmd::PowerCode &&
+        c.kind != Cmd::Disco && c.kind != Cmd::Headbang) return;
     auto owns = [&](int id) {
         const auto* u = world.unit(id);
         return u && u->player == int(c.player);
@@ -378,6 +386,12 @@ void applyCommand(World& world, const TypeRegistry& reg, const ta::net::Command&
             break;
         case Cmd::SetActive:
             if (owns(c.unitId)) world.setActive(c.unitId, c.targetId != 0);
+            break;
+        case Cmd::AirRepair:
+            if (owns(c.unitId)) world.airRepairNow(c.unitId);
+            break;
+        case Cmd::AutoRepair:
+            if (owns(c.unitId)) world.setAutoRepair(c.unitId, c.targetId != 0);
             break;
         case Cmd::Repair:
             if (owns(c.unitId)) { redirect(); world.repair(c.unitId, c.targetId, c.queue); }

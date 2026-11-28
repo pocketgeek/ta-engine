@@ -70,6 +70,10 @@ public:
     void setPressed(const std::string& gadget, bool down);   // latched/radio state
     bool pressed(const std::string& gadget) const;
     void setVisible(const std::string& gadget, bool visible);
+    // A state button drawn with its own frame (its lights) but a code label: the
+    // art's baked-in label (its left `coverW` columns) is covered by the blank
+    // last frame and `label` drawn there. An empty label removes the override.
+    void setLabelOverride(const std::string& gadget, const std::string& label, int coverW);
     bool visible(const std::string& gadget) const;
     void setList(const std::string& gadget, std::vector<std::string> items);
     int selection(const std::string& gadget) const;
@@ -108,7 +112,8 @@ private:
     struct Rect { float x, y, w, h; };
     Rect rectOf(const tagui::Gadget& g) const;
 
-    struct State { int stage = 0; bool pressed = false, visible = true, down = false; std::vector<std::string> items; int sel = -1, scroll = 0; };
+    struct State { int stage = 0; bool pressed = false, visible = true, down = false; std::vector<std::string> items; int sel = -1, scroll = 0;
+                   std::string labelOverride; int coverW = 0; };
     SDL_Renderer* ren_;
     const hpi::Vfs& vfs_;
     tagui::Screen screen_;

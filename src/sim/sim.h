@@ -1685,6 +1685,21 @@ struct alignas(64) Unit {
     // with a spinning pad. -1 otherwise. Set from hashed state (the script's
     // answer) and only read to place the output, whose pose is hashed.
     int8_t buildPiece = -1;
+    // Engine feature (the sidebar's AUTO REPAIR, Cmd::AutoRepair): a flyer that
+    // checks every 30 ticks whether it is under 3/4 health and then lands on a
+    // random repair pad of its own in reach (World::tickAutoAirRepair). Off for
+    // a new unit. Hashed when set.
+    bool autoRepair = false;
+    // Set when the auto repair put this flyer's VTOL_LANDING ahead of its work:
+    // until it is whole again (or a Stop) it takes no new order
+    // (World::airRepairLocked). Cleared once no pad landing heads its list.
+    // Hashed when set.
+    bool autoRepairLock = false;
+    // A Stop given while the auto repair held the flyer: its hit points then
+    // (raw 16.16, 0 = none). The auto repair leaves it alone until it is hit
+    // again (hit points under this), healed past 3/4, or the switch is set.
+    // Hashed when set.
+    int32_t autoRepairHeldHp = 0;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a
@@ -3454,6 +3469,14 @@ public:
     // 0x43faf5..0x43fb26): a canfly unit gets VTOL_LANDING on it (Cmd::Land).
     // False when it does not apply (nothing changes then).
     bool landOnAirBase(int unitId, int padId, bool queue);
+    // Engine features (not retail): a flyer sent to a random repair pad of its own
+    // within 3840 px at once (the sidebar's REPAIR on an aircraft), and its auto
+    // repair switch. airRepairNow is false when no pad is in reach.
+    bool airRepairNow(int unitId);
+    void setAutoRepair(int unitId, bool on);
+    // A flyer the auto repair is taking to a pad, not yet whole: its new orders
+    // are refused (applyCommand) until then or a Stop.
+    bool airRepairLocked(int unitId) const;
     static bool isDgunSlot(const UnitType& t, int slot);
     // Board/unload through a friendly transport; queue=true appends the paired
     // pickup orders or unload route after current orders instead of replacing them.
@@ -4273,6 +4296,7 @@ private:
     int airPadPick(Unit& u);
     int airPadDetour(Unit& u);
     void pushAirPadLanding(Unit& u, int padId);
+    void tickAutoAirRepair(Unit& u);
     void tickAirPad(Unit& u);
     void flyAirPadGoal(Unit& u, Order& order);
     std::array<int32_t,4> queryLandingPads(Unit& pad);

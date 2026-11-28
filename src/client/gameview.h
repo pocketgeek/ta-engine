@@ -5201,6 +5201,7 @@ private:
     bool watchOver_ = false;         // watchOverPublic(); main thread
     int shownGameSpeed_ = -1;
     int emgSoundEvery_ = 1;          // Settings::emgSoundEvery
+    std::string taAutoRepairSlot_;   // the state button showing AUTO REPAIR ("ONOFF", "CLOAK" or none)
     uint32_t emgShots_ = 0;          // E.M.G. shots seen, for every-Nth sound        // the speed last announced in the message area (mpStep)
     std::atomic<int> outcome_{0};   // 0 = playing, 1 = victory, -1 = defeat (worker writes, main reads)
     std::atomic<uint32_t> outcomeTick_{0};   // sim ticks played when outcome_ landed (0 = none yet)

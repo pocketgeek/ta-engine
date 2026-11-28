@@ -94,6 +94,13 @@ enum class Cmd : uint8_t {
     // 0x403100) becomes targetId (0..2; World::setStandingOrder). An ordinary
     // PlayerCommands item (base layout).
     StandingOrder,
+    // Protocol 366 (engine feature, not retail): the flyer unitId flies to a random
+    // repair pad of its own within 3840 px now (the sidebar's REPAIR on an aircraft;
+    // World::airRepairNow). An ordinary PlayerCommands item (base layout).
+    AirRepair,
+    // Protocol 366 (engine feature): the flyer unitId's auto repair, targetId != 0
+    // on (World::setAutoRepair). An ordinary PlayerCommands item (base layout).
+    AutoRepair,
 };
 
 struct SelectionOrder;

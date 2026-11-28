@@ -6482,12 +6482,58 @@ bool World::landOnAirBase(int unitId, int padId, bool queue) {
     return true;
 }
 
+// Engine feature (the sidebar's REPAIR on an aircraft): the pad pick of the
+// missions' detours (0x40b530 + 0x4b6c30: a random own, activated air base
+// within 3840 px), with no damage test, its VTOL_LANDING put ahead of the
+// flyer's work, which carries on once it has been repaired.
+bool World::airRepairNow(int unitId) {
+    OrdersNote note{*this,unitId};
+    Unit* u=unit(unitId);
+    if (!u || !u->alive() || !u->type || !u->type->canFly || u->type->isStructure() || u->underConstruction) return false;
+    if (airPadFront(*u) || u->inTransport) return false;
+    const int pad=airPadPick(*u);
+    if (!pad) return false;
+    pushAirPadLanding(*u,pad);
+    return true;
+}
+
+void World::setAutoRepair(int unitId,bool on) {
+    Unit* u=unit(unitId);
+    if (!u || !u->alive() || !u->type || !u->type->canFly || u->type->isStructure()) return;
+    u->autoRepair=on;
+    u->autoRepairHeldHp=0;
+}
+
+bool World::airRepairLocked(int unitId) const {
+    const Unit* u=unit(unitId);
+    return u && u->alive() && u->type && u->autoRepairLock && airPadFront(*u) && u->hp<Fixed::fromInt(u->type->maxHp);
+}
+
+// Auto repair: every 30 ticks (1 second, staggered by id) a flyer under 3/4
+// health (the detours' test, 0x410f3e) that is not already bound for or on a
+// pad lands on a random one of its own in reach (airPadPick).
+void World::tickAutoAirRepair(Unit& u) {
+    if (!u.autoRepair || !u.type || !u.type->canFly || u.underConstruction || u.inTransport) return;
+    if ((uint32_t(u.id)+tickCounter_)%30u!=0 || airPadFront(u)) return;
+    if (u.autoRepairHeldHp) {
+        // Stopped on its way: left alone until it is hit again or healed past 3/4.
+        if (!airPadDamaged(u)) { u.autoRepairHeldHp=0; return; }
+        if (u.hp.v>=u.autoRepairHeldHp) return;
+        u.autoRepairHeldHp=0;
+    }
+    if (!airPadDamaged(u)) return;
+    // The landing goes ahead of the work, which resumes once it is repaired.
+    if (const int pad=airPadPick(u)) { u.autoRepairLock=true; pushAirPadLanding(u,pad); }
+}
+
 void World::stop(int unitId) {
     Unit* u = unit(unitId);
     if (!u) return;
     u->orders.clear();
     u->rally.clear();        // a producer's Stop drops the plan it hands its output too
     u->landing.reset(); u->standbyActive=false;
+    if (u->autoRepairLock) u->autoRepairHeldHp = std::max<int32_t>(1, u->hp.v);   // cancelBuilds may have emptied the list first
+    u->autoRepairLock=false;
     cancelPath(*u);          // stop means stop: do not finish routing where it was going
     // Stop also halts a conjurer: cancel the infinite loop and drain the queue.
     u->repeatType = nullptr;
@@ -13723,9 +13769,9 @@ int World::groundPatrolLook(Unit& b) {
 // 0x43f3e6..0x43f404 -- any other flyer flies VTOL_Patrol, which looks for no
 // work). Its stage 1 (0x415345) flies to the waypoint on a point controller
 // and runs this look at every wake, a sleep of 45 ticks (0x415386). A look:
-//  - below 3/4 health (0x415397) it would land on a random repair pad of its
-//    own within 3840 px (0x40b530, VTOL_LANDING); not modelled: the engine has
-//    no pad repair;
+//  - below 3/4 health (0x415397) it lands on a random repair pad of its own
+//    within 3840 px (0x40b530, VTOL_LANDING; airPadDetour, in the patrol's
+//    dispatch);
 //  - with energy stored at least 0.2 x the energy storage (0x41547d..0x41549c)
 //    it takes ONE random unit (0x4b6c30) of the allied, live units within its
 //    sightdistance, centre to centre in whole pixels (0x47e890, sector rows
@@ -20565,6 +20611,10 @@ void World::tick(float dt) {
             // A pad mission ahead of the unit's mission runs first; the
             // mission behind it takes over in this dispatch once it ends.
             if (airPadFront(u)) tickAirPad(u);
+            else {
+                u.autoRepairLock=false;                     // no pad landing heads the list any more
+                if (u.autoRepair) tickAutoAirRepair(u);     // engine feature: AUTO REPAIR
+            }
             // A flyer attack's walk back runs after the weapons (tickAttackWalk).
             if (plainFlightPatrol(u) && !formationAttack(u.orders)) {
                 const bool standby=standbyFormationFront(u);
@@ -21441,6 +21491,9 @@ void World::hashTrace() const {
         hUnitMisc = fnv(hUnitMisc, uint64_t(u.moveState) * 3 + uint64_t(u.fireState));
         hUnitMisc = fnv(hUnitMisc, u.standingOrder);
         hUnitMisc = fnv(hUnitMisc, uint64_t((u.cloakOn ? 1u : 0u) | (u.active ? 2u : 0u)));
+        if (u.autoRepair) hUnitMisc = fnv(hUnitMisc, 0x41525052u);
+        if (u.autoRepairLock) hUnitMisc = fnv(hUnitMisc, 0x4152504cu);
+        if (u.autoRepairHeldHp) hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(u.autoRepairHeldHp)));
         hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(u.repairId)));
         hUnitMisc = fnv(hUnitMisc, u.workScriptWorking);
         hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(int32_t(u.squad))));
@@ -22056,6 +22109,9 @@ uint64_t World::stateHash() const {
         mix(uint64_t(u.moveState) * 3 + uint64_t(u.fireState));
         mix(u.standingOrder);
         mix(uint64_t((u.cloakOn ? 1u : 0u) | (u.active ? 2u : 0u)));
+        if (u.autoRepair) mix(0x41525052u);
+        if (u.autoRepairLock) mix(0x4152504cu);
+        if (u.autoRepairHeldHp) mix(uint64_t(uint32_t(u.autoRepairHeldHp)));
         // The personal pool gates casting and cloak; a double, so all eight bytes.
         if (u.cloakBlockedUntil) { mix(0x434c4f4bu); mix(u.cloakBlockedUntil); }
         if (u.guardHelpTick) { mix(0x47554152u); mix(u.guardHelpTick); }

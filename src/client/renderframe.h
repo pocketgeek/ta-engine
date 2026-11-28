@@ -99,6 +99,7 @@ struct UnitR {
     bool underConstruction = false, buildBegun = false;
     bool selectable = true;     // retail +0x130 & 0x20: false while a mission script runs it
     bool cloaked = false, cloakOn = true, active = true;
+    bool autoRepair = false, autoRepairLock = false;   // sim Unit::autoRepair / autoRepairLock
     float paralyzedFor = 0;
     float selfDestructT = -1;   // >=0 = self-destruct countdown (seconds) armed
     int buildSiteId = 0, productionSiteId = 0, reclaimId = 0, repairId = 0;

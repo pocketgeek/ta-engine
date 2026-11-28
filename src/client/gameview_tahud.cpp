@@ -80,6 +80,29 @@ std::string upperStr(std::string s) {
         }
         page.setVisible(prefix + "ORDERS", false);
         page.setVisible(prefix + "BUILD", false);
+        // Engine features for aircraft: REPAIR sends them to a repair pad (Cmd::AirRepair),
+        // and the first free state button under MOVEORD -- ONOFF, else CLOAK -- becomes
+        // AUTO REPAIR (Cmd::AutoRepair): off, on, or mixed as ONOFF's lights show.
+        const auto summary = ta::client::orderSummary(sel);
+        int flyers = 0, autoOn = 0;
+        for (const UnitR* u : units)
+            if (u->type->canFly && !u->type->isStructure()) { ++flyers; autoOn += u->autoRepair ? 1 : 0; }
+        const std::string oldSlot = taAutoRepairSlot_;
+        taAutoRepairSlot_.clear();
+        if (flyers) {
+            page.setGrayed(prefix + "REPAIR", false);
+            taAutoRepairSlot_ = summary.onOff == 3 ? "ONOFF" : summary.cloak == 3 ? "CLOAK" : "";
+        }
+        for (const char* slot : {"ONOFF", "CLOAK"}) {
+            const std::string name = prefix + slot;
+            if (taAutoRepairSlot_ == slot) {
+                page.setGrayed(name, false);
+                page.setStage(name, autoOn == 0 ? 0 : autoOn == flyers ? 1 : 2);
+                page.setLabelOverride(name, "AUTO REPAIR", 84);
+            } else if (oldSlot == slot || taAutoRepairSlot_.empty()) {
+                page.setLabelOverride(name, "", 0);
+            }
+        }
     }
 
     // sidedata.tdf's interface rectangles for the shown side, in 640x480 space,
@@ -561,7 +584,36 @@ std::string upperStr(std::string s) {
         else if (n == "ATTACK") pendingCmd_ = 'a';
         else if (n == "PATROL") pendingCmd_ = 'p';
         else if (n == "DEFEND") pendingCmd_ = 'g';
-        else if (n == "REPAIR") pendingCmd_ = 'r';
+        else if (n == "REPAIR") {
+            // Aircraft that cannot repair go to a repair pad at once (engine feature,
+            // Cmd::AirRepair); a selection with a repairer still takes the cursor.
+            bool repairer = false;
+            for (const UnitR* u : taOrderUnits()) {
+                if (u->type->orderFlags & ta::sim::UnitType::kOrderRepair) repairer = true;
+                else if (u->type->canFly && !u->type->isStructure()) {
+                    ta::net::Command c;
+                    c.kind = ta::net::Cmd::AirRepair;
+                    c.unitId = u->id;
+                    issue(c);
+                }
+            }
+            if (repairer) pendingCmd_ = 'r';
+        }
+        else if ((n == "ONOFF" || n == "CLOAK") && n == taAutoRepairSlot_) {
+            // AUTO REPAIR: every selected aircraft to the next state (mixed or off: on).
+            int flyers = 0, autoOn = 0;
+            for (const UnitR* u : taOrderUnits())
+                if (u->type->canFly && !u->type->isStructure()) { ++flyers; autoOn += u->autoRepair ? 1 : 0; }
+            const bool on = !(flyers && autoOn == flyers);
+            for (const UnitR* u : taOrderUnits())
+                if (u->type->canFly && !u->type->isStructure()) {
+                    ta::net::Command c;
+                    c.kind = ta::net::Cmd::AutoRepair;
+                    c.unitId = u->id;
+                    c.targetId = on ? 1 : 0;
+                    issue(c);
+                }
+        }
         else if (n == "LOAD") pendingCmd_ = 'l';
         else if (n == "BLAST") pendingCmd_ = 'd';   // the Commander's D-gun
         else if (n == "UNLOAD") pendingCmd_ = 'u';
