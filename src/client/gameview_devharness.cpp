@@ -3624,6 +3624,60 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(u && !u->orders.empty() && u->orders.front().airPad && u->orders.front().airPadId==ids["armasp"],
                       "REPAIR sends the Peeper to the repair pad");
             }
+            // Every order button through the input path: it arms its mode and shows down
+            // while armed (and only then); a second press disarms it.
+            const auto click=[&](const std::string& gadget) {
+                ta::TaGuiView* page=taPage(taHudPage_);
+                float gx=0,gy=0;
+                if (!page || !page->gadgetCentre(pre+gadget,gx,gy)) return;
+                for (Uint32 kind:{Uint32(SDL_MOUSEBUTTONDOWN),Uint32(SDL_MOUSEBUTTONUP)}) {
+                    SDL_Event e{};e.type=kind;e.button.button=SDL_BUTTON_LEFT;
+                    e.button.x=int(taHudLayout_.px(gx));e.button.y=int(taHudLayout_.py(gy));
+                    taHudEvent(e);
+                }
+                frame();
+            };
+            const auto armed=[&](const std::vector<int>& sel,const char* gadget,char mode) {
+                show(sel,std::string("arm ")+gadget);
+                pendingCmd_=0;frame();
+                click(gadget);
+                check(pendingCmd_==mode && taPage(taHudPage_)->pressed(pre+gadget),
+                      std::string(gadget)+" arms its mode and shows down");
+                frame();
+                check(taPage(taHudPage_)->pressed(pre+gadget),std::string(gadget)+" stays down while armed");
+                click(gadget);
+                check(pendingCmd_==0 && !taPage(taHudPage_)->pressed(pre+gadget),
+                      std::string(gadget)+" pressed again disarms and comes up");
+                click(gadget);
+                pendingCmd_=0;frame();
+                check(!taPage(taHudPage_)->pressed(pre+gadget),std::string(gadget)+" comes up once the mode ends");
+            };
+            armed({ids["armpw"]},"MOVE",'m');
+            armed({ids["armpw"]},"ATTACK",'a');
+            armed({ids["armpw"]},"PATROL",'p');
+            armed({ids["armpw"]},"DEFEND",'g');
+            armed({ids["armcv"]},"REPAIR",'r');
+            armed({ids["armcv"]},"RECLAIM",'c');
+            armed({ids["armatlas"]},"LOAD",'l');
+            armed({ids["armatlas"]},"UNLOAD",'u');
+            armed({ids["armcom"]},"BLAST",'d');
+            // A state button shows the state it asked for at once and holds it until
+            // the units report it: no flick back while the command is on its way.
+            show({ids["armpw"]},"armpw");
+            {
+                const int m0=moveOf(ids["armpw"]);
+                click("MOVEORD");
+                const int want=next(m0);
+                bool steady=taPage(taHudPage_)->stage(pre+"MOVEORD")==want;
+                for (int i=0;i<4;++i) {
+                    frame();
+                    steady=steady && taPage(taHudPage_)->stage(pre+"MOVEORD")==want;
+                    writableWorld().tick(1.f/30);
+                }
+                frame();
+                check(steady && moveOf(ids["armpw"])==want && taPage(taHudPage_)->stage(pre+"MOVEORD")==want,
+                      "MOVEORD shows the next state at once and keeps it while the order lands");
+            }
             std::fprintf(stderr,"PASS: order page\n");
             return;
         }

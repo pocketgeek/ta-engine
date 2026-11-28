@@ -5202,6 +5202,11 @@ private:
     int shownGameSpeed_ = -1;
     int emgSoundEvery_ = 1;          // Settings::emgSoundEvery
     std::string taAutoRepairSlot_;   // the state button showing AUTO REPAIR ("ONOFF", "CLOAK" or none)
+    // A state button just pressed shows the state it asked for until the units
+    // report it (the command lands a tick or more later) or ~1.5 s pass, so it
+    // does not flick back to the old state meanwhile. Button name -> stage, expiry ms.
+    std::map<std::string, std::pair<int, uint32_t>> taStatePending_;
+    std::vector<int> taStatePendingSel_;   // the selection those were pressed for
     uint32_t emgShots_ = 0;          // E.M.G. shots seen, for every-Nth sound        // the speed last announced in the message area (mpStep)
     std::atomic<int> outcome_{0};   // 0 = playing, 1 = victory, -1 = defeat (worker writes, main reads)
     std::atomic<uint32_t> outcomeTick_{0};   // sim ticks played when outcome_ landed (0 = none yet)

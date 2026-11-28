@@ -20,6 +20,7 @@
 #include "sim/sides.h"
 #include "tdf/tdf.h"
 
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -72,12 +73,26 @@ std::string upperStr(std::string s) {
         std::vector<ta::client::OrderPageUnit> sel;
         for (const UnitR* u : units)
             sel.push_back({u->type->orderFlags, u->moveState, u->fireState, u->active, u->cloakOn});
+        if (taStatePendingSel_ != selection_) { taStatePending_.clear(); taStatePendingSel_ = selection_; }
+        const uint32_t now = SDL_GetTicks();
         for (const auto& b : ta::client::orderPage(ta::client::orderSummary(sel), false)) {
             const std::string name = prefix + std::string(b.name);
             page.setVisible(name, b.shown);
             page.setGrayed(name, b.grayed);
             page.setStage(name, std::max(0, b.stage));
+            // A pressed state button holds the state it asked for until the units show it.
+            if (auto it = taStatePending_.find(std::string(b.name)); it != taStatePending_.end()) {
+                if (it->second.first == b.stage || int32_t(now - it->second.second) >= 0) taStatePending_.erase(it);
+                else page.setStage(name, it->second.first);
+            }
         }
+        // The latched order buttons (GUI attribs 0x40) are down while their command
+        // mode is armed (docs/retail-gui.md: "stays down while that command mode is
+        // active"), and only then; armed fight-move presses MOVE (0x4b0e40).
+        for (const auto& [btn, mode] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"MOVE", "mf"}, {"ATTACK", "a"}, {"PATROL", "p"}, {"DEFEND", "g"}, {"REPAIR", "r"},
+                 {"RECLAIM", "c"}, {"LOAD", "l"}, {"UNLOAD", "u"}, {"BLAST", "d"}, {"CAPTURE", ""}})
+            page.setPressed(prefix + btn, pendingCmd_ != 0 && std::strchr(mode, pendingCmd_) != nullptr);
         page.setVisible(prefix + "ORDERS", false);
         page.setVisible(prefix + "BUILD", false);
         // Engine features for aircraft: REPAIR sends them to a repair pad (Cmd::AirRepair),
@@ -97,7 +112,12 @@ std::string upperStr(std::string s) {
             const std::string name = prefix + slot;
             if (taAutoRepairSlot_ == slot) {
                 page.setGrayed(name, false);
-                page.setStage(name, autoOn == 0 ? 0 : autoOn == flyers ? 1 : 2);
+                const int shown = autoOn == 0 ? 0 : autoOn == flyers ? 1 : 2;
+                page.setStage(name, shown);
+                if (auto it = taStatePending_.find("AUTOREPAIR"); it != taStatePending_.end()) {
+                    if (it->second.first == shown || int32_t(now - it->second.second) >= 0) taStatePending_.erase(it);
+                    else page.setStage(name, it->second.first);
+                }
                 page.setLabelOverride(name, "AUTO REPAIR", 84, true);
             } else if (oldSlot == slot || taAutoRepairSlot_.empty()) {
                 page.setLabelOverride(name, "", 0);
@@ -580,10 +600,12 @@ std::string upperStr(std::string s) {
             }
             pendingCmd_ = 0;
         };
-        if (n == "MOVE") pendingCmd_ = 'm';
-        else if (n == "ATTACK") pendingCmd_ = 'a';
-        else if (n == "PATROL") pendingCmd_ = 'p';
-        else if (n == "DEFEND") pendingCmd_ = 'g';
+        // An order button arms its mode; pressing the armed one again disarms it.
+        const auto arm = [&](char mode) { pendingCmd_ = pendingCmd_ == mode ? 0 : mode; };
+        if (n == "MOVE") arm('m');
+        else if (n == "ATTACK") arm('a');
+        else if (n == "PATROL") arm('p');
+        else if (n == "DEFEND") arm('g');
         else if (n == "REPAIR") {
             // Aircraft that cannot repair go to a repair pad at once (engine feature,
             // Cmd::AirRepair); a selection with a repairer still takes the cursor.
@@ -597,7 +619,7 @@ std::string upperStr(std::string s) {
                     issue(c);
                 }
             }
-            if (repairer) pendingCmd_ = 'r';
+            if (repairer) arm('r');
             else if (ta::TaGuiView* pg = taPage(taHudPage_)) pg->setPressed(prefix + "REPAIR", false);   // a press, like STOP
         }
         else if ((n == "ONOFF" || n == "CLOAK") && n == taAutoRepairSlot_) {
@@ -606,6 +628,7 @@ std::string upperStr(std::string s) {
             for (const UnitR* u : taOrderUnits())
                 if (u->type->canFly && !u->type->isStructure()) { ++flyers; autoOn += u->autoRepair ? 1 : 0; }
             const bool on = !(flyers && autoOn == flyers);
+            taStatePending_["AUTOREPAIR"] = {on ? 1 : 0, SDL_GetTicks() + 1500};
             for (const UnitR* u : taOrderUnits())
                 if (u->type->canFly && !u->type->isStructure()) {
                     ta::net::Command c;
@@ -615,10 +638,10 @@ std::string upperStr(std::string s) {
                     issue(c);
                 }
         }
-        else if (n == "LOAD") pendingCmd_ = 'l';
-        else if (n == "BLAST") pendingCmd_ = 'd';   // the Commander's D-gun
-        else if (n == "UNLOAD") pendingCmd_ = 'u';
-        else if (n == "RECLAIM") pendingCmd_ = 'e';
+        else if (n == "LOAD") arm('l');
+        else if (n == "BLAST") arm('d');   // the Commander's D-gun
+        else if (n == "UNLOAD") arm('u');
+        else if (n == "RECLAIM") arm('c');   // armed reclaim (clickrules.h 'c', 0x43f0e0 action 12)
         else if (n == "STOP") stopAll();
         else if (n == "FIREORD" || n == "MOVEORD" || n == "ONOFF" || n == "CLOAK") {
             // A state button sets the whole selection to the summary's next state
@@ -629,14 +652,20 @@ std::string upperStr(std::string s) {
             for (const UnitR* u : taOrderUnits())
                 sel.push_back({u->type->orderFlags, u->moveState, u->fireState, u->active, u->cloakOn});
             const auto s = ta::client::orderSummary(sel);
-            if (n == "FIREORD" && s.fire != 4)          // STANDING_FIREORDER (0x41a5d9..0x41a6ad)
+            const auto hold = [&](int stage) { taStatePending_[n] = {stage, SDL_GetTicks() + 1500}; };
+            if (n == "FIREORD" && s.fire != 4) {        // STANDING_FIREORDER (0x41a5d9..0x41a6ad)
                 issuePerUnit(ta::net::Cmd::StandingOrder, ta::client::nextStandingState(s.fire), 1);
-            else if (n == "MOVEORD" && s.move != 4)     // STANDING_MOVEORDER (0x41a4d5..0x41a5aa)
+                hold(ta::client::nextStandingState(s.fire));
+            } else if (n == "MOVEORD" && s.move != 4) { // STANDING_MOVEORDER (0x41a4d5..0x41a5aa)
                 issuePerUnit(ta::net::Cmd::StandingOrder, ta::client::nextStandingState(s.move), 0);
-            else if (n == "ONOFF" && s.onOff != 3)      // ACTIVATE / DEACTIVATE (0x41a7db..0x41a88f)
+                hold(ta::client::nextStandingState(s.move));
+            } else if (n == "ONOFF" && s.onOff != 3) {  // ACTIVATE / DEACTIVATE (0x41a7db..0x41a88f)
                 issuePerUnit(ta::net::Cmd::SetActive, ta::client::nextOnOff(s.onOff) ? 1 : 0);
-            else if (n == "CLOAK" && s.cloak != 3)      // CLOAK_ON / CLOAK_OFF (0x41a743..0x41a7a5)
+                hold(ta::client::nextOnOff(s.onOff) ? 1 : 0);
+            } else if (n == "CLOAK" && s.cloak != 3) {  // CLOAK_ON / CLOAK_OFF (0x41a743..0x41a7a5)
                 issuePerUnit(ta::net::Cmd::Cloak, ta::client::nextCloak(s.cloak) ? 1 : 0);
+                hold(ta::client::nextCloak(s.cloak) ? 1 : 0);
+            }
         }
         return true;
     }
