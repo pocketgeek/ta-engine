@@ -13110,10 +13110,21 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     // one tick: at +100 the Benchmark's 30-80 ring groups made that tick a
     // 10-15 ms hitch. The disc list (ringBend) is rebuilt for every group on
     // the old tick, as before.
+    // More attack groups than this and the upkeep scan is spread over kRingScan
+    // ticks (a group per (now + id) phase); this many or fewer share one tick.
+    static constexpr int kRingStaggerMin=16;
     void ringScan() {
         const uint32_t now=w.tickCounter_;
         const bool discTick=now%kRingScan==kRingScan-1;
-        auto due=[&](int gid) {return (now+uint32_t(gid))%kRingScan==kRingScan-1;};
+        // Staggered only when there are many attack groups to spread (the hitch it
+        // cures): with a few, every group keeps the one shared tick, whose timing
+        // against a field's completion the ring outcomes were tuned on (ringcross
+        // reached 41 of 46 spots, attack rings held and walked worse, staggered).
+        int attackGroups=0;
+        for(const auto& [gid,g]:groups) attackGroups+=g.kind==Kind::Attack;
+        const bool staggered=attackGroups>kRingStaggerMin;
+        if(!staggered && !discTick)return;
+        auto due=[&](int gid) {return staggered ? (now+uint32_t(gid))%kRingScan==kRingScan-1 : discTick;};
         if(discTick)pruneShotMemos();
         // Round 5 (2026-10-21): a late ring. A fight (attack-move) order's
         // attacks are acquired one body at a time as its column comes into

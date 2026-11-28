@@ -911,6 +911,11 @@ inline ta::sim::UnitType synth(const TypeSpec& t, bool armed) {
         u.turnRate = t.turn;
         u.turnInPlaceRate = t.turn;
         u.halfCellTicks = 3;
+        // Standing on the ground: with no support a synthetic body kept y 0, under the
+        // scenario sea (64), where TotalA.exe's visibility test (0x465ac0: a top below
+        // the sea is seen only by sonar) hid it from everyone -- no fight ever found a
+        // target. (Boats float and flyers fly at their own heights.)
+        u.upright = t.kind == TypeSpec::Mover || t.kind == TypeSpec::Hover;
     } else {
         u.maxVel = Fixed();   // isStructure(); UnitType defaults maxVel to 1 (a slow mover)
     }
