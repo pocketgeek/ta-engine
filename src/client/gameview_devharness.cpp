@@ -3589,6 +3589,17 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             // is AUTO REPAIR (off at first).
             show({ids["armpeep"]},"armpeep");
             check(state("REPAIR")=="on" && state("ONOFF")=="on","armpeep: REPAIR and AUTO REPAIR (ONOFF's slot) work");
+            const auto capture=[&](const std::string& tag) {
+                if (const char* cap=ta::devEnv("TA_ORDER_PAGE_CAPTURE")) {
+                    captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
+                    std::vector<uint8_t> px(size_t(W)*H*4);
+                    const SDL_Rect r{0,0,W,H};
+                    if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
+                        ta::png::write(std::string(cap)+tag+".png",W,H,px);
+                    endFrame();
+                }
+            };
+            capture("armpeep-off");
             check(taPage(taHudPage_)->stage(pre+"ONOFF")==0 && !world_.unit(ids["armpeep"])->autoRepair,
                   "armpeep: AUTO REPAIR starts off");
             press("ONOFF");
@@ -3607,6 +3618,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             // The pad lists are rebuilt every 30 ticks (0x40b2c0): a fresh pad needs one.
             for (int i=0;i<40;++i) writableWorld().tick(1.f/30);
             press("REPAIR");
+            check(!taPage(taHudPage_)->pressed(pre+"REPAIR"),"REPAIR on aircraft is a press: it does not stay down");
             {
                 const auto* u=world_.unit(ids["armpeep"]);
                 check(u && !u->orders.empty() && u->orders.front().airPad && u->orders.front().airPadId==ids["armasp"],

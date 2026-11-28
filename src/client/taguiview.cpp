@@ -171,6 +171,7 @@ TaGuiView::TaGuiView(SDL_Renderer* ren, const hpi::Vfs& vfs, tagui::Screen scree
 TaGuiView::~TaGuiView() {
     for (auto& [k, f] : seqs_) for (auto* t : f.tex) if (t) SDL_DestroyTexture(t);
     if (backdrop_) SDL_DestroyTexture(backdrop_);
+    for (auto& [k, t] : composed_) if (t) SDL_DestroyTexture(t);
 }
 
 TaGuiView::State& TaGuiView::st(const std::string& name) { return state_[up(name)]; }
@@ -361,6 +362,12 @@ void TaGuiView::draw(const GuiLayout& L) {
             }
             if (f) drawFrame(*f, frame, fr, L, false);
             if (s && !s->labelOverride.empty()) {
+                if (SDL_Texture* t = composedButton(g, *s, frame); t && f) {
+                    const auto& geo = f->geo[size_t(std::clamp(frame, 0, int(f->geo.size()) - 1))];
+                    const SDL_FRect dst = L.rect(r.x, r.y, float(geo.w), float(geo.h));
+                    SDL_RenderCopyF(ren_, t, nullptr, &dst);
+                    break;
+                }
                 // The blank last frame over the baked label, then the code's label.
                 if (f && !f->tex.empty() && f->tex.back() && s->coverW > 0) {
                     const auto& geo = f->geo.back();
@@ -571,10 +578,110 @@ int TaGuiView::stage(const std::string& n) const { const State* s = stc(n); retu
 void TaGuiView::setPressed(const std::string& n, bool v) { st(n).pressed = v; }
 bool TaGuiView::pressed(const std::string& n) const { const State* s = stc(n); return s && s->pressed; }
 void TaGuiView::setVisible(const std::string& n, bool v) { st(n).visible = v; }
-void TaGuiView::setLabelOverride(const std::string& n, const std::string& label, int coverW) {
+void TaGuiView::setLabelOverride(const std::string& n, const std::string& label, int coverW, bool redOff) {
     auto& s = st(n);
     s.labelOverride = label;
     s.coverW = coverW;
+    s.redOff = redOff;
+}
+
+const gaf::Sequence* TaGuiView::rawSequence(const std::string& gafName, const std::string& seqName) {
+    if (!sequence(gafName, seqName)) return nullptr;   // loads the file into gafs_
+    auto git = gafs_.find(low(gafName));
+    if (git == gafs_.end()) return nullptr;
+    for (const auto& s : git->second)
+        if (low(s.name) == low(seqName)) return &s;
+    return nullptr;
+}
+
+namespace {
+// The sidebar's button lettering: cream ink with a dark drop shadow.
+bool letterInk(const uint8_t* p) { return p[3] && p[0] > 120 && std::abs(int(p[0]) - int(p[1])) < 20 && p[2] + 20 < p[0]; }
+bool letterShade(const uint8_t* p) { return p[3] && int(p[0]) + p[1] + p[2] < 60; }
+struct CutGlyph { int x0 = 0, x1 = 0; const gaf::Frame* f = nullptr; };
+// The columns of each letter of `word` (no spaces) in frame `f`: one run of
+// columns holding ink per letter, or nothing when the runs do not match.
+bool cutLetters(const gaf::Frame& f, const std::string& word, std::map<char, CutGlyph>& out) {
+    std::vector<std::pair<int, int>> runs;
+    auto inkCol = [&](int x) {
+        for (int y = 0; y < f.height; ++y) if (letterInk(&f.rgba[(size_t(y) * f.width + x) * 4])) return true;
+        return false;
+    };
+    for (int x = 0; x < f.width;) {
+        if (!inkCol(x)) { ++x; continue; }
+        const int s = x;
+        while (x < f.width && inkCol(x)) ++x;
+        runs.push_back({s, x});
+    }
+    if (runs.size() != word.size()) return false;
+    for (size_t i = 0; i < word.size(); ++i)
+        if (!out.count(word[i])) out[word[i]] = CutGlyph{runs[i].first, runs[i].second, &f};
+    return true;
+}
+}  // namespace
+
+SDL_Texture* TaGuiView::composedButton(const tagui::Gadget& g, const State& s, int frame) {
+    const std::string key = up(g.name) + "|" + s.labelOverride + "|" + std::to_string(frame) + (s.redOff ? "|r" : "");
+    if (auto it = composed_.find(key); it != composed_.end()) return it->second;
+    SDL_Texture*& out = composed_[key];
+    out = nullptr;
+    const gaf::Sequence* art = rawSequence(g.name + "_gadget", g.name);
+    if (!art) art = rawSequence(screen_.name, g.name);
+    if (!art) art = rawSequence("commongui", g.name);
+    // The side prefix: ARMONOFF / ARMCLOAK -> ARM; the letters come from its MOVEORD.
+    std::string prefix = up(g.name);
+    for (const char* tail : {"ONOFF", "CLOAK"})
+        if (prefix.size() > 5 && prefix.compare(prefix.size() - 5, 5, tail) == 0) prefix.resize(prefix.size() - 5);
+    const gaf::Sequence* letters = rawSequence("commongui", prefix + "MOVEORD");
+    if (!art || art->frames.size() < 3 || !letters || letters->frames.size() < 3) return out;
+    std::map<char, CutGlyph> glyphs;
+    const char* words[] = {"HOLDPOSITION", "MANEUVER", "ROAM"};
+    for (int i = 0; i < 3; ++i) cutLetters(letters->frames[size_t(i)], words[i], glyphs);
+    for (char ch : s.labelOverride)
+        if (ch != ' ' && !glyphs.count(ch)) return out;   // a letter the labels lack: the font draws it
+    const gaf::Frame& base = art->frames[size_t(std::clamp(frame, 0, int(art->frames.size()) - 1))];
+    const gaf::Frame& blank = art->frames[art->frames.size() - 2];   // the unlabelled frame
+    std::vector<uint8_t> px = base.rgba;
+    const int W = base.width, Hh = base.height;
+    auto at = [&](int x, int y) { return &px[(size_t(y) * W + x) * 4]; };
+    if (blank.width == W && blank.height == Hh)          // cover the baked label
+        for (int y = 0; y < Hh; ++y)
+            std::memcpy(at(0, y), &blank.rgba[size_t(y) * W * 4], size_t(std::min(s.coverW, W)) * 4);
+    // Off: the lit light red -- green's brightness in the red channel, the menus'
+    // stagebuttn1 off light (255,71,0 / 211,43,0 / 171,23,0).
+    if (s.redOff && frame == 0)
+        for (int y = 0; y < Hh; ++y)
+            for (int x = std::max(0, s.coverW); x < W; ++x) {
+                uint8_t* p = at(x, y);
+                if (p[3] && p[1] > p[0] + 30 && p[1] > p[2] + 20) { const uint8_t r = p[0]; p[0] = p[1]; p[1] = uint8_t(r / 3); p[2] = 0; }
+            }
+    // The letters with their shadow (a column either side), 2 px apart and 5 for
+    // a space as HOLD POSITION has them, from x 6 like the originals.
+    int x = 6;
+    for (char ch : s.labelOverride) {
+        if (ch == ' ') { x += 3; continue; }
+        const CutGlyph& gl = glyphs[ch];
+        const gaf::Frame& src = *gl.f;
+        auto sp = [&](int xx, int yy) { return &src.rgba[(size_t(yy) * src.width + xx) * 4]; };
+        for (int sx = gl.x0 - 1; sx <= gl.x1; ++sx) {
+            const int dx = x + (sx - gl.x0);
+            if (sx < 0 || sx >= src.width || dx < 0 || dx >= std::min(W, s.coverW)) continue;
+            for (int y = 0; y < std::min(Hh, src.height); ++y) {
+                const uint8_t* p = sp(sx, y);
+                bool keep = letterInk(p);
+                if (!keep && letterShade(p))   // shadow next to ink, not the frame's edge
+                    for (int oy = -1; oy <= 1 && !keep; ++oy)
+                        for (int ox = -1; ox <= 1 && !keep; ++ox) {
+                            const int yy = y + oy, xx = sx + ox;
+                            if (yy >= 0 && yy < src.height && xx >= gl.x0 && xx < gl.x1) keep = letterInk(sp(xx, yy));
+                        }
+                if (keep) std::memcpy(at(dx, y), p, 4);
+            }
+        }
+        x += (gl.x1 - gl.x0) + 2;
+    }
+    out = rgbaTexture(ren_, px, W, Hh);
+    return out;
 }
 bool TaGuiView::visible(const std::string& n) const { const State* s = stc(n); return !s || s->visible; }
 void TaGuiView::setList(const std::string& n, std::vector<std::string> items) {

@@ -73,7 +73,10 @@ public:
     // A state button drawn with its own frame (its lights) but a code label: the
     // art's baked-in label (its left `coverW` columns) is covered by the blank
     // last frame and `label` drawn there. An empty label removes the override.
-    void setLabelOverride(const std::string& gadget, const std::string& label, int coverW);
+    // redOff: stage 0's lit light is drawn red rather than green. The label is set in
+    // the side's own button lettering, cut from <SIDE>MOVEORD's three labels (HOLD
+    // POSITION / MANEUVER / ROAM), else drawn in the screen's font.
+    void setLabelOverride(const std::string& gadget, const std::string& label, int coverW, bool redOff = false);
     bool visible(const std::string& gadget) const;
     void setList(const std::string& gadget, std::vector<std::string> items);
     int selection(const std::string& gadget) const;
@@ -113,7 +116,12 @@ private:
     Rect rectOf(const tagui::Gadget& g) const;
 
     struct State { int stage = 0; bool pressed = false, visible = true, down = false; std::vector<std::string> items; int sel = -1, scroll = 0;
-                   std::string labelOverride; int coverW = 0; };
+                   std::string labelOverride; int coverW = 0; bool redOff = false; };
+    // A state button's frame with its label replaced (setLabelOverride), by
+    // gadget|label|stage; nullptr cached when the lettering could not be cut.
+    std::map<std::string, SDL_Texture*> composed_;
+    SDL_Texture* composedButton(const tagui::Gadget& g, const State& s, int frame);
+    const gaf::Sequence* rawSequence(const std::string& gaf, const std::string& seq);
     SDL_Renderer* ren_;
     const hpi::Vfs& vfs_;
     tagui::Screen screen_;

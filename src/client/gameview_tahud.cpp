@@ -98,7 +98,7 @@ std::string upperStr(std::string s) {
             if (taAutoRepairSlot_ == slot) {
                 page.setGrayed(name, false);
                 page.setStage(name, autoOn == 0 ? 0 : autoOn == flyers ? 1 : 2);
-                page.setLabelOverride(name, "AUTO REPAIR", 84);
+                page.setLabelOverride(name, "AUTO REPAIR", 84, true);
             } else if (oldSlot == slot || taAutoRepairSlot_.empty()) {
                 page.setLabelOverride(name, "", 0);
             }
@@ -598,6 +598,7 @@ std::string upperStr(std::string s) {
                 }
             }
             if (repairer) pendingCmd_ = 'r';
+            else if (ta::TaGuiView* pg = taPage(taHudPage_)) pg->setPressed(prefix + "REPAIR", false);   // a press, like STOP
         }
         else if ((n == "ONOFF" || n == "CLOAK") && n == taAutoRepairSlot_) {
             // AUTO REPAIR: every selected aircraft to the next state (mixed or off: on).
