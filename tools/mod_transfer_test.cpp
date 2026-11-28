@@ -51,10 +51,10 @@ int main(int argc,char** argv){try{
  // a seat silent for 15 s, and two Ashap Plateau loads in a row under a loaded test
  // machine took the peer past that ("peer closed" right after "starting", 0.9.4).
  // Everything a load reads from its client is taken on this thread first.
- struct Load{net::MpClient* c;hpi::Vfs* data;sim::World* world;std::shared_ptr<net::mods::Package> mod;std::shared_ptr<net::maps::Package> map;uint32_t seed;uint8_t fog;uint64_t hash=0;};
+ struct Load{net::MpClient* c;hpi::Vfs* data;sim::World* world;std::shared_ptr<net::mods::Package> mod;std::shared_ptr<net::maps::Package> map;uint32_t seed;uint8_t fog;uint8_t losType;uint64_t hash=0;};
  auto prepare=[&](net::MpClient& c,hpi::Vfs& data,sim::World& world){
   data=c.modVfs(&c==&host?std::vector<std::string>{"HostArt"}:std::vector<std::string>{"Local","Removed pack"});
-  return Load{&c,&data,&world,c.modPackage(),c.mapPackage(),c.startSeed(),c.room().opts.fogExplored};
+  return Load{&c,&data,&world,c.modPackage(),c.mapPackage(),c.startSeed(),c.room().opts.fogExplored,c.room().opts.losType};
  };
  auto setup=[&](Load& l){
   auto& data=*l.data;auto& world=*l.world;const bool isHost=l.c==&host;
@@ -71,6 +71,7 @@ int main(int argc,char** argv){try{
    check(!l.mod->files->count("sounds/host-always.wav") && !l.mod->files->count("sounds/host-art.wav"),"the game-mod package carried cosmetic files");}
   data.setMapFiles(l.map->files);sim::MatchConfig cfg;cfg.vfs=&data;cfg.mapPath=l.map->mapPath;cfg.startSeed=l.seed;cfg.slots={{true,0,0,1,false,false},{true,1,1,1,false,false}};cfg.unitCap=2000;
   cfg.roomMapRevealed=l.fog>=1;cfg.roomLosOff=l.fog==2;   // hashed room vision, as net::matchConfigFor sets it
+  cfg.trueLos=l.losType!=0;   // the room's LINE OF SIGHT (protocol 346), as matchConfigFor; the referee plays it
   sim::setupMatch(world,registry,cfg);l.hash=hpi::gameplayHash(data) ^ (badLoaded && isHost ? 1 : 0);
  };
  const auto end=std::chrono::steady_clock::now()+std::chrono::seconds(90);

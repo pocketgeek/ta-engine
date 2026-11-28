@@ -668,6 +668,7 @@ public:
     // A watched game the server has ended (Msg::GameOver), with its last tick played and
     // on screen: the watcher's game is over, whether or not a team won (mpStep).
     bool watchOverPublic() const { return watchOver_; }
+    uint64_t resultStartedMsPublic() const { return resultStartedMs_; }   // when the 3 s results transition began
     // Which plate the result screen shows: a player's own win, or for a watcher (who is
     // on nobody's side) whether any team won.
     bool resultVictory() const { return spectating_ ? front().winningTeam >= 0 : outcome_ > 0; }

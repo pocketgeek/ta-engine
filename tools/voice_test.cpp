@@ -233,11 +233,11 @@ static void testMix() {
     constexpr int n = voice::kFrame;
     VoiceEngine v;
     bool full = true;
-    for (int p = 0; p < 8; ++p) full = full && v.playerVolume(p) == 100;
+    for (int p = 0; p < 10; ++p) full = full && v.playerVolume(p) == 100;   // TA's ten slots
     check(full && v.playerVolume(-1) == 100 && v.playerVolume(0xFF) == 100,
           "every player (and a spectator, who has no slot) starts at 100");
-    v.setPlayerVolume(3, 150); v.setPlayerVolume(4, -5); v.setPlayerVolume(8, 10); v.setPlayerVolume(-1, 10);
-    check(v.playerVolume(3) == 100 && v.playerVolume(4) == 0 && v.playerVolume(8) == 100 && v.playerVolume(-1) == 100,
+    v.setPlayerVolume(3, 150); v.setPlayerVolume(4, -5); v.setPlayerVolume(10, 10); v.setPlayerVolume(-1, 10);
+    check(v.playerVolume(3) == 100 && v.playerVolume(4) == 0 && v.playerVolume(10) == 100 && v.playerVolume(-1) == 100,
           "VOLUME clamps to 0..100 and only player slots have one");
 
     const auto a = tone(n, 0.4f, 440.0f), b = tone(n, 0.3f, 700.0f, 17);

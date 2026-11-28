@@ -2123,9 +2123,13 @@ int main(int argc, char** argv) {
             if (defeatProbe && gameView->outcomePublic() < 0 && !defeatAt)
                 defeatAt = SDL_GetTicks64();
             if (defeatProbe && gameView->menuRequested()) {
+                // From the client's own start of the transition: the probe notices the
+                // result a pass or more after the client began counting.
+                if (const uint64_t started = gameView->resultStartedMsPublic()) defeatAt = started;
                 const uint64_t delay = SDL_GetTicks64() - defeatAt;
                 if (!defeatAt || delay < 2950 || delay > 4000)
-                    throw std::runtime_error("defeat results transition did not take three seconds");
+                    throw std::runtime_error("defeat results transition did not take three seconds (" +
+                                             (defeatAt ? std::to_string(delay) + " ms" : std::string("never saw the defeat")) + ")");
                 std::fprintf(stderr, "PASS: automatic defeat results after %llu ms at tick %u\n",
                              (unsigned long long)delay, gameView->netTick());
                 break;
@@ -2133,9 +2137,11 @@ int main(int argc, char** argv) {
             static uint64_t watchOverAt = 0;
             if (watchProbe && gameView->watchOverPublic() && !watchOverAt) watchOverAt = SDL_GetTicks64();
             if (watchProbe && gameView->menuRequested()) {
+                if (const uint64_t started = gameView->resultStartedMsPublic()) watchOverAt = started;   // as the defeat probe
                 const uint64_t delay = SDL_GetTicks64() - watchOverAt;
                 if (!watchOverAt || delay < 2950 || delay > 4000)
-                    throw std::runtime_error("watched game's results transition did not take three seconds");
+                    throw std::runtime_error("watched game's results transition did not take three seconds (" +
+                                             (watchOverAt ? std::to_string(delay) + " ms" : std::string("never saw the game end")) + ")");
                 const ta::ResultStats st = gameView->resultStats();
                 std::string gold;   // the highlighted rows: the winners'
                 for (const auto& row : st.rows) if (row.isLocal) gold += (gold.empty() ? "" : ",") + row.name;
