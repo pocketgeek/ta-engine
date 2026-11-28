@@ -912,11 +912,15 @@ int main(int argc,char** argv) {
             World dropped;dropped.setTerrain(std::vector<uint8_t>(64*64,0),64,64,0);
             dropped.setMapPlacementFeatures(std::vector<uint16_t>(64*64,0xffff),{});
             const int bomberId=dropped.spawn(&bomber,400,400,0,0);
-            const int targetId=dropped.spawn(&targetType,800,400,0,1);
+            // TotalA.exe 0x49dd60 releases a bomb with the bomber's own motion (its
+            // heading and mover speed), unaimed: this bomber hovers, so its bomb falls
+            // straight down -- onto a target standing under it.
+            const int targetId=dropped.spawn(&targetType,400,400,0,1);
             dropped.unit(bomberId)->flightY=Fixed::fromInt(100);
+            dropped.unit(bomberId)->flightGroundMode=2;   // airborne: not the body owning the cell below
             dropped.setGameSeed(0);
             const auto expected=retailDroppedBallisticLaunch(
-                {400*65536,100*65536,400*65536},{800*65536,0,400*65536},
+                {400*65536,100*65536,400*65536},{400*65536,0,400*65536},
                 dropped.ballisticGravityRaw());
             uint32_t damageRoll=0;
             int damageDraws=0;
@@ -968,18 +972,24 @@ int main(int argc,char** argv) {
             int32_t speed=-19;
             return std::pair{terrain.projectileEnvironment({x,y,z},speed,flags),speed};
         };
-        require(collision(160*65536,50*65536,160*65536)==std::pair{2,-19},"feature anchor contact includes its top");
-        require(collision(176*65536,50*65536,176*65536)==std::pair{2,-19},"feature tail resolves anchor height above cell minimum");
+        // TotalA.exe 0x49b32e..0x49b33f: a feature is met when the cell minimum plus its
+        // projectile height is ABOVE the shot (jle skips at equal): its top is clear.
+        require(collision(160*65536,49*65536,160*65536)==std::pair{2,-19},"feature anchor contact below its top");
+        require(collision(160*65536,50*65536,160*65536)==std::pair{0,-19},"feature anchor's top itself is clear");
+        require(collision(176*65536,49*65536,176*65536)==std::pair{2,-19},"feature tail resolves anchor height above cell minimum");
         require(collision(176*65536,51*65536,176*65536)==std::pair{0,-19},"feature top uses minimum, not raised corner");
         require(collision(176*65536,10*65536,176*65536,0x1000)==std::pair{2,-19},"feature takes precedence over ground bounce");
         require(collision(176*65536,10*65536,176*65536,0x800)==std::pair{0,-19},"units-only bypasses map features");
-        require(collision(208*65536,10*65536,208*65536,0x1000)==std::pair{0,4},"clear terrain bounces vertical velocity");
+        // 0x49b36d..0x49b394: below the cell minimum (10) a groundbounce shot bounces,
+        // sar 2 then neg -- -19 >> 2 is -5 (arithmetic), so +5; at the minimum itself
+        // there is no bounce and the sea test (20) takes it.
+        require(collision(208*65536,9*65536,208*65536,0x1000)==std::pair{0,5},"clear terrain bounces vertical velocity");
         require(collision(208*65536,20*65536-1,208*65536)==std::pair{2,-19},"fraction below sea impacts water");
         require(collision(-1,50*65536,160*65536)==std::pair{1,-19},"negative fractional position is outside map");
         require(collision(512*65536,50*65536,160*65536)==std::pair{1,-19},"far map boundary is outside map");
         terrain.setNoSeaLevelTrigger(true);
         require(collision(208*65536,20*65536-1,208*65536)==std::pair{0,-19},"map no-sea-trigger flag bypasses water");
-        require(collision(208*65536,10*65536,208*65536)==std::pair{2,-19},"map no-sea-trigger flag retains terrain impacts");
+        require(collision(208*65536,9*65536,208*65536)==std::pair{2,-19},"map no-sea-trigger flag retains terrain impacts");   // below the minimum
         std::cout<<"PASS: world projectile environment resolves terrain and multi-cell feature collision heights\n";
         // TotalA.exe 0x49b090: the cell owner below its y + model height
         // (0x49b1c7..0x49b211), no outline test; the flyer of word +2 from
@@ -1001,10 +1011,16 @@ int main(int argc,char** argv) {
         require(world.projectileCollision({217*65536,60*65536,200*65536},vy,0,1,{}).unitId!=id,
             "a point in the next cell misses it");
         require(world.projectileCollision(bodyPoint,vy,0,0,{}).code==0,"same-owner primary body is excluded");
-        require(world.projectileCollision(bodyPoint,vy,0,0,{},bodyPoint,1).code==2,
-            "interception proximity precedes unit ownership");
+        // 0x49b106..0x49b1a9: within reach the interceptor bursts (0x499eb0) and the
+        // routine goes on to the body tests (0x49b1ae), no early return: intercepted,
+        // and the same-owner body below still excluded.
+        {
+            const auto r=world.projectileCollision(bodyPoint,vy,0,0,{},bodyPoint,1);
+            require(r.intercepted && r.code==0,"interception proximity bursts before the body tests");
+        }
         type.canFly=true;u->flightY=Fixed::fromInt(100);
         u->flightGroundMode=2;
+        world.stampAirOccupant(*u);   // as the flight code does when a flyer moves (0x48a9f0)
         const auto airborne=world.updateAirOccupancy();
         require(airborne[12*32+12]==id,"airborne footprint enters the secondary grid");
         require(world.projectileCollision({206*65536,120*65536,200*65536},vy,0,1,airborne).unitId==id,
@@ -1076,7 +1092,10 @@ int main(int argc,char** argv) {
         const uint16_t directDamage=impacts.unit(direct)->weaponAnimations.at(0).damage;
         impacts.unit(direct)->heading=Bam(12345);
         impacts.tick(1.f/30);
-        require(RetailReplayProbe::scriptStatics(impacts,direct)==std::vector<uint32_t>{3,uint32_t(-400),0,directDamage},
+        // TA's HitByWeapon takes two arguments, the hit's x and z angles (Kingdoms'
+        // took four); the fixture stores its first four arguments into statics 0..3.
+        (void)directDamage;
+        require(RetailReplayProbe::scriptStatics(impacts,direct)==std::vector<uint32_t>{uint32_t(-400),0,0,0},
             "script receives captured hit arguments despite subsequent victim rotation");
         for(int id:{direct,splash})impacts.unit(id)->weaponAnimations.clear();
         blast.status=Weapon::Status::Paralyzed;
@@ -1660,8 +1679,15 @@ int main(int argc,char** argv) {
         auto require=[](bool ok,const char* message) {if(!ok)throw std::runtime_error(message);};
         auto file=std::make_shared<ta::cob::File>();
         file->pieces={"root","muzzle"};
-        file->scripts={{"QueryWeapon",0},{"SweetSpot",0}};
-        file->code={0x10021002,1,0x10023002,0,0x10065000};
+        // TA's per-slot query names (QueryPrimary/Secondary/Tertiary; Kingdoms had one
+        // QueryWeapon with a slot): one body answering piece 1 for each.
+        file->scripts={{"QueryPrimary",0},{"QuerySecondary",0},{"QueryTertiary",10},{"SweetSpot",5}};
+        // QueryX: piece = 1 -- PUSH_CONSTANT 1, POP_LOCAL_VAR 0 (TA's query passes no
+        // slot, so Kingdoms' copy of its slot argument, local 1, would read 0 here).
+        // SweetSpot (offset 5): piece = 0, the root. QueryTertiary (offset 10): piece 2,
+        // out of range (two pieces), so the query falls back to the unit's position.
+        file->code={0x10021001,1,0x10023002,0,0x10065000, 0x10021001,0,0x10023002,0,0x10065000,
+                    0x10021001,2,0x10023002,0,0x10065000};
         UnitType type;type.simulationScript=file;type.maxHp=100;
         type.productionModel={{{0,0,0},-1,0},{{32*65536,6*65536,12*65536},0,1}};
         type.scriptPieceVertices={{{10*65536,12*65536,14*65536}},{}};
@@ -1698,7 +1724,7 @@ int main(int argc,char** argv) {
         file->numStatics=2;file->pieces={"root","emitjim"};
         // TotalA.exe 0x43da70: StartMoving / StopMoving (+ MoveRate1..3, absent
         // here). Static 0 counts the edges, static 1 holds "moving".
-        file->scripts={{"QueryWeapon",0},{"StartMoving",5},{"StopMoving",27}};
+        file->scripts={{"QueryPrimary",0},{"StartMoving",5},{"StopMoving",27}};   // TA's slot-0 query name
         file->code={0x10021001,1,0x10023002,0,0x10065000,
             0x10021004,0,0x10021001,1,0x10031000,0x10023004,0,
             0x10021001,1,0x10023004,1,

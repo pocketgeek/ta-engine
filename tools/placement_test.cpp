@@ -84,7 +84,9 @@ bool standsLegally(const sim::World& w, const sim::Unit& u) {
     const sim::NavGrid& g = w.navFor(u.type);
     if (g.empty()) return true;
     const int foot = std::clamp(std::max(u.type->footX, u.type->footZ), 1, 15);
-    return g.fits(int(u.x.toFloat()) / 16, int(u.z.toFloat()) / 16, foot);
+    // The body's centre cell as the mover reads it (footprintCell, World's grid tests):
+    // x / 16 named the neighbouring cell for an even footprint past a cell's middle.
+    return g.fits(sim::footprintCell(u.x, foot), sim::footprintCell(u.z, foot), foot);
 }
 
 void runCase(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, const Case& c) {

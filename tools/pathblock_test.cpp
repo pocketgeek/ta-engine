@@ -736,7 +736,12 @@ int main() {
             float dz = u.z.toFloat() - (320 + 48 * int(i / 4));
             // Mission failure grows the accepted cell circle. Include one
             // cell for the difference between cell origin and subcell position.
-            const float accepted = float(radii[i] + 4) + 23.0f;
+            // The route search may also end short of a crowded goal by 50/halfCellTicks
+            // cells (World::requestPath's tolCells: 8 cells for this soldier), a plain
+            // completion with no failure flag -- here a member behind another that
+            // stands in the cell it was going to.
+            const float crowdTolerance = 16.0f * float(50 / std::max(1, s.halfCellTicks));
+            const float accepted = std::max(float(radii[i] + 4) + 23.0f, crowdTolerance);
             // TotalA.exe: an empty route while the goal is unsatisfied ends a
             // plain move (navigator 0x44f080 notifies 0x40, docs/retail-
             // pathfinding.md 3.1, D16), so a member boxed in by the others

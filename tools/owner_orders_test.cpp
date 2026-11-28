@@ -434,7 +434,11 @@ void guardCase(const TypeRegistry& reg,PathfindingMode mode) {
     if (!v || !walker || !flyer) return;
     // Passive: after the guard ends they must not hunt the new enemy, so the
     // check below sees the guard order alone.
-    for (int id:{walker,flyer}) { command(w,reg,Cmd::Stance,1,id,2);command(w,reg,Cmd::Guard,1,id,v); }
+    // Hold Fire too: TA's fire standing order is its own (Cmd::StandingOrder, queue 1,
+    // protocol 342), and a guard on Fire At Will rightly shoots its ward once an enemy
+    // has charmed it -- which this check is not about.
+    for (int id:{walker,flyer}) { command(w,reg,Cmd::Stance,1,id,2);command(w,reg,Cmd::StandingOrder,1,id,0,1);
+                                  command(w,reg,Cmd::Guard,1,id,v); }
     f.run(60);
     check(names(*w.unit(walker),v) && names(*w.unit(flyer),v),tag+": both guards hold before the charm");
     const bool took=f.charmBeside(0,v);
@@ -444,7 +448,10 @@ void guardCase(const TypeRegistry& reg,PathfindingMode mode) {
     bool seekGuard=false,held=false;
     for (int t=0;t<120;++t) {
         f.run(1);
-        held|=names(*w.unit(walker),v) || names(*w.unit(flyer),v);
+        // The walker only: the flyer, its ward lost, seeks and guards the walker
+        // (VTOL_SeekGuard, checked below) and as that guard rightly takes on the
+        // enemy beside its new ward -- the charmed unit.
+        held|=names(*w.unit(walker),v);
         // The seek stays in the queue under a guard it pushes on an ally it
         // finds in sight (VTOL_SeekGuard, 421910): here the walking guard.
         if (const Unit* u=w.unit(flyer);u && u->alive())
