@@ -8185,7 +8185,11 @@ int World::retailSelectTarget(Unit& u,int slot,bool sweep) {
         const int32_t eff=int32_t(w.damageVs(t.type));
         // 0x49abb0: distance^2 <= range^2 from the unit origin; kamikaze types
         // skip it. TA has no line-of-fire test (docs/retail-weapon-scripts.md 3).
-        if (!u.type->kamikaze && !(eff>0 && slotInRange(u,t,slot)))
+        // The whole of 0x49abb0 (taWeaponReach): a waterweapon only at a target at or
+        // under the sea, no other from or at a submerged body, a toairweapon only at a
+        // flyer, a ballistic one only with an arc; then the range (and ours: the clear
+        // line, slotInRange).
+        if (!u.type->kamikaze && !(eff>0 && taWeaponReach(u,t,slot) && slotInRange(u,t,slot)))
             continue;   // 52ad60
         if (categoryMatch(u.type->noTargetCats,*t.type)) continue;
         // 4128e1..4128ff, 412905..41292c: a paralyzer (damage type 4, WeaponType

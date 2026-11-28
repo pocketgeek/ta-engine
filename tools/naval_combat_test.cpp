@@ -89,6 +89,13 @@ int main(int argc,char**argv) {
                               "a fight-moving ship backs out of its minimum range to shoot what it saw");
                 continue;
             }
+            // TotalA.exe 0x49abf9: a waterweapon reaches only a target at or under the
+            // sea (or a floater), so a torpedo boat's own scans never take a Guardian
+            // standing on the shore above it.
+            if (shore && type->weapon.waterWeapon && order<2) {
+                ++cases;check(!fired,"a torpedo boat's scans leave a target standing on land");
+                continue;
+            }
             ++cases;check(fired,"ship acquires, attack-moves, and attacks across open water/shore");
             if (order==0) check(actual>=distance-20,"in-range ship turns and fires without charging the target");
             if (legion && order>0) check(routed,"Legion routes the ship's approach");
