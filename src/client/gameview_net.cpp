@@ -1,6 +1,7 @@
 #include <ctime>
 #include "sim/sides.h"
 #include "tnt/ota.h"
+#include "client/gamespeed.h"
 #include "client/gameview.h"
 #include "net/crypto.h"
 #include "net/matchconfig.h"
@@ -476,6 +477,14 @@
     }
 
     bool GameView::mpStep() {
+        // A speed change goes into the message area, as the under-attack line does,
+        // for everyone in the game -- whoever changed it (the host, a key, a script).
+        if (mp_ && !inLobbyPhase()) {
+            const int speed = int(mp_->gameSpeed());
+            if (shownGameSpeed_ >= 0 && speed != shownGameSpeed_)
+                gameChat_.push_back({std::string(), "Game speed: " + ta::speedLevelText(speed - 10), 0, true});
+            shownGameSpeed_ = speed;
+        }
         // A watcher has no result of its own to leave on: its game ends when the server
         // says so (Msg::GameOver -- the match is decided with no human seated, or every
         // player has gone) and the last tick it names has been played and shown.

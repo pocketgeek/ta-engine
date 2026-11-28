@@ -2950,9 +2950,18 @@
                 std::snprintf(buf, sizeof buf, "BENCHMARKING  %d:%02d", rem / 60, rem % 60);
                 m = buf;
             }
-            float px = 3.0f;
+            // Left of the metal counter (the top bar's left end), clear of the selection
+            // panel that hangs in the bar's middle; under the bar's left end when the bar
+            // sits against the view's left edge.
+            const SDL_FRect bar = taResourceRect_;
+            float px = bar.h > 0 ? std::clamp(bar.h / 10.0f, 1.6f, 3.0f) : 3.0f;
             float tw = blockWidth(m, px), th = 7 * px;
             float bx = (winW - tw) / 2, by = 24;
+            if (bar.w > 0) {
+                bx = bar.x - tw - 22;
+                by = bar.y + (bar.h - th) / 2;
+                if (bx < 14) { bx = bar.x + 14; by = bar.y + bar.h + 12; }
+            }
             SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
             SDL_FRect bg{bx - 14, by - 8, tw + 28, th + 16};
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 150);

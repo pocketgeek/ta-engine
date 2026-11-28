@@ -960,7 +960,7 @@ namespace {
             const float tpx = std::max(1.0f, px), tw = blockWidth(tip, tpx), dh = ta::uiTextDescent(tpx);
             const float tx = std::clamp(tipAt.x + tipAt.w / 2 - tw / 2, 6.0f,
                                         std::max(6.0f, float(winW_) - tw - 6));
-            const float ty = tipAt.y - 7 * tpx - dh - 14;   // above the strip
+            const float ty = tipAt.y + tipAt.h + 14;   // below the strip (it hangs from the top bar)
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 210);
             SDL_FRect tb{tx - 5, ty - 4, tw + 10, 7 * tpx + dh + 8};
             SDL_RenderFillRectF(ren_, &tb);
@@ -1293,8 +1293,8 @@ namespace {
                 SDL_RenderFillRectF(ren_, &pb);
                 blockText("+++", r.x + (r.w - pw) / 2, r.y + 7 * bScale, px, {120, 255, 130, 255});
             }
-            // How many are queued, bottom-right.
-            if (int qc = frameQueuedCount(b->id, bt)) badge(std::to_string(qc), r, {255, 235, 140, 255});
+            // How many are queued, bottom-right -- not on the repeating one, whose +++ says it.
+            if (int qc = frameQueuedCount(b->id, bt); qc && b->repeatType != bt) badge(std::to_string(qc), r, {255, 235, 140, 255});
             if (hot) {
                 tip = bt->name;
                 if (!bt->description.empty() && bt->description != bt->name) tip += " - " + bt->description;

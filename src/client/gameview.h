@@ -5199,6 +5199,7 @@ private:
     uint32_t salt_ = 0;
     uint64_t resultStartedMs_ = 0;   // main-thread wall clock, independent of sim speed/pause
     bool watchOver_ = false;         // watchOverPublic(); main thread
+    int shownGameSpeed_ = -1;        // the speed last announced in the message area (mpStep)
     std::atomic<int> outcome_{0};   // 0 = playing, 1 = victory, -1 = defeat (worker writes, main reads)
     std::atomic<uint32_t> outcomeTick_{0};   // sim ticks played when outcome_ landed (0 = none yet)
     // TA_FAKE_DESYNC=TICK: report a wrong hash from this tick on (see reportedHash).

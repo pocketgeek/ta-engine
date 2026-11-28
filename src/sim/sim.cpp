@@ -15160,8 +15160,14 @@ void World::tickConjureHover(Unit& b, const Unit& site, bool repair) {
     if (repair) {
         if (!b.conjureHoverGoal) b.conjureHoverGoal=RetailFlightGoal{{site.x.v,0,site.z.v}};
     } else if (tickCounter_%kRetailTaBuildHoverPeriod==0) {
+        // Ours (user request): retail circles at builddistance from the site's centre
+        // (0x414570), inside a big building's footprint, so a few helpers stack over
+        // its middle. The circle clears the footprint: builddistance past its edge,
+        // plus a margin (a 6x6 plant and a Construction Aircraft: 40 -> 112 px). The
+        // work needs no distance once started (VTOL_HelpBuild never measures again).
+        const int edge=site.type ? 8*std::max(site.type->footX,site.type->footZ) : 0;
         b.conjureHoverGoal=retailTaBuildHoverGoal({b.x.v,0,b.z.v},{site.x.v,0,site.z.v},
-                                                  std::max(0,int(b.type->buildDist)));
+                                                  std::max(0,int(b.type->buildDist))+edge+24);
     } else if (!b.conjureHoverGoal) {
         RetailFlightGoal hold{{b.x.v,0,b.z.v}};
         hold.flags=0x60;
