@@ -239,6 +239,7 @@
         sounds_.setSfxVolume(s.sfxVol);
         sounds_.setVoiceLimit(s.soundVoices);
         sounds_.setEvenOut(s.evenSoundLevels);
+        emgSoundEvery_ = std::clamp(s.emgSoundEvery, 1, 10);
         unitSpeech_ = std::clamp(s.unitSpeech, 0, 10);       // Options: UNIT SPEECH
         unitChatText_ = std::clamp(s.unitChatText, 0, 10);   // Options: UNIT CHAT TEXT
         for (int i = 0; i < sounds_.channelCount(); ++i) sounds_.setChannelGain(i, s.chanGain[i]);
@@ -1926,6 +1927,8 @@
                 const ta::sim::Weapon* w = shot.wsrc;
                 if (!w || w->soundStart.empty() || shot.start <= lastFireSoundTick_) continue;
                 if (!noFog_ && !cellVisibleR(shot.x.toFloat(), shot.z.toFloat())) continue;
+                // EMG SOUNDS: the E.M.G.'s every Nth shot only (Options, audio).
+                if (w->name == "E.M.G." && emgSoundEvery_ > 1 && (emgShots_++ % uint32_t(emgSoundEvery_)) != 0) continue;
                 if (sounds_.has(w->soundStart)) sounds_.playWorld(w->soundStart, shot.x.toFloat(), shot.z.toFloat());
             }
             lastFireSoundTick_ = std::max(lastFireSoundTick_, sf.gameTick);

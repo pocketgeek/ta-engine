@@ -132,6 +132,7 @@ struct Settings {
                                    // 8..256). Retail's default is 8: the registry's
                                    // MixingBuffers, 8 when absent (TotalA.exe 0x42fe78,
                                    // stored unclamped by 0x4cf210). Owner: 32 by default.
+    int   emgSoundEvery = 1;       // E.M.G. fire sounds (Brawler, Flash, Peewee): play every Nth, 1..10
     bool  evenSoundLevels = true;  // raise quiet effects (client/soundlevel.h); off = retail
                                    // (owner: on by default)
     // TotalA.exe's unit speech and unit chat text levels (Options: the sounds page's
@@ -324,7 +325,7 @@ struct Settings {
             && a.gpuMemoryLimit == b.gpuMemoryLimit
             && a.videoDeblock == b.videoDeblock
             && a.healthBars == b.healthBars && a.statsPanel == b.statsPanel
-            && a.masterVol == b.masterVol && a.bgmVol == b.bgmVol && a.sfxVol == b.sfxVol && a.soundVoices == b.soundVoices && a.evenSoundLevels == b.evenSoundLevels
+            && a.masterVol == b.masterVol && a.bgmVol == b.bgmVol && a.sfxVol == b.sfxVol && a.soundVoices == b.soundVoices && a.emgSoundEvery == b.emgSoundEvery && a.evenSoundLevels == b.evenSoundLevels
             && a.unitSpeech == b.unitSpeech && a.unitChatText == b.unitChatText
             && a.mouseZoomSpeed == b.mouseZoomSpeed && a.edgeScrollSpeed == b.edgeScrollSpeed
             && a.edgeScroll == b.edgeScroll && a.mouseZoom == b.mouseZoom && a.cursorScale == b.cursorScale
@@ -450,6 +451,7 @@ inline Settings preferenceDefaults(const Settings& cur) {
     d.sfxVol = cur.sfxVol;
     for (int i = 0; i < 8; ++i) d.chanGain[i] = cur.chanGain[i];
     d.soundVoices = cur.soundVoices;
+    d.emgSoundEvery = cur.emgSoundEvery;
     d.evenSoundLevels = cur.evenSoundLevels;
     d.unitSpeech = cur.unitSpeech;
     d.audioDevice = cur.audioDevice;
@@ -520,6 +522,7 @@ inline Settings audioDefaults(const Settings& cur) {
     d.sfxVol = fresh.sfxVol;
     for (int i = 0; i < 8; ++i) d.chanGain[i] = fresh.chanGain[i];
     d.soundVoices = fresh.soundVoices;
+    d.emgSoundEvery = fresh.emgSoundEvery;
     d.evenSoundLevels = fresh.evenSoundLevels;
     d.unitSpeech = fresh.unitSpeech;
     d.audioDevice = fresh.audioDevice;

@@ -422,14 +422,26 @@ void OptionsScreen::buildAudio() {
     slider("SOUND EFFECTS", 0, 256, [&] { return float(s_.sfxVol); },
            [&](float v) { s_.sfxVol = int(v + 0.5f); }, [](float v) { return pctOf(v, 256); });
     // How many sound effects can play at once; past it a new sound replaces a
-    // quieter class or is not heard. 32 is retail's voice pool; 128 the default.
+    // quieter class or is not heard. Retail's default is 8 (MixingBuffers); 32 ours.
     slider("SOUND VOICES", 8, 256, [&] { return float(s_.soundVoices); },
            [&](float v) { s_.soundVoices = int(v + 0.5f); },
-           [](float v) { const int n = int(v + 0.5f); return std::to_string(n) + (n == 32 ? " (RETAIL)" : n == 128 ? " (DEFAULT)" : ""); });
+           [](float v) { const int n = int(v + 0.5f); return std::to_string(n) + (n == 8 ? " (RETAIL)" : n == 32 ? " (DEFAULT)" : ""); });
     ctls_.back().help = [] {
         return std::vector<std::string>{
             "HOW MANY SOUND EFFECTS CAN PLAY AT ONCE. WHEN ALL ARE BUSY, A NEW SOUND REPLACES A LESS IMPORTANT ONE OR IS NOT HEARD.",
-            "THE ORIGINAL GAME HAD 32. MORE LETS EVERY SOUND OF A BIG FIGHT BE HEARD."};
+            "THE ORIGINAL GAME PLAYED 8 AT ONCE. MORE LETS EVERY SOUND OF A BIG FIGHT BE HEARD."};
+    };
+    // E.M.G. (the Brawler's, the Flash's and the Peewee's rapid fire): only every Nth
+    // shot's sound plays, so a squadron does not drown the battle.
+    slider("EMG SOUNDS", 1, 10, [&] { return float(s_.emgSoundEvery); },
+           [&](float v) { s_.emgSoundEvery = std::clamp(int(v + 0.5f), 1, 10); },
+           [](float v) { const int n = std::clamp(int(v + 0.5f), 1, 10);
+                         return n == 1 ? std::string("ALL") : n == 2 ? std::string("EVERY 2ND") : n == 3 ? std::string("EVERY 3RD")
+                                       : "EVERY " + std::to_string(n) + "TH"; });
+    ctls_.back().help = [] {
+        return std::vector<std::string>{
+            "THE BRAWLER, FLASH AND PEEWEE FIRE THEIR E.M.G. VERY FAST.",
+            "PLAY ONLY EVERY 2ND TO 10TH OF THOSE SHOTS' SOUNDS, OR ALL OF THEM."};
     };
     // Raise quiet effects (some were mastered 4-12 dB under the
     // rest) toward one loudness, capped so none clips; off plays every file as retail.
