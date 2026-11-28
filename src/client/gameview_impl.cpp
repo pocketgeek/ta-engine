@@ -2704,7 +2704,9 @@
     void GameView::prepare(int winW, int winH) {
         if (initialCamera_ && !inLobbyPhase() && !spectating_ && !replayMode_) {
             const auto [x,z]=*initialCamera_;
-            float initialZoom=mouseZoomOn_ ? 1.25f : 1.0f;   // MOUSE ZOOM off: retail's 1:1
+            // Opens close in on the commander (3x of the 4x limit); MOUSE ZOOM off keeps
+            // retail's fixed 1:1 view, which prepare() holds every frame anyway.
+            float initialZoom=mouseZoomOn_ ? 3.0f : 1.0f;
             // Reproducible render profiling through the normal network path.
             // devEnv is disabled in release; ordinary starting views stay fixed.
             if (const char* zoom=ta::devEnv("TA_PROFILE_ZOOM"))
