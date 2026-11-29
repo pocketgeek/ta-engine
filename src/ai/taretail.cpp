@@ -790,8 +790,14 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
     }
 }
 
-void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const CommandSink& sink) {
+void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const CommandSink& sinkOut) {
     const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
+    // Retail's AI gives its orders through the order calls, so a builder pass 1 has just
+    // ordered has orders when pass 2 looks. Ours reach the sim after the think: without
+    // this list pass 2 saw the builder still idle and sent it to patrol the base, which
+    // replaced the Build it had just been given (most of the "can't build" sites).
+    std::vector<int> ordered;
+    auto sink = [&](const net::Command& c) { ordered.push_back(int(c.unitId)); sinkOut(c); };
     static const bool kLogB = std::getenv("TA_AILOG") != nullptr;
     if (kLogB) std::fprintf(stderr, "ai p%d t%u: builders %zu\n", player_, now, squads_[4].units.size());
     for (int id : squads_[4].units) {   // pass 1: build
@@ -915,6 +921,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
     for (int id : squads_[4].units) {   // pass 2: idle builders patrol the base
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !u->orders.empty() || !haveBase_) continue;
+        if (std::find(ordered.begin(), ordered.end(), id) != ordered.end()) continue;   // ordered in pass 1
         const float ux = u->x.toFloat(), uz = u->z.toFloat();
         const float d = std::hypot(baseX_ - ux, baseZ_ - uz);
         float px, pz;
