@@ -1106,6 +1106,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         world.player(i).books.mult = cfg.slots[i].incomeMult;  // TA: AI income x0.5/0.7/1.0 (retail)
         world.player(i).automaticGates = cfg.slots[i].automaticGates;
         world.player(i).defensiveAi = cfg.slots[i].defensiveAi;
+        world.player(i).safeNukes = cfg.slots[i].safeNukes;
     }
     // GODS DO NOT APPEAR IN MULTIPLAYER. This is a deliberate divergence, decided
     // 2026-09-16 -- do not "restore fidelity" here without asking.

@@ -2,6 +2,7 @@
 
 #include "net/lockstep.h"
 #include "sim/sim.h"
+#include "sim/taweapons.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,6 +21,15 @@ std::string lower(std::string s) {
     return s;
 }
 bool armed(const sim::UnitType& t) { return !t.weapons.empty(); }
+// A nuclear silo: a stockpile commandfire weapon (Retaliator / Silencer); an anti-nuke:
+// a stockpile interceptor (Protector / Fortitude). By their weapons, so a mod's count.
+bool nukeSilo(const sim::UnitType& t) {
+    return !t.weapons.empty() && t.weapons[0].commandFire && t.weapons[0].hasTaFlag(sim::kWStockpile) &&
+           !t.weapons[0].hasTaFlag(sim::kWInterceptor);
+}
+bool antiNuke(const sim::UnitType& t) {
+    return !t.weapons.empty() && t.weapons[0].hasTaFlag(sim::kWStockpile) && t.weapons[0].hasTaFlag(sim::kWInterceptor);
+}
 bool builds(const sim::TypeRegistry& reg, const sim::UnitType& t) { return t.isBuilder && !reg.buildable(t.id).empty(); }
 // Retail 0x488f30: a unit's net energy (negative = it makes energy).
 float energyNet(const sim::UnitType& t, float windSpeed, float tidal) {
@@ -339,6 +349,31 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     if (!t && energyShort) t = pick(Energy);
     if (!t && have[Factory] < 1 + int(mIn / 12.0f)) t = pick(Factory);
     if (t) return t;
+    // Hard / Absurd (nukes_): a strong economy adds anti-nukes -- one, two once an enemy
+    // has a silo -- and then a silo of its own. Outside the profile's limits (retail's
+    // say Limit 0) but within the same affordability test.
+    if (nukes_ && have[Factory] >= 2 && mIn >= 20.0f && eIn >= 800.0f) {
+        int mySilos = 0, myAnti = 0;
+        bool enemySilo = false;
+        for (const auto& u : world.units()) {
+            if (!u.alive() || !u.type) continue;
+            if (u.player == player_) { mySilos += nukeSilo(*u.type); myAnti += antiNuke(*u.type); }
+            else if (u.player >= 0 && u.player < world.numPlayers() && !world.allied(u.player, player_) &&
+                     nukeSilo(*u.type))
+                enemySilo = true;
+        }
+        const sim::UnitType* silo = nullptr; const sim::UnitType* anti = nullptr;
+        for (const auto& name : reg_.buildable(builder->id)) {
+            const sim::UnitType* c = reg_.find(name);
+            if (!c || lower(c->side) != lower(builder->side) || !affordable(*c)) continue;
+            const size_t i = typeIndex(c);
+            if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
+            if (nukeSilo(*c) && !silo) silo = c;
+            if (antiNuke(*c) && !anti) anti = c;
+        }
+        if (anti && myAnti < (enemySilo ? 2 : 1)) return anti;
+        if (silo && mySilos < 1) return silo;
+    }
     int total = 0;
     for (const auto& [c, s] : cand) {
         if (s <= 0) continue;
@@ -499,6 +534,19 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
             if (want >= 0 && int(u->active) != want) {
                 net::Command c; c.kind = net::Cmd::SetActive; c.player = uint8_t(player_);
                 c.unitId = id; c.targetId = want; sink(c);
+            }
+        }
+        // Hard / Absurd: keep each silo one missile and each anti-nuke two in hand
+        // (MAKENUKE / MAKEANTI, the sidebar's stockpile button), only while energy is
+        // plentiful -- a missile is 180000 energy and would stall everything else.
+        if (nukes_ && !u->underConstruction && (nukeSilo(*u->type) || antiNuke(*u->type)) &&
+            b.stored[0] >= 0.5f * std::max(1.0f, b.cap[0]) && b.income[0] > b.expense[0]) {
+            const int want = antiNuke(*u->type) ? 2 : 1;
+            if (int(u->stock[0]) + world.queuedStock(*u, 0) < want) {
+                net::Command c; c.kind = net::Cmd::Train; c.player = uint8_t(player_); c.unitId = id;
+                std::strncpy(c.type, antiNuke(*u->type) ? "MAKEANTI" : "MAKENUKE", sizeof c.type - 1);
+                c.targetId = 1;
+                sink(c);
             }
         }
         if (builds(reg_, *u->type) && u->buildQueue.empty()) {

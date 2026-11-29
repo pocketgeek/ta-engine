@@ -595,6 +595,28 @@
     void GameView::replayTickOnce() {
 #ifndef NDEBUG
         if (situation_.armed()) situation_.observe(uint32_t(replayTick_), world_, replayBundles_);
+        // TA_CENSUS=<path>: once an in-game minute, each player's live units by type,
+        // income, storage, kills and losses (debug builds; for reading AI-only games).
+        if (static FILE* census = [] { const char* p = ta::devEnv("TA_CENSUS"); return p ? std::fopen(p, "w") : nullptr; }();
+            census && replayTick_ % 1800 == 0) {
+            const int np = world_.numPlayers();
+            std::vector<std::map<std::string, int>> types(size_t(std::max(0, np)));
+            for (const auto& u : world_.units())
+                if (u.alive() && u.type && u.player >= 0 && u.player < np)
+                    ++types[size_t(u.player)][u.type->id + (u.underConstruction ? "*" : "")];
+            for (int p = 0; p < np; ++p) {
+                const auto& pl = world_.player(p);
+                int n = 0;
+                for (const auto& [id, c] : types[size_t(p)]) n += c;
+                std::fprintf(census, "min=%d p=%d n=%d mi=%.1f ei=%.0f ms=%.0f/%.0f es=%.0f/%.0f k=%d l=%d out=%d |",
+                             int(replayTick_ / 1800), p, n, pl.books.income[1], pl.books.income[0],
+                             pl.books.stored[1], pl.books.cap[1], pl.books.stored[0], pl.books.cap[0],
+                             pl.kills, pl.losses, int(pl.defeated));
+                for (const auto& [id, c] : types[size_t(p)]) std::fprintf(census, " %s:%d", id.c_str(), c);
+                std::fprintf(census, "\n");
+            }
+            std::fflush(census);
+        }
 #endif
         const auto& bd = replayBundles_[replayTick_];
         for (const auto& c : bd.cmds) apply(c);

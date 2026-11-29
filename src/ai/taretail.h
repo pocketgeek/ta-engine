@@ -35,6 +35,10 @@ public:
     // retail brain -- an opening, needs before wants, nothing it cannot pay for,
     // no retries of types it found no site for, constructors from its factories.
     void setSmart(bool on) { smart_ = on; }
+    // Engine Hard / Absurd: the smart pick may build nuclear silos and anti-nukes (the
+    // profiles' Limit 0 aside) and keeps them stocked; their launches are the sim's
+    // (Player::safeNukes: never onto its own side).
+    void setNukes(bool on) { nukes_ = on; }
     int difficulty() const { return difficulty_; }
     bool aggressive() const { return aggressive_; }
     void tick(const ta::sim::World& world, uint32_t now, const CommandSink& sink);
@@ -97,6 +101,7 @@ private:
     bool aggressive_ = true;
     bool campaign_ = false;
     bool smart_ = false;
+    bool nukes_ = false;
     uint32_t now_ = 0;
     std::vector<uint32_t> noSiteUntil_;   // smart: a type found no site; not tried again until then
 };

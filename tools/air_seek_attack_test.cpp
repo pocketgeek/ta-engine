@@ -163,7 +163,12 @@ int main(int argc,char** argv) {
             check(fire.hops>=2 && fire.points>=3,"it hops round the point",what);
             check(fire.farthest<fire.radius+400 && fire.nearest<fire.radius,"it orbits at range + 160",what);
             check(!fire.landedSeeking,"it keeps flying",what);
-            check(fire.attacksNew,"on Fire At Will it attacks a new enemy at the point",what);
+            // The picker gates every candidate on slot 0's reach (TotalA.exe 0x49abb0
+            // (unit, cand, 0)): a flyer whose slot 0 is a waterweapon (armseap's torpedo)
+            // takes no new target over this land map, nor does its idle scan.
+            const bool landBlind=type.weapons[0].waterWeapon;
+            if (landBlind) check(!fire.attacksNew,"slot 0 a torpedo: no new land target at the point",what);
+            else check(fire.attacksNew,"on Fire At Will it attacks a new enemy at the point",what);
             // The attack's own slot (slot 0, as Attack_Chase gives it) must reach a
             // land target for the Return Fire / Hold Fire kills: a TA seaplane's slots
             // 0 and 1 are torpedoes (waterweapon=1) and its slot 2 is automatic, which
@@ -185,7 +190,8 @@ int main(int argc,char** argv) {
             check(queued.killed && !queued.seek,"behind a queued order no seek follows",what);
             // An idle flyer's own auto attack sits on its default mission.
             const Run idle=run(registry,type,ground,2,Setup::Idle,600,-1);
-            check(idle.killed && !idle.seek,"an idle flyer's auto attack ends without a seek",what);
+            if (landBlind) check(!idle.killed && !idle.seek,"slot 0 a torpedo: an idle one takes no land target",what);
+            else check(idle.killed && !idle.seek,"an idle flyer's auto attack ends without a seek",what);
         }
         check(tested>=3,"enough flyers made a kill",balance);
         // AirToAir: a flyer killing a flyer seeks round the target's last point

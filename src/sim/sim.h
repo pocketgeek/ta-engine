@@ -2130,6 +2130,10 @@ void blockFootprint(NavGrid& nav, const UnitType& t, float x, float z, bool bloc
 struct Player {
     bool automaticGates=false; // normal AI capability; human gates remain manually controlled
     bool defensiveAi = false; // Passive AI defends in place from the moment units spawn
+    // The engine's AI levels (not the RETAIL ones): an auto-fired stockpile nuke takes
+    // only a target whose blast, with a margin, reaches none of its side (engine
+    // feature; retail's AI fires at any target, docs/retail-weapon-scripts.md 8.2).
+    bool safeNukes = false;
     // A campaign mission's brainless Player%i (villagers, wildlife, props: the
     // .ota's "passive" control word, or no "strategic"), whom missions put on the
     // human's team. Shares no sight and no explored cells with anyone, even when
@@ -3417,6 +3421,10 @@ public:
     // The stock a unit's BuildWeapon missions on `slot` still have to build
     // (0x439d80: the queued count the build button shows after the stock).
     int queuedStock(const Unit& u, int slot) const;
+    // Player::safeNukes' test: no unit of the shooter's side (its own or an ally's)
+    // within the weapon's blast radius plus 160 px of the target.
+    bool nukeTargetSafe(const Unit& shooter, const Unit& target, const Weapon& w) const;
+    bool safeNukeRule(const Unit& shooter, const Weapon& w) const;
     // Queue a self-destruct (SetMission "d", SelfDestructFG): when it comes up
     // the unit dies as a Ctrl+D countdown ends, with no wreck and no credit.
     void orderSelfDestruct(int unitId, bool queue);

@@ -39,6 +39,7 @@ struct MatchSlot {
     float incomeMult = 1.0f; // per-player production multiplier (TA AI difficulty); PlayerBooks::mult
     bool automaticGates = false;
     bool defensiveAi = false; // Defensive AI uses a non-pursuing default stance from birth
+    bool safeNukes = false;   // the engine's (smart) AI: its nukes never fall on its own side
 };
 
 // Start Locations (net::GameOptions::randomStarts, read through normalizeStartMode).

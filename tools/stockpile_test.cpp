@@ -247,6 +247,32 @@ int main(int argc,char** argv) {
         }
     }
 
+    // The engine's AI levels (Player::safeNukes): an AI silo's auto-fired nuke takes
+    // only a target whose blast (areaofeffect + 160 px) reaches none of its side.
+    // The sweep sees the target on radar through a Targeting Facility (0x40ad80).
+    {
+        const UnitType* solar=registry.find("armsolar");
+        const UnitType* rad=registry.find("armrad");
+        const UnitType* targ=registry.find("armtarg");
+        auto launches=[&](bool safe,bool ownNear) {
+            World w;setup(w,registry);
+            w.player(0).automaticGates=true;
+            w.player(0).safeNukes=safe;
+            const int s=w.spawn(silo,600,600,0.f,0);
+            w.spawn(rad,1200,1200,0.f,0);
+            w.spawn(targ,600,1200,0.f,0);
+            w.spawn(solar,2200,2000,0.f,1);
+            if (ownNear) w.spawn(solar,2300,2000,0.f,0);
+            w.unit(s)->stock[0]=1;w.unit(s)->fireState=2;
+            bool fired=false;
+            for (int t=0;t<900 && !fired;++t) { w.tick(kTick);fired=nukeShot(w,s)!=nullptr; }
+            return fired;
+        };
+        check(launches(true,false),"safe nukes: an AI silo launches at an enemy far from its own side");
+        check(!launches(true,true),"safe nukes: never at one with its own unit inside the blast");
+        check(launches(false,true),"without the rule (RETAIL levels) it launches there, as retail does");
+    }
+
     std::printf("%s (%d failure%s)\n",failures?"FAILED":"OK",failures,failures==1?"":"s");
     return failures?1:0;
 }

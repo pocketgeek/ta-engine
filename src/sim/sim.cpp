@@ -6526,6 +6526,22 @@ void World::tickAutoAirRepair(Unit& u) {
     if (const int pad=airPadPick(u)) { u.autoRepairLock=true; pushAirPadLanding(u,pad); }
 }
 
+bool World::safeNukeRule(const Unit& shooter, const Weapon& w) const {
+    return w.commandFire && w.hasTaFlag(kWStockpile) && validUnitOwner(shooter.player) &&
+           shooter.player < int(players_.size()) && players_[size_t(shooter.player)].safeNukes;
+}
+
+bool World::nukeTargetSafe(const Unit& shooter, const Unit& target, const Weapon& w) const {
+    const int64_t r = int64_t(std::max<int32_t>(0, w.aoe)) + 160;
+    for (const auto& o : units_) {
+        if (!o.alive() || !o.type || !validUnitOwner(o.player)) continue;
+        if (o.player != shooter.player && !allied(o.player, shooter.player)) continue;
+        const int64_t dx = o.x.floorInt() - target.x.floorInt(), dz = o.z.floorInt() - target.z.floorInt();
+        if (dx * dx + dz * dz <= r * r) return false;
+    }
+    return true;
+}
+
 void World::stop(int unitId) {
     Unit* u = unit(unitId);
     if (!u) return;
@@ -8238,6 +8254,7 @@ int World::retailSelectTarget(Unit& u,int slot,bool sweep) {
         if (!u.type->kamikaze && !(eff>0 && taWeaponReach(u,t,slot) && slotInRange(u,t,slot)))
             continue;   // 52ad60
         if (categoryMatch(u.type->noTargetCats,*t.type)) continue;
+        if (safeNukeRule(u,w) && !nukeTargetSafe(u,t,w)) continue;   // engine feature: safeNukes
         // 4128e1..4128ff, 412905..41292c: a paralyzer (damage type 4, WeaponType
         // +0xc8 & 0xf) skips a type with immunetoparalyzer (UnitDef +0x260 bit
         // 26) and a unit already paralyzed (+0x114 & 0x10).
@@ -8554,6 +8571,8 @@ void World::tickSlotWeapons(Unit& u) {
         const Weapon& w=u.type->weapons[size_t(s)];
         if (u.reloads[size_t(s)]>0) continue;
         if (facing && std::abs(bamDiff(desired,u.heading))>std::max(512,int(uint16_t(w.aimTol)))) continue;
+        // safeNukes: a target whose blast would now reach the shooter's side is let go.
+        if (safeNukeRule(u,w) && !nukeTargetSafe(u,*t,w)) { dropSlotTarget(u,s);continue; }
         fire(u,*t,s);
     }
     if (!aiming) { u.faceRequest=-1;return; }
@@ -22304,7 +22323,8 @@ uint64_t World::stateHash() const {
     // so the hash keeps its shape.
     mix(uint64_t(0));
     for (const auto& t : players_) {
-        mix(uint32_t(t.automaticGates) | (uint32_t(t.defensiveAi)<<1) | (uint32_t(t.passiveNeutral)<<2));
+        mix(uint32_t(t.automaticGates) | (uint32_t(t.defensiveAi)<<1) | (uint32_t(t.passiveNeutral)<<2) |
+            (uint32_t(t.safeNukes)<<3));
         if (t.shareResources) { mix(0x5348415245544100ull); mix(t.shareResources); }
         if (t.books.shareThreshold[0] != 0 || t.books.shareThreshold[1] != 0) {
             mix(0x5348415245544852ull); mixf(t.books.shareThreshold[0]); mixf(t.books.shareThreshold[1]);
