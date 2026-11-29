@@ -85,6 +85,8 @@ private:
     float baseX_ = 0, baseZ_ = 0;
     bool haveBase_ = false;
     float R_ = 0;
+    // Smart: each type's own site radius (findSite's R_ while that type is searched).
+    std::vector<float> typeR_;
     int buildCapable_ = 0;
     std::vector<std::array<int, 3>> oreSpots_;   // cell x, cell z, metal
     bool oreBuilt_ = false;

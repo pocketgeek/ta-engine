@@ -274,7 +274,13 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     // the first is still a frame.
     int have[6] = {0, 0, 0, 0, 0, 0};
     for (const auto& u : world.units())
-        if (u.alive() && u.type && u.player == player_) ++have[kindOf(*u.type)];
+        if (u.alive() && u.type && u.player == player_) {
+            ++have[kindOf(*u.type)];
+            // And what its builders are already on their way to build: four builders
+            // each choosing "another factory" in one think all went off to build one.
+            for (const auto& o : u.orders)
+                if (o.buildType && !(u.buildSiteId && &o == &u.orders.front())) ++have[kindOf(*o.buildType)];
+        }
     auto affordable = [&](const sim::UnitType& t) {
         const float needM = std::max(0.0f, t.buildCostMetal - mSt), needE = std::max(0.0f, t.buildCostEnergy - eSt);
         return needM <= 40.0f * std::max(0.3f, mIn) && needE <= 40.0f * std::max(5.0f, eIn);
@@ -319,10 +325,12 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         return best;
     };
     const bool metalShort = (mSt < 0.25f * mCap && mIn <= mEx + 0.5f) || mIn < 3.0f;
+    // Both stores nearly full: the income is not being spent -- more build power.
+    const bool overflowing = mSt > 0.8f * mCap && eSt > 0.8f * eCap;
     const bool energyShort = (eSt < 0.25f * eCap && eIn <= eEx + 5.0f) || eIn < 30.0f;
     const sim::UnitType* t = nullptr;
     if (factory) {
-        const int wantBuilders = std::clamp(2 + int(mIn / 6.0f), 2, 8);
+        const int wantBuilders = std::clamp(2 + int(mIn / 6.0f) + (overflowing ? 2 : 0), 2, 10);
         if (have[Builder] < wantBuilders) t = pick(Builder);
         if (!t) {   // the army: retail's weighted pick over what it can afford, no economy kinds
             int total = 0;
@@ -348,6 +356,7 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     if (!t && metalShort && !energyShort && eSt > 0.5f * eCap) t = pick(Maker);
     if (!t && energyShort) t = pick(Energy);
     if (!t && have[Factory] < 1 + int(mIn / 12.0f)) t = pick(Factory);
+    if (!t && overflowing && have[Factory] < 2 + int(mIn / 8.0f)) t = pick(Factory);
     if (t) return t;
     // Hard / Absurd (nukes_): a strong economy adds anti-nukes -- one, two once an enemy
     // has a silo -- and then a silo of its own. Outside the profile's limits (retail's
@@ -579,11 +588,19 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         static const bool kLog = std::getenv("TA_AILOG") != nullptr;
         if (!t) { if (kLog) std::fprintf(stderr, "ai p%d t%u: %s chose nothing\n", player_, now, u->type->id.c_str()); continue; }
         float sx = 0, sz = 0;
+        // Smart: the search radius is the type's own, so a shipyard looking for water
+        // far off widens on its own while what is built near the base keeps it small.
+        const size_t ti = typeIndex(t);
+        if (smart_) {
+            if (typeR_.size() < types_.size()) typeR_.resize(types_.size(), 0.0f);
+            if (ti < typeR_.size()) R_ = typeR_[ti];
+        }
         bool sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), t, sx, sz);
         // Smart: the site search widens each call (R_ grows 160 px); a big building
         // gets a few widenings now rather than one a think.
         for (int more = 0; smart_ && !sited && more < 4; ++more)
             sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), t, sx, sz);
+        if (smart_ && ti < typeR_.size()) typeR_[ti] = R_;
         if (!sited) {
             if (kLog) std::fprintf(stderr, "ai p%d t%u: no site for %s (R %.0f)\n", player_, now, t->id.c_str(), R_);
             // Smart: not that type again for a minute (an underwater extractor on dry land).
@@ -591,6 +608,10 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             continue;
         }
         if (kLog) std::fprintf(stderr, "ai p%d t%u: %s builds %s at %.0f,%.0f\n", player_, now, u->type->id.c_str(), t->id.c_str(), sx, sz);
+        // Smart: the radius steps back after a site is found. Retail's only grows (0x40bfe0,
+        // 160 px a call); with the smart search's extra calls it reached the map's size
+        // in minutes and sent builders across the map while the stores sat full.
+        if (smart_ && ti < typeR_.size()) typeR_[ti] = R_ = std::max(480.0f, R_ - 480.0f);
         if (u->type->commander && haveBase_ &&
             std::hypot(baseX_ - sx, baseZ_ - sz) > ((W - 32) + (H - 128)) / 3) continue;
         net::Command c; c.kind = net::Cmd::Build; c.player = uint8_t(player_); c.unitId = id;
