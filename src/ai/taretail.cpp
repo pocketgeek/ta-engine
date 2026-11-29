@@ -909,6 +909,25 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
         for (size_t i = lo; i < hi; ++i) {
             const sim::Unit* u = world.unit(ms[i].id);
             if (!u) continue;
+            // A unit that cannot hit the band's target where it stands (a submarine and a
+            // tank on the shore) takes the nearest enemy it can hit, or none.
+            int mine = target;
+            if (!world.canHitNow(*u, *t)) {
+                mine = 0;
+                double bd = 1e30;
+                for (const auto& o : world.units()) {
+                    if (!o.alive() || !o.type || o.player < 0 || o.player >= world.numPlayers()) continue;
+                    if (o.player == player_ || world.allied(o.player, player_) || !world.canHitNow(*u, o)) continue;
+                    const double dx = o.x.toFloat() - u->x.toFloat(), dz = o.z.toFloat() - u->z.toFloat(), d = dx * dx + dz * dz;
+                    if (d < bd) { bd = d; mine = o.id; }
+                }
+                if (!mine) continue;
+                if (attackingTarget(world, *u, player_) == mine) continue;
+                net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = mine;
+                sink(c);
+                strikeGiven_[ms[i].id] = mine;
+                continue;
+            }
             if (onlyLost) {   // only a unit whose given target is gone
                 const auto it = strikeGiven_.find(ms[i].id);
                 if (it == strikeGiven_.end()) continue;

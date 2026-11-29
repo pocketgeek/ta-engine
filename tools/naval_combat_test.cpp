@@ -357,6 +357,30 @@ int main(int argc,char**argv) {
     ta::sim::UnitType boat;boat.domain=ta::sim::UnitType::Domain::Water;
     check(!w.nav().losBetween(200,200,600,200),"ground-only sight across deep water is unchanged");
     check(!w.nav().walkable(20,20) && w.navFor(&boat).walkable(20,20),"ground and boat movement grids are unchanged");
+    // World::canHitNow (the AI's target choice): TotalA.exe 0x49abb0's water rule on
+    // top of canAttackTarget -- a submarine cannot hit a Punisher on the shore or a
+    // Scrubber hovercraft, an Enforcer ship it can; a land tank cannot hit a submarine.
+    {
+        ta::sim::TypeRegistry registry;ta::sim::setupRegistry(registry,vfs);
+        ta::sim::World w;
+        std::vector<uint8_t> heights(512*256,10);
+        for (int z=0;z<256;++z) for (int x=256;x<512;++x) heights[size_t(z)*512+x]=70;
+        w.setTerrain(heights,512,256,64);w.buildNavClasses(registry);
+        const int sub=w.spawn(registry.find("armsub"),2000,1800,0,0);
+        const int gun=w.spawn(registry.find("corpun"),4600,1800,0,1);
+        const int ship=w.spawn(registry.find("corroy"),2400,1800,0,1);
+        const int hover=w.spawn(registry.find("corsh"),2400,2200,0,1);
+        const int tank=w.spawn(registry.find("corraid"),4400,1600,0,1);
+        for (int t=0;t<5;++t) w.tick(1.f/30);
+        auto expect=[&](bool ok,const char* what) {
+            ++cases;if (!ok) ++failures;
+            std::printf("[%s] %s\n",ok?"PASS":"FAIL",what);
+        };
+        expect(!w.canHitNow(*w.unit(sub),*w.unit(gun)),"a submarine cannot hit a land structure");
+        expect(w.canHitNow(*w.unit(sub),*w.unit(ship)),"a submarine can hit a ship");
+        expect(!w.canHitNow(*w.unit(sub),*w.unit(hover)),"a submarine cannot hit a hovercraft over the water");
+        expect(!w.canHitNow(*w.unit(tank),*w.unit(sub)),"a land tank cannot hit a submerged submarine");
+    }
     std::printf("naval combat: %d cases, %d failures\n",cases,failures);
     return failures?1:0;
 }

@@ -8611,6 +8611,25 @@ void World::tickSlotWeapons(Unit& u) {
 //    arc to the target (0x49a890 = 0x8000, 0x49ad28..0x49ad7b).
 //  - then the horizontal deltas' squares, high dwords summed, against the
 //    range squared, inclusive (0x49ac47..0x49acac, 0x49ad7e..0x49ade5).
+bool World::canHitNow(const Unit& e,const Unit& t) const {
+    if (!e.type || !t.type) return false;
+    const int sea=int(uint8_t(seaLevel_));
+    const auto y=[](const Unit& v) { return (v.type->canFly ? v.flightY : v.groundY).v; };
+    const auto height=[&](const Unit& v) { return int32_t(int16_t(uint32_t(y(v))>>16)); };
+    const auto model=[](const Unit& v) { return int32_t(int16_t(uint32_t(v.type->modelTop)>>16)); };
+    for (const Weapon& w : e.type->weapons) {
+        if (!weaponServes(e,w,t)) continue;
+        if (w.waterWeapon) {   // 0x49abd7..0x49ac44
+            if (!t.type->floater && height(t)>sea) continue;
+            if (t.type->canHover && height(t)+(model(t)>>1)>sea) continue;
+        } else {               // 0x49acaf..0x49ad04
+            if (height(e)+model(e)<=sea || height(t)+model(t)<=sea) continue;
+        }
+        return true;
+    }
+    return false;
+}
+
 bool World::taWeaponReach(const Unit& e,const Unit& t,int slot) const {
     if (!e.type || !t.type || slot<0 || slot>=int(e.type->weapons.size())) return false;
     const Weapon& w=e.type->weapons[size_t(slot)];

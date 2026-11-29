@@ -2506,6 +2506,12 @@ public:
     // output it is) is no target of its own -- the target pickers skip it and an
     // attack order on it goes to the factory. Returns that factory, else null.
     const Unit* factoryOutputOf(const Unit& t) const;
+    // Whether some weapon of `from` could hit `t` where it is now, range aside:
+    // canAttackTarget's tests plus TotalA.exe 0x49abb0's water rule (a waterweapon
+    // only at a target at or under the sea, or a floater; no other weapon from or at a
+    // submerged body). For the AI's target choice: a submarine is no use against a
+    // tank on the shore.
+    bool canHitNow(const Unit& from, const Unit& t) const;
     // Cosmetic emotes. A positive ID targets one owned living unit; callers
     // resolve empty-selection monarch fallback. ID 0 queries the latest trigger kind. The viewer owns real-time duration.
     void startDisco(int player, int unitId, bool append = false);
