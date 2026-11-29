@@ -1,8 +1,9 @@
 #pragma once
 
 // Procedurally-drawn application icons (original art -- no game assets). Each
-// app gets a cohesive rounded-badge emblem: a crown for the client, a compass
-// rose for the map editor, a signal keep for the server. Rendered SDL-free to
+// app gets a cohesive rounded-badge emblem: an armoured war-machine plate with a
+// plasma core for the client, a compass rose for the map editor, a radar dish for
+// the server. Rendered SDL-free to
 // an RGBA8888 buffer (R,G,B,A byte order, i.e. SDL_PIXELFORMAT_RGBA32) so the
 // client/editor can wrap it in an SDL_Surface for SDL_SetWindowIcon and the
 // packaging tool can write it out as a PNG.

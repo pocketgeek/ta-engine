@@ -106,32 +106,47 @@ struct Canvas {
     }
 };
 
-void drawCrown(Canvas& c, float S) {
-    const Col gold = hex(0xEAC24C), goldHi = hex(0xFFE9A6), goldSh = hex(0xB6862A);
-    const Col ruby = hex(0xE0524F), sapph = hex(0x4C86D6);
-    float cx = S / 2;
-    float bandY0 = S * 0.60f, bandY1 = S * 0.70f;
-    float lx = S * 0.26f, rx = S * 0.74f;
-    // Five-point crown silhouette: outer-mid-CENTER-mid-outer, valleys between.
-    float topY = S * 0.30f, midY = S * 0.40f, valY = S * 0.52f;
-    c.poly({{lx, bandY0}, {lx, S * 0.44f}, {S * 0.34f, valY}, {S * 0.42f, midY},
-            {cx, valY}, {S * 0.58f, midY}, {S * 0.66f, valY}, {rx, S * 0.44f},
-            {rx, bandY0}}, gold);
-    // Re-cap the three tips a touch taller + a highlight down their left edges.
-    c.poly({{S * 0.42f, midY}, {cx, topY}, {S * 0.58f, midY}, {cx, valY}}, gold);
-    c.poly({{lx, S * 0.44f}, {S * 0.30f, midY}, {S * 0.34f, valY}}, gold);
-    c.poly({{rx, S * 0.44f}, {S * 0.70f, midY}, {S * 0.66f, valY}}, gold);
-    // Band + rim shading.
-    c.rect(lx, bandY0, rx, bandY1, gold);
-    c.rect(lx, bandY1 - S * 0.012f, rx, bandY1, goldSh);
-    c.rect(lx, bandY0, rx, bandY0 + S * 0.012f, goldHi);
-    // Jewels: tips + band.
-    c.disk(cx, topY + S * 0.015f, S * 0.028f, sapph);
-    c.disk(S * 0.30f, midY + S * 0.01f, S * 0.022f, ruby);
-    c.disk(S * 0.70f, midY + S * 0.01f, S * 0.022f, ruby);
-    c.disk(cx, (bandY0 + bandY1) / 2, S * 0.03f, ruby);
-    c.disk(S * 0.37f, (bandY0 + bandY1) / 2, S * 0.02f, sapph);
-    c.disk(S * 0.63f, (bandY0 + bandY1) / 2, S * 0.02f, sapph);
+// Client: an armoured octagonal plate, amber targeting brackets and a glowing plasma
+// core -- a war-machine emblem of our own (no game insignia).
+void drawWarMachine(Canvas& c, float S) {
+    const Col steelHi = hex(0xC3CCD6), steel = hex(0x8C98A6), steelSh = hex(0x5A6573), rim = hex(0x262C34);
+    const Col amber = hex(0xF2A23A), core = hex(0x0C1A12);
+    const float cx = S / 2, cy = S / 2;
+    auto octagon = [&](float r) {
+        std::vector<std::array<float, 2>> p;
+        for (int k = 0; k < 8; ++k) {
+            const float a = 0.3926991f + float(k) * 0.7853982f;
+            p.push_back({cx + r * std::cos(a), cy - r * std::sin(a)});
+        }
+        return p;
+    };
+    c.poly(octagon(S * 0.33f), steelSh);
+    // Light from the top left: the upper-left half of the plate brighter.
+    {
+        auto o = octagon(S * 0.33f);
+        c.poly({o[1], o[2], o[3], o[4], o[5]}, steel);
+        c.poly({o[2], o[3], o[4]}, steelHi);
+    }
+    c.poly(octagon(S * 0.255f), rim);
+    // Rivets on the rim.
+    for (int k = 0; k < 4; ++k) {
+        const float a = 0.7853982f + float(k) * 1.5707963f;
+        c.disk(cx + S * 0.29f * std::cos(a), cy - S * 0.29f * std::sin(a), S * 0.018f, rim);
+    }
+    // Targeting brackets round the core.
+    const float b = S * 0.17f, len = S * 0.07f, th = S * 0.026f;
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sy = -1; sy <= 1; sy += 2) {
+            const float x = cx + float(sx) * b, y = cy + float(sy) * b;
+            c.rect(std::min(x, x - float(sx) * len), std::min(y, y + float(sy) * 0) - th / 2,
+                   std::max(x, x - float(sx) * len), y + th / 2, amber);
+            c.rect(x - th / 2, std::min(y, y - float(sy) * len), x + th / 2, std::max(y, y - float(sy) * len), amber);
+        }
+    // The plasma core: dark well, green glow, white-hot centre.
+    c.disk(cx, cy, S * 0.115f, core);
+    c.disk(cx, cy, S * 0.10f, hex(0x2FBF5A, 0.55f));
+    c.disk(cx, cy, S * 0.075f, hex(0x5CF08A));
+    c.disk(cx, cy, S * 0.04f, hex(0xDFFFE8));
 }
 
 void drawCompass(Canvas& c, float S) {
@@ -158,25 +173,28 @@ void drawCompass(Canvas& c, float S) {
     c.disk(cx, cy, S * 0.022f, dark);
 }
 
-void drawKeep(Canvas& c, float S) {
-    const Col stone = hex(0xBFC7D0), stoneSh = hex(0x8A96A2), door = hex(0x39424C);
-    const Col amber = hex(0xF4B048);
-    float bx0 = S * 0.30f, bx1 = S * 0.56f, by0 = S * 0.36f, by1 = S * 0.74f;
-    c.rect(bx0, by0, bx1, by1, stone);
-    c.rect(bx1 - (bx1 - bx0) * 0.34f, by0, bx1, by1, stoneSh);   // right-side shadow
-    // Battlements: three merlons with two gaps.
-    float mw = (bx1 - bx0) / 5.0f, mt = by0 - S * 0.05f;
-    for (int i = 0; i < 3; ++i)
-        c.rect(bx0 + i * 2 * mw, mt, bx0 + i * 2 * mw + mw, by0 + S * 0.005f, i < 2 ? stone : stoneSh);
-    // Arched door.
-    float dcx = (bx0 + bx1) / 2, dw = (bx1 - bx0) * 0.32f;
-    c.rect(dcx - dw / 2, by1 - S * 0.16f, dcx + dw / 2, by1, door);
-    c.disk(dcx, by1 - S * 0.16f, dw / 2, door);
-    // Broadcast: three amber arcs radiating from the tower top-right.
-    float sx = bx1 - S * 0.01f, sy = by0 - S * 0.005f;
+// Server: a radar dish on a mast sending green signal arcs.
+void drawRadar(Canvas& c, float S) {
+    const Col steelHi = hex(0xD0D8E0), steel = hex(0x9AA6B3), steelSh = hex(0x5E6977), dark = hex(0x2A313A);
+    const Col green = hex(0x5CF08A);
+    // Base and mast.
+    c.poly({{S * 0.34f, S * 0.80f}, {S * 0.66f, S * 0.80f}, {S * 0.60f, S * 0.72f}, {S * 0.40f, S * 0.72f}}, steelSh);
+    c.rect(S * 0.47f, S * 0.46f, S * 0.53f, S * 0.73f, steel);
+    c.rect(S * 0.50f, S * 0.46f, S * 0.53f, S * 0.73f, steelSh);
+    // The dish: a bowl opening up and to the right (its lower-left half), shaded inside.
+    const float dx = S * 0.45f, dy = S * 0.45f, R = S * 0.20f;
+    c.arc(dx, dy, 0, R, 3.927f, 6.2831853f, steel);
+    c.arc(dx, dy, 0, R, 0.0f, 0.7854f, steel);
+    c.arc(dx, dy, 0, R * 0.80f, 3.927f, 6.2831853f, steelHi);
+    c.arc(dx, dy, 0, R * 0.80f, 0.0f, 0.7854f, steelHi);
+    c.disk(dx, dy, S * 0.03f, dark);
+    // Feed arm to the horn, and the signal from it.
+    const float hx = S * 0.58f, hy = S * 0.33f;
+    c.poly({{dx - S * 0.012f, dy}, {dx + S * 0.012f, dy + S * 0.012f}, {hx + S * 0.01f, hy + S * 0.01f}, {hx - S * 0.01f, hy - S * 0.01f}}, steelSh);
+    c.disk(hx, hy, S * 0.03f, green);
     for (int k = 1; k <= 3; ++k)
-        c.arc(sx, sy, S * 0.09f * k - S * 0.02f, S * 0.09f * k, -1.15f, 0.35f, amber);
-    c.disk(sx, sy, S * 0.028f, amber);
+        c.arc(hx, hy, S * 0.048f * float(k) + S * 0.008f, S * 0.048f * float(k) + S * 0.03f, -0.35f + 6.2831853f, 6.2831853f, green),
+        c.arc(hx, hy, S * 0.048f * float(k) + S * 0.008f, S * 0.048f * float(k) + S * 0.03f, 0.0f, 1.25f, green);
 }
 
 } // namespace
@@ -190,16 +208,16 @@ std::vector<uint8_t> render(Kind kind, int size) {
     // Cohesive badge, per-app palette.
     switch (kind) {
         case Kind::Client:
-            c.badge(S * 0.06f, S * 0.22f, hex(0x3C2C74), hex(0x1A1140), hex(0x0C0824), S * 0.02f);
-            drawCrown(c, S);
+            c.badge(S * 0.06f, S * 0.22f, hex(0x3A4450), hex(0x151A21), hex(0x07090C), S * 0.02f);
+            drawWarMachine(c, S);
             break;
         case Kind::Cartographer:
             c.badge(S * 0.06f, S * 0.22f, hex(0x1E706A), hex(0x0C3B38), hex(0x05201E), S * 0.02f);
             drawCompass(c, S);
             break;
         case Kind::Server:
-            c.badge(S * 0.06f, S * 0.22f, hex(0x5C6672), hex(0x2A3038), hex(0x12161C), S * 0.02f);
-            drawKeep(c, S);
+            c.badge(S * 0.06f, S * 0.22f, hex(0x2E3A46), hex(0x10161D), hex(0x06090C), S * 0.02f);
+            drawRadar(c, S);
             break;
     }
 
