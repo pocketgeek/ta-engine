@@ -39,8 +39,9 @@ inline bool g_deblock = false;
 inline void setDeblock(bool on) { g_deblock = on; }
 
 // Deblock an RGBA32 frame in place. `strength` 1..3 widens the "this is an artifact"
-// window; 0 disables. Block size is 8, Bink's transform size.
-inline void deblock(std::vector<uint8_t>& px, int w, int h, int strength) {
+// window; 0 disables. `block` is the codec's block size: 8 for Bink's transform, 4 for
+// Smacker (TA's own movies, Data/*.zrb), whose frames code 4x4 blocks.
+inline void deblock(std::vector<uint8_t>& px, int w, int h, int strength, int block = 8) {
     if (strength <= 0 || w < 4 || h < 4) return;
     if (px.size() < size_t(w) * size_t(h) * 4) return;
     const int alpha = 6 * strength;   // largest step still considered an artifact
@@ -62,10 +63,10 @@ inline void deblock(std::vector<uint8_t>& px, int w, int h, int strength) {
             q0[k] = uint8_t((b + 2 * c + d + 2) / 4);
         }
     };
-    for (int x = 8; x + 1 < w; x += 8)              // vertical seams
+    for (int x = block; x + 1 < w; x += block)      // vertical seams
         for (int y = 0; y < h; ++y)
             filterLine(at(x - 2, y), at(x - 1, y), at(x, y), at(x + 1, y));
-    for (int y = 8; y + 1 < h; y += 8)              // horizontal seams
+    for (int y = block; y + 1 < h; y += block)      // horizontal seams
         for (int x = 0; x < w; ++x)
             filterLine(at(x, y - 2), at(x, y - 1), at(x, y), at(x, y + 1));
 }

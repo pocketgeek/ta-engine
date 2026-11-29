@@ -788,14 +788,14 @@ void OptionsScreen::build(int channels) {
     ctls_.back().help = [&] {
         const char* lines[] = {
             "OFF: NOTHING IS SMOOTHED, AS IN THE ORIGINAL GAME.",
-            "UNITS: SMOOTHS UNIT TEXTURES AND UNIT SHADOWS (THE ORIGINAL GAME'S BILINEAR FILTER).",
+            "UNITS: SMOOTHS UNIT TEXTURES AND UNIT SHADOWS.",
             "EVERYTHING: UNITS, PLUS TERRAIN, TREES, ROCKS AND EFFECTS ONCE ZOOMED IN PAST 1.5X."};
         std::vector<std::string> out;
         for (int i = 0; i < 3; ++i) out.push_back(std::string(i == s_.textureFilter ? "> " : "  ") + lines[i]);
         return out;
     };
-    // Projected unit shadows. Retail's Glide path casts these, so ON is the faithful
-    // setting -- but it is the largest single cost in a crowded frame (measured ~3.2ms
+    // Projected unit and feature shadows (TotalA.exe's VehicleShadows / FeatureShadows,
+    // on by default), so ON is the faithful setting -- but it is the largest single cost in a crowded frame (measured ~3.2ms
     // of a ~12ms draw at ~1180 visible units), which is worth a switch on a slow machine.
     toggle("SHADOWS", [&] { return s_.unitShadows ? 1.0f : 0.0f; },
            [&](float v) { s_.unitShadows = v > 0.5f; });
@@ -851,7 +851,7 @@ void OptionsScreen::build(int channels) {
     toggle("SCREEN SHAKE", [&] { return s_.screenShake ? 1.0f : 0.0f; },
            [&](float v) { s_.screenShake = v > 0.5f; });
     // OS-tracked cursor: the pointer keeps moving smoothly even when a heavy frame
-    // stalls the render loop (the retail Direct3D "hardware cursor" option).
+    // stalls the render loop (ours: TotalA.exe draws its own cursor).
     toggle("HARDWARE CURSOR", [&] { return s_.hardwareCursor ? 1.0f : 0.0f; },
            [&](float v) { s_.hardwareCursor = v > 0.5f; });
     // Which path actually runs: the OS cursor and its size, or the platform's refusal.
@@ -907,7 +907,7 @@ void OptionsScreen::build(int channels) {
     // stays either way.
     toggle("MODERN UI FONT", [&] { return s_.uiFont == 0 ? 1.0f : 0.0f; },
            [&](float v) { s_.uiFont = v > 0.5f ? 0 : 1; });
-    slider("F4 SCORECARD SCALE", 0.5f, 2.0f, [&] { return s_.scorecardScale; },
+    slider("SCORE TABLE SCALE", 0.5f, 2.0f, [&] { return s_.scorecardScale; },
            [&](float v) { s_.scorecardScale = v; }, [](float v) { return pctOf(v, 1); });
     slider("UI SCALE", 0.5f, 2.0f, [&] { return s_.uiScale; },
            [&](float v) { s_.uiScale = v; }, [](float v) { return pctOf(v, 1); });

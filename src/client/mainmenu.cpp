@@ -2583,7 +2583,9 @@ void MainMenu::playIntro(SDL_Renderer* ren, const std::string& install, const ch
         // display rate, so most iterations decode nothing and `rgba` is the frame already
         // on screen -- filtering it again each time would smooth the same pixels over and
         // over, and by an amount that depended on the machine's frame rate.
-        if (decoded && ta::video::g_deblock) ta::video::deblock(rgba, vw, vh, 3);
+        // TA's movies are Smacker: 4x4 blocks, on the stored frame (the interlaced
+        // field, before the line doubling below).
+        if (decoded && ta::video::g_deblock) ta::video::deblock(rgba, vw, vh, 3, 4);
         if (scanlines) {
             for (int y = 0; y < vh && size_t(y + 1) * size_t(vw) * 4 <= rgba.size(); ++y)
                 std::memcpy(&lined[size_t(2 * y) * size_t(vw) * 4], &rgba[size_t(y) * size_t(vw) * 4], size_t(vw) * 4);

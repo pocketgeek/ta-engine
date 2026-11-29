@@ -1,6 +1,6 @@
 // hudcorner_test -- the map view's shared top-left column (client/hudcorner.h).
 //
-// For window sizes x F4 SCORECARD SCALEs x player counts x stream banner widths: the
+// For window sizes x SCORE TABLE SCALEs x player counts x stream banner widths: the
 // scoreboard never overlaps the stream banner (the user's report: the banner covered
 // its Name header) nor the GAME TIME clock, stays inside the map view (not under the
 // minimap strip), still fits above the information bar where it fits at all, and with

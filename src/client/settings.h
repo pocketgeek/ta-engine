@@ -49,11 +49,11 @@ struct Settings {
     float displayScale = 0.0f;
     int   displayX11Width = 0;
     int   displayLogicalWidth = 0;
-    float scorecardScale = 1.0f;   // independent F4 scorecard scale; 0.5..2.0
+    float scorecardScale = 1.0f;   // SCORE TABLE scale (the kills / losses / score table); 0.5..2.0
     float uiScale    = 1.0f;       // in-game HUD scale; 0.5..2.0 (1.0 = 100%)
-    // TEXTURE FILTERING for the game area (client/texturefilter.h): 0 = Off (retail's
-    // default, all nearest), 1 = Units (retail's BiLinearFilter: unit model textures
-    // and unit shadows linear), 2 = Everything (Units, plus terrain, features and
+    // TEXTURE FILTERING for the game area (client/texturefilter.h): 0 = Off (retail:
+    // TotalA.exe draws everything nearest and has no filter option), 1 = Units (unit
+    // model textures and unit shadows linear; ours), 2 = Everything (Units, plus terrain, features and
     // effects once zoomed in past 1.5x; a non-retail extension). The interface is
     // never filtered by this; see Smooth GUI Art. Persisted as textureFilter.
     int   textureFilter = 2;
@@ -95,11 +95,10 @@ struct Settings {
     // Persisted as hiddenFadeOpacity = 0..100 (clamped); absent = 50.
     int   hiddenFadeOpacity = 50;
     bool  screenShake = false;     // camera shake on heavy impacts / mission quakes; default off
-    bool  videoDeblock = true;     // deblock the Bink clips before upload. They are
-                                   // 640x360 and get stretched ~12x on a wide display,
-                                   // which magnifies every 8x8 compression seam into a
-                                   // visible line. ~0.3ms per frame against a 66ms
-                                   // budget at 15fps; nothing scales with window size.
+    bool  videoDeblock = true;     // SMOOTH MOVIES: deblock each decoded movie frame before
+                                   // upload. TA's movies (Smacker, 4x4 blocks) are stretched
+                                   // many times over on a modern display, which magnifies
+                                   // every block seam into a visible line (videofilter.h).
     bool  smoothArt  = true;       // edge-directed 2x upscale of the STATIC art (GUI,
                                    // panels, backdrops, cursors) when it is built, so
                                    // 1999 sprites do not show blocky stair-steps when
@@ -111,7 +110,8 @@ struct Settings {
     // default, or -1 = UNLIMITED (only each subsystem's own ceiling applies). Applied live.
     // Persisted as gpuMemoryLimit = <MiB> | unlimited.
     int   gpuMemoryLimit = 1280;
-    bool  unitShadows = true;      // projected unit shadows (retail Glide casts them; the
+    bool  unitShadows = true;      // projected unit and feature shadows (TotalA.exe's
+                                   // VehicleShadows / FeatureShadows, both on by default; the
                                    // single largest cost in a crowded frame, so it is worth
                                    // being able to turn off on a slow machine)
     int   healthBars = 1;          // unit health bars: 0=off, 1=only when damaged, 2=always

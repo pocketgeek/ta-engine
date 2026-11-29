@@ -51,7 +51,7 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         // Ours (retail had no such screen); D is the D-gun.
         {Act::GiveUnits,      "unit.give",          "DIPLOMACY",       "VIEW",      {SDLK_F2, 0}},
         {Act::RetailZoom,     "view.retailzoom",      "RETAIL ZOOM",     "VIEW",      {SDLK_z, HK_SHIFT}},
-        {Act::ToggleCounts,   "view.counts",        "UNIT COUNTS",     "VIEW",      {SDLK_F4, 0}},
+        {Act::ToggleCounts,   "view.counts",        "SCORE TABLE",     "VIEW",      {SDLK_F4, 0}},
         // Retail: `TAB = fsr;` in gamedata/keys.tdf, commented "Full-screen radar
         // toggle". The command is registered twice in the binary, as the console
         // alias "fsr" (handler 0x427f40) and as "FullScreenRadar" (0x48e8c0);
