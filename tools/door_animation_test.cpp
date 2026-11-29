@@ -53,38 +53,7 @@ int main() {
     ok &= check(!insideRetailDoorHotspot({nullptr, -1, -1, 0, 0}, -1.0f, -1.0f),
                 "unconfigured hotspot never matches the letterbox area");
 
-    // Retail does not interrupt hover-in on mouse-out. The animation reaches its
-    // loop state first, and the next update begins the exit clip.
-    DoorState state = DoorState::Idle;
-    DoorTransition transition = doorTransitionForHover(state, true);
-    ok &= check(transition == DoorTransition::StartIn, "hover from idle starts clip 5");
-    state = DoorState::In;
-    transition = doorTransitionForHover(state, false);
-    ok &= check(transition == DoorTransition::None && state == DoorState::In,
-                "exit during clip 5 waits for clip 5 to finish");
-    transition = doorTransitionAtClipEnd(state);
-    ok &= check(transition == DoorTransition::StartLoop,
-                "clip 5 completion enters clip 6 even after pointer exit");
-    state = DoorState::Loop;
-    transition = doorTransitionForHover(state, false);
-    ok &= check(transition == DoorTransition::StartOut,
-                "the following update starts clip 7 when focus is outside");
-    state = DoorState::Out;
-    ok &= check(doorTransitionAtClipEnd(DoorState::Loop) == DoorTransition::RestartLoop,
-                "clip 6 loops while hovered");
-    transition = doorTransitionForHover(state, true);
-    ok &= check(transition == DoorTransition::None && state == DoorState::Out,
-                "re-entering during clip 7 does not interrupt the exit");
-    transition = doorTransitionAtClipEnd(state);
-    ok &= check(transition == DoorTransition::StartIdle,
-                "clip 7 completion returns to idle before a new hover-in");
-    state = DoorState::Idle;
-    ok &= check(doorTransitionForHover(state, true) == DoorTransition::StartIn,
-                "the next update starts clip 5 after clip 7 completes under the pointer");
-    ok &= check(doorTransitionForHover(DoorState::Idle, false) == DoorTransition::None,
-                "idle remains held without hover");
-
     if (!ok) return 1;
-    std::puts("PASS: retail door hotspots and hover/exit state timing");
+    std::puts("PASS: retail door hotspots");
     return 0;
 }

@@ -2,9 +2,8 @@
 
 // The retail Total Annihilation front-end: the three-door main menu.
 // Layout is data-driven from guis/mainmenu.gui (background, door + button rects,
-// GAF art); each door plays its Bink (.bik) hover video (idle -> hover-in -> loop
-// -> hover-out) when FFmpeg is available, falling back to the GAF door art. Returns
-// the player's choice so the app can enter single-player, multiplayer, etc.
+// GAF art); the doors are their static art. Returns the player's choice so the app
+// can enter single-player, multiplayer, etc.
 
 #include <SDL.h>
 
@@ -30,8 +29,7 @@ public:
                         Credits, Replay, Exit, Restart };
 
     // ren: the app renderer. vfs: the mounted retail root (for guis/anims). install:
-    // the retail install dir on disk (the door .bik videos are loose files under
-    // Movies/Gui/, not in the VFS).
+    // the retail install dir on disk (TA's movies, Data/*.zrb, are loose files there).
     MainMenu(SDL_Renderer* ren, const hpi::Vfs& vfs, std::string install);
     ~MainMenu();
     MainMenu(const MainMenu&) = delete;

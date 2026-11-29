@@ -89,20 +89,12 @@ struct Door {
     std::string name;                 // gui gadget id
     SDL_Rect rect{};                  // video placement from the GUI gadget
     menu::DoorHotspot hotspot{nullptr, -1, -1, 0, 0}; // retail click/hover area
-    std::string vbase;                // video basename: "machine"/"girl"/"knight"
     std::string sound;                // click sound (gui states, e.g. "skirmish.wav")
     std::string tip;                  // help caption (gui cmd, e.g. "Play the Machine")
     MainMenu::Choice action = MainMenu::Choice::None;
 
-    SDL_Texture* gaf = nullptr;       // static fallback (GAF state-0 art)
-    video::BinkVideo vid;             // current clip
-    SDL_Texture* vtex = nullptr;      // streaming frame texture (video size)
-    int vw = 0, vh = 0;
-    double fps = 30.0, accum = 0.0;
-    menu::DoorState state = menu::DoorState::Idle;
-    bool videoOk = false;
+    SDL_Texture* gaf = nullptr;       // the door's art (GAF state 0)
     bool hover = false;
-    std::vector<uint8_t> rgba;
 };
 
 struct Button {
@@ -132,7 +124,6 @@ struct MainMenu::Impl {
     bool smoothArt_ = art::g_smoothArt;
     std::vector<Door> doors;
     std::vector<Button> buttons;
-    std::unordered_map<std::string, std::string> bikByLower;   // lowercased name -> path
 
     // Click SFX: each door/button's .gui-bound click (client/menusfx.h).
     MenuSfx sfx_;
@@ -217,8 +208,7 @@ struct MainMenu::Impl {
     ~Impl() {
         if (mottoTex_) SDL_DestroyTexture(mottoTex_);
         if (bg) gpuvram::destroy(bg);
-        for (auto& d : doors) { if (d.gaf) gpuvram::destroy(d.gaf);
-                                if (d.vtex) gpuvram::destroy(d.vtex); }
+        for (auto& d : doors) if (d.gaf) gpuvram::destroy(d.gaf);
         for (auto& b : buttons) for (auto* t : b.tex) if (t) gpuvram::destroy(t);
     }
 
@@ -288,111 +278,6 @@ struct MainMenu::Impl {
         return nullptr;
     }
 
-    // Index the loose door videos under <install>/Movies/Gui by lowercased name so a
-    // "machine5.bik" / "GIRL5.BIK" mix resolves on a case-sensitive filesystem.
-    void indexVideos() {
-        std::error_code ec;
-        fs::path dir = ciResolve(fs::path(install), {"Movies", "Gui"});
-        if (dir.empty()) {
-            std::fprintf(stderr, "menu: no Movies/Gui under %s -- door videos disabled "
-                         "(doors stay on their static art)\n", install.c_str());
-            return;
-        }
-        for (auto& e : fs::directory_iterator(dir, ec)) {
-            if (!e.is_regular_file()) continue;
-            std::string n = e.path().filename().string();
-            std::string low = n;
-            std::transform(low.begin(), low.end(), low.begin(),
-                           [](unsigned char c) { return char(std::tolower(c)); });
-            bikByLower[low] = e.path().string();
-        }
-        std::fprintf(stderr, "menu: indexed %zu door video(s) from %s\n",
-                     bikByLower.size(), dir.string().c_str());
-    }
-
-    std::string findBik(const std::string& base, int n) const {
-        auto it = bikByLower.find(base + std::to_string(n) + ".bik");
-        return it == bikByLower.end() ? std::string() : it->second;
-    }
-
-    // ---- door video state machine --------------------------------------------
-
-    void setDoorTex(Door& d) {
-        // Exactly once per DECODED frame: setDoorTex is only ever called straight after a
-        // successful nextFrame(). Filtering at the upload instead would re-filter a held
-        // frame every time it was re-uploaded, smearing it a little more each pass.
-        if (ta::video::g_deblock) ta::video::deblock(d.rgba, d.vw, d.vh, 3);
-        if (d.vw <= 0 || d.vh <= 0 || d.rgba.empty()) return;
-        if (!d.vtex) {
-            d.vtex = gpuvram::create(ren, SDL_PIXELFORMAT_ABGR8888,
-                                       SDL_TEXTUREACCESS_STREAMING, d.vw, d.vh);
-            // Bink frames are opaque -- ignore any decoder alpha. Linear filtering
-            // smooths the low-res door clips (~150-220px) when scaled to the window.
-            SDL_SetTextureBlendMode(d.vtex, SDL_BLENDMODE_NONE);
-            SDL_SetTextureScaleMode(d.vtex, SDL_ScaleModeLinear);
-        }
-        SDL_UpdateTexture(d.vtex, nullptr, d.rgba.data(), d.vw * 4);
-    }
-
-    // Open clip <base><n>.bik and show its first frame; returns false if unavailable.
-    bool startClip(Door& d, int n, menu::DoorState st) {
-        std::string path = findBik(d.vbase, n);
-        if (path.empty()) return false;
-        std::ifstream f(path, std::ios::binary);
-        if (!f) return false;
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)),
-                                   std::istreambuf_iterator<char>());
-        if (!d.vid.open(std::move(bytes))) return false;
-        d.vw = d.vid.width(); d.vh = d.vid.height();
-        d.fps = d.vid.fps() > 1.0 ? d.vid.fps() : 30.0;
-        d.accum = 0.0;
-        d.state = st;
-        if (d.vid.nextFrame(d.rgba)) { setDoorTex(d); return true; }
-        return false;
-    }
-
-    void updateDoor(Door& d, double dt) {
-        if (!d.videoOk) return;
-        switch (menu::doorTransitionForHover(d.state, d.hover)) {
-        case menu::DoorTransition::StartIn:
-            startClip(d, 5, menu::DoorState::In);
-            break;
-        case menu::DoorTransition::StartOut:
-            startClip(d, 7, menu::DoorState::Out);
-            break;
-        default:
-            break;
-        }
-
-        if (d.state == menu::DoorState::Idle) return;   // hold the idle frame
-        d.accum += dt;
-        double spf = 1.0 / std::max(1.0, d.fps);
-        int guard = 0;
-        while (d.accum >= spf && guard++ < 8) {
-            d.accum -= spf;
-            if (d.vid.nextFrame(d.rgba)) { setDoorTex(d); continue; }
-            // Retail lets hover-in finish even if the pointer leaves, then notices
-            // the exit on the next update after entering the loop state.
-            switch (menu::doorTransitionAtClipEnd(d.state)) {
-            case menu::DoorTransition::StartLoop:
-                startClip(d, 6, menu::DoorState::Loop);
-                break;
-            case menu::DoorTransition::RestartLoop:
-                d.vid.rewind();
-                if (d.vid.nextFrame(d.rgba)) setDoorTex(d);
-                break;
-            case menu::DoorTransition::StartIdle:
-                startClip(d, 4, menu::DoorState::Idle);
-                break;
-            case menu::DoorTransition::None:
-            case menu::DoorTransition::StartIn:
-            case menu::DoorTransition::StartOut:
-                break;
-            }
-            if (d.state == menu::DoorState::Idle) break;
-        }
-    }
-
     // ---- setup ----------------------------------------------------------------
 
     // Total Annihilation has no Kingdoms MainScreen art: the menu sits on TA's own
@@ -412,7 +297,6 @@ struct MainMenu::Impl {
     void load() {
         try { gui = gui::parse(vfs.read("guis/mainmenu.gui"), "guis/mainmenu.gui"); }
         catch (...) {}
-        indexVideos();
 
         // Background: the root gadget's first image (MainScreen.gaf/MainBG).
         if (!gui.gadgets.empty() && !gui.gadgets[0].imgs.empty()) {
@@ -424,15 +308,14 @@ struct MainMenu::Impl {
         }
         taBackdrop();
 
-        struct DoorSpec { const char* gadget; const char* vbase; Choice act; };
+        // The doors are static art: the Kingdoms hover videos (Movies/Gui/*.bik) have
+        // no counterpart in TA.
+        struct DoorSpec { const char* gadget; Choice act; };
         const DoorSpec specs[] = {
-            {"PlayComputer", "machine", Choice::SinglePlayer},
-            {"PlayStory",    "girl",    Choice::Campaign},
-            {"PlayPlayer",   "knight",  Choice::Multiplayer},
-            // The fourth door. Its gadget is in mainmenu.gui and its hover videos
-            // ship as SNORT4..7.BIK; we simply never wired it up, so the credits
-            // were unreachable from the front end.
-            {"Credits",      "snort",   Choice::Credits},
+            {"PlayComputer", Choice::SinglePlayer},
+            {"PlayStory",    Choice::Campaign},
+            {"PlayPlayer",   Choice::Multiplayer},
+            {"Credits",      Choice::Credits},
         };
         for (auto& s : specs) {
             const gui::Gadget* g = gui.find(s.gadget);
@@ -442,7 +325,6 @@ struct MainMenu::Impl {
             d.rect = {g->x, g->y, g->w, g->h};
             if (const auto* hit = menu::retailDoorHotspot(s.gadget))
                 d.hotspot = *hit;
-            d.vbase = s.vbase;
             d.action = s.act;
             d.sound = menuclick::soundOf(*g);
             d.tip = g->cmd;   // gui cmd doubles as the hover help caption
@@ -450,10 +332,6 @@ struct MainMenu::Impl {
             if (!g->imgs.empty()) d.gaf = gafTex(g->imgs[0].gaf, g->imgs[0].seq, g->imgs[0].frame);
             doors.push_back(std::move(d));
         }
-        // Open each door's idle clip so it rests on the animated idle frame.
-        for (auto& d : doors)
-            d.videoOk = video::BinkVideo::available() &&
-                        startClip(d, 4, menu::DoorState::Idle);
 
         struct BtnSpec { const char* gadget; Choice act; };
         const BtnSpec btns[] = {{"Options", Choice::Options}, {"Exit", Choice::Exit}};
@@ -772,24 +650,9 @@ struct MainMenu::Impl {
         SDL_RenderClear(ren);
         float s, ox, oy; layout(winW, winH, s, ox, oy);
         if (bg) { SDL_FRect r{ox, oy, 640 * s, 480 * s}; SDL_RenderCopyF(ren, bg, nullptr, &r); }
-        // TA_NODOORVID=1 forces the static GAF door art instead of the clips, so
-        // the two can be compared directly -- retail authored both, so the art is
-        // the closest thing to a reference for how bright a door should look.
-        static const bool kNoDoorVid = ta::devEnv("TA_NODOORVID") != nullptr;
         for (auto& d : doors) {
-            // Credits has no separate idle GAF: its resting artwork is already
-            // painted into MainBG. Overlay video only while it is animated.
-            const bool idleNoArt = (d.state == menu::DoorState::Idle && !d.gaf);
-            if (d.videoOk && d.vtex && !kNoDoorVid && !idleNoArt) {
-                // Like the buttons, the door video is authored bigger than its gui
-                // hotspot and anchored at the gadget origin -- draw it at native size,
-                // NOT stretched to the (smaller) hotspot. Stretching squished it badly:
-                // knight is 221x250 vs a 161-wide hotspot, and its 221px width is
-                // authored to run from x=419 to the 640px screen edge.
-                SDL_Rect nat{d.rect.x, d.rect.y, d.vw, d.vh};
-                SDL_FRect r = toScreen(nat, s, ox, oy);
-                SDL_RenderCopyF(ren, d.vtex, nullptr, &r);
-            } else if (d.gaf) {
+            // (Credits has no art of its own: it is painted into the backdrop.)
+            if (d.gaf) {
                 SDL_FRect r = toScreen(d.rect, s, ox, oy);
                 SDL_RenderCopyF(ren, d.gaf, nullptr, &r);
             }
@@ -1856,7 +1719,6 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
             [this](const std::string& sound) { d_->sfx_.play(sound); }, ta::u8path(d_->install));
 
     if (!shotPath.empty()) {
-        for (auto& dr : d_->doors) d_->updateDoor(dr, 0.0);
         d_->render(w, h);
         // A failure handed to this visit: capture the screen it reopened.
         if (d_->serverSelect) d_->renderServerSelect(w, h);
@@ -2015,8 +1877,6 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
     };
 
     PresentationPacer streamPacer;
-    Uint64 prev = SDL_GetPerformanceCounter();
-    const double freq = double(SDL_GetPerformanceFrequency());
     for (;;) {
         if (ta::termRequested()) return Choice::Exit;   // SIGTERM/SIGINT -> quit the app
         // openOnly(): the screen TA's title handed over has been closed -> back to it.
@@ -2388,10 +2248,6 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
             }
         }
         SDL_GetRendererOutputSize(d_->ren, &w, &h);
-        Uint64 now = SDL_GetPerformanceCounter();
-        double dt = double(now - prev) / freq;
-        prev = now;
-        for (auto& dr : d_->doors) d_->updateDoor(dr, dt);
         if (music) music->poll();
         // Voice chat: never in a room here, but the VOICE CHAT screen meters the mic.
         if (d_->voice_ && settings) {

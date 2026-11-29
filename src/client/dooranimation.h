@@ -1,4 +1,6 @@
 #pragma once
+// The engine menu's door hit areas (the doors are static art; the Kingdoms hover
+// videos are gone).
 
 #include <array>
 #include <string_view>
@@ -33,28 +35,6 @@ constexpr const DoorHotspot* retailDoorHotspot(std::string_view gadget) {
 constexpr bool insideRetailDoorHotspot(const DoorHotspot& r, float x, float y) {
     return r.gadget && r.w > 0 && r.h > 0 &&
            x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-}
-
-enum class DoorState { Idle, In, Loop, Out };
-enum class DoorTransition { None, StartIn, StartOut, StartLoop, RestartLoop, StartIdle };
-
-// Mirror the native state polling: hover starts clip 5 only from idle, and
-// leaving starts clip 7 only from the hover loop. The hover-in clip is allowed
-// to finish before the next update observes the leave and starts clip 7.
-constexpr DoorTransition doorTransitionForHover(DoorState state, bool hovered) {
-    if (state == DoorState::Idle && hovered) return DoorTransition::StartIn;
-    if (state == DoorState::Loop && !hovered) return DoorTransition::StartOut;
-    return DoorTransition::None;
-}
-
-constexpr DoorTransition doorTransitionAtClipEnd(DoorState state) {
-    switch (state) {
-    case DoorState::In: return DoorTransition::StartLoop;
-    case DoorState::Loop: return DoorTransition::RestartLoop;
-    case DoorState::Out: return DoorTransition::StartIdle;
-    case DoorState::Idle: return DoorTransition::None;
-    }
-    return DoorTransition::None;
 }
 
 } // namespace ta::menu
