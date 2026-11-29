@@ -32,14 +32,15 @@ struct KeyChord {
 
 // Every rebindable action. Order here is the display order in the config screen.
 enum class Act {
-    Move, Attack, FightMove, Patrol, Guard, Stop, Heal, Load, Unload, ClearOrders,
+    Move, Attack, FightMove, Patrol, Guard, Stop, Repair, Reclaim, Capture, Load, Unload, DGun,
+    FireOrders, MoveOrders,
     NextUnit, TrackSelection,
-    ToggleCloak, ToggleGate,
+    ToggleCloak, OnOff,
     SelectAll, SelectSameType, SelectOnScreen, SelectCommander,
     SelectBuilders, SelectFactory, SelectBoats,
-    SelectBallistic, SelectTroops, SelectArmed, SelectOnScreenType, SelectFlying,
+    SelectArmed, SelectOnScreenType, SelectFlying,
     SelfDestruct,
-    GiveUnits, ToggleCounts, UnitInfo, FullScreenRadar, Disco, Headbang, RetailZoom,
+    GiveUnits, ToggleCounts, UnitInfo, FullScreenRadar, RetailZoom,
     PushToTalk,
     MakePoster,
     StreamingPanel,

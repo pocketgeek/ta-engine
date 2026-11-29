@@ -589,6 +589,29 @@ std::string upperStr(std::string s) {
         const std::string prefix = upperStr(ta::sides::at(side).prefix);
         std::string n = upperStr(hit);
         if (n.rfind(prefix, 0) == 0) n = n.substr(prefix.size());
+        taPressButton(n);
+        return true;
+    }
+
+    bool GameView::sidebarButtonLit(const std::string& n) {
+        const std::string pageName = taSidebarPage();
+        if (pageName.empty()) return false;
+        ta::TaGuiView* page = taPage(pageName);
+        if (!page) return false;
+        const std::string prefix = ta::sides::at(std::max(0, ta::sides::find(side_))).prefix;
+        taHudPage_ = pageName;
+        applyTaOrderPage(*page, prefix);
+        const std::string name = upperStr(prefix) + n;
+        if (!page->visible(name)) return false;
+        for (const auto& g : page->screen().gadgets)
+            if (upperStr(g.name) == name) return !g.grayedOut;
+        return false;
+    }
+
+    // A sidebar order button pressed, by click or by its key (retail's quickkeys
+    // press the same gadgets, <SIDE>GEN.GUI `quickkey`): `n` without the side prefix.
+    void GameView::taPressButton(const std::string& n) {
+        const std::string prefix = upperStr(ta::sides::at(std::max(0, ta::sides::find(side_))).prefix);
         // The press's retail sound (client/guisound.h: 0x419be0 orders).
         playGuiSound(ta::guisound::sidebar(n), "sidebar", n);
         auto stopAll = [&] {
@@ -668,7 +691,6 @@ std::string upperStr(std::string s) {
                 hold(ta::client::nextCloak(s.cloak) ? 1 : 0);
             }
         }
-        return true;
     }
 
 

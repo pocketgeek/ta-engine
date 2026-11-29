@@ -302,6 +302,8 @@ public:
     int taFrameSide_ = -1;      // the side whose frame art and sidedata rectangles are loaded
     std::map<int, SDL_Texture*> taLogos_;   // textures/logos.gaf 32xlogos by colour
     bool taHudEvent(const SDL_Event& e);
+    void taPressButton(const std::string& n);   // a sidebar order button, by click or key
+    bool sidebarButtonLit(const std::string& n);   // shown and not greyed for the selection now
 public:
     // Debug shots: select the local player's first unit (TA_SHOT_SELECT).
     void selectFirstOwnForShot() {

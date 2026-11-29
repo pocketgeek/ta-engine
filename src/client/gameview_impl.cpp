@@ -4342,31 +4342,6 @@
                 }
                 return true;
             }
-            case ta::Act::Disco:
-            case ta::Act::Headbang: {
-                // One emote at a time -- don't even send the command while a disco or
-                // headbang is already running on the real-time clock. The busy
-                // notice reflects what you're ACTUALLY doing, not the key you pressed.
-                bool emoting = frameDiscoActive(localPlayer_) || frameHeadbangActive(localPlayer_);
-                if (emoting) {
-                    notice_ = frameDiscoActive(localPlayer_) ? "ALREADY GROOVING" : "ALREADY ROCKING";
-                    noticeTimer_ = 2; return true;
-                }
-                bool disco = hotkeys_.match(int32_t(key), mod) == ta::Act::Disco;
-                ta::net::Command c;
-                c.kind = disco ? ta::net::Cmd::Disco : ta::net::Cmd::Headbang;
-                if (selection_.empty()) issue(c); // living commander fallback
-                else for (int id : selection_) {
-                    const auto* u = frameUnitP(id);
-                    if (!u || !u->alive() || u->player != localPlayer_ || !u->type || u->type->isStructure()) continue;
-                    c.unitId = id;
-                    issue(c); // capture selection through lockstep
-                    c.queue = 1; // further targets belong to the same emote trigger
-                }
-                notice_ = disco ? "DISCO TIME" : "HEADBANG!!";
-                noticeTimer_ = 2;
-                return true;
-            }
             // Selection commands (no armed order, no selection prerequisite).
             case ta::Act::SelectAll:
                 selectOwned([](const UnitR&){ return true; });
@@ -4421,20 +4396,6 @@
                     return u.type->domain == ta::sim::UnitType::Domain::Water;
                 });
                 return true;
-            case ta::Act::SelectBallistic:
-                selectOwned([](const UnitR& u){
-                    for (const auto& w : u.type->weapons) if (w.ballistic) return true;
-                    return false;
-                });
-                return true;
-            case ta::Act::SelectTroops:   // mobile armed, no navy, not the Commander
-                selectOwned([](const UnitR& u){
-                    if (!u.type->canMove || u.type->commander) return false;
-                    if (u.type->domain == ta::sim::UnitType::Domain::Water) return false;
-                    for (const auto& w : u.type->weapons) if (w.damage > 0) return true;
-                    return false;
-                });
-                return true;
             case ta::Act::SelectArmed:    // anything with a weapon except the Commander
                 selectOwned([](const UnitR& u){
                     if (u.type->commander) return false;
@@ -4458,24 +4419,25 @@
         // Order commands need at least one selected unit.
         if (selection_.empty()) return false;
         switch (hotkeys_.match(int32_t(key), mod)) {
-            case ta::Act::FightMove: pendingCmd_ = 'f'; return true;
-            case ta::Act::Move:      pendingCmd_ = 'm'; return true;
-            case ta::Act::Attack:    pendingCmd_ = 'a'; return true;
-            case ta::Act::Patrol:    pendingCmd_ = 'p'; return true;
-            case ta::Act::Guard:     pendingCmd_ = 'g'; return true;
-            case ta::Act::Heal:      pendingCmd_ = 'r'; return true;   // repair a damaged friendly
-            case ta::Act::Load:      pendingCmd_ = 'l'; return true;   // click a unit to carry
-            case ta::Act::Unload:    pendingCmd_ = 'u'; return true;   // click the drop destination
-            case ta::Act::ClearOrders:                       // clear the whole order queue
-                for (int id : selection_) {
-                    ta::net::Command c;
-                    c.kind = ta::net::Cmd::Stop;
-                    c.unitId = id;
-                    issue(c);
-                }
-                pendingCmd_ = 0;
+            case ta::Act::FightMove: pendingCmd_ = pendingCmd_ == 'f' ? 0 : 'f'; return true;
+            // The sidebar's orders: their keys press the buttons (retail quickkeys), so
+            // a key arms, disarms and shows exactly as the click does -- and only for a
+            // selection whose page has the button lit.
+            case ta::Act::Move: case ta::Act::Attack: case ta::Act::Patrol: case ta::Act::Guard:
+            case ta::Act::Repair: case ta::Act::Reclaim: case ta::Act::Capture: case ta::Act::Load:
+            case ta::Act::Unload: case ta::Act::DGun: case ta::Act::FireOrders: case ta::Act::MoveOrders:
+            case ta::Act::OnOff: case ta::Act::ToggleCloak: {
+                const ta::Act act = hotkeys_.match(int32_t(key), mod);
+                const char* button = act == ta::Act::Move ? "MOVE" : act == ta::Act::Attack ? "ATTACK"
+                    : act == ta::Act::Patrol ? "PATROL" : act == ta::Act::Guard ? "DEFEND"
+                    : act == ta::Act::Repair ? "REPAIR" : act == ta::Act::Reclaim ? "RECLAIM"
+                    : act == ta::Act::Capture ? "CAPTURE" : act == ta::Act::Load ? "LOAD"
+                    : act == ta::Act::Unload ? "UNLOAD" : act == ta::Act::DGun ? "BLAST"
+                    : act == ta::Act::FireOrders ? "FIREORD" : act == ta::Act::MoveOrders ? "MOVEORD"
+                    : act == ta::Act::OnOff ? "ONOFF" : "CLOAK";
+                if (sidebarButtonLit(button)) taPressButton(button);
                 return true;
-
+            }
             case ta::Act::Stop:                              // stop (immediate)
                 for (int id : selection_) {
                     ta::net::Command c;
@@ -4485,28 +4447,6 @@
                 }
                 pendingCmd_ = 0;
                 return true;
-            case ta::Act::ToggleCloak: {   // cloak on if any selected cloaker is off
-                bool anyOn = false, anyCloaker = false;
-                for (int id : selection_)
-                    if (const auto* u = frameUnitP(id); u && u->type && u->type->canCloak) {
-                        anyCloaker = true;
-                        if (u->cloakOn) anyOn = true;
-                    }
-                if (anyCloaker) issuePerUnit(ta::net::Cmd::Cloak, anyOn ? 0 : 1);
-                pendingCmd_ = 0;
-                return true;
-            }
-            case ta::Act::ToggleGate: {   // open/close: toggle active on gates (onoffable)
-                bool anyActive = false, anyGate = false;
-                for (int id : selection_)
-                    if (const auto* u = frameUnitP(id); u && u->type && u->type->onOffable) {
-                        anyGate = true;
-                        if (u->active) anyActive = true;
-                    }
-                if (anyGate) issuePerUnit(ta::net::Cmd::SetActive, anyActive ? 0 : 1);
-                pendingCmd_ = 0;
-                return true;
-            }
             case ta::Act::TrackSelection:                    // track/untrack selection
                 trackSel_ = !trackSel_;
                 if (trackSel_) centerOnSelection();

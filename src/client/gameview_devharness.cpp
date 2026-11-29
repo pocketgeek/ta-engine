@@ -3679,6 +3679,33 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(steady && moveOf(ids["armpw"])==want && taPage(taHudPage_)->stage(pre+"MOVEORD")==want,
                       "MOVEORD shows the next state at once and keeps it while the order lands");
             }
+            // The order keys press the sidebar buttons (retail quickkeys).
+            show({ids["armcom"]},"armcom");
+            pendingCmd_=0;
+            handleKey(SDLK_c,0);frame();
+            check(pendingCmd_=='k' && taPage(taHudPage_)->pressed(pre+"CAPTURE"),"C arms CAPTURE and shows it down");
+            handleKey(SDLK_c,0);frame();
+            check(pendingCmd_==0,"C again disarms it");
+            handleKey(SDLK_d,0);frame();
+            check(pendingCmd_=='d',"D arms the D-gun");
+            pendingCmd_=0;
+            show({ids["armpw"]},"armpw");
+            {
+                const int f0=fireOf(ids["armpw"]);
+                handleKey(SDLK_f,0);
+                for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                frame();
+                check(fireOf(ids["armpw"])==next(f0),"F steps FIRE ORDERS");
+                handleKey(SDLK_c,0);frame();
+                check(pendingCmd_==0,"C does nothing for a unit that cannot capture (the button is grey)");
+            }
+            show({ids["armsolar"]},"armsolar");
+            {
+                const bool on0=world_.unit(ids["armsolar"])->active;
+                handleKey(SDLK_x,0);
+                for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                check(world_.unit(ids["armsolar"])->active!=on0,"X switches ON/OFF");
+            }
             std::fprintf(stderr,"PASS: order page\n");
             return;
         }

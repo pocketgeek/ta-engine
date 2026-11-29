@@ -1,5 +1,6 @@
 #include "client/hotkeys.h"
 
+#include <cstdio>
 #include <SDL.h>
 
 #include <algorithm>
@@ -10,21 +11,28 @@ namespace ta {
 const std::vector<HotkeyDef>& hotkeyDefs() {
     // key chords use SDL keycodes; sections group the config screen.
     static const std::vector<HotkeyDef> defs = {
+        // The sidebar's orders on their retail keys: <SIDE>GEN.GUI's `quickkey`s (M S P A G
+        // F V X C E R L K D U), which press the same buttons (GameView::taPressButton).
         {Act::Move,           "order.move",         "MOVE",            "ORDERS",    {SDLK_m, 0}},
         {Act::Attack,         "order.attack",       "ATTACK",          "ORDERS",    {SDLK_a, 0}},
-        {Act::FightMove,      "order.fightmove",    "FIGHT-MOVE",      "ORDERS",    {SDLK_f, 0}},
+        // Retail's MoveFight has no sidebar key; F is FIRE ORDERS there.
+        {Act::FightMove,      "order.fightmove",    "FIGHT-MOVE",      "ORDERS",    {SDLK_f, HK_SHIFT}},
         {Act::Patrol,         "order.patrol",       "PATROL",          "ORDERS",    {SDLK_p, 0}},
         {Act::Guard,          "order.guard",        "GUARD",           "ORDERS",    {SDLK_g, 0}},
         {Act::Stop,           "order.stop",         "STOP",            "ORDERS",    {SDLK_s, 0}},
-        {Act::Heal,           "order.heal",         "HEAL",            "ORDERS",    {SDLK_h, 0}},
+        {Act::Repair,         "order.repair",       "REPAIR",          "ORDERS",    {SDLK_r, 0}},
+        {Act::Reclaim,        "order.reclaim",      "RECLAIM",         "ORDERS",    {SDLK_e, 0}},
+        {Act::Capture,        "order.capture",      "CAPTURE",         "ORDERS",    {SDLK_c, 0}},
         {Act::Load,           "order.load",         "LOAD",            "ORDERS",    {SDLK_l, 0}},
         {Act::Unload,         "order.unload",       "UNLOAD",          "ORDERS",    {SDLK_u, 0}},
-        {Act::ClearOrders,    "order.clear",        "CLEAR ORDERS",    "ORDERS",    {SDLK_c, 0}},
+        {Act::DGun,           "order.dgun",         "D-GUN",           "ORDERS",    {SDLK_d, 0}},
+        {Act::FireOrders,     "order.fireorders",   "FIRE ORDERS",     "ORDERS",    {SDLK_f, 0}},
+        {Act::MoveOrders,     "order.moveorders",   "MOVE ORDERS",     "ORDERS",    {SDLK_v, 0}},
+        {Act::OnOff,          "unit.onoff",         "ON/OFF",          "ORDERS",    {SDLK_x, 0}},
+        {Act::ToggleCloak,    "unit.togglecloak",   "CLOAK",           "ORDERS",    {SDLK_k, 0}},
 
         {Act::NextUnit,       "order.nextunit",     "NEXT UNIT",       "ORDERS",    {SDLK_n, 0}},
         {Act::TrackSelection, "view.track",         "TRACK SELECTION", "ORDERS",    {SDLK_t, 0}},
-        {Act::ToggleCloak,    "unit.togglecloak",   "TOGGLE CLOAK",    "ORDERS",    {SDLK_k, 0}},
-        {Act::ToggleGate,     "unit.togglegate",    "OPEN/CLOSE GATE", "ORDERS",    {SDLK_o, 0}},
 
         {Act::SelectAll,      "select.all",         "SELECT ALL",      "SELECTION", {SDLK_a, HK_CTRL}},
         {Act::SelectSameType, "select.sametype",    "SELECT SAME TYPE","SELECTION", {SDLK_z, HK_CTRL}},
@@ -35,14 +43,13 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         {Act::SelectFactory,  "select.factories",   "SELECT FACTORIES","SELECTION", {SDLK_f, HK_CTRL}},
 
         {Act::SelectBoats,    "select.boats",       "SELECT BOATS",    "SELECTION", {SDLK_n, HK_CTRL}},
-        {Act::SelectBallistic,"select.ballistic",   "SELECT BALLISTIC","SELECTION", {SDLK_r, HK_CTRL}},
-        {Act::SelectTroops,   "select.troops",      "SELECT TROOPS",   "SELECTION", {SDLK_t, HK_CTRL}},
         {Act::SelectArmed,    "select.armed",       "SELECT ATTACKERS","SELECTION", {SDLK_w, HK_CTRL}},
         {Act::SelectOnScreenType,"select.onscreentype","ON-SCREEN TYPE","SELECTION",{SDLK_x, HK_CTRL}},
         {Act::SelectFlying,   "select.flying",      "SELECT FLYING",   "SELECTION", {SDLK_y, HK_CTRL}},
         {Act::SelfDestruct,   "unit.selfdestruct",  "SELF-DESTRUCT",   "SELECTION", {SDLK_d, HK_CTRL | HK_SHIFT}},
 
-        {Act::GiveUnits,      "unit.give",          "DIPLOMACY",       "VIEW",      {SDLK_d, 0}},
+        // Ours (retail had no such screen); D is the D-gun.
+        {Act::GiveUnits,      "unit.give",          "DIPLOMACY",       "VIEW",      {SDLK_F2, 0}},
         {Act::RetailZoom,     "view.retailzoom",      "RETAIL ZOOM",     "VIEW",      {SDLK_z, HK_SHIFT}},
         {Act::ToggleCounts,   "view.counts",        "UNIT COUNTS",     "VIEW",      {SDLK_F4, 0}},
         // Retail: `TAB = fsr;` in gamedata/keys.tdf, commented "Full-screen radar
@@ -57,8 +64,6 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         {Act::StreamingPanel,"view.streaming",     "STREAMING PANEL", "VIEW",      {SDLK_F9, 0}},
         // Read by every screen's event loop, the title screen's too (fullscreenPress).
         {Act::ToggleFullscreen,"view.fullscreen",  "FULLSCREEN",      "VIEW",      {SDLK_F11, 0}},
-        {Act::Disco,          "emote.disco",        "DISCO",           "EMOTES",    {SDLK_d, HK_SHIFT}},
-        {Act::Headbang,       "emote.headbang",     "HEADBANG",        "EMOTES",    {SDLK_h, HK_SHIFT}},
         // Voice chat, held while talking (client/voice.h). Space is free in the game:
         // retail binds nothing to it (gamedata/keys.tdf) and nothing else here does.
         {Act::PushToTalk,     "voice.ptt",          "PUSH TO TALK",    "VOICE",     {SDLK_SPACE, 0}},
@@ -181,9 +186,19 @@ bool toggleFullscreenKey(const SDL_Event& e, const std::map<std::string, std::st
     if (e.type != SDL_KEYDOWN || e.key.repeat || hotkeyCaptureActive ||
         !fullscreenPress(overrides, e.key.keysym.sym, e.key.keysym.mod, SDL_IsTextInputActive()))
         return false;
-    fullscreen = !fullscreen;
-    if (SDL_Window* w = SDL_GetWindowFromID(e.key.windowID))
-        SDL_SetWindowFullscreen(w, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    // The window's own state decides, not the saved flag: the two drift apart when the
+    // desktop takes the window out of fullscreen (or a restart failed to enter it), and
+    // flipping the flag then asked for the mode the window was already in.
+    SDL_Window* w = SDL_GetWindowFromID(e.key.windowID);
+    if (!w) w = SDL_GetKeyboardFocus();
+    if (!w) { fullscreen = !fullscreen; return true; }
+    const bool now = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (SDL_SetWindowFullscreen(w, now ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
+        std::fprintf(stderr, "fullscreen toggle: %s\n", SDL_GetError());
+        fullscreen = now;
+        return true;
+    }
+    fullscreen = !now;
     return true;
 }
 
