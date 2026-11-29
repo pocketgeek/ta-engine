@@ -71,6 +71,7 @@ private:
     void taskEconomy(const ta::sim::World& world, uint32_t now, const CommandSink& sink);
     void taskStrike(const ta::sim::World& world, int squad, int src, int64_t radius, const CommandSink& sink);
     void taskFollow(const ta::sim::World& world, int squad, int lead, const CommandSink& sink);
+    void taskDefend(const ta::sim::World& world, const CommandSink& sink);
     void taskBuilders(const ta::sim::World& world, uint32_t now, const CommandSink& sink);
     void taskAir(const ta::sim::World& world, const CommandSink& sink);
     size_t typeIndex(const ta::sim::UnitType* t) const;
@@ -105,6 +106,8 @@ private:
     struct Issued { const ta::sim::UnitType* type = nullptr; float x = 0, z = 0; uint32_t tick = 0; };
     std::unordered_map<int, Issued> issued_;
     std::vector<std::array<float, 3>> badSites_;
+    // Smart defensive levels: army units sent at an intruder (unit -> target).
+    std::unordered_map<int, int> defending_;
     int siteBuilder_ = 0;   // smart: the builder findSite is placing for (reach test)
     int buildCapable_ = 0;
     std::vector<std::array<int, 3>> oreSpots_;   // cell x, cell z, metal

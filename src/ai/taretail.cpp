@@ -1024,6 +1024,7 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
         if (centroid(world, 5, rx, rz) || centroid(world, 1, rx, rz) || centroid(world, 4, rx, rz)) {
             S.state = 0;
             for (int id : S.units) {
+                if (defending_.count(id)) continue;   // out meeting an intruder (taskDefend)
                 if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, rx, rz, 128.0f)) continue;
                 net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = rx; c.z = rz;
                 sink(c);
@@ -1044,11 +1045,77 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
     }
 }
 
+// The defensive levels (smart): no strikes, but the army meets what comes at the base.
+// An intruder is an enemy mobile unit within 768 px (48 cells) of one of our buildings.
+// Each gets up to three defenders -- army units (land, naval, air squads) within 2500 px
+// that can hit it now -- with an Attack order (that moves even a hold-position unit).
+// A defender whose target died or left the zone goes back to the rally point: the
+// leash, so a defensive army never chases across the map.
+void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink) {
+    std::vector<const sim::Unit*> mine;
+    for (const auto& u : world.units())
+        if (u.alive() && u.type && u.player == player_ && u.type->isStructure()) mine.push_back(&u);
+    if (mine.empty()) return;
+    auto nearBase = [&](const sim::Unit& e) {
+        const float ex = e.x.toFloat(), ez = e.z.toFloat();
+        for (const sim::Unit* s : mine) {
+            const float dx = s->x.toFloat() - ex, dz = s->z.toFloat() - ez;
+            if (dx * dx + dz * dz < 768.0f * 768.0f) return true;
+        }
+        return false;
+    };
+    std::vector<const sim::Unit*> intruders;
+    for (const auto& e : world.units()) {
+        if (!e.alive() || !e.type || e.type->isStructure() || e.embarked() || e.underConstruction) continue;
+        if (e.player < 0 || e.player >= world.numPlayers() || e.player == player_ || world.allied(e.player, player_)) continue;
+        if (nearBase(e)) intruders.push_back(&e);
+    }
+    float rx = 0, rz = 0;
+    const bool rally = centroid(world, 5, rx, rz) || centroid(world, 1, rx, rz) || centroid(world, 4, rx, rz);
+    // Recall: the target is gone or out of the zone.
+    for (auto it = defending_.begin(); it != defending_.end();) {
+        const sim::Unit* d = world.unit(it->first);
+        const sim::Unit* t = world.unit(it->second);
+        const bool keep = t && t->alive() && std::find(intruders.begin(), intruders.end(), t) != intruders.end();
+        if (!d || !d->alive()) { it = defending_.erase(it); continue; }
+        if (keep) { ++it; continue; }
+        if (rally) {
+            net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = it->first; c.x = rx; c.z = rz;
+            sink(c);
+        }
+        it = defending_.erase(it);
+    }
+    if (intruders.empty()) return;
+    std::unordered_map<int, int> assigned;
+    for (const auto& [d, t] : defending_) ++assigned[t];
+    for (int sq : {2, 3, 6, 7, 8})   // land, naval and air
+        for (int id : squads_[size_t(sq)].units) {
+            if (defending_.count(id)) continue;
+            const sim::Unit* d = world.unit(id);
+            if (!d || !d->alive() || !d->type) continue;
+            const float dx0 = d->x.toFloat(), dz0 = d->z.toFloat();
+            const sim::Unit* best = nullptr;
+            float bd = 2500.0f * 2500.0f;
+            for (const sim::Unit* e : intruders) {
+                if (assigned[e->id] >= 3 || !world.canHitNow(*d, *e)) continue;
+                const float dx = e->x.toFloat() - dx0, dz = e->z.toFloat() - dz0, dd = dx * dx + dz * dz;
+                if (dd < bd) { bd = dd; best = e; }
+            }
+            if (!best) continue;
+            ++assigned[best->id];
+            defending_[id] = best->id;
+            if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d t%u: defend %s -> %s\n", player_, now_, d->type->id.c_str(), best->type->id.c_str());
+            net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = id; c.targetId = best->id;
+            sink(c);
+        }
+}
+
 void TaRetailBrain::taskFollow(const sim::World& world, int squad, int lead, const CommandSink& sink) {
     if (squads_[size_t(squad)].units.empty() || squads_[size_t(lead)].units.empty()) return;
     float x, z;
     if (!centroid(world, lead, x, z)) return;
     for (int id : squads_[size_t(squad)].units) {
+        if (defending_.count(id)) continue;   // out meeting an intruder (taskDefend)
         // Smart: a unit already marching to about that point keeps its march.
         if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, x, z, 128.0f)) continue;
         net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
@@ -1118,7 +1185,10 @@ void TaRetailBrain::taskAir(const sim::World& world, const CommandSink& sink) {
     auto& S = squads_[8];
     if (S.units.empty()) return;
     const int W = world.mapW() * 16, H = world.mapH() * 16;
-    if (S.units.size() < 5) {
+    // The defensive levels (smart) keep their aircraft over the base however many there
+    // are: the 5+ patrol to a map edge was an attack by another name. Those out meeting
+    // an intruder (taskDefend) are left to it.
+    if (S.units.size() < 5 || (smart_ && !aggressive_)) {
         if (!haveBase_) {
             float cx, cz;
             if (!centroid(world, 8, cx, cz)) return;
@@ -1137,6 +1207,7 @@ void TaRetailBrain::taskAir(const sim::World& world, const CommandSink& sink) {
             const float x = baseX_ + float(int(random(uint32_t(std::max(1, W / 8)))) - W / 16);
             const float z = baseZ_ + float(int(random(uint32_t(std::max(1, H / 8)))) - H / 16);
             for (int id : S.units) {
+                if (defending_.count(id)) continue;
                 net::Command c; c.kind = k == 0 ? net::Cmd::Move : net::Cmd::Patrol; c.player = uint8_t(player_);
                 c.unitId = id; c.x = x; c.z = z; c.queue = k == 0 ? net::kQueueReplace : net::kQueueAppend;
                 sink(c);
@@ -1177,6 +1248,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
                             if (const sim::Unit* g = world.unit(it->second); !g || !g->alive()) { lost = true; break; }
                     if (lost) strikeTargets(world, sq, sink, true);
                 }
+        if (smart_ && !aggressive_) taskDefend(world, sink);
     }
     for (int k = 1; k <= 9; ++k) {
         Task& T = tasks_[size_t(k)];
