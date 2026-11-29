@@ -23,6 +23,10 @@ int factionIndex(const std::string& side) { return sides::find(side); }
 
 
 gaf::Palette guiPalette(const hpi::Vfs& vfs, const std::string& gafName) {
+    // logos.gaf (the player emblems and colour tiles) is game art: its player
+    // colours are entries of the game palette, not the menus' guipal.pal.
+    if (gafName == "logos" || gafName == "LOGOS")
+        try { return gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palettes/palette.pal"); } catch (...) {}
     std::string pp = "anims/" + gafName + ".pcx";
     try { return gaf::Palette::fromBytes(vfs.read(pp), pp); } catch (...) {}
     try { return gaf::Palette::fromBytes(vfs.read("palettes/guipal.pal"),

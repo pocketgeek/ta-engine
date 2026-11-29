@@ -1472,7 +1472,13 @@
             }
             r.shareResources = pl.shareResources;
             r.kills = pl.kills; r.unitCount = pl.unitCount; r.combatEvents = pl.combatEvents;
-            r.built = pl.built; r.losses = pl.losses; r.score = pl.score;
+            r.built = pl.built; r.losses = pl.losses;
+            // TotalA.exe's Score (0x41ddbe): the map's killmul / timemul over the kills
+            // and the clock (econ::plateScore), as the results plate shows it -- unless a
+            // campaign script set the score itself (SET40: scoreAutomaticDisabled).
+            r.score = world_.scoreAutomaticDisabled() ? pl.score
+                    : ta::sim::econ::plateScore(world_.tickCount(), int32_t(int16_t(pl.kills)),
+                                                world_.scoreKillMul(), world_.scoreTimeMul());
             // sim keeps these in TICKS now; the scoreboard wants seconds.
             r.defeatedAt = pl.defeatedAt < 0 ? -1.0f : float(pl.defeatedAt) / 30.0f;
             r.team = pl.team; r.defeated = pl.defeated;

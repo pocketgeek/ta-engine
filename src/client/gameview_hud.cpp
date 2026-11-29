@@ -816,6 +816,10 @@ namespace {
     }
 
     ta::gaf::Palette GameView::guiPalette(const std::string& gaf) {
+        // logos.gaf is game art (player colours in the game palette), not menu art.
+        if (gaf == "logos" || gaf == "LOGOS")
+            try { return ta::gaf::Palette::fromBytes(vread("palettes/palette.pal"), "palettes/palette.pal"); }
+            catch (const std::exception&) {}
         std::string pp = "anims/" + gaf + ".pcx";
         try {
             return ta::gaf::Palette::fromBytes(vread(pp), pp);
