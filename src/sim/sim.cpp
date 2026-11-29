@@ -6746,10 +6746,19 @@ void World::setSquad(int unitId, int squad) {
     u->squad = int8_t(std::clamp(squad, -10, 10));   // 0 none, +N group N, -N formation N
 }
 
+const Unit* World::factoryOutputOf(const Unit& t) const {
+    if (!t.underConstruction || !t.productionOwner) return nullptr;
+    const Unit* f = unit(t.productionOwner);
+    return f && f->alive() && f->type && f->type->isStructure() && f->productionSiteId == t.id ? f : nullptr;
+}
+
 void World::attack(int unitId, int targetId, bool queue) {
     OrdersNote note{*this,unitId};
     Unit* u = unit(unitId);
     if (!u || !u->alive() || !u->type) return;
+    // Engine rule: an attack on a unit still being built in a factory goes to the factory.
+    if (const Unit* t = unit(targetId))
+        if (const Unit* f = factoryOutputOf(*t); f && f->id != unitId) targetId = f->id;
     // A production building sends its OUTPUT at the target rather than shooting it
     // itself -- and it may well have no weapon, so this is checked before the
     // weapon gate below. A mobile builder on infinite production does the same:
@@ -8256,6 +8265,7 @@ int World::retailSelectTarget(Unit& u,int slot,bool sweep) {
             continue;   // 52ad60
         if (categoryMatch(u.type->noTargetCats,*t.type)) continue;
         if (safeNukeRule(u,w) && !nukeTargetSafe(u,t,w)) continue;   // engine feature: safeNukes
+        if (factoryOutputOf(t)) continue;   // engine rule: the factory is the target, not its output
         // 4128e1..4128ff, 412905..41292c: a paralyzer (damage type 4, WeaponType
         // +0xc8 & 0xf) skips a type with immunetoparalyzer (UnitDef +0x260 bit
         // 26) and a unit already paralyzed (+0x114 & 0x10).

@@ -2502,6 +2502,10 @@ public:
     bool repairTopAboveSea(const Unit& target) const;
     // The producer whose progress `site` shares, or null for an ordinary site.
     Unit* productionOwnerOf(const Unit& site);
+    // Engine rule: a unit still being built in a factory (the structure whose current
+    // output it is) is no target of its own -- the target pickers skip it and an
+    // attack order on it goes to the factory. Returns that factory, else null.
+    const Unit* factoryOutputOf(const Unit& t) const;
     // Cosmetic emotes. A positive ID targets one owned living unit; callers
     // resolve empty-selection monarch fallback. ID 0 queries the latest trigger kind. The viewer owns real-time duration.
     void startDisco(int player, int unitId, bool append = false);
