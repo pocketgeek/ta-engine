@@ -6919,6 +6919,10 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     // Damage + status one victim, honouring its kills, auras and immunities.
     auto hurt = [&](Unit& e, float scale) {
         if (benchmarkMode() && e.type && e.type->commander) return;   // benchmark: Monarchs are invincible
+        // Engine rule (factoryOutputOf): a unit still being built in a factory takes no
+        // hit of its own -- direct or splash -- as it is no target; the factory takes them,
+        // and its output dies with it.
+        if (factoryOutputOf(e)) return;
         // Base × attacker attack (↑) ÷ victim armour (↓) × splash falloff. Retail
         // 0x52a330 then consumes one CRT draw per recipient and applies its
         // asymmetric ±15% integer spread before the HP update. Keep this stream

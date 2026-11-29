@@ -7,6 +7,7 @@
 #include "sim/matchsetup.h"
 #include "sim/sim.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -79,6 +80,53 @@ int main(int argc,char** argv) {
         const Unit* eu=w.unit(e2);
         check(eu && !eu->orders.empty() && eu->orders.front().targetId==f,"an attack order on the output goes to the plant");
     } else check(false,"an output to order an attack on");
+
+    // A shipyard on the water: the boat it is building is no target either.
+    {
+        const UnitType* yard=registry.find("armsy");
+        const UnitType* boat=registry.find("armpt");
+        const UnitType* enemy=registry.find("corroy");
+        World w;
+        w.setSerialThreads(true);w.setPlayerCount(2);
+        w.setTerrain(std::vector<uint8_t>(256*256,10),256,256,64);   // 54 deep everywhere
+        w.buildNavClasses(registry);
+        w.setStartResources(0,1e6f,1e6f);w.setStartResources(1,1e6f,1e6f);
+        const int y=w.spawn(yard,1600,1600,0.f,0);
+        for (int t=0;t<5;++t) w.tick(1.f/30);
+        w.train(y,boat,10);
+        int out=0;
+        for (int t=0;t<300 && !out;++t) {
+            w.tick(1.f/30);
+            if (const Unit* yu=w.unit(y); yu && yu->productionSiteId) out=yu->productionSiteId;
+        }
+        check(out && w.unit(out) && w.factoryOutputOf(*w.unit(out))==w.unit(y),"the shipyard's boat under construction counts as its output");
+        const int e=w.spawn(enemy,1600,1900,0.f,1);
+        w.unit(e)->fireState=2;
+        bool tookOutput=false,tookYard=false;int outputsDied=0;
+        std::vector<int> seenOut;
+        for (int t=0;t<600;++t) {
+            w.tick(1.f/30);
+            const Unit* eu=w.unit(e);
+            if (const Unit* yu=w.unit(y); yu && yu->productionSiteId &&
+                std::find(seenOut.begin(),seenOut.end(),yu->productionSiteId)==seenOut.end())
+                seenOut.push_back(yu->productionSiteId);
+            if (!eu) break;
+            for (int s2=0;s2<3;++s2) {
+                const int held=eu->slotTarget[size_t(s2)];
+                const Unit* h=held?w.unit(held):nullptr;
+                if (h && h->underConstruction && w.factoryOutputOf(*h)) tookOutput=true;
+                if (held==y) tookYard=true;
+            }
+        }
+        for (int id:seenOut) if (const Unit* o=w.unit(id); !o || !o->alive()) {
+            const Unit* yu=w.unit(y);
+            if (!yu || !yu->alive() || yu->productionSiteId!=id) ++outputsDied;
+        }
+        std::printf("  shipyard: outputs seen %zu, gone %d, took output %d, took yard %d\n",seenOut.size(),outputsDied,int(tookOutput),int(tookYard));
+        check(!tookOutput,"an enemy ship never targets a boat being built in the shipyard");
+        check(tookYard,"it targets the shipyard instead");
+        check(outputsDied==0,"and the boats on its pad take no hits of their own (none die while it stands)");
+    }
 
     std::printf("factory_target: %d failures\n",failures);
     return failures?1:0;
