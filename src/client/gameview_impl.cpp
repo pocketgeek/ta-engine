@@ -4249,19 +4249,24 @@
                     noticeTimer_ = 2; return true;
                 }
                 auto o = mp_->room().opts;
-                // Retail steps one level (0.1x) at a time, 0.1x .. 2x. Debug builds
-                // with TA_FAST_SPEED=1 carry on past 2x in 0.5x steps up to 8x
-                // (a debug test/loopback server accepts it; others clamp to 2x).
-                int maxSpeed = ta::net::kMaxGameSpeed;
-                if (ta::devFlag("TA_FAST_SPEED")) maxSpeed = ta::net::kMaxDevGameSpeed;
-                const int cur = std::min(int(mp_->gameSpeed()), maxSpeed);
-                const int stepBy = (up ? cur >= ta::net::kMaxGameSpeed : cur > ta::net::kMaxGameSpeed) ? 5 : 1;
-                int ns = std::clamp(cur + (up ? stepBy : -stepBy), ta::net::kMinGameSpeed, maxSpeed);
+                // Retail steps one level (0.1x) at a time, 0.1x .. 2x (+10). With Ctrl
+                // held, + carries on a level at a time to +100; without it + stops at
+                // +10 (a faster speed already set stays). - always steps down one.
+                const bool ctrlHeld = (mod & KMOD_CTRL) != 0;
+                const int cur = int(mp_->gameSpeed());
+                const int maxSpeed = ctrlHeld ? ta::net::kMaxCtrlGameSpeed : std::max(cur, int(ta::net::kMaxGameSpeed));
+                int ns = up ? (ctrlHeld || cur < ta::net::kMaxGameSpeed ? std::min(cur + 1, maxSpeed) : cur)
+                            : std::max(cur - 1, int(ta::net::kMinGameSpeed));
                 if (ns != o.speed) { o.speed = uint8_t(ns); mp_->setGameOptions(o); }
                 notice_ = speedNotice(ns - 10); noticeTimer_ = 2;
                 return true;
             }
-            gameSpeed_ = std::clamp(gameSpeed_ + (up ? 1 : -1), -9, 10);
+            {
+                const bool ctrlHeld = (mod & KMOD_CTRL) != 0;
+                const int top = ctrlHeld ? ta::net::kMaxCtrlGameSpeed - 10 : std::max(gameSpeed_, 10);
+                gameSpeed_ = up ? (ctrlHeld || gameSpeed_ < 10 ? std::min(gameSpeed_ + 1, top) : gameSpeed_)
+                                : std::max(gameSpeed_ - 1, -9);
+            }
             notice_ = speedNotice(gameSpeed_);
             noticeTimer_ = 2;
             return true;

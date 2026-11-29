@@ -537,15 +537,9 @@ private:
     bool requireAuth_ = true;
     bool registrationOpen_ = true;
     bool testWork_=false;
-    // Speeds past retail's 2x exist only for the debug timing harnesses and the
-    // debug TA_FAST_SPEED keys, on a debug server that is a test or private
-    // loopback one; a release server always holds the retail range.
-    int maxGameSpeed() const {
-#ifndef NDEBUG
-        if (testWork_ || (loopbackOnly_ && !requireAuth_)) return ta::net::kMaxDevGameSpeed;
-#endif
-        return ta::net::kMaxGameSpeed;
-    }
+    // Retail's range is 0.1x .. 2x (+10); the host may carry an unlocked room's speed
+    // on to +100 with Ctrl held (kMaxCtrlGameSpeed, an engine feature).
+    int maxGameSpeed() const { return ta::net::kMaxCtrlGameSpeed; }
     // A benchmark room may also run at the Benchmark's +100 (benchmark rooms are only
     // accepted from a local, unauthenticated client; see CreateGame).
     int maxGameSpeed(const ta::net::GameOptions& o) const {

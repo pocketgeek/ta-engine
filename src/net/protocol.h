@@ -395,6 +395,9 @@ struct GameInfo {
 // timing harnesses (TA_SPEED) on a test/loopback server. kMaxBenchmarkGameSpeed is the
 // menu Benchmark's +100 (11x), allowed only in a benchmark room (private, local only).
 inline constexpr int kMinGameSpeed = 1, kMaxGameSpeed = 20, kMaxDevGameSpeed = 80, kMaxBenchmarkGameSpeed = 110;
+// Ctrl held with + carries past retail's +10, one level a step, up to +100 (an engine
+// feature): the server accepts it in any room, as the host's unlocked speed.
+inline constexpr int kMaxCtrlGameSpeed = 110;
 
 // Per-game settings chosen by the host.
 constexpr uint8_t kStressImmediate = 1, kStressStaged = 2;
