@@ -75,7 +75,12 @@ Controller::Controller(int player, const ta::sim::TypeRegistry& registry,
                 : (diff_ == Difficulty::Hard || diff_ == Difficulty::Absurd) ? 2 : 1;
     retail_ = std::make_unique<TaRetailBrain>(player, seed, registry, d);
     retail_->setSmart(!retailLevel(diff_));   // the engine's levels; RETAIL ones stay exact
-    retail_->setNukes(diff_ == Difficulty::Hard || diff_ == Difficulty::Absurd);
+    // Hard / Absurd: artillery, anti-nukes and nukes. Absurdly Defensive (Absurd's income,
+    // never attacking): artillery and anti-nukes, no nukes.
+    const bool strong = diff_ == Difficulty::Hard || diff_ == Difficulty::Absurd;
+    retail_->setNukes(strong);
+    retail_->setArtillery(strong || diff_ == Difficulty::AbsurdlyDefensive);
+    retail_->setAntiNukes(strong || diff_ == Difficulty::AbsurdlyDefensive);
     retail_->setAggressive(!(diff_ == Difficulty::Defensive || diff_ == Difficulty::AbsurdlyDefensive ||
                              stayHome_));
 }

@@ -363,7 +363,7 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         // reaches 15 a second -- only they build the Berthas, silos and anti-nukes, and
         // the cheapest-first pick below made level-1 ones for good. Those queued in a
         // factory count.
-        if (nukes_ && mIn >= 15.0f) {
+        if ((artillery_ || nukes_ || antiNukes_) && mIn >= 15.0f) {
             auto advanced = [](const sim::UnitType& u) {
                 return !u.isStructure() && u.isBuilder && std::find(u.categories.begin(), u.categories.end(), "level2") != u.categories.end();
             };
@@ -406,7 +406,7 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     // Hard / Absurd (nukes_): a strong economy adds anti-nukes -- one, two once an enemy
     // has a silo -- and then a silo of its own. Outside the profile's limits (retail's
     // say Limit 0) but within the same affordability test.
-    if (nukes_ && have[Factory] >= 2 && mIn >= 20.0f && eIn >= 800.0f) {
+    if ((nukes_ || antiNukes_) && have[Factory] >= 2 && mIn >= 20.0f && eIn >= 800.0f) {
         int mySilos = 0, myAnti = 0;
         bool enemySilo = false;
         for (const auto& u : world.units()) {
@@ -429,15 +429,15 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
             if (nukeSilo(*c) && !silo) silo = c;
             if (antiNuke(*c) && !anti) anti = c;
         }
-        if (anti && myAnti < (enemySilo ? 2 : 1)) return anti;
-        if (silo && mySilos < 1) return silo;
+        if (antiNukes_ && anti && myAnti < (enemySilo ? 2 : 1)) return anti;
+        if (nukes_ && silo && mySilos < 1) return silo;
     }
     // Hard / Absurd: long-range artillery once the economy carries it -- Big Bertha /
     // Intimidator (1, plus one per 25 metal a second, at most 3), and one Vulcan /
     // Buzzsaw (10000+ metal) past 60 metal and 1500 energy a second. Retail's profiles
     // keep these to a few or none; an hour of 10 Absurd AIs built not one. They get
     // 90 s of income to pay for themselves rather than 40.
-    if (nukes_ && have[Factory] >= 2 && mIn >= 15.0f && eIn >= 400.0f) {
+    if (artillery_ && have[Factory] >= 2 && mIn >= 15.0f && eIn >= 400.0f) {
         int guns = 0, huge = 0;
         for (const auto& u : world.units())
             if (u.alive() && u.type && u.player == player_ && bigGun(*u.type))
@@ -649,7 +649,7 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
         // Hard / Absurd: keep each silo one missile and each anti-nuke two in hand
         // (MAKENUKE / MAKEANTI, the sidebar's stockpile button), only while energy is
         // plentiful -- a missile is 180000 energy and would stall everything else.
-        if (nukes_ && !u->underConstruction && (nukeSilo(*u->type) || antiNuke(*u->type)) &&
+        if (!u->underConstruction && ((nukes_ && nukeSilo(*u->type)) || (antiNukes_ && antiNuke(*u->type))) &&
             b.stored[0] >= 0.5f * std::max(1.0f, b.cap[0]) && b.income[0] > b.expense[0]) {
             const int want = antiNuke(*u->type) ? 2 : 1;
             if (int(u->stock[0]) + world.queuedStock(*u, 0) < want) {

@@ -40,6 +40,10 @@ public:
     // profiles' Limit 0 aside) and keeps them stocked; their launches are the sim's
     // (Player::safeNukes: never onto its own side).
     void setNukes(bool on) { nukes_ = on; }
+    // Long-range artillery and the advanced constructors it needs; anti-nukes. Hard and
+    // Absurd have all three with nukes; Absurdly Defensive these two without nukes.
+    void setArtillery(bool on) { artillery_ = on; }
+    void setAntiNukes(bool on) { antiNukes_ = on; }
     int difficulty() const { return difficulty_; }
     bool aggressive() const { return aggressive_; }
     void tick(const ta::sim::World& world, uint32_t now, const CommandSink& sink);
@@ -111,7 +115,7 @@ private:
     bool aggressive_ = true;
     bool campaign_ = false;
     bool smart_ = false;
-    bool nukes_ = false;
+    bool nukes_ = false, artillery_ = false, antiNukes_ = false;
     uint32_t now_ = 0;
     std::vector<uint32_t> noSiteUntil_;   // smart: a type found no site; not tried again until then
 };
