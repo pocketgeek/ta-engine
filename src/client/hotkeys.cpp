@@ -186,20 +186,31 @@ bool toggleFullscreenKey(const SDL_Event& e, const std::map<std::string, std::st
     if (e.type != SDL_KEYDOWN || e.key.repeat || hotkeyCaptureActive ||
         !fullscreenPress(overrides, e.key.keysym.sym, e.key.keysym.mod, SDL_IsTextInputActive()))
         return false;
-    // The window's own state decides, not the saved flag: the two drift apart when the
-    // desktop takes the window out of fullscreen (or a restart failed to enter it), and
-    // flipping the flag then asked for the mode the window was already in.
+    // The saved flag decides (SDL_GetWindowFlags is unreliable on Wayland).
+    fullscreen = !fullscreen;
     SDL_Window* w = SDL_GetWindowFromID(e.key.windowID);
     if (!w) w = SDL_GetKeyboardFocus();
-    if (!w) { fullscreen = !fullscreen; return true; }
-    const bool now = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
-    if (SDL_SetWindowFullscreen(w, now ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
-        std::fprintf(stderr, "fullscreen toggle: %s\n", SDL_GetError());
-        fullscreen = now;
-        return true;
-    }
-    fullscreen = !now;
+    if (w) applyFullscreen(w, fullscreen);
     return true;
+}
+
+void applyFullscreen(SDL_Window* w, bool on) {
+    if (SDL_SetWindowFullscreen(w, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
+        std::fprintf(stderr, "fullscreen: %s\n", SDL_GetError());
+    if (on) return;
+    // Leaving fullscreen into a window as big as the screen (the 1920x1080 the window
+    // is created at, on a 1080p desktop) looks like nothing happened: give it three
+    // quarters of the usable desktop, centred.
+    SDL_RestoreWindow(w);
+    const int display = std::max(0, SDL_GetWindowDisplayIndex(w));
+    SDL_Rect usable{};
+    if (SDL_GetDisplayUsableBounds(display, &usable) != 0 || usable.w <= 0 || usable.h <= 0) return;
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(w, &ww, &wh);
+    if (ww * 20 < usable.w * 19 && wh * 20 < usable.h * 19) return;   // already a real window
+    const int nw = usable.w * 3 / 4, nh = usable.h * 3 / 4;
+    SDL_SetWindowSize(w, nw, nh);
+    SDL_SetWindowPosition(w, usable.x + (usable.w - nw) / 2, usable.y + (usable.h - nh) / 2);
 }
 
 }  // namespace ta

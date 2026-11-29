@@ -327,7 +327,7 @@
                 // (Wayland) surface and later clicks miss/die. See the menu Options callback.
                 if (settings_->fullscreen != fsWas) {
                     if (SDL_Window* w = SDL_RenderGetWindow(ren_))
-                        SDL_SetWindowFullscreen(w, settings_->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                        ta::applyFullscreen(w, settings_->fullscreen);
                     fsWas = settings_->fullscreen;
                 }
                 if (settings_->vsync != vsWas) {

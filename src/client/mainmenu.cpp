@@ -2001,7 +2001,7 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
                 // SDL_GetWindowFlags, which is unreliable on Wayland.)
                 if (settings->fullscreen != fsWas) {
                     if (SDL_Window* wnd = SDL_RenderGetWindow(ren))
-                        SDL_SetWindowFullscreen(wnd, settings->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                        ta::applyFullscreen(wnd, settings->fullscreen);
                     fsWas = settings->fullscreen;
                 }
                 if (settings->vsync != vsWas) {

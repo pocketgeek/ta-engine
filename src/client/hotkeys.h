@@ -110,6 +110,12 @@ bool fullscreenPress(const std::map<std::string, std::string>& overrides, int32_
 bool toggleFullscreenKey(const SDL_Event& e, const std::map<std::string, std::string>& overrides,
                          bool& fullscreen);
 inline bool hotkeyCaptureActive = false;
+}  // namespace ta
+struct SDL_Window;
+namespace ta {
+// Enter or leave borderless fullscreen. Leaving it, a window still as big as the
+// screen is shrunk to 3/4 of the usable desktop and centred, so the change shows.
+void applyFullscreen(SDL_Window* w, bool on);
 
 // Read/write one binding as a settings override (only stores when != default; an
 // explicit unbind stores "NONE"). Keeps the map minimal and forward-compatible.
