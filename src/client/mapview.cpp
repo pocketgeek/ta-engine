@@ -213,15 +213,19 @@ void MapView::input(const SDL_Event& e) {
     }
 }
 
+// The camera never shows the map's last 32 px columns or 128 px rows (playableW/H):
+// the height-shifted terrain runs out there and the bottom rows would smear. Both the
+// zoom floor and the scroll limits use that playable size.
+
 float MapView::minZoom(int winW, int winH) const {
-    int mapW = map_.blocksX * 32, mapH = map_.blocksY * 32;
+    int mapW = playableW(map_.blocksX * 32), mapH = playableH(map_.blocksY * 32);
     return (mapW > 0 && mapH > 0) ? std::max(float(winW) / mapW, float(winH) / mapH) : 0.05f;
 }
 
 void MapView::clampZoom(int winW, int winH) { zoom_ = std::max(zoom_, minZoom(winW, winH)); }
 
 void MapView::clampOffset(int winW, int winH) {
-    int mapW = map_.blocksX * 32, mapH = map_.blocksY * 32;
+    int mapW = playableW(map_.blocksX * 32), mapH = playableH(map_.blocksY * 32);
     // Don't allow zooming out past the point where the map fills the
     // view in one dimension — otherwise the view runs off the map edges.
     if (mapW > 0 && mapH > 0) clampZoom(winW, winH);

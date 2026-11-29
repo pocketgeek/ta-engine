@@ -51,6 +51,11 @@ public:
     // mapViewH -- the window less the right panel and the bottom bar), the same size
     // it gives clampOffset, so the floor and the scroll limits agree.
     float minZoom(int winW, int winH) const;
+    // TotalA.exe's playable area (game +0x1422b / +0x1422f, 0x4833b0): the map less its
+    // last 32 px columns and 128 px rows, which the camera (0x41c3c0) never shows and
+    // the minimap (0x466780) leaves out.
+    static int playableW(int mapW) { return mapW > 64 ? mapW - 32 : mapW; }
+    static int playableH(int mapH) { return mapH > 256 ? mapH - 128 : mapH; }
     // Apply just the min-zoom floor (no offset change).
     void clampZoom(int winW, int winH);
     void clampOffset(int winW, int winH);

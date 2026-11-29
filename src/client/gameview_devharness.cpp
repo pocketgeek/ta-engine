@@ -1890,14 +1890,17 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 const float z=mapView_.zoom(),ox=mapView_.offX(),oy=mapView_.offY();
                 std::fprintf(stderr,"zoom floor %s%.4f view %.0fx%.0f world %.1fx%.1f of map %.0fx%.0f at %.1f,%.1f\n",
                              at.c_str(),z,vw,vh,vw/z,vh/z,mapW,mapH,ox,oy);
-                check(ox>=-0.5f && oy>=-0.5f && ox+vw/z<=mapW+0.5f && oy+vh/z<=mapH+0.5f,
-                      at+"fully zoomed out, nothing past the map edges shows");
-                check(std::fabs(vw/z-mapW)<1.0f || std::fabs(vh/z-mapH)<1.0f,
-                      at+"fully zoomed out, the map spans the whole view in one dimension");
+                // The playable area (MapView::playableW/H): TotalA.exe's camera never shows
+                // the map's last 32 px columns or 128 px rows (0x41c3c0).
+                const float pw=float(MapView::playableW(int(mapW))),ph=float(MapView::playableH(int(mapH)));
+                check(ox>=-0.5f && oy>=-0.5f && ox+vw/z<=pw+0.5f && oy+vh/z<=ph+0.5f,
+                      at+"fully zoomed out, nothing past the playable edges shows");
+                check(std::fabs(vw/z-pw)<1.0f || std::fabs(vh/z-ph)<1.0f,
+                      at+"fully zoomed out, the playable map spans the whole view in one dimension");
                 check(dotsFrame_,at+"Tactical Dots at 0% are on at the reachable floor");
                 mapView_.setOffset(1e7f,1e7f);frame("");
-                check(std::fabs(mapView_.offX()+vw/z-mapW)<0.5f && std::fabs(mapView_.offY()+vh/z-mapH)<0.5f,
-                      at+"the bottom-right corner scrolls into the view (not under the panel or bar)");
+                check(std::fabs(mapView_.offX()+vw/z-pw)<0.5f && std::fabs(mapView_.offY()+vh/z-ph)<0.5f,
+                      at+"the playable bottom-right corner scrolls into the view (not under the panel or bar)");
                 mapView_.setZoom(0.05f);frame("");
                 check(std::fabs(mapView_.zoom()-z)<1e-4f,at+"the frame's own clamp holds the wheel's floor");
                 mapView_.setZoom(1.0f);mapView_.setOffset(mapW*0.5f,mapH*0.5f);

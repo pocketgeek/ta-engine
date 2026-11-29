@@ -262,7 +262,8 @@ namespace {
         float bestD = 1e30f, bestSize = 1e30f;
         if (area == ta::client::PointerArea::Minimap) {
             const SDL_FRect r = minimapRect(winW_, winH_);
-            const float mapW = float(mapView_.map().blocksX) * 32, mapH = float(mapView_.map().blocksY) * 32;
+            const float mapW = float(MapView::playableW(mapView_.map().blocksX * 32)),
+                        mapH = float(MapView::playableH(mapView_.map().blocksY * 32));
             if (mapW <= 0 || mapH <= 0) return nullptr;
             for (const UnitR* up : front().live) {
                 const UnitR& u = *up;
@@ -354,7 +355,9 @@ namespace {
     // fits it into 126x126): the longer side fills the box, the shorter one its share,
     // centred on that axis (0x4667c6 / 0x4667eb).
     SDL_FRect GameView::minimapRect(int winW, int winH) const {
-        const float bx = float(mapView_.map().blocksX), by = float(mapView_.map().blocksY);
+        // The playable area (MapView::playableW/H), as TotalA.exe's minimap (0x466780).
+        const float bx = float(MapView::playableW(mapView_.map().blocksX * 32)) / 32.0f,
+                    by = float(MapView::playableH(mapView_.map().blocksY * 32)) / 32.0f;
         float aspect = by / std::max(1.0f, bx);
         if (fsRadar_) {
             // The full-screen radar fills the world view, the map's aspect fitted
@@ -594,7 +597,14 @@ namespace {
             SDL_SetRenderDrawColor(ren_, 30, 30, 40, 255);
             SDL_RenderFillRectF(ren_, &frame);
         }
-        if (miniTex_) SDL_RenderCopyF(ren_, miniTex_, nullptr, &r);
+        // The texture is one texel a 32 px block of the whole map: draw its playable part.
+        const int mapPxW = mapView_.map().blocksX * 32, mapPxH = mapView_.map().blocksY * 32;
+        const float playFx = mapPxW > 0 ? float(MapView::playableW(mapPxW)) / float(mapPxW) : 1.0f;
+        const float playFz = mapPxH > 0 ? float(MapView::playableH(mapPxH)) / float(mapPxH) : 1.0f;
+        if (miniTex_) {
+            const SDL_Rect src{0, 0, std::max(1, MapView::playableW(mapPxW) / 32), std::max(1, MapView::playableH(mapPxH) / 32)};
+            SDL_RenderCopyF(ren_, miniTex_, &src, &r);
+        }
         // TotalA.exe 0x466c20: the minimap shows the local plane cell by cell,
         // unblended; out of view each cell's pixel through the grey table.
         if (!miniGreySet_ && !front().fog.empty()) {
@@ -613,11 +623,14 @@ namespace {
         }
         if (!noFog_ && !front().fog.empty() && syncFogTexture(miniFogTex_, miniFogUpload_, miniFogTexGen_)) {
             SDL_SetTextureScaleMode(miniFogTex_, SDL_ScaleModeNearest);
-            SDL_RenderCopyF(ren_, miniFogTex_, nullptr, &r);
+            int fw = 0, fh = 0;
+            SDL_QueryTexture(miniFogTex_, nullptr, nullptr, &fw, &fh);
+            const SDL_Rect fsrc{0, 0, std::max(1, int(std::lround(float(fw) * playFx))), std::max(1, int(std::lround(float(fh) * playFz)))};
+            SDL_RenderCopyF(ren_, miniFogTex_, &fsrc, &r);
         }
 
-        float mapW = float(mapView_.map().blocksX) * 32;
-        float mapH = float(mapView_.map().blocksY) * 32;
+        float mapW = float(MapView::playableW(mapPxW));
+        float mapH = float(MapView::playableH(mapPxH));
         auto toMini = [&](float wx, float wz) {
             return SDL_FPoint{r.x + wx / mapW * r.w, r.y + wz / mapH * r.h};
         };
@@ -758,8 +771,8 @@ namespace {
     bool GameView::minimapToWorld(float mx, float my, int winW, int winH, float& wx, float& wz) {
         SDL_FRect r = minimapRect(winW, winH);
         if (mx < r.x || my < r.y || mx > r.x + r.w || my > r.y + r.h) return false;
-        wx = (mx - r.x) / r.w * float(mapView_.map().blocksX) * 32;
-        wz = (my - r.y) / r.h * float(mapView_.map().blocksY) * 32;
+        wx = (mx - r.x) / r.w * float(MapView::playableW(mapView_.map().blocksX * 32));
+        wz = (my - r.y) / r.h * float(MapView::playableH(mapView_.map().blocksY * 32));
         return true;
     }
 
