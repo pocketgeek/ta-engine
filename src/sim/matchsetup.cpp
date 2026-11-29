@@ -955,6 +955,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     double mapGravity = 112.0;
     bool noSeaLevelTrigger = false, authoredPlaytest = false, scenarioOn = false, meteorSet = false;
     world.setBuildRestrictions({},false);
+    // A random map has no .ota to read: its score weights are the ones the engine's own
+    // .ota writer gives a map (tnt::Scenario: killmul 50, timemul 0), retail's usual
+    // header, so its scoreboard counts kills. A map's own .ota decides below.
+    if (generated) world.setScoreWeights(float(ta::tnt::Scenario{}.killMul), 0.0f);
     if (!generated) {
         auto ota = ta::vpath::replaceExtension(cfg.mapPath,".ota");
         if (vfs.has(ota)) {
