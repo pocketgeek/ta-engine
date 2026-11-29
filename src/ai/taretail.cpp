@@ -571,8 +571,46 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     // reach test). A shipyard placed out in the water, past the shore a land constructor
     // can stand on, left it waiting at the water's edge for good.
     (void)builder;
+    // Smart: keep clear of buildings. No footprint overlaps another building's box (the
+    // open pad of a factory or shipyard passes placement while its yard is open), and
+    // nothing comes within 2 cells of a factory's, so its output has a way out.
+    struct Box { float x0, z0, x1, z1; };
+    auto factoryType = [&](const sim::UnitType& u) { return u.isStructure() && u.isBuilder && !reg_.buildable(u.id).empty(); };
+    // A footprint's box, and a factory's zone: the box 2 cells wider all round plus its
+    // door -- a TA factory lets its output out of its south (+z) side, buildings never
+    // turn -- a lane its width running 10 cells on.
+    auto box = [](float x, float z, const sim::UnitType& u) {
+        const float hx = float(u.footX) * 8.0f, hz = float(u.footZ) * 8.0f;
+        return Box{x - hx, z - hz, x + hx, z + hz};
+    };
+    auto zone = [](float x, float z, const sim::UnitType& u, std::vector<Box>& out) {
+        const float hx = float(u.footX) * 8.0f + 32.0f, hz = float(u.footZ) * 8.0f + 32.0f;
+        out.push_back({x - hx, z - hz, x + hx, z + hz});
+        out.push_back({x - hx, z, x + hx, z + hz + 160.0f});
+    };
+    auto hit = [](const Box& a, const Box& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1; };
+    std::vector<Box> keepOut, standing;   // zones of factories (and other buildings' boxes); every building's box
+    if (smart_)
+        for (const auto& u : world.units()) {
+            if (!u.alive() || !u.type || !u.type->isStructure()) continue;
+            const Box b = box(u.x.toFloat(), u.z.toFloat(), *u.type);
+            standing.push_back(b);
+            if (factoryType(*u.type)) zone(u.x.toFloat(), u.z.toFloat(), *u.type, keepOut);
+            else keepOut.push_back(b);
+        }
+    const bool placingFactory = factoryType(*t);
+    auto clearOk = [&](float x, float z) {
+        const Box me = box(x, z, *t);
+        for (const Box& k : keepOut) if (hit(me, k)) return false;
+        if (placingFactory) {   // and a new factory's own zone is clear of what stands
+            std::vector<Box> mine; zone(x, z, *t, mine);
+            for (const Box& m : mine) for (const Box& b : standing) if (hit(m, b)) return false;
+        }
+        return true;
+    };
     auto shoreOk = [&](float x, float z) {
         if (!smart_) return true;
+        if (!clearOk(x, z)) return false;
         for (const auto& b : badSites_)
             if (now_ < uint32_t(b[2]) && (x - b[0]) * (x - b[0]) + (z - b[1]) * (z - b[1]) < 96.0f * 96.0f) return false;
         return !siteBuilder_ || world.buildSiteReachable(siteBuilder_, t, x, z);
