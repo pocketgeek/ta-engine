@@ -45,6 +45,12 @@ bool nukeSilo(const sim::UnitType& t) {
     return !t.weapons.empty() && t.weapons[0].commandFire && t.weapons[0].hasTaFlag(sim::kWStockpile) &&
            !t.weapons[0].hasTaFlag(sim::kWInterceptor);
 }
+// Long-range artillery: a structure whose first weapon reaches 2500 px and is no
+// stockpiled missile (Big Bertha / Intimidator; Vulcan / Buzzsaw, the costly ones).
+bool bigGun(const sim::UnitType& t) {
+    return t.isStructure() && !t.weapons.empty() && t.weapons[0].range >= 2500 && t.weapons[0].damage > 0 &&
+           !t.weapons[0].hasTaFlag(sim::kWStockpile) && !t.weapons[0].commandFire;
+}
 bool antiNuke(const sim::UnitType& t) {
     return !t.weapons.empty() && t.weapons[0].hasTaFlag(sim::kWStockpile) && t.weapons[0].hasTaFlag(sim::kWInterceptor);
 }
@@ -349,6 +355,23 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     const sim::UnitType* t = nullptr;
     if (factory) {
         const int wantBuilders = std::clamp(2 + int(mIn / 6.0f) + (overflowing ? 2 : 0), 2, 10);
+        // Hard / Absurd: two advanced constructors (category LEVEL2) once metal income
+        // reaches 15 a second -- only they build the Berthas, silos and anti-nukes, and
+        // the cheapest-first pick below made level-1 ones for good. Those queued in a
+        // factory count.
+        if (nukes_ && mIn >= 15.0f) {
+            auto advanced = [](const sim::UnitType& u) {
+                return !u.isStructure() && u.isBuilder && std::find(u.categories.begin(), u.categories.end(), "level2") != u.categories.end();
+            };
+            int haveAdv = 0;
+            for (const auto& u : world.units())
+                if (u.alive() && u.type && u.player == player_) {
+                    haveAdv += advanced(*u.type);
+                    for (const sim::UnitType* q : u.buildQueue) haveAdv += q && advanced(*q);
+                }
+            if (haveAdv < 2)
+                for (const auto& [c, s] : cand) { (void)s; if (advanced(*c)) return c; }
+        }
         if (have[Builder] < wantBuilders) t = pick(Builder);
         if (!t) {   // the army: retail's weighted pick over what it can afford, no economy kinds
             int total = 0;
@@ -392,7 +415,11 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         const sim::UnitType* silo = nullptr; const sim::UnitType* anti = nullptr;
         for (const auto& name : reg_.buildable(builder->id)) {
             const sim::UnitType* c = reg_.find(name);
-            if (!c || lower(c->side) != lower(builder->side) || !affordable(*c)) continue;
+            if (!c || lower(c->side) != lower(builder->side)) continue;
+            // 90 s of income, as the artillery below: an anti-nuke's 88000 energy never
+            // passed the 40 s test, so a silo always came first.
+            const float needM = std::max(0.0f, c->buildCostMetal - mSt), needE = std::max(0.0f, c->buildCostEnergy - eSt);
+            if (needM > 90.0f * mIn || needE > 90.0f * eIn) continue;
             const size_t i = typeIndex(c);
             if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
             if (nukeSilo(*c) && !silo) silo = c;
@@ -400,6 +427,31 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         }
         if (anti && myAnti < (enemySilo ? 2 : 1)) return anti;
         if (silo && mySilos < 1) return silo;
+    }
+    // Hard / Absurd: long-range artillery once the economy carries it -- Big Bertha /
+    // Intimidator (1, plus one per 25 metal a second, at most 3), and one Vulcan /
+    // Buzzsaw (10000+ metal) past 60 metal and 1500 energy a second. Retail's profiles
+    // keep these to a few or none; an hour of 10 Absurd AIs built not one. They get
+    // 90 s of income to pay for themselves rather than 40.
+    if (nukes_ && have[Factory] >= 2 && mIn >= 15.0f && eIn >= 400.0f) {
+        int guns = 0, huge = 0;
+        for (const auto& u : world.units())
+            if (u.alive() && u.type && u.player == player_ && bigGun(*u.type))
+                ++(u.type->buildCostMetal >= 10000.0f ? huge : guns);
+        const int wantGuns = std::min(3, 1 + int(mIn / 25.0f));
+        const sim::UnitType* gun = nullptr; const sim::UnitType* hugeGun = nullptr;
+        for (const auto& name : reg_.buildable(builder->id)) {
+            const sim::UnitType* c = reg_.find(name);
+            if (!c || lower(c->side) != lower(builder->side) || !bigGun(*c)) continue;
+            const float needM = std::max(0.0f, c->buildCostMetal - mSt), needE = std::max(0.0f, c->buildCostEnergy - eSt);
+            if (needM > 90.0f * mIn || needE > 90.0f * eIn) continue;
+            const size_t i = typeIndex(c);
+            if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
+            if (c->buildCostMetal >= 10000.0f) { if (!hugeGun) hugeGun = c; }
+            else if (!gun) gun = c;
+        }
+        if (gun && guns < wantGuns) return gun;
+        if (hugeGun && huge < 1 && mIn >= 60.0f && eIn >= 1500.0f) return hugeGun;
     }
     int total = 0;
     for (const auto& [c, s] : cand) {
