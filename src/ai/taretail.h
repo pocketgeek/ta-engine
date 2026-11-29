@@ -94,6 +94,7 @@ private:
     float R_ = 0;
     // Smart: each type's own site radius (findSite's R_ while that type is searched).
     std::vector<float> typeR_;
+    int siteBuilder_ = 0;   // smart: the builder findSite is placing for (reach test)
     int buildCapable_ = 0;
     std::vector<std::array<int, 3>> oreSpots_;   // cell x, cell z, metal
     bool oreBuilt_ = false;

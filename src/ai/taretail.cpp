@@ -41,6 +41,10 @@ int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
 }
 // A nuclear silo: a stockpile commandfire weapon (Retaliator / Silencer); an anti-nuke:
 // a stockpile interceptor (Protector / Fortitude). By their weapons, so a mod's count.
+// A building that stands only in water (a shipyard, tidal generator, sonar): the
+// FBI minwaterdepth lands in landMinWaterDepth for a structure; minWaterDepth is the
+// movement class's, for a mover.
+bool waterOnly(const sim::UnitType& t) { return t.landMinWaterDepth > 0 || t.minWaterDepth > 0; }
 bool nukeSilo(const sim::UnitType& t) {
     return !t.weapons.empty() && t.weapons[0].commandFire && t.weapons[0].hasTaFlag(sim::kWStockpile) &&
            !t.weapons[0].hasTaFlag(sim::kWInterceptor);
@@ -480,9 +484,17 @@ const sim::UnitType* TaRetailBrain::choose(const sim::World& world, const sim::U
     return choice;
 }
 
-bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType*, float px, float pz,
+bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* builder, float px, float pz,
                              const sim::UnitType* t, float& outX, float& outZ) {
     const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
+    // Smart: only a site its builder can get within build reach of (World::
+    // buildSiteReachable: ground in the builder's own component passing MobileBuild's
+    // reach test). A shipyard placed out in the water, past the shore a land constructor
+    // can stand on, left it waiting at the water's edge for good.
+    (void)builder;
+    auto shoreOk = [&](float x, float z) {
+        return !smart_ || !siteBuilder_ || world.buildSiteReachable(siteBuilder_, t, x, z);
+    };
     if (R_ < std::max(W, H)) R_ += 160;
     float cx = baseX_, cz = baseZ_;
     const float dx = baseX_ - px, dz = baseZ_ - pz, d = std::sqrt(dx * dx + dz * dz);
@@ -520,7 +532,7 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType*, floa
             if (firstOk >= 0 && d2 > firstOk + 160) break;
             const int gx = oreSpots_[i][0] - (t->footX - 3) / 2, gz = oreSpots_[i][1] - (t->footZ - 3) / 2;
             const float x = float((2 * gx + t->footX) * 8), z = float((2 * gz + t->footZ) * 8);
-            if (!world.canPlace(t, x, z, player_)) continue;
+            if (!world.canPlace(t, x, z, player_) || !shoreOk(x, z)) continue;
             if (firstOk < 0) firstOk = d2;
             int sum = 0;
             for (int zz = 0; zz < t->footZ; ++zz) for (int xx = 0; xx < t->footX; ++xx) sum += world.cellMetal(gx + xx, gz + zz);
@@ -528,6 +540,25 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType*, floa
         }
         if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d: ore search %zu candidates, best metal %d\n", player_, cand.size(), best);
         return best >= 0;   // no fallback to generic placement, as retail
+    }
+    // Smart: a water building scans outward from the centre, nearest first, every 48 px
+    // out to R, for a spot it can stand on that its builder can reach -- the band of
+    // water both deep enough and near enough to the shore is too thin for random tries.
+    if (smart_ && waterOnly(*t)) {
+        for (float r = 0; r <= R_; r += 48.0f) {
+            const int steps = std::max(8, int(r * 6.2831853f / 48.0f));
+            for (int k = 0; k < steps; ++k) {
+                const float a = float(k) * 6.2831853f / float(steps);
+                const float ptx = cx + r * std::cos(a), ptz = cz + r * std::sin(a);
+                const int gx = (int(ptx) - t->footX * 8 + 8) >> 4, gz = (int(ptz) - t->footZ * 8 + 8) >> 4;
+                const float x = float((2 * gx + t->footX) * 8), z = float((2 * gz + t->footZ) * 8);
+                if (x < 0 || z < 0 || x >= W || z >= H) continue;
+                if (!world.canPlace(t, x, z, player_) || !shoreOk(x, z)) continue;
+                outX = x; outZ = z;
+                return true;
+            }
+        }
+        return false;
     }
     // Generic placement on the lattice (0x40a5d0), 30 tries.
     const Lattice& L = t->landMinWaterDepth >= 0 ? water_ : land_;
@@ -539,7 +570,7 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType*, floa
         const int gx = (L.sx > 0 ? (ccx / L.sx) * L.sx : ccx) + L.ox + int(random(uint32_t(std::max(1, L.sx - t->footX))));
         const int gz = (L.sz > 0 ? (ccz / L.sz) * L.sz : ccz) + L.oz + int(random(uint32_t(std::max(1, L.sz - t->footZ))));
         const float x = float((2 * gx + t->footX) * 8), z = float((2 * gz + t->footZ) * 8);
-        if (!world.canPlace(t, x, z, player_)) continue;
+        if (!world.canPlace(t, x, z, player_) || !shoreOk(x, z)) continue;
         int metal = 0;
         for (int zz = 0; zz < t->footZ; ++zz) for (int xx = 0; xx < t->footX; ++xx) metal += world.cellMetal(gx + xx, gz + zz);
         // Keep the ore spots free: at most 2 x SurfaceMetal per footprint cell.
@@ -647,12 +678,65 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !builds(reg_, *u->type)) continue;
         if (kLogB) std::fprintf(stderr, "ai p%d   %s orders %zu hold %u\n", player_, u->type->id.c_str(), u->orders.size(), cmdHoldUntil_);
-        if (u->type->commander && (buildCapable_ >= 5 || now < cmdHoldUntil_)) continue;
+        if (u->type->commander && (buildCapable_ >= 5 || now < cmdHoldUntil_)) {
+            // Smart: the Commander still builds the first shipyard (a water factory) once
+            // the base runs two factories on 10 metal a second -- it is amphibious. On a
+            // shelving shore (Shore to Shore) a construction kbot reaches only a few spots
+            // far from the base; the Commander reaches any.
+            const bool busy = std::any_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) {
+                return o.buildType || o.reclaimFeat || o.repairTarget || o.targetId || o.load || o.unload; });
+            if (!smart_ || now < cmdHoldUntil_ || busy || u->buildSiteId) continue;   // a patrol is free time
+            bool haveYard = false;
+            const sim::UnitType* yard = nullptr;
+            for (const auto& o : world.units())
+                if (o.alive() && o.type && o.player == player_ && o.type->isStructure() && o.type->isBuilder &&
+                    waterOnly(*o.type)) { haveYard = true; break; }
+            if (haveYard) continue;
+            int factories = 0;
+            for (const auto& o : world.units())
+                if (o.alive() && o.type && o.player == player_ && o.type->isStructure() && o.type->isBuilder &&
+                    !o.underConstruction && !reg_.buildable(o.type->id).empty()) ++factories;
+            if (factories < 2 || world.player(player_).books.income[1] < 10.0f) continue;
+            for (const auto& name : reg_.buildable(u->type->id))
+                if (const sim::UnitType* c = reg_.find(name); c && c->isStructure() && c->isBuilder && waterOnly(*c) &&
+                    !reg_.buildable(c->id).empty()) {
+                    const size_t i = typeIndex(c);
+                    if (i < noSiteUntil_.size() && now < noSiteUntil_[i]) continue;   // tried a minute ago
+                    yard = c; break;
+                }
+            if (!yard) continue;
+            const size_t yi = typeIndex(yard);
+            if (typeR_.size() < types_.size()) typeR_.resize(types_.size(), 0.0f);
+            if (yi < typeR_.size()) R_ = std::max(typeR_[yi], 2000.0f);   // shipyard water may lie well offshore
+            siteBuilder_ = id;
+            float sx = 0, sz = 0;
+            bool sited = false;
+            for (int k = 0; k < 5 && !sited; ++k) sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), yard, sx, sz);
+            if (!sited || (haveBase_ && std::hypot(baseX_ - sx, baseZ_ - sz) > ((W - 32) + (H - 128)) / 3)) {
+                if (yi < noSiteUntil_.size()) noSiteUntil_[yi] = now + 1800;   // no water in reach: a minute
+                continue;
+            }
+            if (kLogB) std::fprintf(stderr, "ai p%d t%u: commander builds %s at %.0f,%.0f\n", player_, now, yard->id.c_str(), sx, sz);
+            net::Command c; c.kind = net::Cmd::Build; c.player = uint8_t(player_); c.unitId = id;
+            std::strncpy(c.type, yard->id.c_str(), sizeof c.type - 1);
+            c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
+            sink(c);
+            continue;
+        }
         // Smart: a builder only patrolling (pass 2 sends the idle ones round the base)
         // is free for work; retail's never builds again once it patrols.
         const bool onlyPatrol = smart_ && !u->orders.empty() && u->buildSiteId == 0 &&
             std::all_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) {
                 return !o.buildType && !o.reclaimFeat && !o.repairTarget && !o.targetId && !o.load && !o.unload; });
+        // Smart: a build order that has started no site in 90 s is given up, and that type
+        // waits a minute (a site its builder cannot reach).
+        if (smart_ && !u->orders.empty() && u->orders.front().buildType && !u->buildSiteId &&
+            world.tickCount() - u->orders.front().issuedTick > 2700) {
+            if (const size_t i = typeIndex(u->orders.front().buildType); i < noSiteUntil_.size()) noSiteUntil_[i] = now + 1800;
+            net::Command st; st.kind = net::Cmd::Stop; st.player = uint8_t(player_); st.unitId = id;
+            sink(st);
+            continue;
+        }
         if (!u->orders.empty() && !onlyPatrol) continue;
         const sim::UnitType* t = choose(world, u->type);
         static const bool kLog = std::getenv("TA_AILOG") != nullptr;
@@ -665,6 +749,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             if (typeR_.size() < types_.size()) typeR_.resize(types_.size(), 0.0f);
             if (ti < typeR_.size()) R_ = typeR_[ti];
         }
+        siteBuilder_ = id;
         bool sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), t, sx, sz);
         // Smart: the site search widens each call (R_ grows 160 px); a big building
         // gets a few widenings now rather than one a think.
