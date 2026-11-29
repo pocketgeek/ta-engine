@@ -27,6 +27,10 @@ const char* worldKey(uint8_t world);
 const char* worldTitle(uint8_t world);
 // Lava, not water: retail blocks every lava cell (0xfffc), so nothing walks or sails it.
 bool lavaWorld(uint8_t world);
+// The world's SurfaceMetal (the metal of every cell no patch covers), as its shipped
+// maps' Network schemas set it: Metal 250 (its maps 249..255; it has no patches, its
+// ground is the metal), Lava 50 (49..55), Moon 1, the others 3.
+int surfaceMetal(uint8_t world);
 
 // The recipe. Every field rides in the encoded id (its layout is fixed by the recipe
 // version); the TA generator reads seed, mapType, the size, players and

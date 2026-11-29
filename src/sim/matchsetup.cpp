@@ -1045,7 +1045,11 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     std::vector<std::pair<float, float>> genStarts;
     ta::tnt::Map map;
     if (generated) {
-        auto g = ta::mapgen::generate(ta::mapgen::parseMapId(cfg.mapPath), vfs);
+        const auto genParams = ta::mapgen::parseMapId(cfg.mapPath);
+        // A random map has no schema: its SurfaceMetal is its world's (a Metal world's
+        // ground is its metal, and stood at 0 -- extractors there made nothing).
+        world.setSurfaceMetal(ta::mapgen::surfaceMetal(genParams.mapType));
+        auto g = ta::mapgen::generate(genParams, vfs);
         map = std::move(g.map);
         for (auto& [scx, scz] : g.starts)   // cell -> px, matching parseStartPositions
             genStarts.push_back({float(scx * 16), float(scz * 16)});

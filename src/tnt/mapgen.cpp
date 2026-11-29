@@ -20,6 +20,14 @@ const char* worldTitle(uint8_t world) {
 }
 
 bool lavaWorld(uint8_t world) { return world == Lava; }
+int surfaceMetal(uint8_t world) {
+    switch (world) {
+        case Metal: return 250;
+        case Lava: return 50;
+        case Moon: return 1;
+        default: return 3;
+    }
+}
 
 Params sanitize(Params p) {
     std::string name;
