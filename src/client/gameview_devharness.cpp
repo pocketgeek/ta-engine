@@ -3661,6 +3661,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             armed({ids["armatlas"]},"LOAD",'l');
             armed({ids["armatlas"]},"UNLOAD",'u');
             armed({ids["armcom"]},"BLAST",'d');
+            armed({ids["armcom"]},"CAPTURE",'k');
             // A state button shows the state it asked for at once and holds it until
             // the units report it: no flick back while the command is on its way.
             show({ids["armpw"]},"armpw");

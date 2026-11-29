@@ -34,7 +34,7 @@ struct RenderOrder {
     // the IDLE BUILDERS strip counts a unit holding only these as idle (as ai::idle does).
     bool park:1=false,landing:1=false;
     // A RECLAIMUNIT leg, a D-gun shot and an attack at a point (the status line).
-    bool reclaimUnit:1=false,dgun:1=false,suppress:1=false;
+    bool reclaimUnit:1=false,dgun:1=false,suppress:1=false,capture:1=false;
     RenderOrder()=default;
     RenderOrder(const ta::sim::Order& o)
         :x(o.x),z(o.z),clickX(o.clickX),clickZ(o.clickZ),buildX(o.buildX),buildZ(o.buildZ),
@@ -43,7 +43,7 @@ struct RenderOrder {
          guard(o.guard),goal(o.goal),reclaimArea(bool(o.reclaimArea)),buildRectangle(bool(o.buildRectangle)) {
         revive=o.reviveKind!=0;
         park=bool(o.park);landing=o.landing;
-        reclaimUnit=o.reclaimUnit!=0;dgun=o.dgun;suppress=o.suppress;
+        reclaimUnit=o.reclaimUnit!=0;dgun=o.dgun;suppress=o.suppress;capture=o.capture;
         if (o.reclaimArea) {
             x=ta::sim::Fixed::raw(o.reclaimArea->minX);z=ta::sim::Fixed::raw(o.reclaimArea->minZ);
             buildX=ta::sim::Fixed::raw(o.reclaimArea->maxX);buildZ=ta::sim::Fixed::raw(o.reclaimArea->maxZ);

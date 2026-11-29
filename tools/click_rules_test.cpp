@@ -35,6 +35,7 @@ const char* name(ClickOrder o) {
         case ClickOrder::AttackGround: return "AttackGround";
         case ClickOrder::ReclaimUnit: return "ReclaimUnit";
         case ClickOrder::Land: return "Land";
+        case ClickOrder::Capture: return "Capture";
     }
     return "?";
 }
@@ -416,6 +417,7 @@ bool cursorNames(CursorId c, ClickOrder o) {
         case ClickOrder::Patrol: return c == CursorId::Patrol;
         case ClickOrder::Unload: return c == CursorId::Unload;
         case ClickOrder::Land: return false;   // right-click only: never armed
+        case ClickOrder::Capture: return c == CursorId::Capture;
         case ClickOrder::None: return !isOrderCursor(c) || c == CursorId::TooFar;
     }
     return false;

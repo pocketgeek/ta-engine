@@ -36,6 +36,8 @@ enum class ClickOrder : uint8_t {
     ReclaimUnit,
     // VTOL_LANDING on an own or allied air base (Cmd::Land; 0x43fb26).
     Land,
+    // CAPTURE on the hovered unit (Cmd::Capture; 0x43f0e0 action 13).
+    Capture,
 };
 
 // The hovered unit (P1, GameView::hoveredUnit), from the local player's side.
@@ -66,6 +68,7 @@ struct ClickUnit {
     bool assist = false;        // canAssistSite(this, hovered): HelpBuild
     bool pickup = false;        // the selection's one weaponless transport, and the hovered unit may board it
     bool loadTarget = false;    // a transport the hovered unit may board (armed LOAD)
+    bool capture = false;       // armed CAPTURE: cancapture, and the hovered unit is another player's (0x43f6d1)
     FriendlyOrder friendly = FriendlyOrder::None;   // friendlyUnitOrder on the hovered unit
     bool raise = false;         // it can raise the body at the point (no unit hovered)
     bool reclaim = false;       // a reclaimer, with a reclaimable target at the point
@@ -227,6 +230,10 @@ inline UnitClick armedClick(char cmd, const ClickTarget& t, const ClickUnit& u, 
         case 'u':
             return u.transport && (u.loaded || sel.queue) ? UnitClick{ClickOrder::Unload, CursorId::Unload}
                                                           : UnitClick{};
+        case 'k':
+            // Armed CAPTURE, TotalA.exe 0x43f0e0 action 13 (0x43f6d1): a cancapture
+            // unit on a unit of any other player (allied too); else nothing.
+            return u.capture ? UnitClick{ClickOrder::Capture, CursorId::Capture} : UnitClick{};
         case 'c':
             // TotalA.exe 0x43f0e0 action 12 (0x43f4f7): a canreclamate unit
             // only; a reclaimable feature seen at the point is RESURRECT for a

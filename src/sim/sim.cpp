@@ -1829,7 +1829,7 @@ World::QueuedKind World::queuedKind(const Order& o) {
     if (o.buildType) return QueuedKind::Build;
     if (o.helpSite) return QueuedKind::Assist;
     if (o.repairTarget) return QueuedKind::Repair;
-    if (o.reclaimUnit) return QueuedKind::ReclaimUnit;
+    if (o.reclaimUnit) return o.capture ? QueuedKind::Capture : QueuedKind::ReclaimUnit;
     if (o.reclaimFeat) return o.reviveKind ? QueuedKind::None : QueuedKind::Reclaim;
     if (o.load) return QueuedKind::Load;
     if (o.unload) return QueuedKind::Unload;
@@ -1873,7 +1873,7 @@ bool World::removeQueuedMatch(int unitId, bool rally, const QueuedMatch& m) {
             return near(px, mx) && near(pz, mz);
         }
         const int t = m.kind == QueuedKind::Reclaim ? o.reclaimFeat
-                    : m.kind == QueuedKind::ReclaimUnit ? o.reclaimUnit
+                    : m.kind == QueuedKind::ReclaimUnit || m.kind == QueuedKind::Capture ? o.reclaimUnit
                     : m.kind == QueuedKind::Repair  ? o.repairTarget
                     : m.kind == QueuedKind::Assist  ? o.helpSite : o.targetId;
         return t == m.target;
@@ -12532,6 +12532,30 @@ bool World::reclaimUnitAllowed(const Unit& b, const Unit& t) const {
 // reclaimed", 8). A reclaimer with no mover never gets here (0x43f4f7 needs
 // canreclamate; stage 0's [unit] test, 7). Any owner's unit: the player may
 // take its own apart.
+// CAPTURE as the resolver builds it (0x43f6d1: cancapture, a target, another
+// owner -- any other player, allied or not); the mission's stage 0 refuses a
+// target it may not take. Retail's Capture is a ground mission: a flyer gets none.
+void World::capture(int capturerId, int targetId, bool queue) {
+    OrdersNote note{*this,capturerId};
+    Unit* b = unit(capturerId);
+    const Unit* t = unit(targetId);
+    if (!b || !b->alive() || !b->type || !b->type->canMove || b->type->isStructure() || b->type->canFly ||
+        !b->type->canCapture || !t || !t->alive() || !t->type || t->id == capturerId || t->player == b->player)
+        return;
+    if (!queue) {
+        cancelPath(*b);
+        b->orders.clear();
+    }
+    Order o;
+    o.x = t->x; o.z = t->z;
+    o.goal = true;
+    o.issuedTick = tickCounter_;
+    o.reclaimFeat = -targetId;
+    o.reclaimUnit = targetId;
+    o.capture = true;
+    b->orders.push_back(o);
+}
+
 void World::reclaimUnit(int builderId, int targetId, bool queue) {
     OrdersNote note{*this,builderId};
     Unit* b = unit(builderId);
@@ -13023,8 +13047,13 @@ void World::tickReclaimUnit(Unit& b) {
         b.reclaimId=0;
     };
     Unit* t=leg->reclaimUnit>0 ? unit(leg->reclaimUnit) : nullptr;
-    if (!t || !t->alive() || !t->type || t->hp<=Fixed()) { end(); return; }
-    const bool fly=b.type->canFly;
+    const bool capture=leg->capture;
+    if (!t || !t->alive() || !t->type || t->hp<=Fixed()) {
+        // Capture's head (0x40427b..0x404290 -> 0x4046f2): no target, "Capture failed".
+        if (capture) unitSpeech_.push_back({b.id,7,"Capture failed"});
+        end(); return;
+    }
+    const bool fly=b.type->canFly && !capture;
     // The flyer's controller tracks the target's position (0x44e2d0 is
     // handed the object's +0x6a, not a copy of it).
     if (fly && m.stage>=2) { leg->x=t->x;leg->z=t->z; }
@@ -13052,9 +13081,59 @@ void World::tickReclaimUnit(Unit& b) {
         m.sleep(tickCounter_,2);
         leg->reclaimCountdown=int32_t(uint32_t(leg->reclaimCountdown)+2u);
     };
+    // Capture's work stage (0x404585..0x4046b4, every 2 ticks): a moving target
+    // (+0x110 & 0xc) stops the work (StopBuilding 0x4385f0) and waits 30 ticks;
+    // with the progress (+0x36) at the length (+0x3a) the target changes owner
+    // (0x4046b7: 0x488570 to the capturer's player) and the event 0x10 sounds;
+    // else the capturer stays visible 900 ticks (+0xb0), the nano stream, and
+    // the progress + 2. Unlike RECLAIMUNIT's no reach test: the target may walk
+    // off while it is still.
+    const auto captureWake=[&] {
+        if (moveRateMoving(*t)) {
+            stopWorkAnimation(b);
+            m.sleep(tickCounter_,30);
+            return;
+        }
+        if (leg->reclaimCountdown>=leg->reclaimUnitRate) {
+            const int target=t->id,player=b.player,capturer=b.id;
+            end();
+            if (Unit* tt=unit(target)) changeOwner(*tt,player,mission_.get());
+            unitSpeech_.push_back({capturer,16,nullptr});
+            return;
+        }
+        blockCloak(b,900);startWorkAnimation(b,t->x,t->z);
+        emitConstruction(b,false);
+        m.sleep(tickCounter_,2);
+        leg->reclaimCountdown=int32_t(uint32_t(leg->reclaimCountdown)+2u);
+    };
+    const auto captureReach=[&] {
+        return retailCaptureInReach(t->x.v-b.x.v,t->z.v-b.z.v,b.type->footX,b.type->footZ,
+                                    t->type->footX,t->type->footZ,uint16_t(int32_t(b.type->buildDist)));
+    };
     for (int pass=0;pass<8;++pass) {
         switch (m.stage) {
         case 0:
+            if (capture) {
+                // 0x4042ab..0x404421: a mover with cancapture (else 7); a target
+                // with cancapture itself (8, "That unit cannot be captured") or
+                // unfinished (+0x104 != 0: 8, "...a cloud of vapor..."); then
+                // "Capturing", the length, every slot manual (0x4898b0(3)).
+                if (!b.type->canMove || !b.type->canCapture) { end(); return; }
+                if (t->type->canCapture) {
+                    unitSpeech_.push_back({b.id,7,"That unit cannot be captured"});
+                    end(); return;
+                }
+                if (t->underConstruction) {
+                    unitSpeech_.push_back({b.id,7,"That unit is a cloud of vapor and cannot be captured"});
+                    end(); return;
+                }
+                if (!leg->reclaimUnitRate)
+                    leg->reclaimUnitRate=std::max<int32_t>(1,retailCaptureTicks(t->type->buildCostEnergy,
+                        t->type->buildCostMetal,t->hp.floorInt(),t->type->maxHp,uint16_t(t->kills)));
+                setSlotsManual(b,kSlotsWork);
+                m.stage=1;
+                continue;
+            }
             if (!b.type->canMove || !b.type->canReclaim) {
                 // 0x4047de / 0x414d61: event 7 ("cant") with the line.
                 unitSpeech_.push_back({b.id,7,"Reclamation failed"});
@@ -13094,6 +13173,12 @@ void World::tickReclaimUnit(Unit& b) {
                 unitSpeech_.push_back({b.id,11,nullptr});   // 0x414d20: the work event ("working")
                 return;
             }
+            if (capture) {
+                // 0x40440f..0x404421: the approach 0x438ad0 (the target's cell and
+                // footprint, as RECLAIMUNIT's), the wake on its events.
+                installReclaimUnitApproach(b,*leg,*t);
+                return;
+            }
             leg->reclaimUnitRate=retailReclaimUnitRate(uint16_t(int32_t(b.type->workerTime)),b.kills,
                 t->type->maxHp,t->type->buildCostMetal);
             leg->reclaimCountdown=0;
@@ -13104,6 +13189,13 @@ void World::tickReclaimUnit(Unit& b) {
                 if (!RetailFlightGoal{{leg->x.v,0,leg->z.v}}.accepts({b.x.v,b.flightY.v,b.z.v})) return;
                 m.stage=3;
                 continue;
+            }
+            // Capture's stage 1 (0x404440..0x404518): out of reach on the wake, it
+            // waits on (World: approaches again after 15 ticks).
+            if (capture && !captureReach()) {
+                m.stage=1;
+                m.sleep(tickCounter_,15);
+                return;
             }
             // The arrival: the approach's corners go, the leg is the job.
             cancelPath(b);
@@ -13133,6 +13225,7 @@ void World::tickReclaimUnit(Unit& b) {
             m.stage=5;
             continue;
         case 5: {
+            if (capture) { captureWake(); return; }
             const int32_t reach=int32_t(uint16_t(b.type->buildDist))+retailReclaimUnitRadius(t->type->footX,t->type->footZ);
             workWake(retailReclaimUnitInReach(b.x.v-t->x.v,b.z.v-t->z.v,reach));
             return;
@@ -21862,6 +21955,7 @@ uint64_t World::stateHash() const {
             }
             if (order.reclaimUnit) {
                 mix(0x52434c4d554e4954ull);mix(uint32_t(order.reclaimUnit));mix(uint32_t(order.reclaimUnitRate));
+                if (order.capture) mix(0x43415054u);
                 mix(uint32_t(order.reclaimCountdown));mix(order.mission.stage);mix(order.mission.waitMask);
                 mix(order.mission.deadline);mix(order.mission.pending);
             }

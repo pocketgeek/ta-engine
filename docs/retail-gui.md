@@ -657,8 +657,9 @@ builder flag, `+0x110` bit 28, whose meaning is not traced [U].
   state on to its output (`Unit::outputMoveState` / `outputFireState`).
 - Tests: `order_page` / `order_page_data` (`tools/order_page_test.cpp`) and
   `order_page_ui` (the real page through `taHudEvent`).
-- CAPTURE has no engine order yet: the button lights for `cancapture` types, but a press
-  does nothing.
+- CAPTURE arms armed mode 13 (`0x419ffb`, client mode `'k'`): the resolver's action 13
+  (`0x43f6d1`) gives a `cancapture` unit CAPTURE on a unit of any other player, allied
+  too (Cmd::Capture; the Capture mission `0x404270`, `sim/retailcapture.h`).
 
 **Bottom-anchored popups:**
 

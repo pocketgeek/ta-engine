@@ -91,7 +91,7 @@ std::string upperStr(std::string s) {
         // active"), and only then; armed fight-move presses MOVE (0x4b0e40).
         for (const auto& [btn, mode] : std::initializer_list<std::pair<const char*, const char*>>{
                  {"MOVE", "mf"}, {"ATTACK", "a"}, {"PATROL", "p"}, {"DEFEND", "g"}, {"REPAIR", "r"},
-                 {"RECLAIM", "c"}, {"LOAD", "l"}, {"UNLOAD", "u"}, {"BLAST", "d"}, {"CAPTURE", ""}})
+                 {"RECLAIM", "c"}, {"LOAD", "l"}, {"UNLOAD", "u"}, {"BLAST", "d"}, {"CAPTURE", "k"}})
             page.setPressed(prefix + btn, pendingCmd_ != 0 && std::strchr(mode, pendingCmd_) != nullptr);
         page.setVisible(prefix + "ORDERS", false);
         page.setVisible(prefix + "BUILD", false);
@@ -641,6 +641,7 @@ std::string upperStr(std::string s) {
         else if (n == "LOAD") arm('l');
         else if (n == "BLAST") arm('d');   // the Commander's D-gun
         else if (n == "UNLOAD") arm('u');
+        else if (n == "CAPTURE") arm('k');   // armed CAPTURE (0x419ffb: mode 13)
         else if (n == "RECLAIM") arm('c');   // armed reclaim (clickrules.h 'c', 0x43f0e0 action 12)
         else if (n == "STOP") stopAll();
         else if (n == "FIREORD" || n == "MOVEORD" || n == "ONOFF" || n == "CLOAK") {

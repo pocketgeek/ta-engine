@@ -101,6 +101,11 @@ enum class Cmd : uint8_t {
     // Protocol 366 (engine feature): the flyer unitId's auto repair, targetId != 0
     // on (World::setAutoRepair). An ordinary PlayerCommands item (base layout).
     AutoRepair,
+    // Protocol 367: the cancapture unit unitId captures unit targetId (TotalA.exe's
+    // armed CAPTURE, resolver 0x43f0e0 action 13 -> Capture 0x404270;
+    // World::capture). An ordinary PlayerCommands item (base layout); an order
+    // verb (Shift / Ctrl).
+    Capture,
 };
 
 struct SelectionOrder;

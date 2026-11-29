@@ -24,7 +24,7 @@ inline bool parsePlayerCommands(const std::vector<uint8_t>& payload, std::vector
         // (342) are ordinary verbs too.
         const bool late=c.kind==ta::net::Cmd::DGun || c.kind==ta::net::Cmd::ReclaimUnit || c.kind==ta::net::Cmd::Land ||
                         c.kind==ta::net::Cmd::StandingOrder || c.kind==ta::net::Cmd::AirRepair ||
-                        c.kind==ta::net::Cmd::AutoRepair;
+                        c.kind==ta::net::Cmd::AutoRepair || c.kind==ta::net::Cmd::Capture;
         // Kingdoms' lodestone area build and weapon switch are retired; the
         // area reclaim is an engine feature (TA has no RECLAIMAREA,
         // docs/ta-port-plan.md).

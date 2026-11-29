@@ -128,6 +128,8 @@ namespace {
                     f.land = mode == 0 && t.canFly && hovered->type->isAirBase;
                 }
                 if (mode == 'l' && f.transport) f.loadTarget = canLoadPassenger(*hovered, u);
+                if (mode == 'k') f.capture = t.canCapture && f.mobile && !t.canFly && hovered->alive() &&
+                                             hovered->player != u.player;
             }
             if (body) f.raise = reviveKindOn(u, *body) != 0;
             else if (plan.body < 0) f.raise = reviveKindOnFeature(u, -plan.body) != 0;
@@ -162,6 +164,7 @@ namespace {
         static constexpr ClickOrder kRuns[] = {
             ClickOrder::Attack, ClickOrder::AttackGround, ClickOrder::Assist, ClickOrder::Repair, ClickOrder::Land,
             ClickOrder::Pickup, ClickOrder::Guard, ClickOrder::Resurrect, ClickOrder::Reclaim, ClickOrder::ReclaimUnit,
+            ClickOrder::Capture,
             ClickOrder::Unload,
             ClickOrder::AttackMove, ClickOrder::Patrol, ClickOrder::Move,
         };
@@ -202,6 +205,9 @@ namespace {
                 case ClickOrder::Resurrect: for (int id : ids) send(ta::net::Cmd::Resurrect, id, plan.body); break;
                 case ClickOrder::Reclaim:
                     if (plan.reclaim) for (int id : ids) send(ta::net::Cmd::Reclaim, id, *plan.reclaim);
+                    break;
+                case ClickOrder::Capture:
+                    for (int id : ids) send(ta::net::Cmd::Capture, id, plan.target);
                     break;
                 case ClickOrder::ReclaimUnit:
                     for (int id : ids) send(ta::net::Cmd::ReclaimUnit, id, plan.target);

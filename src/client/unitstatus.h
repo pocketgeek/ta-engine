@@ -73,6 +73,8 @@ inline const char* unitStatusLabel(const UnitR& u) {
     if (u.repairId != 0) return "REPAIRING";
     for (const auto& o : u.orders)
         if (o.goal) { if (o.revive) return "RESURRECTING"; break; }
+    // Capture sets "Capturing" itself (0x404342 -> 0x438880).
+    if (!u.orders.empty() && u.orders.front().capture) return "CAPTURING";
     if (u.reclaimId != 0) return "RECLAIMING";
     if (!u.orders.empty() && (u.orders.front().reclaimUnit || u.orders.front().reclaimFeat ||
                               u.orders.front().reclaimArea)) return "RECLAIMING";

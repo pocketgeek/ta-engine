@@ -2,6 +2,7 @@
 #include "sim/retailreclaimarea.h"
 #include "sim/retailreclaim.h"
 #include "sim/retailreclaimunit.h"
+#include "sim/retailcapture.h"
 #include "sim/heapoptional.h"
 
 #include "sim/fixed.h"
@@ -1032,6 +1033,11 @@ struct alignas(64) Order {
     // (+0x36, 0x438650). Hashed with a tag when set.
     int reclaimUnit = 0;
     int32_t reclaimUnitRate = 0;
+    // A CAPTURE leg (TotalA.exe Capture 0x404270; World::capture): a
+    // RECLAIMUNIT-shaped leg whose reclaimUnitRate is the capture's length in
+    // ticks (mission +0x3a, retailCaptureTicks) and reclaimCountdown its
+    // progress (+0x36); done, the target changes owner. Hashed with the leg.
+    bool capture = false;
     // A ground HelpBuild leg's approach (TotalA.exe HelpBuild 0x403f70 stage
     // 0, 0x403fd9..0x404053): the ring controller 0x44d3b0 round the site's
     // position, from half its footprint's quirk diagonal out to builddistance
@@ -1074,7 +1080,7 @@ TA_ORDER_LINE(suppress, 5); TA_ORDER_LINE(padSuppress0_, 5); TA_ORDER_LINE(suppr
 TA_ORDER_LINE(suppressReach, 5); TA_ORDER_LINE(suppressApproach, 5); TA_ORDER_LINE(padSuppress1_, 5);
 TA_ORDER_LINE(airPoint, 5); TA_ORDER_LINE(attackFormation, 5); TA_ORDER_LINE(resumeSite, 5);
 TA_ORDER_LINE(transportHeading, 5); TA_ORDER_LINE(airPadId, 5);
-TA_ORDER_LINE(reclaimUnit, 5); TA_ORDER_LINE(reclaimUnitRate, 5); TA_ORDER_LINE(helpRing, 5);
+TA_ORDER_LINE(reclaimUnit, 5); TA_ORDER_LINE(reclaimUnitRate, 5); TA_ORDER_LINE(capture, 5); TA_ORDER_LINE(helpRing, 5);
 static_assert(offsetof(Order, suppress) == 320, "lines 0-4 are full; line 5 starts with SUPPRESS");
 static_assert(sizeof(Order) == 384, "Order is six cache lines (line 5 has room left); a new field names its line above");
 #undef TA_ORDER_LINE
@@ -3469,6 +3475,9 @@ public:
     // 0x43faf5..0x43fb26): a canfly unit gets VTOL_LANDING on it (Cmd::Land).
     // False when it does not apply (nothing changes then).
     bool landOnAirBase(int unitId, int padId, bool queue);
+    // TotalA.exe CAPTURE (resolver 0x43f0e0 action 13, 0x43f6d1: a cancapture
+    // unit on a unit of another player; the Capture mission 0x404270).
+    void capture(int capturerId, int targetId, bool queue);
     // Engine features (not retail): a flyer sent to a random repair pad of its own
     // within 3840 px at once (the sidebar's REPAIR on an aircraft), and its auto
     // repair switch. airRepairNow is false when no pad is in reach.
@@ -3492,7 +3501,7 @@ public:
     // toggle; applyCommand reads them from Command::queue). The kind a queued
     // order is matched by, from its own fields (queuedKind).
     enum class QueuedKind : uint8_t { None, Move, AttackMove, Patrol, Attack, Guard, Load, Unload,
-                                      Build, Reclaim, Repair, Assist, AttackGround, ReclaimUnit };
+                                      Build, Reclaim, Repair, Assist, AttackGround, ReclaimUnit, Capture };
     struct QueuedMatch {
         QueuedKind kind = QueuedKind::None;
         Fixed x, z;                         // the point kinds' click (Build: the site)
