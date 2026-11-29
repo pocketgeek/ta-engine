@@ -12,6 +12,7 @@ namespace ta {
 // debug TA_FAST_SPEED) show the same way.
 inline std::string speedLevelText(int d) {
     if (d == 0) return "NORMAL";
+    if (d >= 101) return "MAX";   // net::kUncappedGameSpeed - 10
     return (d > 0 ? "+" : "") + std::to_string(d);
 }
 

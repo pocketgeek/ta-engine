@@ -769,7 +769,7 @@
             }
             netFrameAt_ = nowF;
             netDelay_ = ta::net::jitterTargetTicks(mp_->arrivalJitterMs(), mp_->rttMs(), netFrameMs_,
-                                                    std::max(1, int(mp_->gameSpeed())),
+                                                    ta::net::paceTenths(mp_->gameSpeed()),
                                                     useSimThread_ ? int(kSimInboxCap) : 0);
         }
         const bool capInbox = useSimThread_ && !cmdCatchUp_ && !mp_->isSpectator();
@@ -805,7 +805,7 @@
             // reserve). Holds the added latency tight at ~netDelay_ ticks.
             float err = float(buffered - netDelay_);
             // Base playout tracks the game speed (server ticks that much faster/slower).
-            float sp = std::max(1, int(mp_->gameSpeed())) / 10.0f;
+            float sp = ta::net::paceTenths(mp_->gameSpeed()) / 10.0f;
             float rate = 30.0f * sp * std::clamp(1.0f + 0.06f * err, 0.7f, 1.3f);
             netAccum_ += dt * rate;            // accumulates fractional TICKS now
             int budget = int(netAccum_);
@@ -975,7 +975,7 @@
             if (actualSpeedT0_ == 0 || netTick_ == 0) {
                 actualSpeedT0_ = netTick_ ? na : 0; actualSpeedTick0_ = netTick_;
                 if (netTick_ && actualSpeed_ <= 0.0f) {
-                    actualSpeedReq_ = std::max(1, int(mp_->gameSpeed())) / 10.0f;
+                    actualSpeedReq_ = ta::net::paceTenths(mp_->gameSpeed()) / 10.0f;
                     actualSpeed_ = actualSpeedReq_;
                 }
             }
@@ -995,7 +995,7 @@
                 // (or the server, pacing to the slowest) cannot sustain the pace. That
                 // is the only question this row answers, and undershoot -- the half that
                 // matters -- is untouched.
-                const float reqSp = std::max(1, int(mp_->gameSpeed())) / 10.0f;
+                const float reqSp = ta::net::paceTenths(mp_->gameSpeed()) / 10.0f;
                 const float sample = std::min(ips / 30.0f, reqSp);
                 // SMOOTHED, because the raw sample is mostly quantisation noise. A ~0.5s
                 // window holds about 15 ticks at 1x, so one tick landing either side of
@@ -1551,7 +1551,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
             o.gameMods = mods_.game ? 1 : 0;   // debug --mods override (the lobby always sends 1)
             // TA_SPEED: set the game speed in tenths (10 = 1x) for headless timing
             // tests -- re-cadences the server without touching the (deterministic) sim.
-            if (const char* sp = ta::devEnv("TA_SPEED")) o.speed = uint8_t(std::clamp(std::atoi(sp), 1, ta::net::kMaxDevGameSpeed));
+            if (const char* sp = ta::devEnv("TA_SPEED")) { const int v = std::atoi(sp); o.speed = uint8_t(v == ta::net::kUncappedGameSpeed ? v : std::clamp(v, 1, ta::net::kMaxDevGameSpeed)); }
             // The menu Benchmark runs at its SPEED pick: NORMAL, +10 (2x, retail's fastest,
             // the default) or +100 (11x, a benchmark room only), for 60 real seconds either
             // way; the results show where the sim falls short.

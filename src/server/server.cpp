@@ -382,7 +382,7 @@ struct Room {
     // Rebased by rebasePace() at every start, resume and retry.
     ta::srv::TickPacer pace;
     uint64_t nextTickUs() const { return pace.nextUs(); }
-    void rebasePace(uint64_t atUs) { pace.rebase(atUs, tick, int(opts.speed)); }
+    void rebasePace(uint64_t atUs) { pace.rebase(atUs, tick, ta::net::paceTenths(opts.speed)); }
     // hash cross-check: tick -> (clientId -> hash)
     std::map<uint32_t, std::map<uint32_t, uint64_t>> hashes;
     std::map<uint32_t, bool> desyncFlagged;     // clientId -> already told
@@ -538,8 +538,9 @@ private:
     bool registrationOpen_ = true;
     bool testWork_=false;
     // Retail's range is 0.1x .. 2x (+10); the host may carry an unlocked room's speed
-    // on to +100 with Ctrl held (kMaxCtrlGameSpeed, an engine feature).
-    int maxGameSpeed() const { return ta::net::kMaxCtrlGameSpeed; }
+    // on to +100 with Ctrl held (kMaxCtrlGameSpeed, an engine feature), and one step
+    // more to MAX (kUncappedGameSpeed: as fast as the machines go).
+    int maxGameSpeed() const { return ta::net::kUncappedGameSpeed; }
     // A benchmark room may also run at the Benchmark's +100 (benchmark rooms are only
     // accepted from a local, unauthenticated client; see CreateGame).
     int maxGameSpeed(const ta::net::GameOptions& o) const {
@@ -1463,7 +1464,7 @@ void Server::roomRefuse(Client& c, Room& r, RoomRequest req, uint32_t serial, co
 // report it counts as having received only what it processed.)
 bool Server::voiceBehind(Client& d, const Room& r, uint64_t now) {
     const uint32_t lead = d.baseRttMs == UINT32_MAX ? d.leadTicks
-                                                    : ta::net::flowLeadTicks(int(r.opts.speed), d.baseRttMs);
+                                                    : ta::net::flowLeadTicks(ta::net::paceTenths(r.opts.speed), d.baseRttMs);
     const uint32_t arrived = std::max(d.ackTick, d.arrivedTick);
     const uint64_t lag = r.tick > arrived ? r.tick - arrived : 0;
     if (d.voiceMuted) {
@@ -2849,7 +2850,7 @@ void Server::gameMsg(Client& c, const Frame& f) {
                 // Re-pace from the pending tick (never inheriting a deficit run up at the
                 // old speed: see TickPacer::changeSpeed).
                 r->opts.speed = o.speed;
-                r->pace.changeSpeed(r->tick, int(o.speed), nowUs());
+                r->pace.changeSpeed(r->tick, ta::net::paceTenths(o.speed), nowUs());
                 Writer w; w.u8(o.speed);
                 broadcastRoom(*r, Msg::SpeedUpdate, w);
             }
@@ -2995,7 +2996,7 @@ void Server::gameMsg(Client& c, const Frame& f) {
             if (tk >= r->tick) break;
             if (tk > c.ackTick) c.ackTick = tk;
             if (arrived >= tk && arrived < r->tick && arrived > c.arrivedTick) c.arrivedTick = arrived;
-            c.leadTicks = ta::net::flowLeadTicks(int(r->opts.speed), rtt);
+            c.leadTicks = ta::net::flowLeadTicks(ta::net::paceTenths(r->opts.speed), rtt);
             c.baseRttMs = c.baseRttMs == UINT32_MAX ? rtt : std::min(rtt, c.baseRttMs + 1);
             break;
         }

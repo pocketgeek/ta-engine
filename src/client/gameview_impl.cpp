@@ -2683,7 +2683,8 @@
     }
 
     float GameView::animSpeed() const {
-        if (isNet() && mp_) return std::max(1, int(mp_->gameSpeed())) / 10.0f;
+        // MAX animates as +100 does: its real rate is whatever the machines manage.
+        if (isNet() && mp_) return std::min(ta::net::paceTenths(mp_->gameSpeed()), ta::net::kMaxCtrlGameSpeed) / 10.0f;
         if (replayMode_) return std::min(speedMult(), ta::replaybar::kFullEffectsSpeed);
         return speedMult();
     }
@@ -4272,11 +4273,12 @@
                 }
                 auto o = mp_->room().opts;
                 // Retail steps one level (0.1x) at a time, 0.1x .. 2x (+10). With Ctrl
-                // held, + carries on a level at a time to +100; without it + stops at
-                // +10 (a faster speed already set stays). - always steps down one.
+                // held, + carries on a level at a time to +100 and then MAX (as fast as
+                // the machines go); without it + stops at +10 (a faster speed already set
+                // stays). - always steps down one (MAX down to +100).
                 const bool ctrlHeld = (mod & KMOD_CTRL) != 0;
                 const int cur = int(mp_->gameSpeed());
-                const int maxSpeed = ctrlHeld ? ta::net::kMaxCtrlGameSpeed : std::max(cur, int(ta::net::kMaxGameSpeed));
+                const int maxSpeed = ctrlHeld ? ta::net::kUncappedGameSpeed : std::max(cur, int(ta::net::kMaxGameSpeed));
                 int ns = up ? (ctrlHeld || cur < ta::net::kMaxGameSpeed ? std::min(cur + 1, maxSpeed) : cur)
                             : std::max(cur - 1, int(ta::net::kMinGameSpeed));
                 if (ns != o.speed) { o.speed = uint8_t(ns); mp_->setGameOptions(o); }
