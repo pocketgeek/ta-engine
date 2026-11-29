@@ -11920,6 +11920,9 @@ bool World::prepareBuildApproach(Unit& u) {
         if (!retailBuildWithinReach(u.x,u.z,goal.buildX,goal.buildZ,
                 int16_t(u.type->footX),int16_t(u.type->footZ),
                 int16_t(goal.buildType->footX),int16_t(goal.buildType->footZ),uint16_t(u.type->buildDist))) {
+            // 0x403c2b..0x403c40: CANNOTREACHCONSTRUCTION, once, through 0x47f780 (event 7,
+            // the unit's "can't" sound), and the order ends -- it is never retried.
+            unitSpeech_.push_back({u.id,7,"I can't reach the construction site"});
             dropLeg(u);
             tickGroundMission(u);
             return prepareBuildApproach(u);

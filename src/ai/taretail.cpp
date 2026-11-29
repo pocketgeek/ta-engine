@@ -45,6 +45,27 @@ int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
 // FBI minwaterdepth lands in landMinWaterDepth for a structure; minWaterDepth is the
 // movement class's, for a mover.
 bool waterOnly(const sim::UnitType& t) { return t.landMinWaterDepth > 0 || t.minWaterDepth > 0; }
+// The seaplane chain, from the build menus: a platform is a water factory making flyers
+// (the Seaplane Platform); a platform builder a constructor that can build one (the
+// Advanced Construction Sub); an advanced yard a water factory making such a builder.
+bool waterPlatform(const sim::TypeRegistry& reg, const sim::UnitType& f) {
+    if (!f.isStructure() || !f.isBuilder || !waterOnly(f)) return false;
+    for (const auto& n : reg.buildable(f.id))
+        if (const sim::UnitType* o = reg.find(n); o && o->canFly) return true;
+    return false;
+}
+bool platformBuilder(const sim::TypeRegistry& reg, const sim::UnitType& b) {
+    if (b.isStructure() || !b.isBuilder) return false;
+    for (const auto& n : reg.buildable(b.id))
+        if (const sim::UnitType* o = reg.find(n); o && waterPlatform(reg, *o)) return true;
+    return false;
+}
+bool advancedYard(const sim::TypeRegistry& reg, const sim::UnitType& f) {
+    if (!f.isStructure() || !f.isBuilder || !waterOnly(f)) return false;
+    for (const auto& n : reg.buildable(f.id))
+        if (const sim::UnitType* o = reg.find(n); o && platformBuilder(reg, *o)) return true;
+    return false;
+}
 bool nukeSilo(const sim::UnitType& t) {
     return !t.weapons.empty() && t.weapons[0].commandFire && t.weapons[0].hasTaFlag(sim::kWStockpile) &&
            !t.weapons[0].hasTaFlag(sim::kWInterceptor);
@@ -359,6 +380,18 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     const sim::UnitType* t = nullptr;
     if (factory) {
         const int wantBuilders = std::clamp(2 + int(mIn / 6.0f) + (overflowing ? 2 : 0), 2, 10);
+        // The seaplane chain: a yard that makes a platform builder makes one while the AI
+        // has none and no platform (queued ones count).
+        {
+            bool haveBuilder = false, havePlat = false;
+            for (const auto& u : world.units())
+                if (u.alive() && u.type && u.player == player_) {
+                    if (platformBuilder(reg_, *u.type) || waterPlatform(reg_, *u.type)) { haveBuilder = haveBuilder || platformBuilder(reg_, *u.type); havePlat = havePlat || waterPlatform(reg_, *u.type); }
+                    for (const sim::UnitType* q : u.buildQueue) if (q && platformBuilder(reg_, *q)) haveBuilder = true;
+                }
+            if (!haveBuilder && !havePlat && mIn >= 20.0f)
+                for (const auto& [c, s] : cand) { (void)s; if (platformBuilder(reg_, *c)) return c; }
+        }
         // Hard / Absurd: two advanced constructors (category LEVEL2) once metal income
         // reaches 15 a second -- only they build the Berthas, silos and anti-nukes, and
         // the cheapest-first pick below made level-1 ones for good. Those queued in a
@@ -403,6 +436,52 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     if (!t && have[Factory] < 1 + int(mIn / 12.0f)) t = pick(Factory);
     if (!t && overflowing && have[Factory] < 2 + int(mIn / 8.0f)) t = pick(Factory);
     if (t) return t;
+    // Water factories from builders that get to the water (smart): a flyer, a hover,
+    // an amphibious or a naval constructor builds the first shipyard -- on a shelving
+    // shore the land constructors reach none -- and an advanced construction sub, the
+    // only builder of one, a seaplane platform (the seaplanes' factory) once the base runs
+    // three factories on 20 metal a second.
+    {
+        const bool reachesWater = builder->canFly || builder->canHover || builder->amphibious ||
+                                  builder->floater || waterOnly(*builder);
+        bool haveYard = false, havePlatform = false;
+        auto buildsFlyers = [&](const sim::UnitType& f) {
+            for (const auto& n : reg_.buildable(f.id))
+                if (const sim::UnitType* o = reg_.find(n); o && o->canFly) return true;
+            return false;
+        };
+        for (const auto& u : world.units())
+            if (u.alive() && u.type && u.player == player_ && u.type->isStructure() && u.type->isBuilder && waterOnly(*u.type) &&
+                !reg_.buildable(u.type->id).empty()) {
+                if (buildsFlyers(*u.type)) havePlatform = true; else haveYard = true;
+            }
+        const sim::UnitType* yard = nullptr; const sim::UnitType* platform = nullptr;
+        for (const auto& name : reg_.buildable(builder->id)) {
+            const sim::UnitType* c = reg_.find(name);
+            if (!c || lower(c->side) != lower(builder->side) || !c->isStructure() || !c->isBuilder || !waterOnly(*c) ||
+                reg_.buildable(c->id).empty() || !affordable(*c)) continue;
+            const size_t i = typeIndex(c);
+            if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
+            if (buildsFlyers(*c)) { if (!platform) platform = c; }
+            else if (!yard) yard = c;
+        }
+        if (reachesWater && yard && !haveYard && have[Factory] >= 2) return yard;
+        // The advanced yard (the seaplane chain's middle step): once a yard stands and the
+        // base makes 25 metal a second, if there is none.
+        if (haveYard && mIn >= 25.0f) {
+            bool haveAdv = false;
+            for (const auto& u : world.units())
+                if (u.alive() && u.type && u.player == player_ && advancedYard(reg_, *u.type)) { haveAdv = true; break; }
+            if (!haveAdv)
+                for (const auto& name : reg_.buildable(builder->id))
+                    if (const sim::UnitType* c = reg_.find(name); c && advancedYard(reg_, *c) && affordable(*c)) {
+                        const size_t i = typeIndex(c);
+                        if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
+                        return c;
+                    }
+        }
+        if (platform && !havePlatform && have[Factory] >= 3 && mIn >= 20.0f) return platform;
+    }
     // Hard / Absurd (nukes_): a strong economy adds anti-nukes -- one, two once an enemy
     // has a silo -- and then a silo of its own. Outside the profile's limits (retail's
     // say Limit 0) but within the same affordability test.
@@ -493,7 +572,10 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     // can stand on, left it waiting at the water's edge for good.
     (void)builder;
     auto shoreOk = [&](float x, float z) {
-        return !smart_ || !siteBuilder_ || world.buildSiteReachable(siteBuilder_, t, x, z);
+        if (!smart_) return true;
+        for (const auto& b : badSites_)
+            if (now_ < uint32_t(b[2]) && (x - b[0]) * (x - b[0]) + (z - b[1]) * (z - b[1]) < 96.0f * 96.0f) return false;
+        return !siteBuilder_ || world.buildSiteReachable(siteBuilder_, t, x, z);
     };
     if (R_ < std::max(W, H)) R_ += 160;
     float cx = baseX_, cz = baseZ_;
@@ -678,6 +760,22 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !builds(reg_, *u->type)) continue;
         if (kLogB) std::fprintf(stderr, "ai p%d   %s orders %zu hold %u\n", player_, u->type->id.c_str(), u->orders.size(), cmdHoldUntil_);
+        // Smart: its last Build is over (no build order left, no site under way): did a
+        // site of that type begin there? If not, the spot is avoided for 3 minutes.
+        if (smart_ && !u->buildSiteId && std::none_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) { return o.buildType != nullptr; }))
+            if (const auto it = issued_.find(id); it != issued_.end()) {
+                const Issued is = it->second;
+                issued_.erase(it);
+                bool begun = false;
+                for (const auto& o : world.units())
+                    if (o.alive() && o.type == is.type && o.player == player_ &&
+                        std::abs(o.x.toFloat() - is.x) < 96.0f && std::abs(o.z.toFloat() - is.z) < 96.0f) { begun = true; break; }
+                if (!begun) {
+                    badSites_.push_back({is.x, is.z, float(now + 5400)});   // the spot only, not the type
+                    if (kLogB) std::fprintf(stderr, "ai p%d t%u: %s at %.0f,%.0f never began: avoided\n", player_, now, is.type->id.c_str(), is.x, is.z);
+                }
+                badSites_.erase(std::remove_if(badSites_.begin(), badSites_.end(), [&](const auto& b) { return now >= uint32_t(b[2]); }), badSites_.end());
+            }
         if (u->type->commander && (buildCapable_ >= 5 || now < cmdHoldUntil_)) {
             // Smart: the Commander still builds the first shipyard (a water factory) once
             // the base runs two factories on 10 metal a second -- it is amphibious. On a
@@ -721,6 +819,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             std::strncpy(c.type, yard->id.c_str(), sizeof c.type - 1);
             c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
             sink(c);
+            issued_[id] = {yard, sx, sz, now};
             continue;
         }
         // Smart: a builder only patrolling (pass 2 sends the idle ones round the base)
@@ -773,6 +872,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         std::strncpy(c.type, t->id.c_str(), sizeof c.type - 1);
         c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
         sink(c);
+        if (smart_) issued_[id] = {t, sx, sz, now};
     }
     for (int id : squads_[4].units) {   // pass 2: idle builders patrol the base
         const sim::Unit* u = world.unit(id);

@@ -98,6 +98,13 @@ private:
     float R_ = 0;
     // Smart: each type's own site radius (findSite's R_ while that type is searched).
     std::vector<float> typeR_;
+    // Smart: each builder's last Build (type, site, tick). One that ends with no site
+    // begun there failed -- most likely a site the builder could not reach -- and the
+    // spot is avoided for 3 minutes (badSites_: x, z, until) so the builder is not sent
+    // straight back to say "I can't reach the construction site" again.
+    struct Issued { const ta::sim::UnitType* type = nullptr; float x = 0, z = 0; uint32_t tick = 0; };
+    std::unordered_map<int, Issued> issued_;
+    std::vector<std::array<float, 3>> badSites_;
     int siteBuilder_ = 0;   // smart: the builder findSite is placing for (reach test)
     int buildCapable_ = 0;
     std::vector<std::array<int, 3>> oreSpots_;   // cell x, cell z, metal
