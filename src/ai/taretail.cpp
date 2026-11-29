@@ -21,6 +21,24 @@ std::string lower(std::string s) {
     return s;
 }
 bool armed(const sim::UnitType& t) { return !t.weapons.empty(); }
+// Smart: a unit whose current order is already a plain move to within `tol` px of
+// (x, z) -- re-sending it would only throw its route away.
+bool marchingTo(const sim::Unit& u, float x, float z, float tol) {
+    if (u.orders.empty()) return false;
+    const auto& o = u.orders.front();
+    if (o.targetId || o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload)
+        return false;
+    return std::hypot(o.x.toFloat() - x, o.z.toFloat() - z) <= tol;
+}
+// Smart: the live enemy unit its current explicit attack order names, or 0.
+int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
+    if (u.orders.empty()) return 0;
+    const auto& o = u.orders.front();
+    if (!o.targetId || o.autoTarget || o.guard || o.load) return 0;
+    const sim::Unit* t = world.unit(o.targetId);
+    if (!t || !t->alive() || t->player == player || world.allied(t->player, player)) return 0;
+    return o.targetId;
+}
 // A nuclear silo: a stockpile commandfire weapon (Retaliator / Silencer); an anti-nuke:
 // a stockpile interceptor (Protector / Fortitude). By their weapons, so a mod's count.
 bool nukeSilo(const sim::UnitType& t) {
@@ -699,6 +717,7 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
         if (centroid(world, 5, rx, rz) || centroid(world, 1, rx, rz) || centroid(world, 4, rx, rz)) {
             S.state = 0;
             for (int id : S.units) {
+                if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, rx, rz, 128.0f)) continue;
                 net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = rx; c.z = rz;
                 sink(c);
             }
@@ -707,6 +726,7 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
     }
     if (!aggressive_) return;   // defensive levels hold at the rally point
     S.state = 1;   // attack the nearest enemy, no visibility check
+    if (smart_) { strikeTargets(world, squad, sink); return; }
     float cx, cz;
     if (!centroid(world, squad, cx, cz)) return;
     const int target = nearestEnemy(world, cx, cz);
@@ -722,8 +742,49 @@ void TaRetailBrain::taskFollow(const sim::World& world, int squad, int lead, con
     float x, z;
     if (!centroid(world, lead, x, z)) return;
     for (int id : squads_[size_t(squad)].units) {
+        // Smart: a unit already marching to about that point keeps its march.
+        if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, x, z, 128.0f)) continue;
         net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
         sink(c);
+    }
+}
+
+void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const CommandSink& sink, bool onlyLost) {
+    struct Member { int id; float x, z; };
+    std::vector<Member> ms;
+    for (int id : squads_[size_t(squad)].units)
+        if (const sim::Unit* u = world.unit(id); u && u->alive()) ms.push_back({id, u->x.toFloat(), u->z.toFloat()});
+    if (ms.empty()) return;
+    float x0 = ms[0].x, x1 = ms[0].x, z0 = ms[0].z, z1 = ms[0].z;
+    for (const auto& m : ms) { x0 = std::min(x0, m.x); x1 = std::max(x1, m.x); z0 = std::min(z0, m.z); z1 = std::max(z1, m.z); }
+    const bool alongX = x1 - x0 >= z1 - z0;
+    std::stable_sort(ms.begin(), ms.end(), [&](const Member& a, const Member& b) { return alongX ? a.x < b.x : a.z < b.z; });
+    const size_t bands = size_t(std::clamp(int(ms.size()) / 6, 1, 4));
+    for (size_t b = 0; b < bands; ++b) {
+        const size_t lo = b * ms.size() / bands, hi = (b + 1) * ms.size() / bands;
+        float cx = 0, cz = 0;
+        for (size_t i = lo; i < hi; ++i) { cx += ms[i].x; cz += ms[i].z; }
+        cx /= float(hi - lo); cz /= float(hi - lo);
+        const int target = nearestEnemy(world, cx, cz);
+        const sim::Unit* t = target ? world.unit(target) : nullptr;
+        if (!t) continue;
+        const float best = std::hypot(t->x.toFloat() - cx, t->z.toFloat() - cz);
+        for (size_t i = lo; i < hi; ++i) {
+            const sim::Unit* u = world.unit(ms[i].id);
+            if (!u) continue;
+            if (onlyLost) {   // only a unit whose given target is gone
+                const auto it = strikeGiven_.find(ms[i].id);
+                if (it == strikeGiven_.end()) continue;
+                if (const sim::Unit* g = world.unit(it->second); g && g->alive()) continue;
+            }
+            if (const int cur = attackingTarget(world, *u, player_)) {
+                const sim::Unit* c = world.unit(cur);
+                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f) continue;
+            }
+            net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = target;
+            sink(c);
+            strikeGiven_[ms[i].id] = target;
+        }
     }
 }
 
@@ -777,7 +838,20 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
             lastCommanderHp_ = hp;
             break;
         }
-    if (--squadCountdown_ <= 0) { squadCountdown_ = 30; assignSquads(world); }
+    if (--squadCountdown_ <= 0) {
+        squadCountdown_ = 30; assignSquads(world);
+        // Smart: a striking squad's units whose target died get a new one now, not at
+        // the next 300-tick strike (Open Annihilation's "replacing a lost strike").
+        if (smart_ && aggressive_)
+            for (int sq : {2, 6})
+                if (squads_[size_t(sq)].state == 1) {
+                    bool lost = false;
+                    for (int id : squads_[size_t(sq)].units)
+                        if (const auto it = strikeGiven_.find(id); it != strikeGiven_.end())
+                            if (const sim::Unit* g = world.unit(it->second); !g || !g->alive()) { lost = true; break; }
+                    if (lost) strikeTargets(world, sq, sink, true);
+                }
+    }
     for (int k = 1; k <= 9; ++k) {
         Task& T = tasks_[size_t(k)];
         if (now < T.next) continue;

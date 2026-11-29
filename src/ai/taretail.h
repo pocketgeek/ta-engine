@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "ai/ai.h"
@@ -71,6 +72,12 @@ private:
     size_t typeIndex(const ta::sim::UnitType* t) const;
     bool centroid(const ta::sim::World& world, int squad, float& x, float& z) const;
     int nearestEnemy(const ta::sim::World& world, float x, float z) const;
+    // Smart strikes (engine levels): the squad split into bands by position, each
+    // band's units on the enemy nearest its centre, a unit's live target kept while
+    // it is within 12.5% of that best (ideas from Open Annihilation 0.9.3).
+    // onlyLost: just the units whose given target has died (the per-second check).
+    void strikeTargets(const ta::sim::World& world, int squad, const CommandSink& sink, bool onlyLost = false);
+    std::unordered_map<int, int> strikeGiven_;   // unit -> the target strikeTargets gave it
 
     int player_;
     int difficulty_;
