@@ -67,7 +67,7 @@ public:
     // through MSNBRIEF and returns Campaign like NEWGAME's.
     enum class Choice { Exit, Skirmish, Multiplayer, Campaign, Options, Menu, EngineSingle, EngineMulti,
                         // INTRO: front-end state 1 (TotalA.exe 0x425ff7 sets game+0x2bbe = 1;
-                        // the state switch 0x426ecb plays 1.zrb at 0x426f0e), then the title.
+                        // the state switch 0x426ecb plays 2.zrb at 0x4271fe), then the title.
                         Intro };
     TaFrontEnd(SDL_Renderer* ren, SDL_Window* win, const hpi::Vfs& vfs);
     // Runs until a choice is made. `setup` is filled for Skirmish (and kept between

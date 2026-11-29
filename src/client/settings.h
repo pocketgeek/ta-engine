@@ -133,6 +133,10 @@ struct Settings {
                                    // MixingBuffers, 8 when absent (TotalA.exe 0x42fe78,
                                    // stored unclamped by 0x4cf210). Owner: 32 by default.
     int   emgSoundEvery = 1;       // E.M.G. fire sounds (Brawler, Flash, Peewee): play every Nth, 1..20
+    // TotalA.exe's PlayMovie (registry, default 1; 0x430de2 reads, 0x43172a writes):
+    // set, the next start plays the intro (2.zrb) after the logo (1.zrb) and clears it
+    // (front-end state 0, 0x426f06..0x426f5f), so only the first launch sees it.
+    bool  playMovie = true;
     bool  evenSoundLevels = true;  // raise quiet effects (client/soundlevel.h); off = retail
                                    // (owner: on by default)
     // TotalA.exe's unit speech and unit chat text levels (Options: the sounds page's

@@ -240,6 +240,7 @@ Settings loadSettings(bool* fileFound) {
         else if (key == "sfxVol")          s.sfxVol = asInt(0, 256);
         else if (key == "soundVoices")     s.soundVoices = asInt(8, 256);
         else if (key == "evenSoundLevels") s.evenSoundLevels = asBool();
+        else if (key == "playMovie")       s.playMovie = asBool();
         else if (key == "emgSoundEvery")   s.emgSoundEvery = asInt(1, 20);
         else if (key == "unitSpeech")      s.unitSpeech = asInt(0, 2) * 5;
         else if (key == "unitChatText")    s.unitChatText = asInt(0, 2) * 5;
@@ -362,6 +363,7 @@ std::string serializeSettings(const Settings& s) {
     o << "sfxVol = " << s.sfxVol << "\n";
     o << "soundVoices = " << s.soundVoices << "\n";
     o << "evenSoundLevels = " << (s.evenSoundLevels ? 1 : 0) << "\n";
+    o << "playMovie = " << (s.playMovie ? 1 : 0) << "\n";
     o << "emgSoundEvery = " << s.emgSoundEvery << "\n";
     o << "unitSpeech = " << std::clamp(s.unitSpeech / 5, 0, 2) << "\n";
     o << "unitChatText = " << std::clamp(s.unitChatText / 5, 0, 2) << "\n";

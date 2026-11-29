@@ -1230,14 +1230,17 @@ int main(int argc, char** argv) {
     // fall through to the front-end. Any key / click / window-close skips it. Menu
     // launches only, and never for a headless screenshot run.
     //
-    // LOGO ONLY. intro.bik belongs on the PlayStory door, not here -- retail
-    // dispatches on that gadget name and plays it there, once per launch (see
-    // MainMenu::run). Playing both back to back at startup was wrong.
-    // TotalA.exe plays 1.zrb (its intro) at startup (0x426f0e); a Kingdoms-style
-    // install's logo.bik wins when present.
-    if (fromMenu && shot.empty())
-        ta::MainMenu::playIntro(ren, dataRoot,
-                                ta::MainMenu::findMovie(dataRoot, "logo.bik").empty() ? "1.zrb" : "logo.bik");
+    // TotalA.exe's front-end state 0 (0x426ee1): with PlayMovie set, 1.zrb (the logo)
+    // and then the intro, 2.zrb (state 1, 0x4271fe), PlayMovie cleared and saved
+    // (0x426f5f, 0x43172a) -- so the intro plays on the first launch only; else 1.zrb.
+    if (fromMenu && shot.empty()) {
+        ta::MainMenu::playIntro(ren, dataRoot, "1.zrb");
+        if (settings.playMovie) {
+            ta::MainMenu::playIntro(ren, dataRoot, "2.zrb");
+            settings.playMovie = false;
+            ta::saveSettings(settings);
+        }
+    }
     auto streamingOwner = std::make_unique<ta::Streaming>(ren, &settings, [&settings] { ta::saveSettings(settings); });
     auto& streaming = *streamingOwner;
     // Voice chat (client/voice.h). Only for a real interactive window: the headless
@@ -1380,11 +1383,12 @@ int main(int argc, char** argv) {
             if (tc == ta::TaFrontEnd::Choice::Exit) { quitApp = true; break; }
             if (tc == ta::TaFrontEnd::Choice::Menu) continue;   // back to the TA main menu
             if (tc == ta::TaFrontEnd::Choice::Intro) {          // the intro movie, then the title
-                std::fprintf(stderr, "front end: INTRO plays 1.zrb\n");
+                // INTRO sets front-end state 1 (0x425ff7), which plays 2.zrb (0x4271fe).
+                std::fprintf(stderr, "front end: INTRO plays 2.zrb\n");
                 // The menu drone (BGM) hushes under the movie's own audio, as the
                 // campaign movies do, and comes back for the title screen.
                 menuMusic.setVolume(0, 0);
-                ta::MainMenu::playIntro(ren, dataRoot, "1.zrb");
+                ta::MainMenu::playIntro(ren, dataRoot, "2.zrb");
                 menuMusic.setVolume(settings.masterVol, settings.bgmVol);
                 continue;
             }
@@ -1535,7 +1539,8 @@ int main(int argc, char** argv) {
             // The credits door rolls the credits and returns to the menu, rather
             // than being a way out of the app.
             if (choice == ta::MainMenu::Choice::Credits) {
-                ta::MainMenu::playIntro(ren, dataRoot, "credits.bik");
+                // TA's credits are 5.zrb (the movie the campaign endings roll into).
+                ta::MainMenu::playIntro(ren, dataRoot, "5.zrb");
                 continue;
             }
         }
@@ -1604,15 +1609,10 @@ int main(int argc, char** argv) {
         // -- no interactive lobby, and mpAutoMode is forced to 1 below.
     }
 
-    // The chapter movie precedes loading. Retail's briefing is an overlay on the
-    // loaded, paused battlefield; GameView shows it before releasing the server's
-    // first-tick loading barrier.
-    if (!campaignStem.empty() && !mpHeadless) {
-        menuMusic.setVolume(0, 0);   // hush the front-end track under the movie's own audio
-        ta::MainMenu::playIntro(ren, dataRoot, (campaignStem + ".bik").c_str());
-        menuMusic.setVolume(settings.masterVol, settings.bgmVol);
-        menuMusic.stop();   // the loaded-world briefing uses the game's music
-    }
+    // TA has no chapter movies: the briefing is an overlay on the loaded, paused
+    // battlefield, which GameView shows before releasing the server's first-tick
+    // loading barrier. The briefing uses the game's music.
+    if (!campaignStem.empty() && !mpHeadless) menuMusic.stop();
 
     // Present before synchronous local-server/data/lobby setup, not after the
     // first lobby draw discovers and parses the entire map catalogue.
@@ -3437,17 +3437,9 @@ int main(int argc, char** argv) {
         ta::ResultStats st = gameView->resultStats();   // read before the sim is freed
         // gameView BEFORE mp: ~GameView saves the replay, which reads the net client.
         localServer.stop(); gameView.reset(); mp.reset();   // free the mission before the movie/modal
-        if (oc > 0) {
-            // Cinematics on victory: a per-mission "post<stem>" cutscene (retail ships
-            // one after Book of Darien mission 24), then the campaign's ending credits
-            // after its final mission. Each is a no-op if the movie isn't present.
-            menuMusic.setVolume(0, 0);
-            ta::MainMenu::playIntro(ren, dataRoot, ("post" + campaignStem + ".bik").c_str());
-            if (finalMission)
-                ta::MainMenu::playIntro(ren, dataRoot,
-                                         campaignId == "book of darien" ? "posttakcredits.bik" : "credits.bik");
-            menuMusic.setVolume(settings.masterVol, settings.bgmVol);
-        }
+        // (TA plays no movie here: its campaign endings are the TA front end's,
+        // 3.zrb / 4.zrb then 5.zrb, above. finalMission only picks the result screen.)
+        (void)finalMission;
         ta::ResultChoice rc = ta::ResultScreen::run(ren, vfs, oc > 0, title,
                                                       oc > 0 && !nextStem.empty(), &settings,
                                                       &menuMusic, &st);

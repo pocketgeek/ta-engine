@@ -91,12 +91,12 @@ public:
     // Full path of the .tarep the user picked (Choice::Replay). Empty otherwise.
     const std::string& chosenReplay() const;
 
-    // Play a fullscreen intro clip (Movies/<nameLower>, e.g. "logo.bik") once, scaled
+    // Play a fullscreen movie (Data/<nameLower>, e.g. "1.zrb") once, scaled
     // to fill the window (letterboxed, linear-filtered). Returns when the clip ends or
     // the user presses any key / clicks / closes the window. No-op if the clip or
     // FFmpeg is missing. Video only -- the clip's audio track is not played.
     static void playIntro(SDL_Renderer* ren, const std::string& install,
-                          const char* nameLower = "logo.bik");
+                          const char* nameLower = "1.zrb");
     // The movie file for a lowercased name under Movies/ or Data/, or "".
     static std::string findMovie(const std::string& install, const char* nameLower);
 
