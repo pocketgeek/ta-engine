@@ -2545,9 +2545,11 @@ void MainMenu::playIntro(SDL_Renderer* ren, const std::string& install, const ch
     for (;;) {
         if (ta::termRequested()) break;   // SIGTERM/SIGINT -> abandon the intro
         SDL_Event e;
-        while (SDL_PollEvent(&e))
+        while (SDL_PollEvent(&e)) {
+            if (ta::toggleFullscreenKeySaved(e)) continue;   // F11 is not "any key"
             if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_QUIT)
                 skip = true;   // any key / click / close skips straight to the menu
+        }
         if (skip) break;
         // Pace the video off the AUDIO clock when there's sound (how much has actually
         // played), else off the wall clock. Bink front-loads audio packets, so the

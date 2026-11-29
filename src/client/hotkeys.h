@@ -116,6 +116,10 @@ namespace ta {
 // Enter or leave borderless fullscreen. Leaving it, a window still as big as the
 // screen is shrunk to 3/4 of the usable desktop and centred, so the change shows.
 void applyFullscreen(SDL_Window* w, bool on);
+// TOGGLE FULLSCREEN for a screen that holds no Settings of its own (the TA front end,
+// the briefing, the intro): reads the saved settings, toggles, saves. Defined in
+// tafrontend.cpp.
+bool toggleFullscreenKeySaved(const SDL_Event& e);
 
 // Read/write one binding as a settings override (only stores when != default; an
 // explicit unbind stores "NONE"). Keeps the map minimal and forward-compatible.

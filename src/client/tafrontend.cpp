@@ -5,6 +5,7 @@
 #include "client/guisound.h"
 #include "client/menusfx.h"
 #include "client/settings.h"
+#include "client/hotkeys.h"
 #include "client/taguiview.h"
 #include "gaf/gaf.h"
 #include "gui/tagui.h"
@@ -24,6 +25,14 @@
 #include <utility>
 
 namespace ta {
+
+bool toggleFullscreenKeySaved(const SDL_Event& e) {
+    if (e.type != SDL_KEYDOWN) return false;
+    Settings s = loadSettings();
+    if (!toggleFullscreenKey(e, s.hotkeys, s.fullscreen)) return false;
+    saveSettings(s);
+    return true;
+}
 
 namespace {
 
@@ -147,8 +156,10 @@ void TaFrontEnd::showGlamour(const std::string& glamour, const std::string& soun
     const Uint32 until = SDL_GetTicks() + (headless ? 0u : 60000u);
     for (bool done = false; !done;) {
         SDL_Event e;
-        while (SDL_PollEvent(&e))
+        while (SDL_PollEvent(&e)) {
+            if (toggleFullscreenKeySaved(e)) continue;   // F11 is not "any key"
             if (e.type == SDL_QUIT || e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) done = true;
+        }
         int w = 640, h = 480;
         SDL_GetRendererOutputSize(ren_, &w, &h);
         const GuiLayout L(w, h);
@@ -770,6 +781,8 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
                 e.motion.x = int(lx); e.motion.y = int(ly);
             }
             if (e.type == SDL_QUIT) return Choice::Exit;
+            // TOGGLE FULLSCREEN (F11 by default), as on every other screen.
+            if (toggleFullscreenKeySaved(e)) { cursorSettings_.fullscreen = !cursorSettings_.fullscreen; continue; }
             if (picker) {
                 if (picker->input(e, w, h)) { const auto r = pickerDone(); if (r) return *r; }
                 continue;
