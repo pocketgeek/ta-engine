@@ -87,6 +87,13 @@ float energyNet(const sim::UnitType& t, float windSpeed, float tidal) {
     if (t.tidalGenerator > 0) return -t.tidalGenerator * tidal;
     return 0;
 }
+// The smart levels' reading: as energyNet, but a plant that declares its output as
+// EnergyMake with EnergyUse 0 (fusion, geothermal) is a producer too. energyNet keeps
+// retail's reading for the retail score.
+float smartEnergyNet(const sim::UnitType& t, float windSpeed, float tidal) {
+    if (t.energyUse == 0 && t.energyMake > 0 && t.isStructure()) return -t.energyMake;
+    return energyNet(t, windSpeed, tidal);
+}
 constexpr const char* kDifficultyWord[3] = {"easy", "medium", "hard"};
 
 }  // namespace
@@ -316,7 +323,7 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         if (t.makesMetal) return Maker;
         if (t.isStructure() && t.isBuilder && !reg_.buildable(t.id).empty()) return Factory;
         if (!t.isStructure() && t.isBuilder && !reg_.buildable(t.id).empty()) return Builder;
-        if (energyNet(t, windSpeed, 0.5f) < 0 && !armed(t)) return Energy;   // net use < 0: a producer
+        if (smartEnergyNet(t, windSpeed, 0.5f) < 0 && !armed(t)) return Energy;   // net use < 0: a producer
         return Other;
     };
     // What it has, sites going up included: a second factory is not started while
@@ -366,6 +373,16 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
                 };
                 if (ground(t) != ground(best)) { if (ground(t)) best = t; continue; }
             }
+            // Power: the most energy for its cost among those affordable (fusion once the
+            // income pays for it -- a 20-energy solar did nothing for a base using a
+            // thousand a second, whose extractors then shut off for want of energy).
+            if (k == Energy) {
+                auto perCost = [&](const sim::UnitType* e) {
+                    return -smartEnergyNet(*e, windSpeed, 0.5f) / std::max(1.0f, e->buildCostMetal + e->buildCostEnergy / 60.0f);
+                };
+                if (perCost(t) > perCost(best)) best = t;
+                continue;
+            }
             if (k == Mex ? t->extractsMetal > best->extractsMetal ||
                                (t->extractsMetal == best->extractsMetal && t->buildCostMetal < best->buildCostMetal)
                          : t->buildCostMetal + t->buildCostEnergy / 60 < best->buildCostMetal + best->buildCostEnergy / 60)
@@ -376,7 +393,15 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     const bool metalShort = (mSt < 0.25f * mCap && mIn <= mEx + 0.5f) || mIn < 3.0f;
     // Both stores nearly full: the income is not being spent -- more build power.
     const bool overflowing = mSt > 0.8f * mCap && eSt > 0.8f * eCap;
-    const bool energyShort = (eSt < 0.25f * eCap && eIn <= eEx + 5.0f) || eIn < 30.0f;
+    // Short also whenever the store is nearly empty: use swings (factories, extractors
+    // that switch off at zero and on again), and income a hair over use read as fine.
+    // And, in a rich economy (40+ metal a second), short ahead of time while energy income
+    // is under ten times metal income: what TA's extractors, factories and makers burn at
+    // that metal. A rich metal map ran its income up to 150 a second on 700 energy and
+    // then stalled -- extractors off for want of energy -- every few seconds; this has the
+    // advanced constructors put up fusion. (Below 40 it held the first shipyard back.)
+    const bool energyShort = (eSt < 0.25f * eCap && eIn <= eEx + 5.0f) || eIn < 30.0f ||
+                             (mIn >= 40.0f && eIn < 10.0f * mIn);
     const sim::UnitType* t = nullptr;
     if (factory) {
         const int wantBuilders = std::clamp(2 + int(mIn / 6.0f) + (overflowing ? 2 : 0), 2, 10);
