@@ -360,6 +360,10 @@ struct UnitType {
     bool floater = false;     // FBI floater: rides the water surface. Retail skips the
                               // shadow for these too, independently of noshadow, which
                               // is why five ships carry a shadowart they never show.
+    // FBI amphibious (TotalA.exe 0x42c78a: type +0x241 bit 0x200000). The landing test
+    // (0x47e3e3..0x47e3f9) holds a flyer to the sea surface unless it has this bit, so
+    // the seaplanes (amphibious=1, maxwaterdepth=255) land on the sea floor.
+    bool amphibious = false;
     bool canHover = false;    // FBI canhover: wades rather than being blocked by water
     bool ghost = false;       // FBI ghost: a spectral body, drawn translucent. Three
                               // units carry it (Ghost of Garacaius, Ghost Ship, Risen

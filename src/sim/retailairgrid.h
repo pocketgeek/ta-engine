@@ -126,7 +126,8 @@ struct RetailLandingLimits {
     int16_t footX=1,footZ=1;
     int16_t maxWaterDepth=10000,minWaterDepth=-10000; // type +0x192/+0x194
     uint8_t maxSlope=255;                              // type +0x23c
-    bool canFly=true,floater=false;                    // type +0x260 bits 0x800/0x200000
+    bool canFly=true,amphibious=false;                 // type +0x241 bits 0x800 (canfly) / 0x200000
+                                                       // (amphibious, 0x42c78a; floater is 0x80000)
     uint8_t player=0;                                  // unit +0xfd
 };
 template<class Host>
@@ -141,7 +142,7 @@ bool retailLandingSiteFree(int32_t x,int32_t z,const RetailLandingLimits& limits
     if (!(host.exploration(coarse)&(1u<<(limits.player&31)))) return true;
     const int sea=host.sea();
     int lowest=sea-limits.maxWaterDepth;
-    if (lowest<sea && limits.canFly && !limits.floater) lowest=sea;
+    if (lowest<sea && limits.canFly && !limits.amphibious) lowest=sea;   // 0x47e3df..0x47e3f9
     const int highest=sea-limits.minWaterDepth;
     for (int r=0;r<fz;++r) for (int c=0;c<fx;++c) {
         const size_t cell=size_t(z0+r)*width+x0+c;

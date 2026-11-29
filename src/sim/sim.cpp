@@ -305,6 +305,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.shadowArt = lower(info->valueOr("shadowart", ""));
             t.noShadow = info->numberOr("noshadow", 0) != 0;
             t.floater = info->numberOr("floater", 0) != 0;
+            t.amphibious = info->numberOr("amphibious", 0) != 0;
             t.upright = info->numberOr("upright", 0) != 0;
             t.canHover = info->numberOr("canhover", 0) != 0;
             t.ghost = info->numberOr("ghost", 0) != 0;
@@ -2780,7 +2781,7 @@ void World::tickGuardNoMove(Unit& u) {
 bool World::flightLandingFree(const Unit& self,Fixed x,Fixed z) const {
     const auto& type=*self.type;
     const RetailLandingLimits limits{int16_t(type.footX),int16_t(type.footZ),type.landMaxWaterDepth,
-        type.landMinWaterDepth,type.landMaxSlope,type.canFly,type.floater,uint8_t(self.player)};
+        type.landMinWaterDepth,type.landMaxSlope,type.canFly,type.amphibious,uint8_t(self.player)};
     const int fx=type.footX,fz=type.footZ;
     const int x0=int16_t(std::bit_cast<int32_t>(uint32_t(x.v)-(uint32_t(fx)<<19)+0x80000u)>>20);
     const int z0=int16_t(std::bit_cast<int32_t>(uint32_t(z.v)-(uint32_t(fz)<<19)+0x80000u)>>20);

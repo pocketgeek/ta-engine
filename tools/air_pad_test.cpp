@@ -455,6 +455,34 @@ int main(int argc,char** argv) {
         check(again,"hit again, it heads for the pad");
     }
 
+    // Seaplanes land on the sea floor: the landing test (TotalA.exe 0x47e3df..0x47e3f9)
+    // holds a flyer to the sea surface unless its type has bit 0x200000, which
+    // "amphibious" sets (0x42c78a); armseap has amphibious=1, maxwaterdepth=255. A
+    // flyer without it never lands in the water.
+    {
+        auto landsIn=[&](const char* id,float& y) {
+            World w;
+            w.setSerialThreads(true);w.setPlayerCount(2);
+            w.setTerrain(std::vector<uint8_t>(256*256,10),256,256,64);   // 54 deep everywhere
+            w.buildNavClasses(registry);
+            w.setStartResources(0,1e6f,1e6f);w.setStartResources(1,1e6f,1e6f);
+            const int a=w.spawn(registry.find(id),1800,1800,0.f,0);
+            w.unit(a)->fireState=0;
+            w.order(a,2400,1800,false);
+            for (int t=0;t<1500;++t) w.tick(kTick);
+            const Unit* u=w.unit(a);
+            y=u ? u->flightY.toFloat() : -1;
+            return u && u->flightGroundMode==1;
+        };
+        float seapY=0,figY=0;
+        const bool seap=landsIn("armseap",seapY), fig=landsIn("armfig",figY);
+        std::printf("  armseap landed %d at y %.0f; armfig landed %d at y %.0f (sea 64, floor 10)\n",
+                    int(seap),seapY,int(fig),figY);
+        check(registry.find("armseap")->amphibious,"armseap is amphibious");
+        check(seap && seapY<64,"a seaplane lands under water, on the sea floor");
+        check(!fig,"a flyer that is not amphibious does not land in the water");
+    }
+
     std::printf("air_pad: %d failures\n",failures);
     return failures?1:0;
 }
