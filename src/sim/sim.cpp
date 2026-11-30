@@ -10986,10 +10986,15 @@ uint32_t World::rebuildSpatialSerial(bool grid, bool occupancy) {
             gW_ = int((maxx - minx) / gCell_) + 3;
             gH_ = int((maxz - minz) / gCell_) + 3;
             const size_t cells=size_t(gW_)*gH_;
-            if (gHead_.size()!=cells) {
-                gHead_.assign(cells,-1);gPlayers_.assign(cells,0);
-            } else for (size_t cell:gTouched_) {gHead_[cell]=-1;gPlayers_[cell]=0;}
+            // Only the cells the last rebuild linked are reset, and the arrays only
+            // grow: every non-empty cell is in gTouched_ (a plain index, whatever the
+            // stride was), so after this the whole array is empty again and can be
+            // read with the new stride. Refilling it whenever the units' bounding
+            // box changed by a cell was megabytes of memset every few ticks. Cells
+            // past gW_*gH_ are never read.
+            for (size_t cell:gTouched_) {gHead_[cell]=-1;gPlayers_[cell]=0;}
             gTouched_.clear();
+            if (gHead_.size()<cells) {gHead_.resize(cells,-1);gPlayers_.resize(cells,0);}
             gPlayersValid_=true;
             // 8x8-cell block masks for forEachNear's block skip (WE A2b): the OR of the cell masks
             // in each block, so a zero block bit means no cell in the block has that player.
@@ -11163,10 +11168,9 @@ uint32_t World::rebuildSpatialParallel(bool grid, bool occupancy) {
             gW_ = int((maxx - minx) / gCell_) + 3;
             gH_ = int((maxz - minz) / gCell_) + 3;
             const size_t cells=size_t(gW_)*gH_;
-            if (gHead_.size()!=cells) {
-                gHead_.assign(cells,-1);gPlayers_.assign(cells,0);
-            } else for (size_t cell:gTouched_) {gHead_[cell]=-1;gPlayers_[cell]=0;}
+            for (size_t cell:gTouched_) {gHead_[cell]=-1;gPlayers_[cell]=0;}   // as the serial rebuild
             gTouched_.clear();
+            if (gHead_.size()<cells) {gHead_.resize(cells,-1);gPlayers_.resize(cells,0);}
             gPlayersValid_=true;
             gBlockW_ = (gW_ + 7) / 8;
             gBlockPlayers_.assign(size_t(gBlockW_) * size_t((gH_ + 7) / 8), 0);
