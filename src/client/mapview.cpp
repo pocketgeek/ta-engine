@@ -366,15 +366,34 @@ void MapView::rebuildTileBatch(int winW, int winH) {
 void MapView::draw(int winW, int winH, int viewH) {
     clampOffset(winW, viewH < 0 ? winH : viewH);
 
-    // Underlay first: stretch the overview across the whole map's screen rect. Tiles
-    // draw on top at full detail; not-yet-uploaded sections fall back to this.
+    // Underlay first: the overview under the tiles, which draw on top at full detail;
+    // not-yet-uploaded sections fall back to this. Only the texels the window shows are
+    // copied (one spare texel round them, so linear filtering has its neighbour at the
+    // window's edge), with the destination kept on the texel grid so the picture is the
+    // one a whole-map stretch gave. The whole map's screen rect as the destination was
+    // free on a GPU but not on SDL's software renderer: a scaled copy that crosses the
+    // target's edge is scaled in full into a temporary surface of the DESTINATION's size
+    // first -- (map px x zoom)^2 x 4 bytes a frame, 3.5 GB for a 32768 px map at 0.9 --
+    // and past 2 GB SDL's blit computes its source offset in a 32-bit int and reads
+    // before the buffer (SIGSEGV in SDL_RenderPresent).
     if (underlay_) {
-        int mapW = map_.blocksX * kBlock, mapH = map_.blocksY * kBlock;
-        int ux0 = int(std::lround((0 - offX_) * zoom_)), uy0 = int(std::lround((0 - offY_) * zoom_));
-        int ux1 = int(std::lround((mapW - offX_) * zoom_)), uy1 = int(std::lround((mapH - offY_) * zoom_));
-        SDL_Rect udst{ux0, uy0, ux1 - ux0, uy1 - uy0};
-        ta::render::countLogicalDraw();
-        SDL_RenderCopy(ren_, underlay_, nullptr, &udst);
+        int texW = 0, texH = 0;
+        SDL_QueryTexture(underlay_, nullptr, nullptr, &texW, &texH);
+        const float mapW = float(map_.blocksX * kBlock), mapH = float(map_.blocksY * kBlock);
+        if (texW > 0 && texH > 0 && mapW > 0 && mapH > 0 && zoom_ > 0) {
+            const float texelW = mapW / float(texW), texelH = mapH / float(texH);   // world px a texel
+            const int tx0 = std::clamp(int(std::floor(offX_ / texelW)) - 1, 0, texW);
+            const int ty0 = std::clamp(int(std::floor(offY_ / texelH)) - 1, 0, texH);
+            const int tx1 = std::clamp(int(std::ceil((offX_ + float(winW) / zoom_) / texelW)) + 1, 0, texW);
+            const int ty1 = std::clamp(int(std::ceil((offY_ + float(winH) / zoom_) / texelH)) + 1, 0, texH);
+            if (tx1 > tx0 && ty1 > ty0) {
+                const SDL_Rect usrc{tx0, ty0, tx1 - tx0, ty1 - ty0};
+                const SDL_FRect udst{(float(tx0) * texelW - offX_) * zoom_, (float(ty0) * texelH - offY_) * zoom_,
+                                     float(tx1 - tx0) * texelW * zoom_, float(ty1 - ty0) * texelH * zoom_};
+                ta::render::countLogicalDraw();
+                SDL_RenderCopyF(ren_, underlay_, &usrc, &udst);
+            }
+        }
     }
 
     // Cached map chunks follow the camera with a few image copies. Only missing
