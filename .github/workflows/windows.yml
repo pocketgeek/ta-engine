@@ -255,7 +255,7 @@ jobs:
         run: |
           mkdir -p dist-win
           cp build/taclient.exe build/taserver.exe build/cartographer.exe dist-win/
-          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win/
+          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win/
 
       - name: ZIP unsigned CI build
         if: github.repository != 'pocketgeek/ta-engine' || !startsWith(github.ref, 'refs/tags/v')
@@ -317,7 +317,7 @@ jobs:
         run: |
           mkdir -p dist-win-debug
           cp build-debug/taclient.exe build-debug/taserver.exe build-debug/cartographer.exe dist-win-debug/
-          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win-debug/
+          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win-debug/
 
       - name: ZIP unsigned CI build (debug)
         if: github.repository != 'pocketgeek/ta-engine' || !startsWith(github.ref, 'refs/tags/v')

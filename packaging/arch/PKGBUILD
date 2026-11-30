@@ -36,7 +36,6 @@ package() {
   install -Dm644 "$startdir/../../STREAMING-LICENSES.txt" "$pkgdir/usr/share/licenses/$pkgname/STREAMING-LICENSES.txt"
   install -Dm644 "$startdir/../../EDITOR-FONT-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/EDITOR-FONT-LICENSE.txt"
   install -Dm644 "$startdir/../../CHAT-FONT-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/CHAT-FONT-LICENSE.txt"
-  install -Dm644 "$startdir/../../TITLE-FONT-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/TITLE-FONT-LICENSE.txt"
   install -Dm644 "$startdir/../../ACME-LICENSES.txt" "$pkgdir/usr/share/licenses/$pkgname/ACME-LICENSES.txt"
   install -Dm644 "$startdir/../../OPUS-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/OPUS-LICENSE.txt"
   install -Dm644 "$startdir/../../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

@@ -425,7 +425,7 @@ jobs:
           cmake --build build-debug --target taclient taserver cartographer
           python3 tools/check-linux-architecture.py ${{ matrix.arch }} build-debug/taclient build-debug/taserver build-debug/cartographer
           mkdir -p dist-linux-debug
-          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-linux-debug/
+          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-linux-debug/
           cp build-debug/taclient build-debug/taserver build-debug/cartographer dist-linux-debug/
           tar -C dist-linux-debug -czf dist/ta-engine-linux-${{ matrix.arch }}-debug.tar.gz .
 

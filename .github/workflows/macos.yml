@@ -193,7 +193,7 @@ jobs:
         run: |
           APPDIR="dist-dmg/Total Annihilation.app"
           mkdir -p "$APPDIR/Contents/MacOS" "$APPDIR/Contents/Resources"
-          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt "$APPDIR/Contents/Resources/"
+          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt "$APPDIR/Contents/Resources/"
           cp res/icons/taclient.icns "$APPDIR/Contents/Resources/"
           iconutil -c iconset "$APPDIR/Contents/Resources/taclient.icns" -o /tmp/taclient.iconset
           cp build/taclient build/taserver "$APPDIR/Contents/MacOS/"
@@ -290,7 +290,7 @@ jobs:
       - name: Bundle + zip (debug)
         run: |
           mkdir -p dist-macos-debug
-          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-macos-debug/
+          cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-macos-debug/
           cp build-debug/taclient build-debug/taserver build-debug/cartographer dist-macos-debug/
           (cd dist-macos-debug && zip -r ../taclient-macos-${{ matrix.arch }}-debug.zip .)
 

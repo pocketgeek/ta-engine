@@ -2195,17 +2195,6 @@ if(TA_BUILD_CLIENT)
     target_include_directories(ta-music PUBLIC src)
     target_link_libraries(ta-music PUBLIC ta-formats ${_ta_sdl2})
     target_link_libraries(taclient PRIVATE ta-music)
-    # The title lettering: Cinzel Bold (res/title-font, TITLE-FONT-LICENSE.txt), embedded
-    # the same way for the front end.
-    set(TA_TITLEFONT_INC "${CMAKE_BINARY_DIR}/generated/titlefont.inc")
-    set(_ta_titlefont_ttf "${CMAKE_SOURCE_DIR}/res/title-font/Cinzel-Bold.ttf")
-    add_custom_command(OUTPUT "${TA_TITLEFONT_INC}"
-        COMMAND ${CMAKE_COMMAND} "-DOUT=${TA_TITLEFONT_INC}" "-DFILES=kCinzelBold=${_ta_titlefont_ttf}"
-                -P "${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-        DEPENDS "${_ta_titlefont_ttf}" "${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-        COMMENT "Embedding the title font" VERBATIM)
-    target_sources(taclient PRIVATE "${TA_TITLEFONT_INC}")
-    target_include_directories(taclient PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # The interface font: metrics, measuring, wrapping with it, UTF-8 (invalid bytes too),
     # glyph sheets built once per pixel size and bounded (on SDL's software renderer),
     # and the text API in both UI FONT styles (measure and draw agree, fit, wrap).
@@ -3758,7 +3747,7 @@ if(UNIX AND NOT APPLE)
   install(FILES packaging/systemd/taserver-acme.conf packaging/systemd/taserver-settings.conf
                 packaging/systemd/README.md
           DESTINATION share/doc/ta-engine/systemd)
-  install(FILES STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt DESTINATION share/licenses/ta-engine)
+  install(FILES STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt DESTINATION share/licenses/ta-engine)
   install(TARGETS taserver RUNTIME DESTINATION bin)
   if(TARGET taclient)
     install(TARGETS taclient RUNTIME DESTINATION bin)
@@ -3823,7 +3812,7 @@ if(UNIX AND NOT APPLE)
 
   include(CPack)
 elseif(WIN32)
-  install(FILES STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt TITLE-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt DESTINATION .)
+  install(FILES STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt DESTINATION .)
   # Windows installer (NSIS via CPack; the CI's MSYS2 job runs `cpack -G NSIS`).
   # Binaries install into the chosen folder root (no bin/), with Start-menu
   # shortcuts and an uninstaller. The static build has no DLLs to carry.
