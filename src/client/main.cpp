@@ -763,7 +763,6 @@ int main(int argc, char** argv) {
         }
         vfs = ta::hpi::mountRetailRoot(ta::u8path(dataRoot));
         std::fprintf(stderr, "data: mounted %s\n", dataRoot.c_str());
-        gInstallRoot = dataRoot;   // the loading screen reads Movies/Gui from here
     }
     std::shared_ptr<ta::ScenarioTraceLog> playtestTrace;
     if (!playMap.empty()) {
@@ -1348,11 +1347,11 @@ int main(int argc, char** argv) {
         // TA's title screen MULTI / OPTIONS: the engine menu opens on just that screen
         // and hands back to TA's title screen when the player backs out of it.
         ta::MainMenu::Choice engineOnly = ta::MainMenu::Choice::None;
-        // The engine menu still owns the doors TA's front end does not have: a LAN game
-        // that ended goes back to its CONNECT screen, and (debug) a TA_MENU_PICK picks one
-        // of its doors on its first visit -- TA's menus would wait for input there.
+        // The engine menu still owns the screens TA's front end does not have: a LAN game
+        // that ended goes back to its CONNECT screen, and (debug) a TA_MENU_PICK launches
+        // from it on its first visit -- TA's menus would wait for input there.
         bool engineMenu = lanReturnToConnect;
-        bool engineMenuPick = false;   // (debug) TA_MENU_PICK drives the engine menu's own doors
+        bool engineMenuPick = false;   // (debug) TA_MENU_PICK drives the engine menu
 #ifndef NDEBUG
         static bool menuPickPending = [] {
             const char* p = ta::devEnv("TA_MENU_PICK");
@@ -1440,7 +1439,7 @@ int main(int argc, char** argv) {
             menu.setVoice(voiceOwner.get());
             // A LAN game that ended, or GAME SELECT without a sign-in token, reopens
             // CONNECT: like the title screen's MULTI, backing out of it goes back to
-            // TA's title screen, not to this menu's own (on TA data, empty) doors.
+            // TA's title screen.
             if (engineOnly == ta::MainMenu::Choice::None && !engineMenuPick &&
                 (lanReturnToConnect || afterResult == ta::ResultChoice::GameSelect))
                 engineOnly = ta::MainMenu::Choice::Multiplayer;
@@ -1533,16 +1532,9 @@ int main(int argc, char** argv) {
                 benchmarkLevel = menu.chosenBenchmarkLevel();
                 if (benchmarkLevel < 1 || benchmarkLevel > ta::sim::kBenchLevels) benchmarkLevel = 3;   // safety default = High
             }
-            // A screen TA's title screen opened was closed: back to TA's title screen.
-            if (engineOnly != ta::MainMenu::Choice::None && choice == ta::MainMenu::Choice::None && shot.empty())
-                continue;
-            // The credits door rolls the credits and returns to the menu, rather
-            // than being a way out of the app.
-            if (choice == ta::MainMenu::Choice::Credits) {
-                // TA's credits are 5.zrb (the movie the campaign endings roll into).
-                ta::MainMenu::playIntro(ren, dataRoot, "5.zrb");
-                continue;
-            }
+            // The engine menu's last screen was closed (one TA's title screen opened, or
+            // one a failed launch reopened): back to TA's title screen.
+            if (choice == ta::MainMenu::Choice::None && shot.empty()) continue;
         }
         if (choice == ta::MainMenu::Choice::Restart) { restartApp = true; quitApp = true; break; }
         if (!shot.empty() && choice == ta::MainMenu::Choice::None) { menuMusic.stop(); menuMusic.setAudioTap(nullptr,nullptr); streamingOwner.reset(); ta::releaseUiTextGlyphs(); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win); SDL_Quit(); return 0; }

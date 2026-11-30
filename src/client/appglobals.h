@@ -48,7 +48,3 @@ inline constexpr float kSortZ = 1.0f;   // weight on model Z (opposite sign to Y
 inline constexpr float kProjY = 0.5f;   // screen-Y per unit of model Y
 inline constexpr float kProjZ = 1.0f;   // screen-Y per unit of model Z
 
-// The resolved retail install folder. The VFS covers everything inside the .hpi
-// archives, but the movies are LOOSE files under <install>/Movies -- so anything
-// that plays one (the front end, the loading screen) needs the path itself.
-inline std::string gInstallRoot;

@@ -1,9 +1,11 @@
 #pragma once
 
-// The retail Total Annihilation front-end: the three-door main menu.
-// Layout is data-driven from guis/mainmenu.gui (background, door + button rects,
-// GAF art); the doors are their static art. Returns the player's choice so the app
-// can enter single-player, multiplayer, etc.
+// The engine's own menu screens, shown over TA's title backdrop: CONNECT (the server
+// / LAN sign-in), SETTINGS (Options, Controls, Voice chat, Benchmark, Load replay,
+// Streaming) and the campaign picker. TA's title screen itself is TaFrontEnd
+// (client/tafrontend.h), which hands one of these screens over with openOnly();
+// run() returns the player's choice so the app can enter a game, or None once every
+// screen is closed, so the caller goes back to TA's title screen.
 
 #include <SDL.h>
 
@@ -26,7 +28,7 @@ public:
     // Restart: Options changed the GAME DATA FOLDER and the player chose RESTART NOW;
     // main() leaves its loop, tears down and relaunches (client/datafolder.h).
     enum class Choice { None, SinglePlayer, Campaign, Multiplayer, Options, Benchmark,
-                        Credits, Replay, Exit, Restart };
+                        Replay, Exit, Restart };
 
     // ren: the app renderer. vfs: the mounted retail root (for guis/anims). install:
     // the retail install dir on disk (TA's movies, Data/*.zrb, are loose files there).
@@ -35,8 +37,8 @@ public:
     MainMenu(const MainMenu&) = delete;
     MainMenu& operator=(const MainMenu&) = delete;
 
-    // Run the front-end loop until the user picks a door/button or closes the
-    // window. If shotPath is non-empty, render a single frame there and return None
+    // Run the menu loop until the player launches something or closes its last
+    // screen. If shotPath is non-empty, render a single frame there and return None
     // (headless screenshot for tests). On a Multiplayer choice, *serverOut (if given)
     // receives the chosen server address (empty = default/localhost). `music` (if
     // given) is polled each frame so the shared background track keeps looping.
@@ -50,11 +52,11 @@ public:
     void setFailure(const SessionFailure& failure);
     // Open on the CONNECT screen with `server` picked, at the top of run().
     void reopenConnect(const std::string& server);
-    // TA's title screen hands a door to this menu (MULTI -> the CONNECT screen,
+    // TA's title screen hands a screen to this menu (MULTI -> the CONNECT screen,
     // OPTIONS -> the SETTINGS menu): run() opens on that screen, and once the player
-    // backs out of it to the bare menu, run() returns Choice::None so the caller goes
-    // back to TA's title screen instead of showing this menu's own doors.
-    void openOnly(Choice door);
+    // backs out of it, run() returns Choice::None so the caller goes back to TA's
+    // title screen.
+    void openOnly(Choice screen);
 
     // The Options screen's GAME DATA FOLDER row: the folder this launch mounted, and why
     // it cannot be changed (a --data or launch-folder override), if it cannot.
@@ -95,7 +97,7 @@ public:
     // FFmpeg is missing. Video only -- the clip's audio track is not played.
     static void playIntro(SDL_Renderer* ren, const std::string& install,
                           const char* nameLower = "1.zrb");
-    // The movie file for a lowercased name under Movies/ or Data/, or "".
+    // The movie file for a lowercased name under <install>/Data/, or "".
     static std::string findMovie(const std::string& install, const char* nameLower);
 
 private:
