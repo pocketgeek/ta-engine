@@ -568,6 +568,8 @@ add_executable(legion_scenario tools/legion_scenario.cpp)
 target_link_libraries(legion_scenario PRIVATE ta-formats)
 # scn_truth: the situation fidelity check alone (no observer), small enough to build in the old trees that
 # recorded the user's replays (see tools/scn_truth.cpp).
+add_executable(scn_truth tools/scn_truth.cpp)
+target_link_libraries(scn_truth PRIVATE ta-formats)
 # The Legion 10,000 scale probe (tools/legion_scale.h, `probe scale`): it changes no hash with the observer on
 # or off, serial or workers (legion_scale_neutral), and the smallest scale file still delivers every body
 # (legion_scale_one100: all 100 arrive, none stuck). The suite itself (tools/scenarios/scale/, 100 to 10,000
@@ -1547,8 +1549,6 @@ target_link_libraries(viewcount_delta_test PRIVATE ta-formats)
 add_test(NAME viewcount_delta_probe COMMAND viewcount_delta_test probe)
 add_test(NAME viewcount_delta_moves COMMAND viewcount_delta_test moves)
 add_test(NAME viewcount_delta_world COMMAND viewcount_delta_test world)
-# The same footprint updates of a real situation (or generated ones) replayed
-# both ways, timed (tools/viewcount_bench.cpp; a timing tool, not a test).
 add_executable(state_hash_test tools/state_hash_test.cpp)
 target_link_libraries(state_hash_test PRIVATE ta-formats)
 add_test(NAME state_hash COMMAND state_hash_test)
@@ -1924,9 +1924,6 @@ if(TA_TEST_DATA)
 endif()
 add_executable(simperf tools/simperf.cpp ${TA_AI_SOURCES})
 target_link_libraries(simperf PRIVATE ta-formats)
-# Feature burn/fade timing harness (World::tickBurning, tickFeatureFades); not a CTest.
-# Microbenchmark of Controller::reviveIdle (not a CTest).
-# The stat-aura pass alone (World::tickAuras), for screening its cost: tools/aura_bench.cpp.
 
 # --- Client (needs SDL2; skipped with a warning if unavailable) ---------------
 

@@ -1001,7 +1001,12 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   found the ';' lost from .ota text), cartographer_playtest (a map with its
   own tiles), music_decode (music/16.mp3); deleted -- footprobe (a throwaway
   on Kingdoms maps), retail_cost_test (its oracle script is gone) and
-  featburn_build_base.sh (linked the old libtak-* names).
+  featburn_build_base.sh (linked the old libtak-* names). Three more had
+  lost their targets in the same prune: scn_truth is built again;
+  aura_bench (World::tickAuras is gone) and viewcount_bench (it no longer
+  compiled: RetailSightRows is gone) are deleted. Every tools/*.cpp now has
+  a target except tools/re/path_kingdoms_cmp.cpp, which is compiled by hand
+  (docs/retail-pathfinding.md).
 
 ## Resolved (close-final pass, 2026-11-25)
 
