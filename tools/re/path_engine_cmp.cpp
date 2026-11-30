@@ -1,10 +1,11 @@
-// Comparison driver (tools only, not engine source): runs the engine's Retail
-// search kernel (src/sim/retailtrace.h + retailcost.h, the Kingdoms port) on
-// grade planes produced by tools/re/path_model.py, so path_compare.py can set
-// its routes beside TotalA.exe's on identical input.
+// Comparison driver (tools only, not engine source, compiled by hand): runs the
+// engine's Retail search kernel (src/sim/retailtrace.h + retailcost.h) on grade
+// planes produced by tools/re/path_model.py, so path_compare.py can set its
+// routes beside TotalA.exe's on identical input.
 // Input per case: w h fx tol r2 heading weight turnrate sx sz gx gz, then w*h
 // TA grades (0 blocked, 1 penalised, 3 clear). Output: one line of route cells.
-// turnrate -1 substitutes TotalA.exe's cost constants for the Kingdoms ones.
+// turnrate is read and has no effect: retailPathCosts returns TotalA.exe's fixed
+// costs (docs/retail-pathfinding.md section 3) whatever the mover.
 #include "sim/retailtrace.h"
 #include "sim/retailgoal.h"
 #include <cstdio>
@@ -18,12 +19,7 @@ int main() {
         RetailCircleGoal circle{gx,gz,tol,r2};
         auto grade=[&](int x,int z,int) { return x<0||z<0||x>=w||z>=h ? 0 : g[size_t(z)*w+x]; };
         RetailSearchWorker worker;
-        auto costs=retailPathCosts(uint16_t(turn<0?0:turn),fx,65536,65536,0,false);
-        if (turn<0) {   // TotalA.exe's constants (docs/retail-pathfinding.md section 3)
-            costs.step={16,22,16,22,16,22,16,22}; costs.turn={0,40,60,80,100,80,60,40};
-            costs.ground=0; costs.road=0; costs.slope=30; costs.traffic=0;
-            costs.shortTurn=75; costs.minStraight=5;
-        }
+        const auto costs=retailPathCosts(uint16_t(turn<0?0:turn),fx,65536,65536,0,false);
         auto configure=[&](int retry) {
             RetailSearchAttempt::Parameters p; p.width=w; p.height=h; p.start={sx,sz};
             p.heading=heading; p.retry=retry; p.weight=weight; p.trafficRadius=0; p.costs=costs; return p; };

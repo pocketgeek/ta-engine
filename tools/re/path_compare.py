@@ -1,8 +1,8 @@
 """Set TotalA.exe's route (path_model.search, verified against the binary by
-path_emu.py) beside the engine's Retail kernel (Kingdoms port, driven by
-path_kingdoms_cmp.cpp) on identical grade planes.  Observe only.
+path_emu.py) beside the engine's Retail kernel (driven by path_engine_cmp.cpp)
+on identical grade planes.  Observe only.
 
-Usage: path_compare.py <kcmp binary> [cases] [seed] [turnrate]
+Usage: path_compare.py <path_engine_cmp binary> [cases] [seed] [turnrate]
 """
 import sys, random, subprocess, math
 sys.path.insert(0, '/home/pocket_geek/TA/tools/re')

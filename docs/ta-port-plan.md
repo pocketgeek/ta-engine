@@ -1005,7 +1005,7 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   lost their targets in the same prune: scn_truth is built again;
   aura_bench (World::tickAuras is gone) and viewcount_bench (it no longer
   compiled: RetailSightRows is gone) are deleted. Every tools/*.cpp now has
-  a target except tools/re/path_kingdoms_cmp.cpp, which is compiled by hand
+  a target except tools/re/path_engine_cmp.cpp, which is compiled by hand
   (docs/retail-pathfinding.md).
 
 ## Resolved (close-final pass, 2026-11-25)

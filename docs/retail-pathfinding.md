@@ -16,7 +16,7 @@ Tools (all observe-only):
 | `tools/re/path_probe.py` | disassembly helpers (`dis`, `range`, `sweep`, `calls`, `xref`, `str`) |
 | `tools/re/path_model.py` | independent Python reading of the routines below |
 | `tools/re/path_emu.py` | runs the retail routines under unicorn and checks them against `path_model.py` |
-| `tools/re/path_kingdoms_cmp.cpp` | small driver that runs the engine's Retail kernel (`src/sim/retailtrace.h`, `retailcost.h`) on the same grade planes |
+| `tools/re/path_engine_cmp.cpp` | small hand-compiled driver that runs the engine's Retail kernel (`src/sim/retailtrace.h`, `retailcost.h`) on the same grade planes |
 | `tools/re/path_compare.py` | puts TotalA.exe routes and engine routes side by side |
 
 Results (seeded, reproducible):

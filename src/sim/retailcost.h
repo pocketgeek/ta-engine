@@ -287,8 +287,7 @@ inline uint16_t retailEffectiveTurnRate(uint16_t turnRate, int32_t roadMultiplie
     return turnRate;
 }
 
-// Initialization at 0x4151ef..0x4159a5. Multipliers are signed 16.16;
-// retail truncates before narrowing the effective turn rate to uint16.
+// The search's costs. The mover parameters are unused: TA's costs are fixed.
 inline RetailCostSearch::Costs retailPathCosts(uint16_t turnRate, int footprint,
                                                int32_t roadMultiplier, int32_t waterMultiplier,
                                                uint16_t movementFlags, bool heavySlope) {
@@ -304,27 +303,7 @@ inline RetailCostSearch::Costs retailPathCosts(uint16_t turnRate, int footprint,
     ta.ground = 0; ta.road = 0; ta.traffic = 0; ta.slope = 30;
     ta.shortTurn = 75; ta.minStraight = 5;
     ta.heavyFloater = false;
-    if (true) return ta;
-    RetailCostSearch::Costs costs;
-    costs.heavyFloater=heavySlope;
-    costs.slope = heavySlope ? 320 : 48;
-    if (roadMultiplier >= 81920) {
-        costs.ground = int(int64_t(24) * roadMultiplier / 65536);
-        costs.slope = int(int64_t(costs.slope) * roadMultiplier / 65536);
-        costs.traffic = int(int64_t(80) * roadMultiplier / 65536);
-    }
-    const uint16_t effectiveTurn = retailEffectiveTurnRate(turnRate, roadMultiplier, waterMultiplier,
-                                                           movementFlags);
-    costs.minStraight = footprint + 3;
-    if (effectiveTurn >= 1000) {
-        costs.turn.fill(0); costs.shortTurn = 16; costs.minStraight = footprint;
-    } else if (effectiveTurn > 200) {
-        for (int& turn : costs.turn) turn = turn * (1000 - effectiveTurn) / 800;
-        costs.shortTurn = 16 + 120 * (1000 - effectiveTurn) / 800;
-        costs.minStraight = footprint + 3 * (1000 - effectiveTurn) / 800;
-    }
-    if (heavySlope) { costs.shortTurn *= 5; costs.minStraight *= 2; }
-    return costs;
+    return ta;
 }
 
 } // namespace ta::sim
