@@ -1056,15 +1056,12 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     for (int i=0;i<400 && replaySeekTo_;++i) replayStep(1.f/60);
                     check(!replaySeekTo_ && replayInTransit_,"the jump is done and its landing not on show");
                     queueEffects();                          // the last ticks the jump ran
-                    // A shake sequence that moved with the jump, as a rewind moves it back.
-                    frameBuf_[published_].shakeReq.mag=8;frameBuf_[published_].shakeReq.dur=1;
-                    shakeSeqSeen_=frameBuf_[published_].shakeReq.seq+1;
                     screenShake_=true;
                     shown();
                     check(!replayInTransit_,"the landing is on show");
                     check(sounded==0,"a jump's last chunk makes no sound on the landing");
                     check(effects_.empty() && rings_.empty() && beams_.empty(),"effects from before and during a jump are gone");
-                    check(shakeSeqSeen_==front().shakeReq.seq && shakeTime_==0,"an undone shake does not fire");
+                    check(shakeTime_==0,"nor does it shake the camera");
                     screenShake_=false;
                     shown();
                     check(sounded==0,"nor on the frame after");

@@ -355,7 +355,4 @@ struct Frame {
     // at 1 after a replay/rejoin reset, so render caches key identity on (epoch, id).
     // Presentation only; never hashed.
     uint32_t worldEpoch = 0;
-    // Shake state is snapshotted; mission audio uses an ordered event queue
-    // captured under the worker's lock so skipped snapshots cannot drop lines.
-    ta::sim::World::ShakeReq shakeReq;
 };

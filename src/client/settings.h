@@ -91,7 +91,7 @@ struct Settings {
     // FADE OPACITY: how visible a faded cover stays, percent -- 100 = no fade, 0 = gone.
     // Persisted as hiddenFadeOpacity = 0..100 (clamped); absent = 50.
     int   hiddenFadeOpacity = 50;
-    bool  screenShake = false;     // camera shake on heavy impacts / mission quakes; default off
+    bool  screenShake = false;     // camera shake on heavy impacts; default off
     bool  videoDeblock = true;     // SMOOTH MOVIES: deblock each decoded movie frame before
                                    // upload. TA's movies (Smacker, 4x4 blocks) are stretched
                                    // many times over on a modern display, which magnifies

@@ -3606,11 +3606,6 @@ public:
     const std::vector<ScriptSound>& scriptSounds() const { return scriptSounds_; }
 
 
-    // A mission script asking for a camera shake (the ScreenShake map command).
-    // Viewer-only: the sequence number is what the client watches for an edge, and
-    // it is deterministic because the script that bumps it runs in lockstep.
-    struct ShakeReq { float mag = 0, dur = 0; uint32_t seq = 0; };
-    const ShakeReq& shakeRequest() const { return shakeReq_; }
     // Mission audio is an ordered presentation event stream, not latest-only
     // snapshot state: two lines in one tick and skipped render frames must not
     // discard requests. Bounded storage also serves headless worlds with no viewer.
@@ -3624,9 +3619,6 @@ public:
     }
     std::vector<SoundReq> takeSoundRequests() {
         std::vector<SoundReq> out;out.swap(pendingSounds_);return out;
-    }
-    void requestShake(float mag, float dur) {
-        shakeReq_.mag = mag; shakeReq_.dur = dur; ++shakeReq_.seq;
     }
     void clearHits() { hits_.clear(); }
 
@@ -4786,7 +4778,6 @@ private:
     std::vector<TransportFx> transportEffects_;
     std::vector<ScriptEmission> scriptEmissions_;
     std::vector<ScriptSound> scriptSounds_;
-    ShakeReq shakeReq_;
     bool noSeaLevelTrigger_ = false; // OTA: projectile/effect sea-surface bypass.
     int32_t ballisticGravityRaw_ = 8155; // retail default OTA gravity 112, in native 16.16/tick².
     int32_t mapGravity_ = 112;           // the OTA gravity integer (setMapGravity)

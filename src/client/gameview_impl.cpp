@@ -1527,7 +1527,6 @@
                 hitQueue_.push_back({world_.tickCount(), h});
             }
         }
-        fb.shakeReq = world_.shakeRequest();       // copied under the worker's lock
         {
             auto sounds=writableWorld().takeSoundRequests();
             std::lock_guard<std::mutex> lock(hitQueueMutex_);
@@ -1838,14 +1837,6 @@
         lastCosmeticGen_ = front().gen;
         // Weapon impacts this tick: play each weapon's soundhitclass, picking the
         // material-specific variant from the struck unit's bodytype (flesh/armor/..).
-        // A mission script asking for a camera shake: fire on the sequence edge.
-        if (newSnapshot) {
-            const auto& sr = front().shakeReq;     // snapshot, not live world_
-            if (sr.seq != shakeSeqSeen_) {
-                shakeSeqSeen_ = sr.seq;
-                if (!jumpPass) triggerShake(sr.mag, sr.dur);
-            }
-        }
         std::vector<ta::sim::World::SoundReq> missionSounds;
         {
             std::lock_guard<std::mutex> lock(hitQueueMutex_);
@@ -2048,7 +2039,6 @@
                 if (h.weapon->shakeMag > 0 && cellVisibleR(h.x, h.z))
                     triggerShake(h.weapon->shakeMag, h.weapon->shakeDur);
             }
-            // (mission ScreenShake is handled once per tick, below the hit loop)
         }
         // Sim-driven feature fire: burn-anim playback, smoke, burnt-art swaps.
         syncBurningFeatures();
