@@ -14,7 +14,10 @@
 #include "tnt/mapgen.h"
 #include "hpi/hpi.h"
 
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -163,6 +166,37 @@ void recipes() {
     try { (void)generate(Params{}, empty); }
     catch (const std::runtime_error& e) { threw = std::string(e.what()).find("sections") != std::string::npos; }
     check(threw, "generate refuses data with no TA terrain sections, saying why");
+
+    // A section with no tiles (a v3 .sct of one block whose tile count is 0) loads,
+    // but the generator may not read its ground from an empty tile array: it is
+    // passed over, here leaving every world without sections.
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+        ("ta-mapgen-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    try {
+        std::vector<uint8_t> sct;
+        for (uint32_t v : {3u, 0u, 0u, 28u, 1u, 1u, 28u})   // version, -, tiles, tile offset, w, h, data offset
+            for (int i = 0; i < 4; ++i) sct.push_back(uint8_t(v >> (8 * i)));
+        sct.resize(sct.size() + 2 + 16, 0);                 // one tile index, four cells of four bytes
+        for (const char* world : {"greenworld", "mars", "archipelago", "metal", "moon", "lava"}) {
+            fs::create_directories(root / "sections" / world);
+            std::ofstream f(root / "sections" / world / "empty.sct", std::ios::binary);
+            f.write(reinterpret_cast<const char*>(sct.data()), std::streamsize(sct.size()));
+        }
+        {
+            ta::hpi::Vfs vfs;
+            vfs.addLayer(ta::hpi::MountSet(root));
+            check(taSectionsAvailable(vfs), "the tile-less section is in the data");
+            for (uint8_t world = 0; world < 6; ++world) {
+                Params p; p.mapType = world;
+                bool refused = false;
+                try { (void)generate(p, vfs); } catch (const std::exception&) { refused = true; }
+                check(refused, "a world whose only section has no tiles builds no map (and reads no tile)");
+            }
+        }
+    } catch (const std::exception& e) { check(false, std::string("tile-less section fixture: ") + e.what()); }
+    std::error_code ec;
+    fs::remove_all(root, ec);
 }
 
 // What the sliders are for, measured on a map.

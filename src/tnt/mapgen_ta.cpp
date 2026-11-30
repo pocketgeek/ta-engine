@@ -73,12 +73,20 @@ struct Sct {
 bool parseSct(const std::vector<uint8_t>& d, Sct& s, const std::vector<uint8_t>& pal) {
     tnt::Map m;
     try { m = tnt::Map::loadSct(d); } catch (const std::exception&) { return false; }   // v2 and v3
-    if (m.blocksX > 64 || m.blocksY > 64 || m.tileCount > 4096) return false;
+    // A section without tiles loads (the Cartographer stamps heights from one) but
+    // has no ground to lay: its tile map's zeros would index an empty tile array.
+    if (m.tileCount <= 0 || m.blocksX <= 0 || m.blocksY <= 0 ||
+        m.blocksX > 64 || m.blocksY > 64 || m.tileCount > 4096) return false;
     const uint32_t w = uint32_t(m.blocksX), h = uint32_t(m.blocksY);
     s.w = m.blocksX; s.h = m.blocksY;
     s.tiles = std::move(m.tileGfx);
     s.tileMap = std::move(m.tileIndex);
     s.heights = std::move(m.heights);
+    if (s.tileMap.size() != size_t(w) * h || s.heights.size() != size_t(w) * h * 4 ||
+        s.tiles.size() != size_t(m.tileCount) * 1024)
+        return false;
+    for (const uint16_t t : s.tileMap)
+        if (t >= m.tileCount) return false;
     // Border height: the edge's most common height when every edge cell is within
     // 6 of it (sections are authored to join at one level, give or take a step;
     // Lava's land pieces join between 43 and 49).
