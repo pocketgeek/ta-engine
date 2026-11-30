@@ -2615,9 +2615,8 @@ if(TA_BUILD_CLIENT)
           set(_scene TA_SHADOW_BENCH=300 TA_RENDER_SPACING=120 TA_RENDER_BATTLE=1 TA_RENDER_EXTRAS=1
               TA_RENDER_OVERLAYS=1 TA_PROFILE_FOG=1 TA_RENDER_MOTION=1 TA_RENDER_CAMERA=1
               TA_RENDER_ZOOM=1 TA_RENDER_SHAKE=37 TA_RENDER_CHURN=40 TA_RENDER_EPOCH=90 TA_RENDER_FRAMES=200)
-          # selfdestruct= and squads= count the self-destruct and squad-number overlays,
-          # which draw with hudFont_ (fonts/bodfontbody.gaf, a Kingdoms font TA does not
-          # ship): with no font those passes do not run, so they may be 0.
+          # selfdestruct= and squads= count the self-destruct and squad-number overlays;
+          # a scene may have none of either.
           set(_expect "health=[1-9][0-9]* selfdestruct=[0-9]+ squads=[0-9]+ ghosts=[1-9]")
         else()
           set(_scene TA_SHADOW_BENCH=3000 TA_RENDER_OVERLAYS=1 TA_PROFILE_ZOOM=1 TA_RENDER_JUMP=15

@@ -401,9 +401,7 @@
     }
 
     float GameView::drawStatsPanel(float x0, float x1, float top, float bot) {
-        // The rows draw in the UI face (blockText -> ta::uiText), not hudFont_: that is
-        // fonts/bodfontbody.gaf, a Kingdoms font TA does not ship, and gating on it hid
-        // the panel (and a benchmark run's PATHFINDER row) on every TA install.
+        // The rows draw in the UI face (blockText -> ta::uiText).
         if (!statsPanel_) return top;
 
         // WHERE IT GOES: the right-hand column, under the minimap and the selected
@@ -776,21 +774,10 @@
     }
 
     void GameView::loadInterfaceFonts() {
-        // By role (client/font.h): bodfontbody and the Times faces are reading text and
-        // follow UI FONT; font48 is retail lettering and always draws its art.
-        auto load = [&](Font& font, const char* path, FontRole role) {
-            font.destroyGlyphs();
-            try { font = Font(ren_, vfs_, path, role); }
-            catch (const std::exception& e) { std::fprintf(stderr, "font load: %s\n", e.what()); }
-        };
-        load(hudFont_, "fonts/bodfontbody.gaf", FontRole::Text);
-        load(bigFont_, "fonts/font48.gaf", FontRole::Art);
-        load(statFont_, "fonts/b_times new roman (100b).gaf", FontRole::Text);
-        if (!statFont_.ok()) load(statFont_, "fonts/ig_times new roman (100).gaf", FontRole::Text);
-        load(scoreboardFont_, "fonts/ig_times new roman (100).gaf", FontRole::Text);
-        scoreboardFont_.setLetterSpacing(0);
-        // The embedded TrueType face (client/uifont.h) is not art; only its glyph sheets
-        // go, and the next draw rebuilds them.
+        // Every HUD line draws in the UI face (blockText -> ta::uiText) or TA's own .fnt
+        // console face (taConsole_, gameview_tahud.cpp); the view owns no GAF font. The
+        // embedded TrueType face (client/uifont.h) is not art; only its glyph sheets go,
+        // and the next draw rebuilds them.
         ta::releaseUiTextGlyphs();
     }
 
@@ -1054,23 +1041,15 @@
         const float teamW = showTeams ? 64 * scale : 0;
         const float numbersX = x + nameW + teamW;
         const float width = nameW + teamW + 3 * numberW;
-        float fontScale = 1, fontTop = 0, fontH = 7;
-        if (scoreboardFont_.ok()) scoreboardFont_.vbounds("Ag0123456789", 1, fontTop, fontH);
-        fontScale = 20 * scale / std::max(1.0f, fontH);
-        auto textWidth = [&](const std::string& text, float s) {
-            return scoreboardFont_.ok() ? float(scoreboardFont_.width(text, s)) : blockWidth(text, s);
-        };
+        const float fontH = 7, fontScale = 20 * scale / fontH;   // UI face: caps 7 cells tall
+        auto textWidth = [&](const std::string& text, float s) { return blockWidth(text, s); };
         auto text = [&](const std::string& value, float tx, float y, float available,
                         bool center, SDL_Color color) {
             float s = fontScale;
             float tw = textWidth(value, s);
             if (tw > available) { s *= available / tw; tw = textWidth(value, s); }
             if (center) tx += (available - tw) * 0.5f;
-            const float baseline = y + (rowH - fontH * s) * 0.5f - fontTop * s;
-            if (scoreboardFont_.ok()) {
-                scoreboardFont_.draw(ren_, value, tx + scale, baseline + scale, s, {0,0,0,220});
-                scoreboardFont_.draw(ren_, value, tx, baseline, s, color);
-            } else blockText(value, tx, baseline, s, color);
+            blockText(value, tx, y + (rowH - fontH * s) * 0.5f, s, color);
         };
         const SDL_Color white{245,245,245,255};
         text("Name", x, top, nameW, false, white);
@@ -1845,9 +1824,7 @@ void GameView::drawGiveUnitsMenu(int winW, int winH) {
     // information bar and the build row's band with its TRAINING line, whether or not
     // a builder's row is up (chatbox.h hudFloor).
     void GameView::drawGameChat(int winW, int winH) {
-        // The embedded face; the HUD font only if it ever failed to load.
-        if (ta::uiFont().ok()) drawGameChatIn(ta::uiFont(), winW, winH);
-        else drawGameChatIn(hudFont_, winW, winH);
+        if (ta::uiFont().ok()) drawGameChatIn(ta::uiFont(), winW, winH);   // the embedded face
     }
 
     template <class Face>

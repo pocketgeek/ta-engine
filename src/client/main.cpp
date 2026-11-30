@@ -2205,6 +2205,7 @@ int main(int argc, char** argv) {
             gameView->beginFrame();
             gameView->cosmeticStep(0);
             if (ta::devEnv("TA_SHOT_SELECT")) gameView->selectFirstOwnForShot();
+            if (const char* flags = ta::devEnv("TA_SHOT_HUDTEXT")) gameView->hudTextForShot(flags);
             gameView->draw(w,h);
             screenshot(ren,w,h,shot);
             gameView->endFrame();

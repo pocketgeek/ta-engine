@@ -312,6 +312,17 @@ public:
             if (u && u->alive() && u->player == localPlayer_) { selection_ = {id}; return; }
         }
     }
+    // Debug shots: put the HUD's text overlays up for the captured frame (TA_SHOT_HUDTEXT):
+    // a notice, and by flag letter the PAUSED banner (p) and the VICTORY (v) / DEFEAT (d)
+    // banner. Display state only; the shot is the last thing the run does.
+    void hudTextForShot(const char* flags) {
+        notice_ = "HUD TEXT CHECK -- speed x1"; noticeTimer_ = 5;
+        for (const char* f = flags; *f; ++f) {
+            if (*f == 'p') paused_ = true;
+            if (*f == 'v') outcome_ = 1;
+            if (*f == 'd') outcome_ = -1;
+        }
+    }
     // SKIRMISH Difficulty -> the computer's wire aiLevel (ai::Difficulty).
     // TA's own computer player (ai/taretail.h): RetailEasy 8, Classic 6 (Medium), RetailHard 9.
     static int skirmishAiLevel(int difficulty) { return difficulty <= 0 ? 8 : difficulty == 1 ? 6 : 9; }
@@ -4453,12 +4464,13 @@ private:
     void blockText(const std::string& s, float x, float y, float px, SDL_Color c) { ta::uiText(ren_, s, x, y, px, c); }
     float blockWidth(const std::string& s, float px) const { return ta::uiTextWidth(s, px); }
 
-    // A top-of-screen status line (network error, notice, pending-order prompt).
-    // These print coloured text straight over the terrain, where it can be nearly
-    // unreadable against grass/rock -- so back every one with a dark rounded panel
-    // first. Returns the y for a following line so stacked messages don't collide.
+    // A top-of-screen status line (network error, notice, pending-order prompt), in
+    // the UI face (blockText; `px` is its cell size, caps 7 * px tall). These print
+    // coloured text straight over the terrain, where it can be nearly unreadable
+    // against grass/rock -- so every one sits on a dark panel. `y` is the panel's top;
+    // returns the y for a following line so stacked messages don't collide.
     // `leftX < 0` centres the text in `winW`; otherwise it's the left edge.
-    float hudBanner(const std::string& msg, float y, float scale, SDL_Color col,
+    float hudBanner(const std::string& msg, float y, float px, SDL_Color col,
                     int winW, float leftX = -1);
 
     // ==================== interactive multiplayer lobby ====================
@@ -5248,7 +5260,6 @@ private:
     int amphibPhase_ = 0, amphibSquad_ = 0, transportId_ = -1;
     float amphibLandX_ = 0, amphibLandZ_ = 0, amphibSeaX_ = 0, amphibSeaZ_ = 0;
 #endif
-    Font hudFont_, bigFont_, statFont_, scoreboardFont_;
     std::unordered_map<std::string, SDL_Texture*> scoreboardLogos_;
     std::string scoreboardSides_[ta::sim::kMaxPlayers];
 

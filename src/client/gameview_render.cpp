@@ -2775,7 +2775,7 @@
 
         // Self-destruct countdown: a pulsing red number over each armed unit. This and
         // the squad numbers below are UI, left out of a poster.
-        if (hudFont_.ok() && !posterFrame_)
+        if (!posterFrame_)
             overlayPass(1, withAir(unitpass::selfDestructBand(overlayView)), [&](const UnitR& u, bool draw) {
                 if (!u.alive() || u.embarked() || !u.type || u.selfDestructT < 0) return false;
                 if (!unitShownR(u)) return false;
@@ -2786,7 +2786,8 @@
                 std::snprintf(b, sizeof b, "%d", int(std::ceil(u.selfDestructT)));
                 bool bright = (u.selfDestructT - std::floor(u.selfDestructT)) > 0.5f;
                 SDL_Color c{255, uint8_t(bright ? 200 : 60), 40, 255};
-                hudFont_.draw(ren_, b, sx - 5, sy, 2.2f, c);
+                const float px = 2.2f;   // UI face; (sx, sy) is the number's baseline centre
+                blockText(b, sx - blockWidth(b, px) / 2, sy - 7 * px, px, c);
                 return true;
             });
 
@@ -2795,7 +2796,7 @@
         // The number is the recall key (squad 10 shows as "0"). Skipped when zoomed
         // far out so it doesn't clutter the field. Drawn in FLAT green: tinting the
         // shaded tan glyph art gave a dark, mottled outline that was hard to read.
-        // In the UI face (blockText): hudFont_ is TA:K's bodfontbody, which TA lacks.
+        // In the UI face (blockText), as every HUD line is.
         if (zm > 0.55f && !posterFrame_)
             overlayPass(2, withAir(unitpass::squadMarkerBand(overlayView, footMin, footMax)), [&](const UnitR& u, bool draw) {
                 if (!u.alive() || u.embarked() || !u.type || u.player != hudOwner ||
@@ -2861,15 +2862,14 @@
         if (hudShown()) drawObjectivesPanel(winW, winH);
         if (showHDebug_) drawHDebug();
 
-        if (mp_ && hudFont_.ok()) {
+        if (mp_) {
             // Dev net-status readout (TA_NETDEBUG): off by default -- it sat over the
             // bottom-right panel. The BEHIND-BY lag warning below always shows.
             static const bool kNetDebug = ta::devEnv("TA_NETDEBUG") != nullptr;
             if (kNetDebug) {
                 char nb[64];
                 std::snprintf(nb, sizeof nb, "NET P%d  TICK %u", localPlayer_ + 1, netTick_);
-                hudFont_.draw(ren_, nb, 12, float(winH) - barH() - 16, 1.4f,
-                              {140, 200, 255, 255});
+                blockText(nb, 12, float(winH) - barH() - 16 - 7 * 1.6f, 1.6f, {140, 200, 255, 255});
             }
             // "Behind by N s": how far this client's view lags the live game --
             // the depth of received-but-unplayed bundles (30 Hz). The adaptive
@@ -2890,21 +2890,19 @@
                 hudBanner("NETWORK: " + netError_, 150, 2.0f, {255, 140, 120, 255}, winW);
         }
         if (mp_ && !replayMode_) drawNetWaiting(winW);
-        if (noticeTimer_ > 0 && hudFont_.ok() && !notice_.empty())
+        if (noticeTimer_ > 0 && !notice_.empty())
             hudBanner(notice_, replayMode_ ? std::max(120.0f, replayBar_.box.y + replayBar_.box.h + 8) : 120,
                       2.5f, {255, 230, 120, 255}, winW);
-        if (paused_ && !replayMode_ && bigFont_.ok()) {   // a replay's bar says so
-
-            const char* msg = "PAUSED";
-            float tw = float(bigFont_.width(msg, 1.2f));
-            bigFont_.draw(ren_, msg, (winW - tw) / 2, 60, 1.2f, {255, 230, 120, 255});
-        }
+        // Under the selected unit's readout, in the BEHIND-BY line's place (which a pause
+        // hides) and above the notice. A replay's bar says so itself.
+        if (paused_ && !replayMode_)
+            hudBanner("PAUSED", 78, 3.5f, {255, 230, 120, 255}, winW);
 
         // Victory / defeat banner. A spectator/replay viewer isn't a participant,
         // so it names the winner instead of "VICTORY"/"DEFEAT". A watched game the
         // server ended (watchOver_) shows it whether or not anyone won; so does a replay
         // standing at the end of a recording that ended decided (replayResult()).
-        if ((outcome_ != 0 || watchOver_ || replayResult()) && bigFont_.ok()) {
+        if (outcome_ != 0 || watchOver_ || replayResult()) {
             std::string msg;
             SDL_Color col{255, 220, 90, 255};
             if (spectating_ || replayMode_) {
@@ -2918,11 +2916,11 @@
             SDL_FRect shade{0, float(winH) / 2 - 60, float(winW), 120};
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 150);
             SDL_RenderFillRectF(ren_, &shade);
-            float tw = float(bigFont_.width(msg, 1.5f));
-            bigFont_.draw(ren_, msg, (winW - tw) / 2, float(winH) / 2 + 24, 1.5f, col);
+            // Both lines inside the shade: the result in 42 px caps, the hint under it.
+            blockText(msg, (winW - blockWidth(msg, 6.0f)) / 2, float(winH) / 2 - 44, 6.0f, col);
             const char* hint = (!spectating_ && !replayMode_ && missionStem_.empty()) || watchOver_
                 ? "RESULTS IN 3 SECONDS" : "PRESS ESC FOR MENU";
-            blockText(hint, (winW - blockWidth(hint, 2.0f)) / 2, float(winH) / 2 + 74, 2.0f,
+            blockText(hint, (winW - blockWidth(hint, 2.0f)) / 2, float(winH) / 2 + 22, 2.0f,
                       {220, 220, 230, 255});
         }
 
@@ -4492,10 +4490,6 @@
         kill(mapPreviewTex_);
         distantModelCache_.clear();
         distantModelItems_.clear();
-        hudFont_.destroyGlyphs();
-        bigFont_.destroyGlyphs();
-        statFont_.destroyGlyphs();
-        scoreboardFont_.destroyGlyphs();
         ta::releaseUiTextGlyphs();   // the TrueType face's sheets (client/uitext.h)
         for (auto& [name, texture] : scoreboardLogos_) if (texture) gpuvram::destroy(texture);
         scoreboardLogos_.clear();
@@ -8935,24 +8929,19 @@
         }
     }
 
-    float GameView::hudBanner(const std::string& msg, float y, float scale, SDL_Color col,
+    float GameView::hudBanner(const std::string& msg, float y, float px, SDL_Color col,
                     int winW, float leftX) {
-        if (!hudFont_.ok() || msg.empty()) return y;
-        float tw = float(hudFont_.width(msg, scale));
-        float topOff, th;
-        hudFont_.vbounds(msg, scale, topOff, th);   // real text extent (draw() lifts by yoff)
+        if (msg.empty()) return y;
+        // The cap band plus this line's own descenders (uitext.h), so the box wraps the ink.
+        const float tw = blockWidth(msg, px), th = 7 * px + ta::uiTextInkDescent(msg, px);
         float x = leftX < 0 ? (float(winW) - tw) / 2 : leftX;
         const float padX = 10, padTop = 6, padBot = 6;
-        // `y` is the TOP of the banner box; the text is inset by padTop inside it. Offset
-        // the draw origin so the text's true visual top lands at y+padTop -- so the box
-        // wraps the text instead of drawing below it (draw() renders glyphs above `y`).
-        float drawY = y + padTop - topOff;
         SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
         SDL_FRect bg{x - padX, y, tw + 2 * padX, th + padTop + padBot};
         SDL_SetRenderDrawColor(ren_, 0, 0, 0, 180);
         SDL_RenderFillRectF(ren_, &bg);
         SDL_SetRenderDrawColor(ren_, 255, 255, 255, 40);   // faint hairline for definition
         SDL_RenderDrawRectF(ren_, &bg);
-        hudFont_.draw(ren_, msg, x, drawY, scale, col);
+        blockText(msg, x, y + padTop, px, col);
         return y + th + padTop + padBot + 6;
     }

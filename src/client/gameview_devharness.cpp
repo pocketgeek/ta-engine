@@ -171,14 +171,13 @@
     void GameView::guiSmoothTest() {
         const auto hash = world_.stateHash();
         const auto initial = smoothArt_;
-        // The HUD face's GLYPH ART is what is checked below: UI FONT = CLASSIC draws it
-        // (MODERN draws the TrueType face over the same metrics).
+        // UI FONT = CLASSIC: the block font, whose metrics are exact.
         const auto initialFont = ta::uiFontStyle();
         ta::Settings s; s.hardwareCursor = false; s.smoothArt = false; s.uiFont = 1;
         applySettings(s);
         cursorsInit_ = true; cursors_.load(ren_, vfs_, &s);
         const auto bytes = gpuvram::bytes(), count = gpuvram::count();
-        const auto width = hudFont_.width("Smoothing test"), height = hudFont_.height();
+        const float width = blockWidth("Smoothing test", 2.0f);
         auto check = [](bool ok, const char* message) {
             if (!ok) throw std::runtime_error(message);
         };
@@ -187,62 +186,15 @@
         // state and leak nothing.
         for (int i = 0; i < 3; ++i) for (bool on : {true, false}) {
             s.smoothArt = on; applySettings(s);
-            check(hudFont_.width("Smoothing test") == width && hudFont_.height() == height,
+            check(blockWidth("Smoothing test", 2.0f) == width,
                   "live smoothing changed interface layout");
             check(world_.stateHash() == hash, "interface smoothing changed simulation state");
             if (!on) check(gpuvram::bytes() == bytes && gpuvram::count() == count,
                            "HUD smoothing leaks textures");
         }
-        // The squad marker's drawSolid(): every fully covered pixel is exactly the
-        // requested colour, and (unsmoothed) it covers the same pixels as the tinted
-        // draw(). The tinted draw is checked to be MULTI-coloured, so the test would
-        // catch the marker going back to the shaded glyph art.
-        const SDL_Color green{70, 240, 90, 255};
-        const auto render = [&](bool solid, float scale) {
-            const int tw = 96, th = 48;
-            SDL_Texture* rt = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, tw, th);
-            check(rt, "solid-text render target");
-            SDL_Texture* prev = SDL_GetRenderTarget(ren_);
-            SDL_SetRenderTarget(ren_, rt);
-            SDL_SetRenderDrawColor(ren_, 0, 0, 0, 0); SDL_RenderClear(ren_);
-            if (solid) hudFont_.drawSolid(ren_, "2F0", 4, 30, scale, green);
-            else hudFont_.draw(ren_, "2F0", 4, 30, scale, green);
-            std::vector<uint8_t> px(size_t(tw) * th * 4);
-            SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_RGBA32, px.data(), tw * 4);
-            SDL_SetRenderTarget(ren_, prev);
-            gpuvram::destroy(rt);
-            return px;
-        };
-        // The HUD's glyph-art face is Kingdoms' fonts/bodfontbody.gaf; a data set without
-        // it (retail TA) has no glyph art to check.
-        const bool glyphArt = hudFont_.ok();
-        for (bool on : {false, true}) {
-            if (!glyphArt) break;
-            s.smoothArt = on; applySettings(s);
-            for (float scale : {1.0f, 1.7f}) {
-                const auto solid = render(true, scale), tinted = render(false, scale);
-                size_t opaque = 0, sameCover = 0, covered = 0, offColour = 0;
-                std::set<uint32_t> tintedColours;
-                for (size_t p = 0; p < solid.size(); p += 4) {
-                    if (solid[p + 3] == 255) {
-                        ++opaque;
-                        if (solid[p] != green.r || solid[p + 1] != green.g || solid[p + 2] != green.b) ++offColour;
-                    }
-                    if (tinted[p + 3] == 255)
-                        tintedColours.insert(uint32_t(tinted[p]) << 16 | uint32_t(tinted[p + 1]) << 8 | tinted[p + 2]);
-                    if (solid[p + 3] || tinted[p + 3]) { ++covered; sameCover += (solid[p + 3] > 0) == (tinted[p + 3] > 0); }
-                }
-                check(opaque > 40, "solid text drew nothing");
-                check(offColour == 0, "solid text is not one flat colour");
-                check(tintedColours.size() > 4, "tinted glyph art is unexpectedly flat (fixture lost its contrast)");
-                if (!on && scale == 1.0f) check(sameCover == covered, "solid text changed the glyph shapes");
-            }
-        }
         s.smoothArt = initial; applySettings(s);
         ta::setUiFontStyle(initialFont);
         std::puts("PASS: HUD smoothing toggles live, keeps layout/state and releases textures");
-        std::puts(glyphArt ? "PASS: solid HUD text is one flat colour in the glyph shapes"
-                           : "PASS: no HUD glyph-art face in this data set (fonts/bodfontbody.gaf): solid text not checked");
     }
 
     void GameView::setupScenario() {
