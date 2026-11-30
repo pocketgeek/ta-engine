@@ -103,7 +103,7 @@ find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'desync-hunt-remote.*.sh' -mmin +120 -d
 HOSTS_SPEC="${TA_HOSTS:-ta.pgnet.us:10:heavy vpn3.pgnet.us:6:light}"
 RUSER="pocket_geek"
 RDATA="/home/pocket_geek/ta_data"
-RREPLAY="${TA_REMOTE_REPLAY_DIR:-/home/pocket_geek/tak_replay}"
+RREPLAY="${TA_REMOTE_REPLAY_DIR:-/home/pocket_geek/ta_replay}"
 RCACHE="${TA_REMOTE_CACHE_DIR:-$RDATA}"
 RBIN="${TA_SERVER:-/home/pocket_geek/taserver}"
 LDATA="assets/game"
@@ -299,7 +299,7 @@ cleanup() {
       exec 8>"${TMPDIR:-/tmp}/ta-netem.$_h.lock"
       _locked=0
       flock -w 30 8 2>/dev/null && _locked=1
-      _owner=$("${CLEANSSH[@]}" "$RUSER@$_h" "if [ -e '$NETEM_OWNER.$_if' ]; then cat '$NETEM_OWNER.$_if'; else echo __TAK_NO_OWNER__; fi" 2>/dev/null) || _owner=""
+      _owner=$("${CLEANSSH[@]}" "$RUSER@$_h" "if [ -e '$NETEM_OWNER.$_if' ]; then cat '$NETEM_OWNER.$_if'; else echo __TA_NO_OWNER__; fi" 2>/dev/null) || _owner=""
       if [ -n "$_owner" ] && [ "$_owner" != "$_tok" ]; then
         [ "$_locked" = 0 ] || flock -u 8 2>/dev/null || true
         continue    # missing claim or another owner -- not ours to clear

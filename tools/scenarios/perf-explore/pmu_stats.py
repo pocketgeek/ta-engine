@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""pmu_stats.py FILE... [--warm N] [--phase explore] -- work counters of TAK_PMU runs.
+"""pmu_stats.py FILE... [--warm N] [--phase explore] -- work counters of TA_PMU runs.
 
-Each FILE is the stderr of one legion_scenario (or takclient) run with TAK_PHASE=1 TAK_PHASE_MS=0 TAK_PMU=1 on ONE
+Each FILE is the stderr of one legion_scenario (or taclient) run with TA_PHASE=1 TA_PHASE_MS=0 TA_PMU=1 on ONE
 core. Prints, per file, the median per tick (warm-up ticks dropped, default 100) of the phase's SIMPMU counters --
 user-mode cycles, instructions, cycles stalled on L1-miss loads, LLC misses -- and the mean ms of that phase and of
-the whole tick from the SIMPHASE lines. Counter runs are for work, not for milliseconds (TAK_PMU reads counters at
+the whole tick from the SIMPHASE lines. Counter runs are for work, not for milliseconds (TA_PMU reads counters at
 every phase boundary).
 """
 import statistics as st, sys

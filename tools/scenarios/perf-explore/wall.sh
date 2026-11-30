@@ -2,17 +2,17 @@
 # wall.sh --base BUILD --cand BUILD [--sits LIST] [--ticks N] [--reps N] [--core C] [--data DIR] [--out DIR]
 #
 # Perf follow-up D, the map-sized cost alone: the whole-run time of legion_scenario (World::tick plus the
-# feed and the 100-tick state digests; no TAK_PHASE, so no per-tick timer) of the scenarios here, base and
-# candidate alternating on ONE timing core (taskset -c C inside /home/pocket_geek/tak-tmp/tools/timing.sh),
+# feed and the 100-tick state digests; no TA_PHASE, so no per-tick timer) of the scenarios here, base and
+# candidate alternating on ONE timing core (taskset -c C inside /home/pocket_geek/ta-tmp/tools/timing.sh),
 # REPS runs each. Prints per scenario and build the median and range of the run times and of ms per tick,
 # and (base - cand) / ticks: the per-tick saving, resolved far below SIMPHASE's 0.01 ms step.
 #   --sits LIST (default the four explore-idle-*)  --ticks N (default 3000)
-#   --reps N (default 5)  --core C (default 2)  --data DIR (default $TAK_DATA or ~/TAK/assets/game)
+#   --reps N (default 5)  --core C (default 2)  --data DIR (default $TA_DATA or ~/ta_install)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-TIMING=${TAK_TIMING_SH:-/home/pocket_geek/tak-tmp/tools/timing.sh}
+TIMING=${TA_TIMING_SH:-/home/pocket_geek/ta-tmp/tools/timing.sh}
 BASE= CAND= SITS=explore-idle-256,explore-idle-ulasem,explore-idle-1024,explore-idle-2048 TICKS=3000 REPS=5 CORE=2
-DATA=${TAK_DATA:-$HOME/TAK/assets/game} OUT= INNER=
+DATA=${TA_DATA:-$HOME/ta_install} OUT= INNER=
 while [ $# -gt 0 ]; do case $1 in
   --base) BASE=$2; shift 2;; --cand) CAND=$2; shift 2;; --sits) SITS=$2; shift 2;; --ticks) TICKS=$2; shift 2;;
   --reps) REPS=$2; shift 2;; --core) CORE=$2; shift 2;; --data) DATA=$2; shift 2;; --out) OUT=$2; shift 2;;

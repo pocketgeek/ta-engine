@@ -8,7 +8,7 @@
 # At start offset 1 some of the 2x2 bodies begin on origins the static plane rejects and walk off them (the walk
 # off an illegal origin, Member::escapeTo). One of them reached its legal origin in its own update and was moved on
 # by another body's swap in the same tick; the walk's record, cleared only by the body's own next update, then
-# named an origin two cells from the body, and TAK_LEGION_VERIFY aborted at tick 3,507 ("a walk off an illegal
+# named an origin two cells from the body, and TA_LEGION_VERIFY aborted at tick 3,507 ("a walk off an illegal
 # origin aims past its neighbours"). The record now ends with the walk, and with any step another rule gives the
 # body. ctest legion_reorder runs this file under the hook.
 # Keys: g.A.arrived, g.B.arrived (6 each), work.escape_steps.total (0, 11, 15 at offsets 0, 1, -1).

@@ -3,17 +3,17 @@
 #
 # Perf follow-up D timing (World::updateExplorationPlane's block summaries): runs the scenarios of this directory
 # as tools/we_timing.sh situations -- Retail mode, base and candidate in swapped concurrent pairs on the timing
-# cores through /home/pocket_geek/tak-tmp/tools/timing.sh -- and prints, per scenario and build, the per-tick
+# cores through /home/pocket_geek/ta-tmp/tools/timing.sh -- and prints, per scenario and build, the per-tick
 # distribution (mean, median, p95, p99, max over every measured tick of every run) of SIMPHASE explore= (the
 # exploration pass and the view counts) and tick= (the complete World::tick), plus the pair ratios of the means.
-# BUILD is a Debug -O2 -g build dir with legion_scenario (TAK_PHASE is debug-only).
+# BUILD is a Debug -O2 -g build dir with legion_scenario (TA_PHASE is debug-only).
 #   --sits LIST   comma list of scenario names (default: every *.scn here)
 #   --rounds N    swapped-pair rounds (default 2); --warm N dropped warm-up ticks (default 100); --ticks N (default 400)
-#   --data DIR    game install (default $TAK_DATA or ~/TAK/assets/game; the flat maps do not read it)
+#   --data DIR    game install (default $TA_DATA or ~/ta_install; the flat maps do not read it)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOOLS=$(cd "$HERE/../.." && pwd)
-BASE= CAND= SITS= ROUNDS=2 WARM=100 TICKS=400 DATA=${TAK_DATA:-$HOME/TAK/assets/game} OUT=
+BASE= CAND= SITS= ROUNDS=2 WARM=100 TICKS=400 DATA=${TA_DATA:-$HOME/ta_install} OUT=
 while [ $# -gt 0 ]; do case $1 in
   --base) BASE=$2; shift 2;; --cand) CAND=$2; shift 2;; --sits) SITS=$2; shift 2;; --rounds) ROUNDS=$2; shift 2;;
   --warm) WARM=$2; shift 2;; --ticks) TICKS=$2; shift 2;; --data) DATA=$2; shift 2;; --out) OUT=$2; shift 2;;

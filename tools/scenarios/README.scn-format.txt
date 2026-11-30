@@ -81,14 +81,14 @@ Map (exactly one):
                                   ~  deep water (20)   ,  shallow water (56)
                                   ^  high ground (200)
   map flat W H                  open ground
-  map gen1 RECIPE               tak::mapgen::generate("~gen1~...")
+  map gen1 RECIPE               ta::mapgen::generate("~gen1~...")
   map snapshot FILE             a .tnt or .kmp, relative to the .scn file
   wall X Z W H                  ascii/flat only: a block of wall cells
   height X Z W H V              ascii/flat only: set terrain height V
 
 Types:
   type NAME mover FOOT TURN ACCEL SPEED [opts]   ACCEL px/tick^2, SPEED px/tick
-                                (SPEED 0: the Keep, canmove with no velocity)
+                                (SPEED 0: canmove with no velocity)
   type NAME flyer FOOT TURN ACCEL SPEED [cruise=80] [opts]   (VTOL standby)
   type NAME boat  FOOT TURN ACCEL SPEED [depth=13] [opts]
   type NAME hover FOOT TURN ACCEL SPEED [opts]
@@ -138,7 +138,7 @@ Orders (stable-sorted by tick; issued before World::tick at that tick):
   selection centroid, clamped to +-60 px per axis). fight/patrol/guard = the
   armed F/P/G order, attack = right-click on an enemy, stop = the Stop key.
 
-Situations (tools/scenarios/situation-*.scn, cut by TAK_SITUATION; src/client/situation.h):
+Situations (tools/scenarios/situation-*.scn, cut by TA_SITUATION; src/client/situation.h):
   clock TICK RNG                start the world on the recording's tick counter and game RNG
                                 (World::resumeClocks, after every spawn)
   truth TICK X,Z ...            where the recording had every body (raw 16.16 px, group then
