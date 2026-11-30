@@ -45,8 +45,8 @@ int main(int argc,char** argv) try {
             SDL_Event event{};event.type=SDL_KEYDOWN;event.key.keysym.sym=SDLK_ESCAPE;
             SDL_PushEvent(&event);
             ta::ResultStats stats;
-            for (const char* side : {"arm", "core"}) {
-                ta::ResultRow row; row.side=side; row.colorSlot=int(stats.rows.size());
+            for (int slot = 0; slot < 2; ++slot) {
+                ta::ResultRow row; row.colorSlot=slot;
                 stats.rows.push_back(row);
             }
             ta::ResultScreen::run(renderer,vfs,true,"",false,nullptr,nullptr,&stats);

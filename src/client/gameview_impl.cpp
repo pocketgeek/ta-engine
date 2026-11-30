@@ -896,27 +896,20 @@
     }
 
     // Build the end-of-game statistics table from the last render frame. Rows follow
-    // slot order so the table reads the same for everyone in a multiplayer game; a
-    // player still standing when the game ended is timed at the full match length.
+    // slot order so the table reads the same for everyone in a multiplayer game.
     //
-    // A watcher is on nobody's side, so its plate is the winner's: the winning team's
-    // rows are the highlighted ones, the plate is the side of its first player still
-    // standing (else of its first player), a line names the winner, and the match
+    // A watcher is on nobody's side, so its plate is the winner's: a line names the
+    // winner (the winning team's rows are marked for the watch probe), and the match
     // length is the tick the result landed (a game its players played on past the
     // result is not timed at the moment the watcher left). With no winner the band
-    // reads "Game Over". The plate is that winner's whatever its side: one that is
-    // not in gamedata/sidedata.tdf gets the shared plate (kPlateFallback), said in
-    // the log -- never the side_ the watcher's interface opened with, which is only
-    // the first seat's.
+    // reads "Game Over". Every side shares the one plate (outcome0.pcx).
     ta::ResultStats GameView::resultStats() const {
         ta::ResultStats st;
         const Frame& f = front();
         st.matchSec = int(f.gameTick / 30);
         if (spectating_ && outcomeTick_ != 0) st.matchSec = std::min(st.matchSec, int(outcomeTick_ / 30));
-        if (!spectating_ && ta::sides::find(side_) >= 0) st.faction = ta::sides::find(side_);
         const int winner = spectating_ ? f.winningTeam : -1;
         int winners = 0;
-        const PlayerR* plate = nullptr;   // the winner whose side the plate is
         std::string winnerName;
         for (int p = 0; p < f.numPlayers && p < int(f.players.size()); ++p) {
             if (resultParticipants_ && !(*resultParticipants_ & (1u<<p))) continue;
@@ -925,8 +918,6 @@
             row.name = !playerName_[p % ta::sim::kMaxPlayers].empty() ? playerName_[p % ta::sim::kMaxPlayers]
                                                    : "PLAYER " + std::to_string(p + 1);
             row.colorSlot = colorSlot_[p % ta::sim::kMaxPlayers];
-            row.side = pr.side;
-            row.built = pr.built;
             // TotalA.exe 0x41dd86..0x41de10: the totals _ftol'd, the Score from the
             // kills and the clock at the end (econ::plateScore).
             auto ftol = [](double v) { return int32_t(uint32_t(int64_t(v))); };
@@ -936,28 +927,15 @@
                                                   world_.scoreTimeMul());
             row.kills = pr.kills;
             row.losses = pr.losses;
-            row.defeated = pr.defeated;
-            row.isLocal = (p == localPlayer_) && !spectating_;
-            row.timeSec = pr.defeatedAt >= 0 ? int(pr.defeatedAt) : st.matchSec;
             if (winner >= 0 && pr.team == winner) {
-                row.isLocal = true;
+                row.winner = true;
                 if (!winners++) winnerName = row.name;
-                // The plate: the first winner still standing, else the first winner.
-                if (!plate || (plate->defeated && !pr.defeated)) plate = &pr;
             }
             st.rows.push_back(std::move(row));
         }
         if (spectating_) {
             if (winner < 0) st.bandWord = "Game Over";
             else st.watchLine = (winners == 1 ? winnerName : "Team " + std::to_string(winner + 1)) + " wins";
-        }
-        if (plate) {
-            st.faction = ta::factionIndex(plate->side);
-            if (st.faction < 0) {
-                std::fprintf(stderr, "result: the winner's side '%s' is not in sidedata.tdf: showing the shared plate\n",
-                             plate->side.c_str());
-                st.faction = ta::kPlateFallback;
-            }
         }
         return st;
     }
@@ -1497,8 +1475,6 @@
             r.score = world_.scoreAutomaticDisabled() ? pl.score
                     : ta::sim::econ::plateScore(world_.tickCount(), int32_t(int16_t(pl.kills)),
                                                 world_.scoreKillMul(), world_.scoreTimeMul());
-            // sim keeps these in TICKS now; the scoreboard wants seconds.
-            r.defeatedAt = pl.defeatedAt < 0 ? -1.0f : float(pl.defeatedAt) / 30.0f;
             r.team = pl.team; r.defeated = pl.defeated;
             r.emoteSequence = pl.emoteSequence;
             r.emoteDisco = pl.emoteDisco;

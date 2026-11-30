@@ -19,8 +19,8 @@ three-second results transition, and reports the result plate it would show.
 In both:
   - the watcher is told the game is over once it has played its last tick, and three
     seconds later goes to the result screen, as a player does;
-  - its plate is the winner's, not slot 1's: VICTORY on the winner's side, the winner
-    named and its row the highlighted one, the match length the result's tick;
+  - its plate is the winner's, not slot 1's: VICTORY, the one winner named, the match
+    length the result's tick;
   - its recording and the server's own replay both end on the game's last tick, and
     both play back (TA_REPLAY_VERIFY) to that tick and to the hash the watcher ended on;
     its log does not say the recording continues past the result, as a player's does;
@@ -43,7 +43,7 @@ import time
 from replay_always_test import MAP, environment, free_port, replays, verify
 
 PLATE = re.compile(r"PASS: watched game over: results after (\d+) ms at tick (\d+), result tick (\d+); "
-                   r"plate victory=(\d) faction=(-?\d+) line='([^']*)' band='([^']*)' matchSec=(\d+) gold=(.*)")
+                   r"plate victory=(\d) line='([^']*)' band='([^']*)' matchSec=(\d+) winners=(.*)")
 
 
 def text(root, name='client.log'):
@@ -125,14 +125,15 @@ def watched(session, watcher, seconds):
     done = re.search(r'mp-headless done: tick=(\d+) hash=(\w+)', log)
     assert done, log
     out = dict(ticks=int(over.group(1)), team=int(over.group(2)), at=int(plate.group(2)), result=int(plate.group(3)),
-               victory=int(plate.group(4)), faction=int(plate.group(5)), line=plate.group(6), band=plate.group(7),
-               seconds=int(plate.group(8)), gold=plate.group(9).strip(), end_tick=int(done.group(1)), hash=done.group(2))
+               victory=int(plate.group(4)), line=plate.group(5), band=plate.group(6),
+               seconds=int(plate.group(7)), winners=plate.group(8).strip(), end_tick=int(done.group(1)), hash=done.group(2))
     assert out['at'] == out['ticks'] == out['end_tick'], ('the watcher did not play the game to its last tick', out)
     assert ('game 1 over after %d ticks (match over): team %d wins' % (out['ticks'], out['team'])) in session.server_log(), \
         session.server_log()[-2000:]
-    # The winner's plate: VICTORY, one winner named and highlighted, timed at the result.
+    # The winner's plate: VICTORY, the one winner named, timed at the result.
     assert out['victory'] == 1 and not out['band'], ('the watcher\'s plate is not a victory plate', out)
-    assert out['gold'] and ',' not in out['gold'] and out['line'] == out['gold'] + ' wins', ('the plate does not name the winner', out)
+    assert out['winners'] and ',' not in out['winners'] and out['line'] == out['winners'] + ' wins', \
+        ('the plate does not name the winner', out)
     assert out['seconds'] == out['result'] // 30, ('the match length is not the result\'s tick', out)
     # A watcher's recording goes on only while the game does: its log says where the server
     # ended it, or (the result seen before the server's word) that it continues that long.
@@ -172,10 +173,9 @@ def case_allai(args, base):
         session.close()
     # Nobody was ever seated: the game ends on the tick its result landed.
     assert out['ticks'] == out['result'], ('the server did not end an all-AI game on its result\'s tick', out)
-    assert out['faction'] == out['team'] - 1, ('the plate is not the winning AI\'s side', out)   # AI n plays side n-1
     replays_end(session, out)
-    return ('decided at tick %(result)d and ended there by the server; plate: victory for %(gold)s (faction '
-            '%(faction)d), %(seconds)d s; both replays end at tick %(ticks)d, hash %(hash)s' % out)
+    return ('decided at tick %(result)d and ended there by the server; plate: victory for %(winners)s, '
+            '%(seconds)d s; both replays end at tick %(ticks)d, hash %(hash)s' % out)
 
 
 def case_leaver(args, base):
@@ -196,10 +196,10 @@ def case_leaver(args, base):
     assert out['result'] == result, ('player and watcher saw the result at different ticks', result, out)
     # The server ends the game as the last human leaves, moments after the result.
     assert result <= out['ticks'] <= result + 150, ('the server did not end the game when the player left', result, out)
-    assert out['team'] == 2 and out['faction'] == 1, ('the watcher\'s plate is not the winner\'s (Core, slot 2)', out)
+    assert out['team'] == 2, ('the watcher\'s plate is not the winner\'s (Core, slot 2)', out)
     replays_end(session, out)
-    return ('result at tick %(result)d, ended by the server after %(ticks)d ticks; plate: victory for %(gold)s '
-            '(faction %(faction)d), %(seconds)d s; both replays end at tick %(ticks)d, hash %(hash)s' % out)
+    return ('result at tick %(result)d, ended by the server after %(ticks)d ticks; plate: victory for %(winners)s, '
+            '%(seconds)d s; both replays end at tick %(ticks)d, hash %(hash)s' % out)
 
 
 def case_undecided(args, base):

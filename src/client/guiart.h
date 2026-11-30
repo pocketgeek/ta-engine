@@ -19,9 +19,6 @@ namespace ta {
 // each). Empty for a side with no emblem there (a mod's own).
 inline constexpr const char* kFactionLogoGaf = "logos";
 std::string factionLogoSequence(std::string side);
-// A side name or prefix (ARM / CORE / COR, any case) as its gamedata/sidedata.tdf
-// index (ta::sides::find; ResultStats::faction); -1 for any other name.
-int factionIndex(const std::string& side);
 
 // Maps .gui coordinates onto the window: uniform scale, centred, never cropped, so a
 // 640x480 layout keeps its proportions on a 32:9 display instead of stretching.

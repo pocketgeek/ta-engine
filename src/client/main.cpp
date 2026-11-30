@@ -1196,8 +1196,6 @@ int main(int argc, char** argv) {
             ta::ResultRow r;
             r.name = names[i];
             r.colorSlot = i;
-            r.side = i % 2 ? "CORE" : "ARM";
-            r.built = 120 - i * 23;
             r.kills = 48 - i * 11;
             r.losses = 31 + i * 9;
             r.energyProduced = 184230 - i * 31007;
@@ -1205,20 +1203,15 @@ int main(int argc, char** argv) {
             r.energyWasted = 22104 - i * 3911;
             r.metalWasted = 310 + i * 47;
             r.score = std::max(0, r.kills * 50);   // killmul 50, timemul 0: retail's usual header
-            r.isLocal = (i == 0);
-            r.defeated = (i >= 2);
-            r.timeSec = r.defeated ? 600 + i * 90 : st.matchSec;
             st.rows.push_back(std::move(r));
         }
         bool victory = ta::devEnv("TA_SHOT_RESULT_LOSE") == nullptr;
         const bool watch = ta::devFlag("TA_SHOT_RESULT_WATCH");
         if (watch) {
-            st.rows[0].isLocal = false;
             if (!victory) st.bandWord = "Game Over";
             else {
-                st.rows[1].isLocal = true;
+                st.rows[1].winner = true;
                 st.watchLine = st.rows[1].name + " wins";
-                st.faction = 1;
             }
         }
         ta::ResultScreen::run(ren, vfs, victory, watch ? "" : "MISSION 7", false, &settings, nullptr, &st);
@@ -2119,13 +2112,13 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("watched game's results transition did not take three seconds (" +
                                              (watchOverAt ? std::to_string(delay) + " ms" : std::string("never saw the game end")) + ")");
                 const ta::ResultStats st = gameView->resultStats();
-                std::string gold;   // the highlighted rows: the winners'
-                for (const auto& row : st.rows) if (row.isLocal) gold += (gold.empty() ? "" : ",") + row.name;
+                std::string winners;   // the winning team's rows
+                for (const auto& row : st.rows) if (row.winner) winners += (winners.empty() ? "" : ",") + row.name;
                 std::fprintf(stderr, "PASS: watched game over: results after %llu ms at tick %u, result tick %u; "
-                             "plate victory=%d faction=%d line='%s' band='%s' matchSec=%d gold=%s\n",
+                             "plate victory=%d line='%s' band='%s' matchSec=%d winners=%s\n",
                              (unsigned long long)delay, gameView->netTick(), gameView->outcomeTickPublic(),
-                             int(gameView->resultVictory()), st.faction, st.watchLine.c_str(), st.bandWord.c_str(),
-                             st.matchSec, gold.c_str());
+                             int(gameView->resultVictory()), st.watchLine.c_str(), st.bandWord.c_str(),
+                             st.matchSec, winners.c_str());
                 break;
             }
             if (!cont || (!defeatProbe && !watchProbe && gameView->outcomePublic() != 0)) break;
@@ -3430,9 +3423,10 @@ int main(int argc, char** argv) {
                (gameView->outcomePublic() != 0 || gameView->watchOverPublic())) {
         // Skirmish / multiplayer: retail shows ENDMSN's outcome0 plate here, with the
         // match's statistics table and Main Menu as its only button (0x41f400). The
-        // proceed door below only exists on a data set's own plate .gui. A watcher gets the plate too,
-        // the winner's (GameView::resultStats), also when the server ended a watched
-        // game that nobody won.
+        // proceed door below is only drawn when ENDMSN.GUI cannot be loaded (the
+        // screen's plain two-button fallback). A watcher gets the plate too, the
+        // winner's (GameView::resultStats), also when the server ended a watched game
+        // that nobody won.
         const bool victory = gameView->resultVictory();
         ta::ResultStats st = gameView->resultStats();
         localServer.stop(); gameView.reset(); mp.reset();   // view first: it saves the replay

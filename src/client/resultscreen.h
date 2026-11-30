@@ -26,29 +26,20 @@ struct ResultRow {
     std::string name;
     int colorSlot = 0;    // the lobby colour: the frame of the row's PlayerColor tile
     int32_t score = 0;    // TA: econ::plateScore (the map's killmul / timemul)
-    int built = 0;        // units put into the field
     int kills = 0;        // enemy units destroyed
     int losses = 0;       // own units destroyed
     // TA's plate columns (TotalA.exe 0x41dc20): lifetime energy / metal produced and
     // wasted, each _ftol'd from the player's qword total.
     int32_t energyProduced = 0, metalProduced = 0, energyWasted = 0, metalWasted = 0;
-    int timeSec = 0;      // seconds survived (match length for a survivor)
-    bool defeated = false;
-    bool isLocal = false;
-    std::string side; // the player's side name (not drawn; colorSlot picks the row's colour tile)
+    // On the winning team of a watched game (GameView::resultStats). Not drawn: the
+    // watch probe's log line lists these rows (main.cpp, TA_WATCH_END_TEST).
+    bool winner = false;
 };
 
-// ResultStats::faction when no side is known.
-inline constexpr int kPlateFallback = -1;
-
-// Everything the screen needs beyond the win/lose flag.
+// Everything the screen needs beyond the win/lose flag. Every side shares the one plate.
 struct ResultStats {
     std::vector<ResultRow> rows;
-    int faction = kPlateFallback;   // local player's side (ta::sides index: 0 ARM, 1 CORE);
-                                    // a watcher's is its winner's (GameView::resultStats).
-                                    // Reported in the plate log line; every side shares
-                                    // the one plate.
-    int matchSec = 0;
+    int matchSec = 0;   // not drawn: the watch probe's log line
     // A watcher's plate (GameView::resultStats): the line naming the winner, drawn above
     // the title band where a campaign shows the mission name, and the band's word when
     // nobody won ("Game Over"; empty keeps Victory / Defeat).

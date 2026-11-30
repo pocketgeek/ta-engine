@@ -19,6 +19,4 @@ std::string factionLogoSequence(std::string side) {
     return {};
 }
 
-int factionIndex(const std::string& side) { return sides::find(side); }
-
 }  // namespace ta
