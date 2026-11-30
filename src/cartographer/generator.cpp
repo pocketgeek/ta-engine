@@ -12,7 +12,24 @@ std::string mapGeneratorRecipe(const ta::hpi::Vfs& vfs,const std::string& mapPat
     const auto bytes=vfs.read(path);return {bytes.begin(),bytes.end()};
 }
 GeneratorFields generatorFields(const ta::mapgen::Params& p) {
-    return {std::to_string(p.seed),std::to_string(p.players),std::to_string(p.reliefDensity)};
+    GeneratorFields fields;
+    fields[0]=std::to_string(p.seed);fields[1]=std::to_string(p.players);
+    for(int i=0;i<ta::mapgen::kSliders;++i)fields[size_t(2+i)]=std::to_string(ta::mapgen::sliderValue(p,ta::mapgen::kSliderOrder[i]));
+    return fields;
+}
+bool generatorFieldShown(size_t field,uint8_t world) {
+    return field<2 || (field<kGeneratorFields && ta::mapgen::worldHas(world,ta::mapgen::kSliderOrder[field-2]));
+}
+std::string generatorFieldLabel(size_t field,uint8_t world,bool sea) {
+    if(field==0)return "SEED (REPRODUCIBLE)";
+    if(field==1)return "PLAYERS (2-"+std::to_string(ta::mapgen::kMaxPlayers)+")";
+    if(field>=kGeneratorFields)return {};
+    const auto slider=ta::mapgen::kSliderOrder[field-2];
+    const std::string name=ta::mapgen::sliderLabel(world,slider);
+    const bool shape=slider==ta::mapgen::Slider::Shoreline || slider==ta::mapgen::Slider::Islands;
+    if(shape && !sea)return name+" (NEEDS "+ta::mapgen::sliderLabel(world,ta::mapgen::Slider::Water)+")";
+    if(slider==ta::mapgen::Slider::Shoreline)return name+" (0 LAKES - 255 COAST)";
+    return name+" (0-255)";
 }
 bool parseGeneratorFields(const GeneratorFields& f,ta::mapgen::Params& p,std::string& error) {
     auto next=p;
@@ -23,8 +40,23 @@ bool parseGeneratorFields(const GeneratorFields& f,ta::mapgen::Params& p,std::st
     uint64_t value=0;
     if(!number(0,0,UINT64_MAX,value)) {error="Seed must be an unsigned 64-bit whole number.";return false;}next.seed=value;
     if(!number(1,2,ta::mapgen::kMaxPlayers,value)) {error="Choose 2 to "+std::to_string(ta::mapgen::kMaxPlayers)+" players.";return false;}next.players=uint8_t(value);
-    if(!number(2,0,255,value)) {error="Hills must be a whole number from 0 to 255.";return false;}next.reliefDensity=uint8_t(value);
+    for(int i=0;i<ta::mapgen::kSliders;++i) {
+        const auto slider=ta::mapgen::kSliderOrder[i];
+        if(!number(size_t(2+i),0,255,value)) {
+            // "Hills", "Lava", ...: the label in sentence case.
+            std::string name=ta::mapgen::sliderLabel(p.mapType,slider);
+            for(size_t c=1;c<name.size();++c)name[c]=char(std::tolower(static_cast<unsigned char>(name[c])));
+            error=name+" must be a whole number from 0 to 255.";return false;
+        }
+        ta::mapgen::sliderValue(next,slider)=uint8_t(value);
+    }
     p=next;error.clear();return true;
+}
+void settleGeneratorVersion(ta::mapgen::Params& params,const std::string& savedRecipe) {
+    if(params.formatVer!=10)return;
+    auto saved=savedRecipe;
+    std::transform(saved.begin(),saved.end(),saved.begin(),[](unsigned char c){return char(std::tolower(c));});
+    if(ta::mapgen::encodeMapId(params)!=saved)params.formatVer=ta::mapgen::Params{}.formatVer;
 }
 bool restoreGeneratorRecipe(const std::string& recipe,ta::mapgen::Params& params,std::string& error) {
     auto encoded=recipe;

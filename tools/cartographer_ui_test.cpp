@@ -8,6 +8,7 @@
 #include "cartographer/document.h"
 #include "cartographer/ruleedit.h"
 #include "cartographer/newmap.h"
+#include "cartographer/generator.h"
 #include "cartographer/thumbnails.h"
 #include "cartographer/sections.h"
 #include "cartographer/features.h"
@@ -150,8 +151,42 @@ static int modelWorkflow(const char* data) {
     if(result || failed || stage!=5)return 1;
     std::cout<<"PASS: every side's commander model asset, preview/cancel/rotate/zoom/close, unchanged document\n";return 0;
 }
+// RANDOM MAP SETTINGS' fields (cartographer/generator.h): every slider is a field, shown
+// and named by the world; a version-10 recipe stays one only while it is unchanged.
+static void generatorFieldRules() {
+    using namespace ta::mapgen;
+    const auto fail=[](const std::string& what) {throw std::runtime_error("generator fields: "+what);};
+    Params p;p.seed=42;p.players=3;p.reliefDensity=1;p.waterDensity=2;p.shoreline=3;p.islands=4;p.metalDensity=5;p.treeDensity=6;p.rockDensity=7;
+    const auto fields=cart::generatorFields(p);
+    if(fields!=cart::GeneratorFields{"42","3","1","2","3","4","5","6","7"})fail("seed, players, then the sliders in menu order");
+    Params q;std::string error;
+    if(!cart::parseGeneratorFields(fields,q,error) || encodeMapId(q)!=encodeMapId(p))fail("the fields parse back to the recipe");
+    auto bad=fields;bad[3]="256";q.mapType=Lava;
+    if(cart::parseGeneratorFields(bad,q,error) || error!="Lava must be a whole number from 0 to 255.")fail("an out-of-range slider is named as its world shows it: "+error);
+    bad=fields;bad[4]="x";q.mapType=Green;
+    if(cart::parseGeneratorFields(bad,q,error) || error!="Shoreline must be a whole number from 0 to 255.")fail("a slider that is no number: "+error);
+    const auto shown=[](uint8_t world) {std::string list;for(size_t i=0;i<cart::kGeneratorFields;++i)if(cart::generatorFieldShown(i,world))list+=std::to_string(i);return list;};
+    if(shown(Green)!="012345678" || shown(Moon)!="01268" || shown(Metal)!="013456" || shown(Lava)!="01234568" || shown(Mars)!="01234568" || shown(Archipelago)!="01234567")
+        fail("the fields each world shows");
+    if(cart::generatorFieldLabel(3,Lava,true)!="LAVA (0-255)" || cart::generatorFieldLabel(3,Green,true)!="WATER (0-255)" ||
+       cart::generatorFieldLabel(6,Metal,true)!="SCRAP (0-255)" || cart::generatorFieldLabel(4,Green,true)!="SHORELINE (0 LAKES - 255 COAST)" ||
+       cart::generatorFieldLabel(4,Green,false)!="SHORELINE (NEEDS WATER)" || cart::generatorFieldLabel(5,Lava,false)!="ISLANDS (NEEDS LAVA)" ||
+       cart::generatorFieldLabel(1,Green,true)!="PLAYERS (2-10)")fail("the labels by world");
+    // An older build's recipe restores exactly, regenerates as itself unchanged, and
+    // becomes this build's version with any change.
+    const std::string old="~gen1~0a00010000000000000003000800080200ffff00390000603040";
+    Params restored;
+    if(!cart::restoreGeneratorRecipe(old,restored,error) || restored.formatVer!=10)fail("a version-10 recipe restores as version 10");
+    auto same=restored;cart::settleGeneratorVersion(same,old);
+    if(same.formatVer!=10 || encodeMapId(same)!=old)fail("an unchanged version-10 recipe stays version 10");
+    auto changed=restored;changed.seed=2;cart::settleGeneratorVersion(changed,old);
+    if(changed.formatVer!=11)fail("a changed version-10 recipe becomes version 11");
+    auto fresh=restored;cart::settleGeneratorVersion(fresh,"");
+    if(fresh.formatVer!=11)fail("a new map's recipe is version 11");
+}
 static int generationWorkflow(const char* data) {
     namespace fs=std::filesystem;
+    try {generatorFieldRules();} catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
     const auto root=fs::temp_directory_path()/("ta-editor-generation-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     isolateProfile(root.string().c_str());
@@ -237,7 +272,7 @@ static int generationWorkflow(const char* data) {
             float sx,sy;SDL_RenderGetScale(renderer,&sx,&sy);int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
             click(int(w/sx/2-166),int(h/sy/2+212));++stage;
         }break;
-        // RANDOM MAP SETTINGS: seed, players, hills, width, height, world.
+        // RANDOM MAP SETTINGS: seed, players, hills, width, height, world, then the other sliders.
         case 24: text("789012");for(int i=0;i<3;++i)key(SDLK_TAB);text("16");key(SDLK_TAB);text("0");key(SDLK_RETURN);++stage;break;
         case 25:
             if(!correctedSize) {

@@ -49,16 +49,20 @@ void cart::Editor::openModal(Modal m, int unitIdx) {
         mLabel[0] = "SCENARIO NAME"; mf[0] = scenario.missionName;        mfNumeric[0] = false;
         mLabel[1] = "DESCRIPTION";   mf[1] = scenario.missionDescription; mfNumeric[1] = false;
     } else if(m==M_GENERATOR) {
-        mTitle="RANDOM MAP SETTINGS";mN=6;
+        // Seed, players, hills | width, height, world | water, shoreline, islands, metal,
+        // trees, rocks. The slider fields are shown, and named, by the WORLD chosen here
+        // (refreshGeneratorFields, each frame): the appended ones keep the first six's
+        // TAB order.
+        mTitle="RANDOM MAP SETTINGS";mN=kGeneratorModalFields;
         const auto fields=cart::generatorFields(generatorParams);
-        const char* labels[]={"SEED (REPRODUCIBLE)","PLAYERS (2-10)","HILLS (0-255)"};
-        for(int i=0;i<3;++i) {mf[i]=fields[size_t(i)];mLabel[i]=labels[i];mfNumeric[i]=true;}
+        for(int i=0;i<mN;++i)if(const int g=generatorFieldOf(i);g>=0) {mf[i]=fields[size_t(g)];mfNumeric[i]=true;}
         mLabel[3]="WIDTH (1-64 UNITS)";mf[3]=generatorDraft[1];mfNumeric[3]=true;
         mLabel[4]="HEIGHT (1-64 UNITS)";mf[4]=generatorDraft[2];mfNumeric[4]=true;
         // The generator's worlds are TA's; a New Map world it has no sections for shows the recipe's.
         const bool known=std::find(generatorWorlds.begin(),generatorWorlds.end(),generatorDraft[3])!=generatorWorlds.end();
         mLabel[5]="WORLD";mf[5]=known?generatorDraft[3]:std::string(ta::mapgen::worldKey(generatorParams.mapType));
         mfNumeric[5]=false;mfChoices[5]=&generatorWorlds;
+        refreshGeneratorFields();
     } else if(m==M_SYMMETRIZE) {
         setupSymmetrizeFields();
     } else if(m==M_PREFERENCES) {
@@ -118,7 +122,9 @@ void cart::Editor::openModal(Modal m, int unitIdx) {
         // Name is typed; size + world are dropdowns. RANDOM is a separate
         // button (drawn in the render pass) that generates procedural terrain
         // for the chosen size/world and jumps straight to it.
+        // A new map's recipe is this build's, whatever recipe the settings last showed.
         regeneratingCurrent=false;generatorParams.seed=uint64_t(SDL_GetPerformanceCounter());
+        generatorParams.formatVer=ta::mapgen::Params{}.formatVer;
         mTitle = "NEW MAP"; mN = 4;
         mLabel[0] = "MAP NAME";  mf[0] = "Untitled"; mfNumeric[0] = false;
         mLabel[1] = "WIDTH";     mf[1] = "8";  mfChoices[1] = &kSizeOpts;
@@ -193,6 +199,7 @@ void cart::Editor::applyNewMap(bool random) {
         auto params=generatorParams;params.widthCells=uint16_t(wu*32);params.heightCells=uint16_t(hu*32);
         for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)if(wld==ta::mapgen::worldKey(i))params.mapType=i;
         params=ta::mapgen::sanitize(params);
+        cart::settleGeneratorVersion(params,regeneratingCurrent?scenario.generatorRecipe:std::string());
         wld=ta::mapgen::worldKey(params.mapType);
         generatorDraft[3]=wld;
         generatorParams=params;
@@ -217,6 +224,32 @@ void cart::Editor::applyNewMap(bool random) {
     } catch(const std::exception& error) {openMessage("NEW MAP FAILED",error.what());}
 }
 
+// RANDOM MAP SETTINGS: the generator field (generator.h) a modal field edits, or -1 for
+// width, height and world.
+int cart::Editor::generatorFieldOf(int field) {
+    return field<3?field:field>=6 && field<kGeneratorModalFields?field-3:-1;
+}
+// The world the dialog's WORLD field names (the recipe's until a known one is chosen).
+uint8_t cart::Editor::generatorWorld() const {
+    for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)if(mf[5]==ta::mapgen::worldKey(i))return i;
+    return generatorParams.mapType;
+}
+bool cart::Editor::generatorFieldShown(int field) const {
+    const int g=generatorFieldOf(field);
+    return g<0 || cart::generatorFieldShown(size_t(g),generatorWorld());
+}
+// The slider fields' labels for the chosen world, and the focus off a field that world
+// does not show.
+void cart::Editor::refreshGeneratorFields() {
+    const uint8_t world=generatorWorld();
+    const bool sea=!mf[6].empty() && mf[6].find_first_not_of('0')!=std::string::npos;   // WATER typed and not 0
+    for(int i=0;i<kGeneratorModalFields;++i)if(const int g=generatorFieldOf(i);g>=0) {
+        generatorLabel[size_t(i)]=cart::generatorFieldLabel(size_t(g),world,sea);
+        mLabel[i]=generatorLabel[size_t(i)].c_str();
+    }
+    if(!generatorFieldShown(mfocus)) {mfocus=5;fieldEditor.focus(mf[mfocus]);}
+}
+
 void cart::Editor::openGeneratorRecipe() {
     std::string error;auto params=generatorParams;
     if(!cart::restoreGeneratorRecipe(scenario.generatorRecipe,params,error)) {openMessage("GENERATOR RECIPE",error);return;}
@@ -229,9 +262,11 @@ void cart::Editor::openGeneratorRecipe() {
 void cart::Editor::applyModal() {
     const auto applying=modal;modalError.clear();
     if(modal==M_GENERATOR) {
-        cart::GeneratorFields fields;for(int i=0;i<3;++i)fields[size_t(i)]=mf[i];
+        cart::GeneratorFields fields;
+        for(int i=0;i<mN;++i)if(const int g=generatorFieldOf(i);g>=0)fields[size_t(g)]=mf[i];
         std::string error;
         auto nextParams=generatorParams;
+        nextParams.mapType=generatorWorld();   // errors name the fields as the chosen world shows them
         if(!cart::parseGeneratorFields(fields,nextParams,error)) {modalError=error;return;}
         for(int i=3;i<5;++i) {
             int units=0;const auto parsed=std::from_chars(mf[i].data(),mf[i].data()+mf[i].size(),units);
@@ -741,7 +776,10 @@ void cart::Editor::handleModal(SDL_Event& e) {
     } else if (e.type == SDL_KEYDOWN) {
         SDL_Keycode k = e.key.keysym.sym;
         if (k == SDLK_TAB) {
-            mfocus = (mfocus + ((e.key.keysym.mod&KMOD_SHIFT)?std::max(1,mN)-1:1)) % std::max(1, mN);
+            const int step=(e.key.keysym.mod&KMOD_SHIFT)?std::max(1,mN)-1:1;
+            mfocus = (mfocus + step) % std::max(1, mN);
+            // RANDOM MAP SETTINGS: past the sliders the chosen world does not have.
+            for(int tries=0;modal==M_GENERATOR && !generatorFieldShown(mfocus) && tries<mN;++tries)mfocus=(mfocus+step)%mN;
             mDropOpen = -1;fieldEditor.focus(mf[mfocus]);
         }
         else if(k==SDLK_DOWN && (e.key.keysym.mod&KMOD_ALT) && mN>0 && mfChoices[mfocus]) {mDropOpen=mfocus;mDropScroll=0;}
@@ -919,7 +957,10 @@ void cart::Editor::drawModal() {
         }
     } else if (modal != M_NONE) {
         // N-field dialog; height fits the field count.
-        // The generator's six fields go in two columns.
+        // The generator's fields go in two columns of six: the map on the left, the
+        // world's sliders on the right, each column closed up over the fields the
+        // chosen world does not show (the panel keeps its height as the world changes).
+        if(modal==M_GENERATOR)refreshGeneratorFields();
         const int rows=modal==M_GENERATOR?(mN+1)/2:mN;
         int ph = modal==M_OPENPATH?420:modal==M_SCENARIO?300:70+rows*40+(modal==M_PREFERENCES?84:modal==M_NEWAIMOD?36:0);
         const int panelWidth=(modal==M_OPENPATH || modal==M_SCENARIO)?560:modal==M_PREFERENCES || modal==M_NEWAIMOD?460:modal==M_GENERATOR?600:320;
@@ -944,7 +985,12 @@ void cart::Editor::drawModal() {
         const SDL_Rect panel=ct;
         for (int i = 0; i < mN; ++i) {
             ct=panel;
-            if(modal==M_GENERATOR) {const int column=i/rows;ct.w=(panel.w-20)/2;ct.x=panel.x+column*(ct.w+20);ct.y=panel.y-column*rows*40;}
+            if(modal==M_GENERATOR) {
+                if(!generatorFieldShown(i)) {mBox[i]={};continue;}
+                const int column=i/rows;
+                int slot=0;for(int j=column*rows;j<i;++j)slot+=generatorFieldShown(j);
+                ct.w=(panel.w-20)/2;ct.x=panel.x+column*(ct.w+20);ct.y=panel.y+(slot-i)*40;
+            }
             if(modal==M_SCENARIO && i==1)
                 mBox[i]=cart::drawTextArea(ren,ct.x,ct.y+40,ct.w,160,"DESCRIPTION (SHIFT+ENTER: NEW LINE)",mf[i],mfocus==i,fieldEditor,descriptionScroll,descriptionFollowCaret);
             else if(mfChoices[i] && mfEditableChoice[i]) {

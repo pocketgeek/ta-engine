@@ -396,6 +396,15 @@ struct Editor : Session {
     const std::vector<std::string> kDisplayOpts={"WINDOWED","BORDERLESS FULLSCREEN"},kOnOffOpts={"OFF","ON"},
         kScaleOpts={"50%","75%","100%","125%","150%","175%","200%"};
     ta::mapgen::Params generatorParams;
+    // RANDOM MAP SETTINGS (dialogs.cpp): seed, players, hills, width, height, world,
+    // then water, shoreline, islands, metal, trees, rocks. The slider fields show, and
+    // are named, by the world chosen in the dialog.
+    static constexpr int kGeneratorModalFields=12;
+    std::array<std::string,kGeneratorModalFields> generatorLabel;
+    static int generatorFieldOf(int field);
+    uint8_t generatorWorld() const;
+    bool generatorFieldShown(int field) const;
+    void refreshGeneratorFields();
     bool regeneratingCurrent=false;
     std::array<std::string,4> generatorDraft;
     std::vector<std::string> generatorWorlds;   // mapgen::worldKey of each TA world
