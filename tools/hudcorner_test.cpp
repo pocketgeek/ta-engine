@@ -66,7 +66,7 @@ int main() {
     check(c.place(10, 20) == 32 + 28 + hc::kGap, "later overlay goes below the clock");
     hc::Column r(44);
     check(r.place(32, 28) == 44, "clock moves below a reserved banner");
-    check(r.place(86, 30) == 86, "objectives keep y 86 when there is room");
+    check(r.place(86, 30) == 86, "a later overlay keeps y 86 when there is room");
     // The banner never exceeds the window.
     check(hc::streamBanner(5000, 640).w == 620, "banner clipped to the window");
     std::printf("  %d layouts checked\n", cases);

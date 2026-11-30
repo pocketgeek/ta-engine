@@ -3202,8 +3202,6 @@ private:
     // Per-mission unit whitelist from missions/<stem>.tdf (lowercased ids). When set,
     // the human's conjure menu is filtered to it (a UI restriction; empty = anything).
     std::vector<std::string> missionAllowed_;
-    std::vector<std::string> missionObjectives_;   // in-game objectives panel lines
-    bool showObjectives_ = true;                   // panel visible (toggle with O)
     std::vector<std::pair<std::string, std::string>> chatLog_;
     // In-game chat: press Enter to compose, lines fade after a while. Kept apart
     // from the lobby chatLog_ so the in-game overlay and lobby panel don't mix.
@@ -4921,11 +4919,6 @@ private:
     void drawHDebug();
 
     void drawUnitCounts(int winW);
-
-
-    // The in-mission objectives panel (top-left): the mission's objectives, toggled
-    // with the O key. Only shown for campaign missions (missionObjectives_ non-empty).
-    void drawObjectivesPanel(int winW, int /*winH*/);
 
     void drawPanel(int winW, int winH);
 

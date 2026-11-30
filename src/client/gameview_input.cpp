@@ -267,9 +267,6 @@
             switch (e.key.keysym.sym) {
                 case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN:
                     trackSel_ = false; break;
-                case SDLK_o:   // toggle the in-mission objectives panel
-                    if (!missionObjectives_.empty()) showObjectives_ = !showObjectives_;
-                    break;
                 default: break;
             }
             mapView_.input(e);

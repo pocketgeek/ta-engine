@@ -300,8 +300,6 @@
                 ta::tdf::Node root = ta::tdf::parseText(std::string(tb.begin(), tb.end()), tdfp);
                 for (const auto& [name, node] : root.children) { (void)node; missionAllowed_.push_back(name); }
             }
-            missionObjectives_.clear();   // TA missions carry no objective lines
-            showObjectives_ = true;
             // The player commands the mission's human player: always the .ota's
             // Player1, world slot 0, as in retail (setupMission). A campaign room
             // seats its host at slot 0 and refuses seat moves, so the server's
@@ -450,10 +448,7 @@
         prepare(width,height);   // apply the new map's initial camera before capture
         finishTerrain();
         captureFrame();beginFrame();cosmeticStep(0);
-        const bool objectives=showObjectives_;
-        showObjectives_=false;   // the modal itself owns the objective text
         draw(width,height);
-        showObjectives_=objectives;
         std::unique_ptr<SDL_Texture,decltype(&gpuvram::destroy)> background(nullptr,&gpuvram::destroy);
         if (width>0 && height>0) {
             std::vector<uint8_t> pixels(size_t(width)*height*4);
