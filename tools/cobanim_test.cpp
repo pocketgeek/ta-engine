@@ -16,10 +16,12 @@
 // gives, the build sequence must terminate.
 #include "cob/cob.h"
 #include "cob/vm.h"
+#include "cob/retailstate.h"
 #include "client/renderframe.h"
 #include "client/threadpool.h"
 #include "hpi/hpi.h"
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -215,6 +217,67 @@ int main(int argc, char** argv) {
             check(run({0x10062000,0,0xffffffffu,PUSH,0,RET})->threadPcs().empty(),"CALL_SCRIPT with a negative parameter count stops the thread");
             check(run({PUSH,1,0x10064000,0})->threadPcs().empty(),"a push loop stops at the stack ceiling");
             check(run({0x10061000,0,0,0x10064000,0})->threadPcs().size()<=4096,"a START_SCRIPT loop stops at the thread ceiling");
+        }
+        {   // SCRIPT FAULTS (cob/retailvm.h): a fault ends its thread, nothing is thrown
+            // out of the tick, and the unit's other threads run on.
+            constexpr uint32_t PUSH=0x10021001,POPS=0x10023004,RET=0x10065000;
+            struct QuietHost {
+                uint32_t random(int32_t) { return 0; }
+                uint32_t get(int,const std::array<uint32_t,4>&) { return 0; }
+                void set(int,int) {}
+                uint32_t sound(int,int32_t) { return 0; }
+                void effect(uint32_t,int,int32_t) {}
+            } host;
+            // "Bad" holds the faulting code; "Good" then stores 7 in static 0 and
+            // sleeps; "Caller" CALLs Bad and stores 5 in static 1 when it comes back.
+            const auto fileWith=[&](std::vector<uint32_t> bad) {
+                cob::File file;file.numStatics=2;file.pieces={"base"};file.origin="fault-test";
+                const uint32_t good=uint32_t(bad.size());
+                file.code=std::move(bad);
+                file.code.insert(file.code.end(),{PUSH,7,POPS,0,PUSH,100000,0x10013000,PUSH,0,RET});
+                const uint32_t caller=uint32_t(file.code.size());
+                file.code.insert(file.code.end(),{0x10062000,0,0,PUSH,5,POPS,1,PUSH,0,RET});
+                file.scripts={{"Bad",0},{"Good",good},{"Caller",caller}};
+                return file;
+            };
+            // `asked`: the fault also shows when the script is run as a query (which
+            // starts with four stack words and does not come back to a wait).
+            const struct { const char* what; std::vector<uint32_t> code; bool asked=true; } faults[]={
+                {"a zero divisor",{PUSH,1,PUSH,0,0x10034000,RET}},
+                {"INT_MIN / -1",{PUSH,0x80000000u,PUSH,0xffffffffu,0x10034000,RET}},
+                {"a loop that never yields",{0x10064000,0}},
+                {"an opcode the interpreter lacks",{0x10099000}},
+                {"a pop from an empty stack",{0x10024000,RET},false},
+                {"a 33rd stack word",{PUSH,1,0x10064000,0}},
+                {"a static that does not exist",{PUSH,1,POPS,9,RET}},
+                {"a piece that does not exist",{0x10006000,9,PUSH,0,RET}},
+                {"a fourth axis",{PUSH,1,0x1000b000,0,3,PUSH,0,RET}},
+                {"a wait on a piece that does not exist",{0x10011000,9,0,PUSH,0,RET},false},
+                {"a jump past the end of the code",{0x10064000,0x7fffffffu}},
+            };
+            for(const auto& f:faults) {
+                const auto file=fileWith(f.code);
+                const uint64_t before=cob::scriptFaults();
+                cob::RetailScriptState state(file);
+                bool threw=false;
+                try {
+                    state.vm.start(file,0);state.vm.start(file,1);state.vm.start(file,2);
+                    for(int i=0;i<3;++i)state.tick(file,1,host);
+                } catch(...) { threw=true; }
+                check(!threw && cob::scriptFaults()>before,std::string("fault contained: ")+f.what);
+                // Bad ran twice (started, and CALLed): both ended. Good sleeps on.
+                check(state.vm.active==1 && state.vm.statics[0]==7 && state.vm.statics[1]==5,
+                      std::string("the other threads ran on after ")+f.what);
+                cob::RetailScriptState asked(file);
+                std::array<uint32_t,4> args{};
+                if(f.asked)check(!asked.query(file,0,args,host) && asked.vm.active==0,std::string("a query has no answer after ")+f.what);
+                check(asked.query(file,1,args,host),"a sound query still answers");
+                // The display VM (pool workers: nothing may be thrown there either).
+                cob::Vm vm(file,true);vm.enableRetailAnimation();
+                threw=false;
+                try { vm.start("Bad");vm.start("Good");for(int i=0;i<3;++i)vm.tick(1.0f/30.0f);vm.call("Bad"); } catch(...) { threw=true; }
+                check(!threw && vm.getStatic(0)==7,std::string("display VM contained: ")+f.what);
+            }
         }
         // Flags must survive the integer VM's sparse pose export. RENDER_OFF
         // gates shadows only; DONT_CACHE moves body rendering to the other pass.

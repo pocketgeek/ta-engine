@@ -546,6 +546,11 @@
             return false;
         }
         if (mp_->desynced()) { netError_ = mp_->desyncReason(); return false; }
+        if (simFaulted_.load()) {   // a tick threw (on the worker, or below on this thread)
+            std::lock_guard<std::mutex> lk(simFaultMutex_);
+            netError_ = simFault_;
+            return false;
+        }
 #ifndef NDEBUG
         // TA_DROP_LINK_AT_TICK=N: lose the connection at tick N (no Bye, no Leave), once,
         // so a harness can watch the reconnect inside the disconnect wait.
@@ -722,13 +727,23 @@
 #ifndef NDEBUG
                 PaceSpan jobSpan(paceJobWallNs_, &paceJobCpuNs_);
 #endif
-                for (const auto& c : bd.cmds) apply(c);
-                for (const auto& e : bd.events) applyEvent(e);
                 // Only the SIM half per bundle (speedMult() is 1 in net games): the
                 // cosmetic half runs once after the drain, so a rejoin/spectate
                 // catch-up replays lockstep state without replaying 512 ticks of
                 // sounds, effects and VM dispatch per frame.
-                simStep(1.0f / 30.0f);
+                // A tick that throws ends the session, as on the worker thread: no
+                // further bundle is played (mayPlay) and the next mpStep returns false.
+                try {
+                    for (const auto& c : bd.cmds) apply(c);
+                    for (const auto& e : bd.events) applyEvent(e);
+                    simStep(1.0f / 30.0f);
+                } catch (const std::exception& e) {
+                    recordSimFault(e.what());
+                    return;
+                } catch (...) {
+                    recordSimFault("unknown error");
+                    return;
+                }
 #ifndef NDEBUG
                 if (simSlowUs_ > 0) std::this_thread::sleep_for(std::chrono::microseconds(simSlowUs_));
 #endif
@@ -768,7 +783,8 @@
         // Another bundle may be played: below the --time stop tick and, for the harness, not
         // past the tick the result landed (setNetStopAtOutcome).
         const auto mayPlay = [&] {
-            return netTick_ < netStopTick_ && !(netStopAtOutcome_ && outcome_.load() != 0);
+            return netTick_ < netStopTick_ && !(netStopAtOutcome_ && outcome_.load() != 0) &&
+                   !simFaulted_.load();
         };
         if (netDelay_ == -2) {   // one-time init from the env
             // The adaptive jitter buffer is ON by default: it only ever reduces

@@ -3898,7 +3898,9 @@
             uint64_t hash = 0, pos = 0;
             simJobTick_.store(job.tick, std::memory_order_relaxed);
             simJobStartMs_.store(SDL_GetTicks64(), std::memory_order_relaxed);
-            {
+            // Nothing may leave this thread as an exception (that is std::terminate):
+            // a tick that throws ends the session through mpStep instead.
+            try {
 #ifndef NDEBUG
                 PaceSpan jobSpan(paceJobWallNs_, &paceJobCpuNs_);
 #endif
@@ -3908,6 +3910,14 @@
                 simStep(1.0f / 30.0f);   // world_.tick + captureFrame (publishes a snapshot)
                 if (job.wantHash) hash = reportedHash(job.spectator, job.tick);
                 if (job.wantPos) pos = world_.posDigest();
+            } catch (const std::exception& e) {
+                simJobStartMs_.store(0, std::memory_order_relaxed);
+                recordSimFault(e.what());
+                return;
+            } catch (...) {
+                simJobStartMs_.store(0, std::memory_order_relaxed);
+                recordSimFault("unknown error");
+                return;
             }
             simJobStartMs_.store(0, std::memory_order_relaxed);
             if (job.wantHash) {
@@ -3919,6 +3929,15 @@
 #endif
             simProcessedTick_.store(job.tick, std::memory_order_relaxed);   // for backlog/ack tracking
         }
+    }
+
+    void GameView::recordSimFault(const char* what) {
+        {
+            std::lock_guard<std::mutex> lk(simFaultMutex_);
+            if (simFault_.empty()) simFault_ = std::string("simulation error: ") + what;
+        }
+        simFaulted_.store(true);
+        std::fprintf(stderr, "simulation error at tick %u: %s\n", world_.tickCount(), what);
     }
 
     void GameView::startSimThread() {

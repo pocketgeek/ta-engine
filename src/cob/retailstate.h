@@ -203,7 +203,8 @@ struct RetailScriptState {
         if (slot<0) return false;
         auto& t=vm.threads[size_t(slot)]; t.words[2]=3;
         Adapter<Host> adapter{*this,host};
-        vm.run(file,size_t(slot),0,adapter);
+        // A query whose thread faulted has no answer (as when the script is absent).
+        if (!vm.run(file,size_t(slot),0,adapter)) return false;
         for (int i=0;i<4;++i) args[size_t(i)]=t.local(i);
         return true;
     }

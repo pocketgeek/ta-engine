@@ -1,11 +1,15 @@
 #include "cob/cob.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <climits>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -74,6 +78,7 @@ File load(const std::vector<uint8_t>& d, const std::string& origin) {
     table(offPieceNames, numPieces, "piece names overrun the file");
 
     File f;
+    f.origin = origin;
     f.numStatics = numStatics;
     f.code.resize(codeWords);
     for (uint32_t i = 0; i < codeWords; ++i) f.code[i] = u32(d, size_t(offCode) + size_t(i) * 4);
@@ -110,6 +115,27 @@ File load(const std::vector<uint8_t>& d, const std::string& origin) {
     }
     f.createHold = createHold(f);
     return f;
+}
+
+namespace {
+std::atomic<uint64_t> faultCount{0};
+std::mutex faultMutex;
+std::set<std::string> faultReported;   // "<origin>: <what>", the first 256
+}
+
+uint64_t scriptFaults() { return faultCount.load(std::memory_order_relaxed); }
+
+void reportScriptFault(const File& f, uint32_t pc, const char* what) {
+    faultCount.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(faultMutex);
+    const std::string origin = f.origin.empty() ? "<memory>" : f.origin;
+    if (faultReported.size() >= 256 || !faultReported.insert(origin + ": " + what).second) return;
+    // The script whose entry is the last at or before the faulting word.
+    const Script* in = nullptr;
+    for (const auto& script : f.scripts)
+        if (script.entry <= pc && (!in || script.entry >= in->entry)) in = &script;
+    std::fprintf(stderr, "COB script fault: %s, script %s, word %u: %s (thread ended; each kind is reported once per script file)\n",
+                 origin.c_str(), in ? in->name.c_str() : "?", pc, what);
 }
 
 int File::scriptIndexExact(const char* name) const {

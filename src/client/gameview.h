@@ -3677,6 +3677,14 @@ private:
     // queue thousands of ticks, and the join waits for every one of them.
     std::atomic<bool> simCancel_{false};
     std::atomic<uint32_t> simProcessedTick_{0};   // last tick the worker finished (backlog/ack)
+    // A tick threw (the server's simulationError, on this side). The worker records
+    // why and stops -- the world is left mid-tick and is not simulated again -- and
+    // mpStep ends the session with it as netError(). Without this an exception out
+    // of World::tick left the worker's std::thread and called std::terminate.
+    std::atomic<bool> simFaulted_{false};
+    std::mutex simFaultMutex_;
+    std::string simFault_;
+    void recordSimFault(const char* what);
     // Stall report (mpStep): the tick the worker is in and since when (0: between ticks),
     // and the watchdog's last-seen progress.
     std::atomic<uint32_t> simJobTick_{0};

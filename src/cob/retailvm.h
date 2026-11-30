@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cstdlib>
+#include <new>
 #include <span>
 #include <stdexcept>
 
@@ -17,6 +18,22 @@ namespace ta::cob {
 // Thread word 8 is the return callback (0x4b0b37): a nonzero tag makes RETURN
 // hand (tag, returned value) to the host's returned() before the thread ends
 // (0x4b19d0); a SIGNAL kill or clearThreads never calls it (0x4b1a75).
+//
+// SCRIPT FAULTS (ours: retail has no rule, a bad script takes TotalA.exe
+// down). The interpreter is bounds-checked and reports what a script may not
+// do by throwing: a stack index outside the 32 words, a pc or operand past
+// the code, a static or piece that does not exist, a zero divisor or
+// INT_MIN / -1, an opcode it does not have, 100000 instructions without a
+// yield. run() catches every such fault at the one place all bytecode goes
+// through and ENDS THAT THREAD, as a SIGNAL kill does (finish(): no return
+// callback, a caller waiting on it resumes). What the thread did up to the
+// faulting instruction stays done -- statics, piece commands, host effects --
+// and nothing is rolled back. The rule depends only on the script and the
+// unit's state, so every peer and the server apply it alike, and it adds no
+// state of its own: the ended thread is in the thread records the hash folds.
+// One mod unit that divides by a runtime zero thus loses that thread instead
+// of ending the match for everyone. std::bad_alloc is not a script fault and
+// is passed on.
 class RetailVm {
 public:
     struct Thread {
@@ -83,8 +100,57 @@ public:
 
     // Host: waiting(turn,piece,axis), random(bound), get(value,args),
     // set(value,amount), piece(op,piece,axis,target,speed), effect(op,piece,arg).
+    // False when the thread faulted and was ended (see SCRIPT FAULTS above).
     template<class Host>
-    void run(const File& file,size_t slot,int32_t elapsed,Host& host) {
+    bool run(const File& file,size_t slot,int32_t elapsed,Host& host) {
+        try {
+            execute(file,slot,elapsed,host);
+            return true;
+        } catch (const std::bad_alloc&) {
+            throw;
+        } catch (const std::exception& e) {
+            fault(file,slot,e.what());
+        } catch (...) {
+            fault(file,slot,"unknown error");
+        }
+        return false;
+    }
+
+    template<class Host> void tick(const File& file,int32_t elapsed,Host& host,bool reference=false) {
+#ifndef NDEBUG
+        static const bool verify=std::getenv("TA_VERIFY_THREAD_INDEX")!=nullptr;
+        if(verify) {
+            uint32_t expected=0;
+            for(size_t i=0;i<threads.size();++i)if(threads[i].flags())expected|=uint32_t(1)<<i;
+            if(expected!=threadMask_)throw std::runtime_error("COB thread index differs from active flags");
+        }
+#endif
+        if(!active)return;
+        if(reference) {
+            for(size_t i=0;i<threads.size();++i)if(threads[i].flags())run(file,i,elapsed,host);
+            return;
+        }
+        // Re-read after each run: a child started in a later slot executes this
+        // tick, but a newly reused earlier slot waits until the next tick.
+        uint32_t remaining=0xffffu;
+        while(const uint32_t pending=threadMask_&remaining) {
+            const unsigned slot=std::countr_zero(pending);
+            run(file,slot,elapsed,host);
+            remaining=0xffffu<<(slot+1);
+        }
+    }
+private:
+    uint32_t threadMask_=0;
+
+    // The faulting thread ends where it stands; the report is display only.
+    void fault(const File& file,size_t slot,const char* what) {
+        uint32_t pc=0;
+        if (slot<threads.size()) { pc=threads[slot].words[1]; finish(slot); }
+        reportScriptFault(file,pc,what);
+    }
+
+    template<class Host>
+    void execute(const File& file,size_t slot,int32_t elapsed,Host& host) {
         auto& t=threads.at(slot);
         if ((t.flags()&0xff000000u)==0x2000000) {
             const auto wait=t.flags()&0xf00000u;
@@ -212,32 +278,6 @@ public:
         }
         throw std::runtime_error("simulation COB instruction budget exceeded");
     }
-
-    template<class Host> void tick(const File& file,int32_t elapsed,Host& host,bool reference=false) {
-#ifndef NDEBUG
-        static const bool verify=std::getenv("TA_VERIFY_THREAD_INDEX")!=nullptr;
-        if(verify) {
-            uint32_t expected=0;
-            for(size_t i=0;i<threads.size();++i)if(threads[i].flags())expected|=uint32_t(1)<<i;
-            if(expected!=threadMask_)throw std::runtime_error("COB thread index differs from active flags");
-        }
-#endif
-        if(!active)return;
-        if(reference) {
-            for(size_t i=0;i<threads.size();++i)if(threads[i].flags())run(file,i,elapsed,host);
-            return;
-        }
-        // Re-read after each run: a child started in a later slot executes this
-        // tick, but a newly reused earlier slot waits until the next tick.
-        uint32_t remaining=0xffffu;
-        while(const uint32_t pending=threadMask_&remaining) {
-            const unsigned slot=std::countr_zero(pending);
-            run(file,slot,elapsed,host);
-            remaining=0xffffu<<(slot+1);
-        }
-    }
-private:
-    uint32_t threadMask_=0;
 };
 
 } // namespace ta::cob
