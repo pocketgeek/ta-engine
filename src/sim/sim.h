@@ -3435,12 +3435,9 @@ public:
     // Drop a unit's queued route search (orders given to a unit still aboard
     // ask for their routes when they come up after the unload).
     void cancelRoute(int unitId) { if (Unit* u = unit(unitId)) cancelPath(*u); }
-    // SetMission "o A" (Standing_UnitOrder 0x5198a0, KINGDOMS.icd: 2 offensive,
-    // 1 defensive, 0 passive, both fields at once; no TA clause uses it).
-    // scriptStandingFields: InitialMission "o A B" (TotalA.exe 0x487c9d): move
-    // state A (unit+0x110 bits 18-19) and fire state B (bits 20-21), each 0..3,
-    // the shown order unchanged; only that the unit lives is checked.
-    void scriptStandingOrder(int unitId, int order);
+    // InitialMission "o A B" (TotalA.exe 0x487c9d): move state A (unit+0x110 bits
+    // 18-19) and fire state B (bits 20-21), each 0..3, the shown order unchanged;
+    // only that the unit lives is checked.
     void scriptStandingFields(int unitId, int move, int fire);
     // SetMission / InitialMission "v F": the unit's kill count becomes
     // missionVeteranKills(F) (mission.cpp), TA's veterancy.

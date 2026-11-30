@@ -6229,18 +6229,6 @@ bool World::embarkInto(int passengerId, int transportId) {
     return true;
 }
 
-void World::scriptStandingOrder(int unitId, int order) {
-    Unit* u = unit(unitId);
-    if (!u || !u->alive() || order < 0 || order > 2) return;
-    u->standingOrder = uint8_t(order);
-    u->stance = 2 - order;
-    switch (order) {
-        case 2: u->moveState = 1; u->fireState = 2; break;   // Offensive
-        case 1: u->moveState = 0; u->fireState = 2; break;   // Defensive
-        default: u->moveState = 0; u->fireState = 0; break;  // Passive
-    }
-}
-
 void World::scriptStandingFields(int unitId, int move, int fire) {
     Unit* u = unit(unitId);
     if (!u || !u->alive() || move < 0 || move > 3 || fire < 0 || fire > 3) return;
