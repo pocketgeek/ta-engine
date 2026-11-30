@@ -48,6 +48,17 @@ uint8_t cart::generatorWorldOf(const std::string& world) {
     return ta::mapgen::Green;
 }
 
+void cart::newMapMetadata(ta::tnt::Scenario& metadata, const std::string& world, int wUnits, int hUnits) {
+    metadata.planet = world; metadata.sizeW = wUnits; metadata.sizeH = hUnits;
+    // The world's economy, which the editor has no field for: SurfaceMetal as the
+    // world's shipped maps set it (a Metal world's ground is its metal: at the .ota
+    // default of 3 its extractors make next to nothing) and a lava world's lavaworld=1,
+    // as a random map played by its id takes them (sim/matchsetup.cpp).
+    const uint8_t type = generatorWorldOf(world);
+    metadata.surfaceMetal = ta::mapgen::surfaceMetal(type);
+    metadata.lavaWorld = ta::mapgen::lavaWorld(type) ? 1 : 0;
+}
+
 cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested) {
     FreshMap out;
@@ -337,7 +348,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
         }
         mapName = "Untitled";
         noDocument=interactive && !newW && pendingOpen.empty();   // File > New map / Open map makes the first one
-        scenario.planet = newWorld; scenario.sizeW = fw; scenario.sizeH = fh;
+        cart::newMapMetadata(scenario, newWorld, fw, fh);
         scenario.missionName = mapName;
         scenario.generatorRecipe=fm.recipe;
         scenario.starts = std::move(fm.starts);

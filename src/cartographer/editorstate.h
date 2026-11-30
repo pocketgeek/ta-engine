@@ -110,6 +110,9 @@ struct FreshMap {
 // The random-map generator's world (ta::mapgen::MapType) for a world named as --world
 // or a map's planet names it.
 uint8_t generatorWorldOf(const std::string& world);
+// A new map's .ota header: its world (planet), size in Units, and the world's
+// SurfaceMetal and lavaworld.
+void newMapMetadata(ta::tnt::Scenario& metadata, const std::string& world, int wUnits, int hUnits);
 FreshMap buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested=nullptr);
 
