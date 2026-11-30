@@ -2,7 +2,7 @@
 
 // The Classic AI's build profile: retail's per-type preference byte and unit
 // limit, baked from the map's AI profile script (ai/<aiprofile>.txt). Behaviour
-// as reverse-engineered from the retail game (docs/classic-ai-plan.md §1.2):
+// as reverse-engineered from the retail game (docs/retail-ai.md):
 //
 //   * Every type starts at preference 100 and limit -1 (unlimited).
 //   * `weight <word> <w>`: pref = clamp(trunc(pref * w), 0, 100) for each type the
