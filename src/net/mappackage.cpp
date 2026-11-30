@@ -62,9 +62,9 @@ std::set<std::string> aiProfilePaths(const hpi::Vfs::Files& files, const std::st
     }
     return result;
 }
-// Follow feature burn/death chains as well as their sprites and palettes. A
-// feature file may define several names, so include dependencies of every
-// definition it brings into the room, not only the initially placed feature.
+// Follow feature burn/death chains as well as their sprites. A feature file may
+// define several names, so include dependencies of every definition it brings
+// into the room, not only the initially placed feature.
 std::set<std::string> featureResources(const tnt::Map& map, const hpi::Vfs& vfs, ta::StopToken stop = {}) {
     std::map<std::string, tdf::Node> definitions;
     size_t featureBytes=0;
@@ -100,9 +100,6 @@ std::set<std::string> featureResources(const tnt::Map& map, const hpi::Vfs& vfs,
             }
             auto file = def.valueOr("filename", "");
             if (!file.empty()) art("anims/" + file + ".gaf");
-            auto world = def.valueOr("world", "aramon");
-            art("palettes/" + world + "_features.pcx"); art("palettes/" + world + ".pcx");
-            art("palettes/aramon_features.pcx");
             for (const char* flame : {"seqnamefrontflame", "seqnamebackflame"}) {
                 auto name = def.valueOr(flame, "");
                 if (!name.empty()) for (const char* suffix : {"_4444.taf", "_1555.taf", ".taf", ".gaf"})
@@ -250,8 +247,7 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         if(stop.stop_requested())throw std::runtime_error("map validation cancelled");
         auto name = r.str(); const auto size = r.u32();
         const bool feature = name.starts_with("features/") && name.ends_with(".tdf");
-        const bool art = (name.starts_with("anims/") && (name.ends_with(".gaf") || name.ends_with(".taf"))) ||
-                         (name.starts_with("palettes/") && name.ends_with(".pcx"));
+        const bool art = name.starts_with("anims/") && (name.ends_with(".gaf") || name.ends_with(".taf"));
         const bool companion = companions.count(name) != 0;
         // The map's AI profile (aiProfilePaths); which name it may use is checked below.
         const bool ai = name.starts_with("ai/") && name.ends_with(".txt") && name.find('/', 3) == std::string::npos;
