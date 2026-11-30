@@ -3119,9 +3119,11 @@ private:
     // the status line): one value both sides.
     static constexpr float kCreateMargin = 16.0f;
     int genSlider_ = -1;
-    SDL_FRect genSliderRect_[5]{};   // HILLS, WATER, METAL, TREES, ROCKS
+    // The recipe sliders' bars, by ta::mapgen::Slider (genSlider_ is the one dragged): empty
+    // for a slider the world does not have or that is off (SHORELINE with no sea).
+    SDL_FRect genSliderRect_[ta::mapgen::kSliders]{};
     void applyGenParams();             // re-encode genParams_ -> the panel's RANDOM candidate (picker_.gen)
-    void setGenSlider(int i, float mx);  // drag a density slider from a panel-x
+    void setGenSlider(int i, float mx);  // drag a recipe slider from a panel-x
     SDL_FRect mapListRect_{};          // the list box (rows area) -- wheel target
     SDL_FRect mapThumbRect_{};         // the scrollbar thumb -- drag grab
     int mapVisRows_ = 0, mapTotalRows_ = 0;   // for clamping + thumb drag math
@@ -4786,7 +4788,8 @@ private:
     // WATCH on a live game, and the password window of a locked one; join! expects a
     // refusal), window:create[:<name>[:<password>]] and window:join:<game name>[:<password>]
     // (that window opened and filled in, nothing pressed: for a picture). In the room:
-    // ai:<slot>, map:<id> (map!:<id> expects a refusal), opt:<rule>=<value>, scenario:<0|1>,
+    // ai:<slot>, map:<id> (map!:<id> expects a refusal), panel:<id> (the CHANGE MAP panel
+    // opened on that map, nothing picked: for a picture), opt:<rule>=<value>, scenario:<0|1>,
     // watch, sit:<slot>, wait:humans=<n>, wait:ready=<n>, ready, leave, start (start!
     // expects a refusal). In either: showpass:<0|1> (the SHOW / HIDE of the room's password,
     // or of an open window's), shot:<png>, browser:<ms> (the game list for that long: it

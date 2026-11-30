@@ -206,8 +206,10 @@ int seatedHumans(const ta::net::RoomView& room) {
         float px = x, py = y;
         lbField(px, py, kBtnW, "MAP NAME (OPTIONAL)", genParams_.name, 5); py += 44;
         lbCycle(px, py, kBtnW, kRowH, std::string("TYPE:  ") + ta::mapgen::worldTitle(genParams_.mapType),
-              true, [this](int direction) { genParams_.mapType = uint8_t((genParams_.mapType + direction + ta::mapgen::kMapTypes) % ta::mapgen::kMapTypes);
-                             applyGenParams(); }); py += kRowH + kGap;
+              true, [this](int direction) {
+                  // The new world's own sea (Archipelago's is mostly water) unless the player set one.
+                  ta::mapgen::changeWorld(genParams_, uint8_t((genParams_.mapType + direction + ta::mapgen::kMapTypes) % ta::mapgen::kMapTypes));
+                  applyGenParams(); }); py += kRowH + kGap;
         char pl[32]; std::snprintf(pl, sizeof pl, "PLAYERS:  %d", int(genParams_.players));
         lbCycle(px, py, kBtnW, kRowH, pl, true, [this](int direction) {
             constexpr int kCounts = ta::mapgen::kMaxPlayers - 1;   // 2..kMaxPlayers
@@ -229,36 +231,43 @@ int seatedHumans(const ta::net::RoomView& room) {
         char hl[32]; std::snprintf(hl, sizeof hl, "HEIGHT:  %d", genParams_.heightCells / 32);
         lbCycle(px + kHalfW + kGap, py, kHalfW, kRowH, hl, true, [sizeCycle](int direction) { sizeCycle(true, direction); });
         py += kRowH + kGap * 2;   // a wider break between the pickers and the sliders
-        // The sliders, two to a row: HILLS (how much of the map is laid with the world's
-        // terrain sections) and WATER (sea laid with the world's coasts; a world whose
-        // coasts cannot join its land stays dry), METAL (deposits) and TREES, ROCKS and
-        // RE-ROLL SEED. Each level reads at the right end of its label
-        // line, where the bar ends.
-        const auto slider = [&](int index, const char* label, uint8_t val, float sx, float sy) {
+        // The sliders, two to a row: the ones the world has (ta::mapgen::worldHas), under
+        // its own names -- no sea on the Moon, LAVA on Lava, SCRAP on Metal, trees and
+        // rocks only where the world has them -- then RE-ROLL SEED. Each level reads at
+        // the right end of its label line, where the bar ends. SHORELINE and ISLANDS
+        // shape the sea: with none (WATER at 0) they are drawn dim and cannot be dragged.
+        const auto slider = [&](ta::mapgen::Slider which, float sx, float sy) {
+            const bool on = ta::mapgen::sliderActive(genParams_, which);
+            const uint8_t val = ta::mapgen::sliderValue(genParams_, which);
+            const char* label = ta::mapgen::sliderLabel(genParams_.mapType, which);
             const float bx = sx, by = sy + 16, bw = kHalfW, bh = 14;
-            genSliderRect_[index] = SDL_FRect{bx, by, bw, bh};
+            genSliderRect_[int(which)] = on ? SDL_FRect{bx, by, bw, bh} : SDL_FRect{};
             SDL_FRect bar{bx, by, bw, bh};
             SDL_SetRenderDrawColor(ren_, 30, 34, 46, 255); SDL_RenderFillRectF(ren_, &bar);
-            const float t = val / 255.0f;
-            SDL_FRect fill{bx, by, bw * t, bh};
-            SDL_SetRenderDrawColor(ren_, 70, 120, 90, 255); SDL_RenderFillRectF(ren_, &fill);
-            SDL_FRect handle{bx + bw * t - 3, by - 2, 6, bh + 4};
-            SDL_SetRenderDrawColor(ren_, 200, 220, 200, 255); SDL_RenderFillRectF(ren_, &handle);
-            SDL_SetRenderDrawColor(ren_, 70, 76, 96, 255); SDL_RenderDrawRectF(ren_, &bar);
-            const std::string level = val == 0 ? "NONE" : val < 86 ? "LOW" : val < 171 ? "MED" : "HIGH";
+            if (on) {
+                const float t = val / 255.0f;
+                SDL_FRect fill{bx, by, bw * t, bh};
+                SDL_SetRenderDrawColor(ren_, 70, 120, 90, 255); SDL_RenderFillRectF(ren_, &fill);
+                SDL_FRect handle{bx + bw * t - 3, by - 2, 6, bh + 4};
+                SDL_SetRenderDrawColor(ren_, 200, 220, 200, 255); SDL_RenderFillRectF(ren_, &handle);
+            }
+            SDL_SetRenderDrawColor(ren_, on ? 70 : 46, on ? 76 : 50, on ? 96 : 62, 255); SDL_RenderDrawRectF(ren_, &bar);
+            // Off: why, in place of the level (the sea's own name on this world).
+            const std::string level = on ? ta::mapgen::sliderLevel(which, val)
+                                         : std::string("NO ") + ta::mapgen::sliderLabel(genParams_.mapType, ta::mapgen::Slider::Water);
             const float levelW = blockWidth(level, 1.3f);
-            blockText(label, bx, sy + 2, ta::uiTextFitPx(label, 1.3f, bw - levelW - 8), {180, 185, 195, 255});
-            blockText(level, bx + bw - levelW, sy + 2, 1.3f, {160, 165, 180, 255});
+            blockText(label, bx, sy + 2, ta::uiTextFitPx(label, 1.3f, bw - levelW - 8),
+                      on ? SDL_Color{180, 185, 195, 255} : SDL_Color{100, 104, 116, 255});
+            blockText(level, bx + bw - levelW, sy + 2, 1.3f, on ? SDL_Color{160, 165, 180, 255} : SDL_Color{100, 104, 116, 255});
         };
         constexpr float kSliderRow = 38;
-        slider(0, "HILLS", genParams_.reliefDensity, px, py);
-        slider(1, "WATER", genParams_.waterDensity, px + kHalfW + kGap, py);
-        py += kSliderRow;
-        slider(2, "METAL", genParams_.metalDensity, px, py);
-        slider(3, "TREES", genParams_.treeDensity, px + kHalfW + kGap, py);
-        py += kSliderRow;
-        slider(4, "ROCKS", genParams_.rockDensity, px, py);
-        lbBtn(px + kHalfW + kGap, py + 8, kHalfW, kRowH, "RE-ROLL SEED", true, [this] {
+        int slot = 0;   // left, right, next row
+        for (const ta::mapgen::Slider which : ta::mapgen::kSliderOrder) {
+            if (!ta::mapgen::worldHas(genParams_.mapType, which)) { genSliderRect_[int(which)] = {}; continue; }
+            slider(which, px + float(slot % 2) * (kHalfW + kGap), py + float(slot / 2) * kSliderRow);
+            ++slot;
+        }
+        lbBtn(px + float(slot % 2) * (kHalfW + kGap), py + float(slot / 2) * kSliderRow + 8, kHalfW, kRowH, "RE-ROLL SEED", true, [this] {
             genParams_.seed = genParams_.seed * 6364136223846793005ULL + 1442695040888963407ULL;
             applyGenParams();
         });

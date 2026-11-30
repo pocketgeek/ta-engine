@@ -2164,6 +2164,16 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
                 if (answer.kind == A::Accepted && wantRefusal) return fail("the server accepted it");
                 done = answer.kind == A::Refused || room.mapsReady;
             }
+        } else if (step.verb == "panel") {
+            // panel:<id>: the CHANGE MAP panel opened on that map and left open, nothing
+            // picked (for a picture): a recipe on RANDOM MAP with its sliders, done once
+            // its preview is rolled.
+            if (!roomScriptActed_)
+                refused = act([&] {
+                    openMapPicker();
+                    if (roomActError_.empty()) pickerSelect(step.arg);
+                });
+            done = picker_.open && (!picker_.random || (mapPreviewFor_ == picker_.gen.path && !genPreviewPending_ && mapPreviewTex_));
         } else if (step.verb == "opt") {
             const size_t eq = step.arg.find('=');
             const std::string name = step.arg.substr(0, eq);

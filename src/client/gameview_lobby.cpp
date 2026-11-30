@@ -872,6 +872,9 @@ std::string defaultGameName(const std::string& player) {
     }
 
     void GameView::applyGenParams() {
+        // Whatever the panel was opened on (a version-10 recipe of an older build, say),
+        // what it makes is this build's recipe: one with the sliders it shows.
+        genParams_.formatVer = ta::mapgen::Params{}.formatVer;
         genParams_ = ta::mapgen::sanitize(genParams_);
         // The generator's target: the CHANGE MAP panel's RANDOM candidate.
         std::string& id = picker_.gen.id;
@@ -889,15 +892,11 @@ std::string defaultGameName(const std::string& player) {
     }
 
     void GameView::setGenSlider(int i, float mx) {
+        if (i < 0 || i >= ta::mapgen::kSliders) return;
         const SDL_FRect& r = genSliderRect_[i];
-        if (r.w <= 0) return;
+        if (r.w <= 0) return;   // not on this world, or off
         float t = std::clamp((mx - r.x) / r.w, 0.0f, 1.0f);
-        uint8_t v = uint8_t(t * 255.0f + 0.5f);
-        if (i == 0) genParams_.reliefDensity = v;        // HILLS
-        else if (i == 1) genParams_.waterDensity = v;    // WATER
-        else if (i == 2) genParams_.metalDensity = v;     // METAL
-        else if (i == 3) genParams_.treeDensity = v;     // TREES
-        else if (i == 4) genParams_.rockDensity = v;     // ROCKS
+        ta::mapgen::sliderValue(genParams_, ta::mapgen::Slider(i)) = uint8_t(t * 255.0f + 0.5f);
     }
 
     void GameView::scanModPacks() {
@@ -1221,12 +1220,18 @@ std::string defaultGameName(const std::string& player) {
     std::vector<std::vector<std::string>> GameView::genRecipeItems(const std::string& mapId) {
         if (!ta::mapgen::isGeneratedMapId(mapId)) return {};
         const auto gp = ta::mapgen::decodeMapId(mapId);
-        const auto level = [](uint8_t v) { return v == 0 ? "NONE" : v < 86 ? "LOW" : v < 171 ? "MED" : "HIGH"; };
-        return {{std::string("MAP TYPE: ") + ta::mapgen::worldTitle(gp.mapType),
-                "SIZE: " + std::to_string(gp.widthCells / 32) + " X " + std::to_string(gp.heightCells / 32),
-                "PLAYERS: " + std::to_string(gp.players),
-                std::string("HILLS: ") + level(gp.reliefDensity)},
-               {"MAP SEED: " + std::to_string(gp.seed)}};
+        std::vector<std::string> items{std::string("MAP TYPE: ") + ta::mapgen::worldTitle(gp.mapType),
+                                       "SIZE: " + std::to_string(gp.widthCells / 32) + " X " + std::to_string(gp.heightCells / 32),
+                                       "PLAYERS: " + std::to_string(gp.players)};
+        // The world's sliders under its own names, as the RANDOM MAP panel shows them; a
+        // version-10 recipe has no SHORELINE or ISLANDS, and neither shows without a sea.
+        for (const ta::mapgen::Slider s : ta::mapgen::kSliderOrder) {
+            const bool shape = s == ta::mapgen::Slider::Shoreline || s == ta::mapgen::Slider::Islands;
+            if (!ta::mapgen::sliderActive(gp, s) || (shape && gp.formatVer == 10)) continue;
+            items.push_back(std::string(ta::mapgen::sliderLabel(gp.mapType, s)) + ": " +
+                            ta::mapgen::sliderLevel(s, ta::mapgen::sliderValue(gp, s)));
+        }
+        return {items, {"MAP SEED: " + std::to_string(gp.seed)}};
     }
 
     std::vector<std::string> GameView::packItems(const std::vector<std::vector<std::string>>& groups, float px, float maxW) const {
