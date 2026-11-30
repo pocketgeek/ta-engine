@@ -893,8 +893,7 @@ struct MainMenu::Impl {
             case FailTo::CampaignPicker:
                 if (settings)
                     campaign_ = std::make_unique<CampaignScreen>(ren, vfs, *settings, 0,
-                        [this](const std::string& sound) { sfx_.play(sound); },
-                        ta::u8path(install));
+                        [this](const std::string& sound) { sfx_.play(sound); });
                 break;
             case FailTo::Notice: case FailTo::Exit: break;
         }
@@ -1716,7 +1715,7 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
     else if (only == Choice::Options && settings) d_->settingsMenu_ = true;
     else if (only == Choice::Campaign && settings)   // the campaign door's picker
         d_->campaign_ = std::make_unique<CampaignScreen>(d_->ren, d_->vfs, *settings, 0,
-            [this](const std::string& sound) { d_->sfx_.play(sound); }, ta::u8path(d_->install));
+            [this](const std::string& sound) { d_->sfx_.play(sound); });
 
     if (!shotPath.empty()) {
         d_->render(w, h);
@@ -1741,7 +1740,7 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
                 for (int i = 0; i < 6; ++i) tmp.campaignCompleted["arm campaign"].insert(i);
             if (tab == 1)
                 for (int i = 0; i < 3; ++i) tmp.campaignCompleted["core campaign"].insert(i);
-            CampaignScreen cs(d_->ren, d_->vfs, tmp, tab, {}, ta::u8path(d_->install));
+            CampaignScreen cs(d_->ren, d_->vfs, tmp, tab);
             cs.render(w, h);
         }
         // Debug: TA_SHOT_SERVER captures the CONNECT dropdown (2 = CUSTOM selected,
@@ -2239,8 +2238,7 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
                     // Open the campaign / mission picker in place; a picked mission
                     // returns Choice::Campaign (handled by the campaign_ router above).
                     d_->campaign_ = std::make_unique<CampaignScreen>(d_->ren, d_->vfs, *settings,0,
-                        [this](const std::string& sound){d_->sfx_.play(sound);},
-                        ta::u8path(d_->install));
+                        [this](const std::string& sound){d_->sfx_.play(sound);});
                 }
                 else if (c != Choice::None && c != Choice::Campaign) {
                     return c;
