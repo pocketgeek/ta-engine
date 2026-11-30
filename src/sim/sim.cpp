@@ -10712,6 +10712,16 @@ void World::refreshSearchRect(SearchGradePlane& plane,int x,int z,int w,int h) {
 // Derived state only: the cells and checksum equal the per-cell build's
 // (pathblock_test checks it, and TA_VERIFY_SEARCH_PLANE does on every
 // build in a Debug binary).
+//
+// It runs inside a tick, at the first path search of each (nav class,
+// footprint), and on a 2048x2048 map those one-thread passes over 4M cells
+// were the longest ticks of a game. Each whole-map pass is pure
+// per row -- a cell's grade reads only the map and the nav grid, a box
+// minimum's row pass only its own row and its column pass only finished rows,
+// the last pass writes its own cells and the checksum is an XOR of per-cell
+// words -- so they run in row bands on the SimPool, the checksum as per-band
+// partials XORed after the join (any order gives the same word). The bodies
+// are stamped between, serially and in unit order, as before.
 void World::buildSearchPlane(SearchGradePlane& plane) {
     const NavGrid& nav=*plane.nav;
     const int width=nav.width(),height=nav.height();
@@ -10724,16 +10734,37 @@ void World::buildSearchPlane(SearchGradePlane& plane) {
         return;
     }
     const bool hasMapCells=mapPlacementCells_.size()==size_t(hW_)*hH_ && !mapPlacementCells_.empty();
+    const size_t cells=size_t(width)*height;
+    SimPool& pool=simPool();
+    constexpr size_t kBand=64;   // rows a chunk
+    // A small map's passes stay on this thread: the whole build is then well under a millisecond.
+    const size_t minRows=cells>=size_t(1)<<17 ? 0 : std::numeric_limits<size_t>::max();
+    auto rowBands=[&](size_t rows,auto&& fn) { pool.forChunks(rows,kBand,minRows,std::forward<decltype(fn)>(fn)); };
+    // Scratch planes, written before they are read (each band is the first to
+    // touch its own rows): not zeroed first, which was a serial pass over each.
+    const std::unique_ptr<uint8_t[]> cellPlane(new uint8_t[cells]);
+    const std::unique_ptr<uint8_t[]> rowsPlane(new uint8_t[cells]);
+    const std::unique_ptr<uint8_t[]> footPlane(new uint8_t[cells]);
+    const std::unique_ptr<uint8_t[]> ringPlane(new uint8_t[cells]);
+    uint8_t* const cell=cellPlane.get();
+    uint8_t* const rows=rowsPlane.get();
+    uint8_t* const foot=footPlane.get();
+    uint8_t* const ring=ringPlane.get();
     // rawSearchGrade for one cell, without its rectangle bounds test: the
     // feature and terrain grades, then the body searchBodyRect keeps there.
-    std::vector<uint8_t> cell(size_t(width)*height);
-    for (int cz=0;cz<height;++cz) for (int cx=0;cx<width;++cx)
-        cell[size_t(cz)*width+cx]=uint8_t(searchCellGrade(nav,cx,cz,hasMapCells));
+    rowBands(size_t(height),[&](size_t,size_t z0,size_t z1,unsigned) {
+        for (size_t cz=z0;cz<z1;++cz) for (int cx=0;cx<width;++cx)
+            cell[cz*width+cx]=uint8_t(searchCellGrade(nav,cx,int(cz),hasMapCells));
+    });
     // searchBodyRect keeps the ground word's holder on a cell, else the last
-    // eligible unit in vector order: stamping in that order, overwriting all
-    // but a holder's value, leaves the same body's grade.
-    std::vector<uint8_t> body(cell.size(),0xff),held(groundOwner_.empty() ? 0 : cell.size(),0);
-    bool anyBody=false;
+    // eligible unit in vector order. The stamps are listed in that order and
+    // resolved on the cells they name alone (rows: the body's grade, foot: held
+    // by the ground word's holder -- both still unused scratch): a later stamp
+    // overwrites all but a holder's value, and the cell is lowered to what is
+    // left. Two map-sized planes and a pass over the whole map did the same.
+    struct Stamp { uint32_t index; uint8_t grade; bool holder; };
+    std::vector<Stamp> stamps;
+    const bool owners=!groundOwner_.empty();
     TA_PASS();
     for (const auto& u:units_) {
         if (!u.alive() || u.embarked() || !u.type || (u.type->canFly && u.flightGroundMode!=1)) continue;
@@ -10751,33 +10782,60 @@ void World::buildSearchPlane(SearchGradePlane& plane) {
             yardOpen=script!=unitScripts_.end() && script->second.yardOpen;
         }
         for (int cz=z0;cz<z1;++cz) for (int cx=x0;cx<x1;++cx) {
-            const uint8_t value=grade;
             if (yards) {
                 const char yard=type.yardMap.at(size_t(cz-uz)*type.footX+cx-ux);
                 if (retailYardOpen(yard) || ((yard=='c' || yard=='C') && yardOpen)) continue;
             }
             const size_t index=size_t(cz)*width+cx;
-            if (!held.empty()) {
-                if (held[index]) continue;
-                held[index]=groundOwner_[index]==u.id;
-            }
-            body[index]=value;
-            anyBody=true;
+            stamps.push_back({uint32_t(index),grade,owners && groundOwner_[index]==u.id});
         }
     }
-    if (anyBody) lowerBytes(cell.data(),body.data(),int(cell.size()));
-    std::vector<uint8_t> rows,foot,ring;
-    searchBoxMin(cell,width,height,footX,footZ,rows,foot);
-    searchBoxMin(cell,width,height,footX+2,footZ+2,rows,ring);
-    for (int cz=0;cz<height;++cz) for (int cx=0;cx<width;++cx) {
-        const int grade=boxMinFootprintGrade(cx,cz,footX,footZ,width,height,
-            [&] { return foot[size_t(cz)*width+cx]; },
-            [&] { return ring[size_t(cz-1)*width+cx-1]; },/*mapLoad=*/true);
-        if (!grade) continue;
-        const size_t index=size_t(cz)*width+cx;
-        plane.cells[index]=uint8_t(grade);
-        plane.checksum^=searchCellWord(index,uint8_t(grade));
+    for (const Stamp& stamp:stamps) { rows[stamp.index]=0xff;foot[stamp.index]=0; }
+    for (const Stamp& stamp:stamps) {
+        if (foot[stamp.index]) continue;
+        foot[stamp.index]=stamp.holder;
+        rows[stamp.index]=stamp.grade;
     }
+    for (const Stamp& stamp:stamps) cell[stamp.index]=std::min(cell[stamp.index],rows[stamp.index]);
+    // searchBoxMin in bands: out(x,z) = the minimum of cell over [x,x+w) x [z,z+h)
+    // where that box fits. Cells where it does not are left unwritten; they are
+    // never read (boxMinFootprintGrade asks only where the box lies in the map).
+    auto boxMin=[&](int w,int h,uint8_t* out) {
+        if (w>width || h>height) return;
+        const int span=width-w+1;
+        rowBands(size_t(height),[&](size_t,size_t z0,size_t z1,unsigned) {
+            for (size_t z=z0;z<z1;++z) {
+                const uint8_t* src=cell+z*width;
+                uint8_t* dst=rows+z*width;
+                std::copy_n(src,span,dst);
+                for (int i=1;i<w;++i) lowerBytes(dst,src+i,span);
+            }
+        });
+        rowBands(size_t(height-h+1),[&](size_t,size_t z0,size_t z1,unsigned) {
+            for (size_t z=z0;z<z1;++z) {
+                uint8_t* dst=out+z*width;
+                std::copy_n(rows+z*width,span,dst);
+                for (int j=1;j<h;++j) lowerBytes(dst,rows+(z+j)*width,span);
+            }
+        });
+    };
+    boxMin(footX,footZ,foot);
+    boxMin(footX+2,footZ+2,ring);
+    std::vector<uint64_t> checksums((size_t(height)+kBand-1)/kBand,0);
+    rowBands(size_t(height),[&](size_t band,size_t z0,size_t z1,unsigned) {
+        uint64_t checksum=0;
+        for (int cz=int(z0);cz<int(z1);++cz) for (int cx=0;cx<width;++cx) {
+            const int grade=boxMinFootprintGrade(cx,cz,footX,footZ,width,height,
+                [&] { return foot[size_t(cz)*width+cx]; },
+                [&] { return ring[size_t(cz-1)*width+cx-1]; },/*mapLoad=*/true);
+            if (!grade) continue;
+            const size_t index=size_t(cz)*width+cx;
+            plane.cells[index]=uint8_t(grade);
+            checksum^=searchCellWord(index,uint8_t(grade));
+        }
+        checksums[band]=checksum;
+    });
+    for (const uint64_t checksum:checksums) plane.checksum^=checksum;
 }
 
 bool World::searchGradeBuildMatchesReference() {
