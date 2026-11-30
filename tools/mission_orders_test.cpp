@@ -1,5 +1,5 @@
-// mission_orders_test -- the campaign order strings (InitialMission= and the god
-// script's SetMission) read the way retail's parser 0x513fb0 reads them.
+// mission_orders_test -- the campaign order strings (InitialMission=) read the
+// way the parser 0x513fb0 reads them.
 //
 // Each clause is cut at a comma and scanned on its own, so no clause reads into
 // the next; and the letters mean what they mean in retail:
@@ -16,13 +16,7 @@
 //   s / d     no owner change / a self-destruct queued in its place
 //   m/ma/p/u  the point X*16,Y*16 (16.16, X*65536 chopped first), no half cell
 //
-// And where units come into a mission, and the triggers that see them:
-//   [units]   XPos*16 with no half cell; a building snapped by 5085c0 so XPos is
-//             its centre cell; Angle the raw retail heading word (514b40)
-//   Create    the type's footprint corner at the cell, birth heading (4d35c0)
-//   SetTrigger  cells of the footprint origin, inclusive; circle max+min/4;
-//             once per unit per region; an armed slot is not re-armed (4d33a0)
-//   UnitCreated once per unit that enters play, with its owner byte (4d33a0)
+// And a placed unit's Angle: the heading word A*65536/360 (TotalA.exe 0x436c30).
 //
 // Synthetic types from a scratch TA data tree (FBIs, weapons/*.tdf, download/*.tdf
 // build menus), on a flat map; ctest mission_orders. With a retail install
@@ -218,29 +212,12 @@ static std::unique_ptr<sim::MissionScript> startMission(Fixture& f, World& w, st
         table.push_back({p.ident, p.type, p.id});
         if (p.orders && *p.orders) orders.push_back({p.id, p.orders});
     }
-    auto m = std::make_unique<sim::MissionScript>(std::vector<uint8_t>{}, header, f.reg, 0, "orders fixture");
+    auto m = std::make_unique<sim::MissionScript>(header, f.reg);
     m->setInitialOrders(std::move(orders));
     m->setPlacements(std::move(table));
     m->start(w);
     if (!keepSelectable) for (const auto& p : placed) dropMakeSelectable(w, p.id);
     return m;
-}
-
-// A god script whose Start runs `SetMission <orders>` on `unitId` (MAP_COMMAND 0, one argument).
-static std::vector<uint8_t> setMissionCob(int unitId, const std::string& orders) {
-    const std::string name = "SetMission " + orders;
-    const std::vector<uint32_t> code = {0x10021001, uint32_t(unitId), 0x10073000, 0, 1, 0x10024000,
-                                        0x10021001, 0, 0x10065000};
-    std::vector<uint8_t> cob(size_t(160 + name.size() + 1 + code.size() * 4));
-    auto put = [&](size_t offset, uint32_t value) { std::memcpy(cob.data() + offset, &value, 4); };
-    const size_t codeAt = 160 + ((name.size() + 4) & ~size_t(3));
-    cob.resize(codeAt + code.size() * 4);
-    put(0, 6); put(4, 1); put(12, uint32_t(code.size())); put(24, 52); put(28, 56);
-    put(36, uint32_t(codeAt)); put(44, 60); put(48, 1); put(52, 0); put(56, 72); put(60, 80);
-    std::memcpy(cob.data() + 72, "Start", 6);
-    std::memcpy(cob.data() + 80, name.c_str(), name.size() + 1);
-    for (size_t i = 0; i < code.size(); ++i) put(codeAt + i * 4, code[i]);
-    return cob;
 }
 
 // ---- 1. clauses end at commas -------------------------------------------------
@@ -909,30 +886,9 @@ static void holds(Fixture& f) {
           std::to_string(s->orders.size()) + " order(s), " + std::to_string(legs) + " attack leg(s)");
 }
 
-// ---- 11. SetMission ---------------------------------------------------------------------------
-
-static void setMission(Fixture& f) {
-    std::printf("SetMission:\n");
-    auto w = makeWorld();
-    const int unit = w->spawn(f.t("soldier"), cell(20), cell(20), 0.0f, 0);
-    w->spawn(f.t("soldier"), cell(24), cell(20), 0.0f, 0);
-    w->orderWait(unit, 100, false);
-    sim::MissionScript m(setMissionCob(unit, "a target, wa bait"), tdf::Node{}, f.reg, 0, "setmission fixture");
-    m.start(*w);
-    m.step(*w, 1.0f / 30.0f);
-    const Unit* u = w->unit(unit);
-    check(u->orders.size() == 3 && u->orders[0].wait > 0 && isKind(*w, u->orders[1], ScriptedOrder::Kind::AttackType),
-          "it queues behind what the unit has; its NAMEs resolve to nothing",
-          std::to_string(u->orders.size()) + " order(s)");
-    // It parses through 513fb0 as an InitialMission does (4d37f6): the attack
-    // pushed, so the unit is not selectable and MakeSelectable follows.
-    check(!u->selectable && u->orders.size() == 3 && isKind(*w, u->orders[2], ScriptedOrder::Kind::MakeSelectable),
-          "and its pushed order clears the selectable bit, MakeSelectable behind it");
-}
-
-// ---- 12. a long mission does not run out of order slots -----------------------------------------
-// Order::scripted is a 16-bit index; takx24's script hands out ~250 a minute, so
-// the table would fill in about four hours and every later order would be lost.
+// ---- 11. a long mission does not run out of order slots -----------------------------------------
+// Order::scripted is a 16-bit index: a table that never compacted would fill and
+// every later order would be lost.
 
 static void tableCompacts(Fixture& f) {
     std::printf("a long mission keeps getting its orders:\n");
@@ -951,49 +907,11 @@ static void tableCompacts(Fixture& f) {
           "and the 70000th order still arrives", std::to_string(b->orders.size()) + " order(s)");
 }
 
-// ---- 13. where placed and created units stand ------------------------------------------------------
-// Emulated values (tools/re/check_mission_regions.py): retail 514b40 / 5085c0 for
-// an .ota record, 4d35c0 for Create.
+// ---- 12. a placed unit's Angle ---------------------------------------------------------------------
 
-static sim::UnitType sized(int fx, int fz, int bmcode) {
-    sim::UnitType t;
-    t.footX = fx; t.footZ = fz; t.buildMovementCode = uint8_t(bmcode);
-    return t;
-}
-
-static void placement() {
-    std::printf("placed and created units:\n");
-    auto px = [](int fx, int fz, int bm, int x, int z) {
-        const auto p = sim::MissionScript::placedPoint(sized(fx, fz, bm), x, z);
-        return std::to_string(p.x.v / 65536.0) + "," + std::to_string(p.z.v / 65536.0);
-    };
-    auto placedAt = [](int fx, int fz, int bm, int x, int z, int ex, int ez) {
-        const auto p = sim::MissionScript::placedPoint(sized(fx, fz, bm), x, z);
-        return p.x == Fixed::fromInt(ex) && p.z == Fixed::fromInt(ez);
-    };
-    check(placedAt(2, 2, 0, 10, 10, 160, 160), "a 2x2 building at XPos 10 stands at 160 (it was 168)", px(2, 2, 0, 10, 10));
-    check(placedAt(3, 3, 0, 10, 10, 168, 168), "a 3x3 building at XPos 10 at 168", px(3, 3, 0, 10, 10));
-    check(placedAt(4, 4, 0, 1, 1, 16, 16), "a 4x4 building at XPos 1 at 16", px(4, 4, 0, 1, 1));
-    check(placedAt(5, 5, 0, 0, 0, 8, 8), "a 5x5 building at XPos 0 at 8", px(5, 5, 0, 0, 0));
-    check(placedAt(1, 4, 0, 3, 20, 56, 320), "a 1x4 building at ZPos 20 at 320", px(1, 4, 0, 3, 20));
-    check(placedAt(2, 3, 2, 10, 10, 160, 168), "a bmcode 2 is a building too", px(2, 3, 2, 10, 10));
-    bool mobiles = true;
-    for (int n = 1; n <= 5; ++n) for (int x : {0, 1, 7, 10, 20}) mobiles = mobiles && placedAt(n, n, 1, x, x, x * 16, x * 16);
-    check(mobiles, "a mobile (bmcode 1) of any size stands at XPos*16 (it was +8)");
-    check(sim::MissionScript::placedHeading(180) == 0x8000 && sim::MissionScript::placedHeading(0) == 0 &&
-          sim::MissionScript::placedHeading(359) == 0xff49 && sim::MissionScript::placedHeading(90) == 0x4000 &&
-          sim::MissionScript::placedHeading(-90) == 0xc000,
-          "Angle is the raw heading word (A<<16)/360: 180 -> 0x8000, 359 -> 0xff49");
-    check(sim::retailHeadingToPort(sim::MissionScript::placedHeading(180)).v == 0,
-          "so Angle 180 faces the way an unturned unit does (it faced the other way)");
-    auto createdAt = [](int fx, int fz, int bm, int x, int z, int ex, int ez) {
-        const auto p = sim::MissionScript::createPoint(sized(fx, fz, bm), x, z);
-        return p.x == Fixed::fromInt(ex) && p.z == Fixed::fromInt(ez);
-    };
-    check(createdAt(2, 2, 1, 10, 20, 176, 336), "Create puts a 2x2 mobile's corner at 10,20: 176,336 (it was 168,328)");
-    check(createdAt(5, 1, 0, 0, 0, 40, 8), "and a 5x1 building's at 0,0: 40,8");
-    check(createdAt(2, 2, 0, 3, -1, 64, 0), "a building's too, a negative cell included");
-}
+// The heading word setupMission gives a placed unit: Angle degrees * 65536 / 360,
+// chopped (TotalA.exe 0x436c30).
+static uint16_t angleWord(int angle) { return uint16_t(int32_t(angle * 65536.0 / 360.0)); }
 
 // A placed unit's Angle against the headings World gives its own units: 511990's
 // birth heading 0x8000 is Angle 180, and the ground kernel 4d9ad0 turns a unit
@@ -1001,13 +919,15 @@ static void placement() {
 // E (tools/re/check_mission_facing.py).
 static void facings(Fixture& f) {
     std::printf("Angle against the birth heading and the walking ones:\n");
-    using sim::MissionScript;
     using sim::retailHeadingToPort;
+    check(angleWord(180) == 0x8000 && angleWord(0) == 0 && angleWord(359) == 0xff49 && angleWord(90) == 0x4000 &&
+          angleWord(-90) == 0xc000,
+          "Angle is the raw heading word A*65536/360: 180 -> 0x8000, 359 -> 0xff49");
     auto hex = [](uint16_t v) { char s[8]; std::snprintf(s, sizeof s, "%#06x", v); return std::string(s); };
     {
         auto w = makeWorld();
         const Unit* u = w->unit(w->spawn(f.t("soldier"), cell(20), cell(20), std::nullopt, 0));
-        check(u->heading == retailHeadingToPort(MissionScript::placedHeading(180)),
+        check(u->heading == retailHeadingToPort(angleWord(180)),
               "a freshly built unit faces as Angle 180 does", hex(sim::portHeadingToRetail(u->heading)));
     }
     // Placed with the Angle as matchsetup places it (514d02's word over the birth
@@ -1017,14 +937,14 @@ static void facings(Fixture& f) {
     for (const auto& [angle, dx, name] : {std::tuple{270, 1, "east"}, std::tuple{90, -1, "west"}}) {
         auto w = makeWorld();
         const int id = w->spawn(f.t("soldier"), cell(64), 1040.0f, std::nullopt, 0);
-        w->unit(id)->heading = retailHeadingToPort(MissionScript::placedHeading(angle));
+        w->unit(id)->heading = retailHeadingToPort(angleWord(angle));
         w->unit(id)->tickStartHeadingBam = uint16_t(w->unit(id)->heading.v);
         w->order(id, cell(float(64 + dx * 40)), 1040.0f, false);
         tickN(*w, 60);
         const Unit* u = w->unit(id);
         const bool along = (dx > 0 ? u->x > Fixed::fromFloat(cell(66)) : u->x < Fixed::fromFloat(cell(62))) &&
                            u->z == Fixed::fromInt(1040);
-        check(along && u->speed > Fixed() && u->heading == retailHeadingToPort(MissionScript::placedHeading(angle)),
+        check(along && u->speed > Fixed() && u->heading == retailHeadingToPort(angleWord(angle)),
               std::string("a unit placed at Angle ") + std::to_string(angle) + " walks due " + name +
               " without turning", hex(sim::portHeadingToRetail(u->heading)) + " at " +
               std::to_string(u->x.toFloat()) + "," + std::to_string(u->z.toFloat()));
@@ -1033,209 +953,11 @@ static void facings(Fixture& f) {
     {
         auto w = makeWorld();
         const int id = w->spawn(f.t("soldier"), cell(64), 1040.0f, std::nullopt, 0);
-        w->unit(id)->heading = retailHeadingToPort(MissionScript::placedHeading(90));
+        w->unit(id)->heading = retailHeadingToPort(angleWord(90));
         w->order(id, cell(104), 1040.0f, false);
         tickN(*w, 60);
         check(w->unit(id)->z != Fixed::fromInt(1040), "(a unit facing west sent east turns, off the line)");
     }
-}
-
-// ---- 14. trigger regions and UnitCreated -----------------------------------------------------------
-
-// A cob from scripts and a name table (MAP_COMMAND indexes the names).
-static std::vector<uint8_t> buildCob(const std::vector<std::pair<std::string, std::vector<uint32_t>>>& scripts,
-                                     const std::vector<std::string>& names) {
-    const size_t n = scripts.size(), m = names.size();
-    const size_t entries = 52, scriptNames = entries + n * 4, nameTable = scriptNames + n * 4;
-    // Header + both tables sized up front: growing a 52-byte vector here made GCC 16's
-    // -O2 -Warray-bounds misread resize()'s default-append as a write past the old buffer.
-    std::vector<uint8_t> cob(nameTable + m * 4);
-    auto put = [&](size_t offset, uint32_t value) {
-        if (cob.size() < offset + 4) cob.resize(offset + 4);
-        std::memcpy(cob.data() + offset, &value, 4);
-    };
-    auto text = [&](const std::string& str) {
-        const size_t at = cob.size();
-        cob.resize(at + ((str.size() + 4) & ~size_t(3)));
-        std::memcpy(cob.data() + at, str.c_str(), str.size() + 1);
-        return uint32_t(at);
-    };
-    std::vector<uint32_t> code;
-    for (size_t i = 0; i < n; ++i) {
-        put(entries + i * 4, uint32_t(code.size()));
-        code.insert(code.end(), scripts[i].second.begin(), scripts[i].second.end());
-        put(scriptNames + i * 4, text(scripts[i].first));
-    }
-    for (size_t i = 0; i < m; ++i) put(nameTable + i * 4, text(names[i]));
-    const size_t codeAt = cob.size();
-    for (size_t i = 0; i < code.size(); ++i) put(codeAt + i * 4, code[i]);
-    put(0, 6); put(4, uint32_t(n)); put(12, uint32_t(code.size())); put(24, uint32_t(entries));
-    put(28, uint32_t(scriptNames)); put(36, uint32_t(codeAt)); put(44, uint32_t(nameTable)); put(48, uint32_t(m));
-    return cob;
-}
-
-// TriggerHit(region, unit, owner) counts into "hits" and keeps the last call;
-// UnitCreated(unit, owner) counts into "created" and sums the owners.
-static std::vector<uint8_t> recorderCob() {
-    enum : uint32_t { Const = 0x10021001, Local = 0x10021002, Pop = 0x10024000, Add = 0x10031000,
-                      Map = 0x10073000, Return = 0x10065000 };
-    const std::vector<std::string> names = {"ReadValue hits", "WriteValue hits", "WriteValue region",
-        "WriteValue unit", "WriteValue owner", "ReadValue created", "WriteValue created",
-        "ReadValue owners", "WriteValue owners", "ReadValue destroyed", "WriteValue destroyed",
-        "WriteValue dunit"};
-    const std::vector<uint32_t> hit = {Map, 0, 0, Const, 1, Add, Map, 1, 1, Pop,
-        Local, 0, Map, 2, 1, Pop, Local, 1, Map, 3, 1, Pop, Local, 2, Map, 4, 1, Pop, Const, 0, Return};
-    const std::vector<uint32_t> created = {Map, 5, 0, Const, 1, Add, Map, 6, 1, Pop,
-        Map, 7, 0, Local, 1, Add, Map, 8, 1, Pop, Const, 0, Return};
-    const std::vector<uint32_t> destroyed = {Map, 9, 0, Const, 1, Add, Map, 10, 1, Pop,
-        Local, 0, Map, 11, 1, Pop, Const, 0, Return};
-    return buildCob({{"TriggerHit", hit}, {"UnitCreated", created}, {"UnitDestroyed", destroyed}}, names);
-}
-
-static void creates(Fixture& f) {
-    std::printf("Create:\n");
-    auto w = makeWorld();
-    sim::MissionScript m(std::vector<uint8_t>{}, tdf::Node{}, f.reg, 0, "create fixture");
-    m.start(*w);
-    const int id = m.command(*w, "Create soldier", {1, 10, 20});
-    const Unit* u = w->unit(id);
-    check(u && u->x == Fixed::fromInt(176) && u->z == Fixed::fromInt(336) && u->player == 1,
-          "Create soldier 1 10 20 puts the 2x2's corner at cell 10,20 (it was its centre)",
-          u ? std::to_string(u->x.toFloat()) + "," + std::to_string(u->z.toFloat()) : "none");
-    const int keep = m.command(*w, "Create keep", {0, 3, 4});
-    check(w->unit(keep) && w->unit(keep)->x == Fixed::fromInt(80) && w->unit(keep)->z == Fixed::fromInt(96),
-          "and a 4x4 keep's at 3,4: 80,96");
-    const size_t before = w->units().size();
-    check(m.command(*w, "Create soldier", {0, 1, 2, 3}) == 0 && m.command(*w, "Create soldier", {5}) == 0 &&
-          w->units().size() == before, "4 args or 1 make nothing");
-}
-
-
-static void regions(Fixture& f) {
-    std::printf("trigger regions and UnitCreated:\n");
-    using sim::retailTriggerRect;
-    using sim::retailTriggerCircle;
-    check(retailTriggerRect(10, 20, 10, 20, 12, 22) && retailTriggerRect(12, 22, 10, 20, 12, 22),
-          "a rectangle holds both corner cells");
-    check(!retailTriggerRect(9, 20, 10, 20, 12, 22) && !retailTriggerRect(13, 22, 10, 20, 12, 22) &&
-          !retailTriggerRect(11, 23, 10, 20, 12, 22) && !retailTriggerRect(11, 19, 10, 20, 12, 22),
-          "and nothing outside them");
-    check(!retailTriggerRect(11, 21, 12, 22, 10, 20), "an inverted rectangle never hits");
-    check(retailTriggerCircle(34, 30, 30, 30, 4) && retailTriggerCircle(26, 27, 30, 30, 4) &&
-          retailTriggerCircle(30, 26, 30, 30, 4) && !retailTriggerCircle(35, 30, 30, 30, 4) &&
-          retailTriggerCircle(33, 33, 30, 30, 4) && retailTriggerCircle(34, 31, 30, 30, 4),
-          "a circle measures max + min/4 cells: 3,3 and 4,1 are in at r 4 (not by Euclid)");
-
-    auto w = makeWorld();
-    // A 2x2 unit's footprint-origin cell o is at pixel o*16+16.
-    auto at = [](int cell) { return float(cell * 16 + 16); };
-    const int a = w->spawn(f.t("soldier"), at(11), at(21), 0.0f, 0);
-    const int b = w->spawn(f.t("soldier"), at(50), at(50), 0.0f, 1);
-    const int c = w->spawn(f.t("soldier"), at(26), at(27), 0.0f, 1);
-    // .ota Player1 is slot 1 and Player2 slot 0, so slot 0's owner byte is 1.
-    sim::MissionScript m(recorderCob(), tdf::Node{}, f.reg, 0, "regions fixture", {-1, 1, 0});
-    m.start(*w);
-    check(m.command(*w, "SetTrigger", {3, 10, 20, 12, 22}) == 3, "SetTrigger returns the region");
-    check(m.command(*w, "SetTrigger", {5, 30, 30, 4}) == 5, "4 args make a circle");
-    auto step = [&](int n = 2) { for (int i = 0; i < n; ++i) m.step(*w, 1.0f / 30.0f); };
-    step();
-    check(m.value("created") == 3 && m.value("owners") == 1 + 0 + 0,
-          "UnitCreated once for each unit there, with its owner byte (it never came for them)",
-          std::to_string(m.value("created")) + " created, owners " + std::to_string(m.value("owners")));
-    check(m.value("hits") == 2, "a unit on the rectangle's corner cell and one in the circle fire",
-          std::to_string(m.value("hits")) + " hits");
-    step(4);
-    check(m.value("hits") == 2 && m.value("created") == 3, "a unit still inside does not fire again");
-    w->unit(a)->x = Fixed::fromFloat(at(40)); step();
-    w->unit(a)->x = Fixed::fromFloat(at(11)); step();
-    check(m.value("hits") == 2, "nor one that left and came back (it did)");
-    check(m.command(*w, "SetTrigger", {3, 0, 0, 100, 100}) == 0, "an armed region is not set again");
-    step();
-    check(m.value("hits") == 2, "so the unit at 50,50 is not in it", std::to_string(m.value("hits")) + " hits");
-    m.command(*w, "RemoveTrigger", {3});
-    m.command(*w, "SetTrigger", {3, 10, 20, 12, 22});
-    step();
-    check(m.value("hits") == 3 && m.value("unit") == a && m.value("region") == 3 && m.value("owner") == 1,
-          "RemoveTrigger and arming again fires it once more, with the owner byte",
-          std::to_string(m.value("hits")) + " hits, owner " + std::to_string(m.value("owner")));
-    const int d = w->spawn(f.t("soldier"), at(11), at(20), 0.0f, 0);
-    w->unit(d)->underConstruction = true;
-    step();
-    check(m.value("created") == 3 && m.value("hits") == 3, "a unit under construction is not seen");
-    w->unit(d)->underConstruction = false;
-    step();
-    check(m.value("created") == 4 && m.value("hits") == 4, "and is once it is finished");
-    w->unit(b)->hp = Fixed();
-    m.command(*w, "SetTrigger", {6, 45, 45, 55, 55});
-    step();
-    check(m.value("hits") == 4, "a dying unit is not seen");
-    int armed = 0;
-    for (int id = 0; id < 16; ++id) armed += m.command(*w, "SetTrigger", {id, 0, 0, 1, 1}) == id ? 1 : 0;
-    check(armed == 13 && m.command(*w, "SetTrigger", {16, 0, 0, 1, 1}) == 0,
-          "16 regions at most (3, 5 and 6 were armed)", std::to_string(armed) + " more armed");
-    (void)c;
-
-    // 51d3e0 checks owner 0's units before owner 1's, whatever the spawn
-    // order: slot 0 (owner byte 1) spawns first here, so its hit runs last.
-    auto v = makeWorld();
-    const int first = v->spawn(f.t("soldier"), at(11), at(21), 0.0f, 0);
-    const int second = v->spawn(f.t("soldier"), at(12), at(21), 0.0f, 1);
-    sim::MissionScript order(recorderCob(), tdf::Node{}, f.reg, 0, "order fixture", {-1, 1, 0});
-    order.start(*v);
-    order.command(*v, "SetTrigger", {3, 10, 20, 12, 22});
-    for (int i = 0; i < 2; ++i) order.step(*v, 1.0f / 30.0f);
-    check(order.value("hits") == 2 && order.value("unit") == first && order.value("owner") == 1,
-          "the sweep goes owner by owner: owner 0's hit runs before owner 1's (it went in spawn order)",
-          std::to_string(order.value("hits")) + " hits, last unit " + std::to_string(order.value("unit")) +
-          " (owner-1 unit " + std::to_string(first) + ", owner-0 unit " + std::to_string(second) + ")");
-
-    // A unit aboard a transport counts: 4dad30 commits the carrier's attach point
-    // as its position and 51b3b0 its footprint-origin cell from its OWN footprint,
-    // and 4d33a0 tests nothing about being carried (E,
-    // tools/re/check_mission_cargo_regions.py). The 3x3 wagon at 184,344 has
-    // origin cell 10,20; the 2x2 soldier aboard it 11,21.
-    auto ride = makeWorld();
-    const int wagon = ride->spawn(f.t("wagon"), 184, 600, 0.0f, 0);
-    const int rider = ride->spawn(f.t("soldier"), at(60), at(60), 0.0f, 0);
-    sim::MissionScript cargo(recorderCob(), tdf::Node{}, f.reg, 0, "cargo fixture", {-1, 1, 0});
-    cargo.start(*ride);
-    cargo.command(*ride, "SetTrigger", {3, 11, 21, 11, 21});
-    check(ride->embarkInto(rider, wagon), "the soldier boards the wagon");
-    for (int i = 0; i < 2; ++i) cargo.step(*ride, 1.0f / 30.0f);
-    check(cargo.value("hits") == 0, "aboard, away from the region, it does not fire");
-    ride->unit(wagon)->z = Fixed::fromInt(344);
-    tickN(*ride, 1);
-    for (int i = 0; i < 2; ++i) cargo.step(*ride, 1.0f / 30.0f);
-    check(cargo.value("hits") == 1 && cargo.value("unit") == rider && ride->unit(rider)->embarked(),
-          "carried into it, the passenger fires at its own cell under the carrier (ours skipped it)",
-          std::to_string(cargo.value("hits")) + " hits, last unit " + std::to_string(cargo.value("unit")));
-
-    // A change of owner (514da0) makes a new object, whose trigger latch +0xd4
-    // starts at 0 (511990, E: tools/re/check_change_owner.py): the sweep fires
-    // UnitCreated with the new owner byte and the region it stands in again.
-    // The old object retires with kind 6, which starts UnitDestroyed for it.
-    auto turn = makeWorld();
-    const int convert = turn->spawn(f.t("soldier"), at(11), at(21), 0.0f, 0);
-    turn->spawn(f.t("soldier"), at(60), at(60), 0.0f, 1);
-    auto owned = std::make_unique<sim::MissionScript>(recorderCob(), tdf::Node{}, f.reg, 0, "owner fixture",
-                                                      std::vector<int>{-1, 1, 0});
-    sim::MissionScript& mission = *owned;
-    turn->setMission(std::move(owned));
-    mission.command(*turn, "SetTrigger", {3, 10, 20, 12, 22});
-    tickN(*turn, 2);
-    check(mission.value("created") == 2 && mission.value("hits") == 1 && mission.value("owners") == 1,
-          "before the change: each unit created once, the soldier in the region hit once",
-          std::to_string(mission.value("created")) + " created, " + std::to_string(mission.value("hits")) + " hits");
-    mission.command(*turn, "Capture", {convert, 1});
-    tickN(*turn, 2);
-    check(turn->unit(convert)->player == 1 && mission.value("created") == 3 && mission.value("owners") == 1 &&
-          mission.value("hits") == 2 && mission.value("owner") == 0 && mission.value("unit") == convert,
-          "the captured soldier is created again for its new owner (byte 0) and its region fires again",
-          std::to_string(mission.value("created")) + " created, " + std::to_string(mission.value("hits")) +
-          " hits, owner " + std::to_string(mission.value("owner")));
-    check(mission.value("destroyed") == 1 && mission.value("dunit") == convert,
-          "and the old object's retirement starts UnitDestroyed",
-          std::to_string(mission.value("destroyed")) + " destroyed");
 }
 
 // ---- shipped missions -----------------------------------------------------------------------------
@@ -1358,36 +1080,6 @@ int main(int argc, char** argv) {
             std::printf("%d\n", Fixed::fromFloat(sim::MissionScript::orderPoint(std::strtof(text, nullptr), scale)).v);
         return 0;
     }
-    if (argc == 2 && std::string(argv[1]) == "--regions") {
-        // tools/re/check_mission_regions.py: one query per line, one answer each.
-        //   place FX FZ BMCODE X Z -> placedPoint raw x z     angle A -> placedHeading
-        //   create FX FZ X Z -> createPoint raw x z           origin P FX -> footprintOrigin(raw P)
-        //   rect X1 Z1 X2 Z2 OX OZ / circle CX CZ R OX OZ -> 1 hit, 0 miss
-        char verb[16];
-        while (std::scanf("%15s", verb) == 1) {
-            const std::string v = verb;
-            int n[6] = {};
-            if (v == "place" && std::scanf("%d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4]) == 5) {
-                const auto at = sim::MissionScript::placedPoint(sized(n[0], n[1], n[2]), n[3], n[4]);
-                std::printf("%d %d\n", at.x.v, at.z.v);
-            } else if (v == "create" && std::scanf("%d %d %d %d", &n[0], &n[1], &n[2], &n[3]) == 4) {
-                const auto at = sim::MissionScript::createPoint(sized(n[0], n[1], 0), n[2], n[3]);
-                std::printf("%d %d\n", at.x.v, at.z.v);
-            } else if (v == "angle" && std::scanf("%d", &n[0]) == 1) {
-                std::printf("%d\n", sim::MissionScript::placedHeading(n[0]));
-            } else if (v == "origin" && std::scanf("%d %d", &n[0], &n[1]) == 2) {
-                std::printf("%d\n", sim::footprintOrigin(Fixed::raw(n[0]), n[1]));
-            } else if (v == "rect" && std::scanf("%d %d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4], &n[5]) == 6) {
-                std::printf("%d\n", sim::retailTriggerRect(n[4], n[5], n[0], n[1], n[2], n[3]) ? 1 : 0);
-            } else if (v == "circle" && std::scanf("%d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4]) == 5) {
-                std::printf("%d\n", sim::retailTriggerCircle(n[3], n[4], n[0], n[1], n[2]) ? 1 : 0);
-            } else {
-                std::printf("bad query %s\n", verb);
-                return 2;
-            }
-        }
-        return 0;
-    }
     if (argc == 2 && std::string(argv[1]) == "--selectable") {
         // tools/re/check_mission_selectable.py: the port's side of its table.
         Fixture f;
@@ -1420,12 +1112,8 @@ int main(int argc, char** argv) {
         selectAndDestruct(f);
         selectable(f);
         holds(f);
-        setMission(f);
         tableCompacts(f);
-        placement();
         facings(f);
-        creates(f);
-        regions(f);
     }
     std::printf(g_fail ? "mission_orders_test: %d FAILED\n" : "mission_orders_test: all passed\n", g_fail);
     return g_fail ? 1 : 0;

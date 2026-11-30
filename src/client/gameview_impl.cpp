@@ -1029,7 +1029,7 @@
         // at least two teams have fielded units (staged demos may field one).
         const int previousOutcome = outcome_.load();
         if (outcome_ == 0 && !missionStem_.empty()) {
-            // Campaign mission: the in-sim god script + the .ota victory/defeat
+            // Campaign mission: the in-sim mission runner's .ota victory/defeat
             // conditions decide the result (last-team-standing doesn't apply -- the
             // objective may be an escort, a timer, a kill-target, etc.).
             outcome_ = world_.missionOutcome();

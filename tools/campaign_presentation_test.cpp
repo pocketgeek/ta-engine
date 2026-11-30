@@ -2,7 +2,6 @@
 #include "hpi/hpi.h"
 #include "sim/sim.h"
 #include "sim/mission.h"
-#include <cstring>
 #include "sim/matchsetup.h"
 #include <cstdio>
 #include <stdexcept>
@@ -31,23 +30,15 @@ int main(int argc,char** argv) {
             world.tick(1.f/30.f);
             check(world.player(0).kills==(sameOwner || unfinished?0:1),"a kill must count only once per death");
         }
-        for(uint32_t slot:{0u,1u}) {
-            // Real mission VM: SET40(GET40(slot)); native GET uses raw zero-based slot.
-            const std::vector<uint32_t> code={0x10021001,40,0x10021001,40,
-                0x10021001,slot,0x10021001,0,0x10021001,0,0x10021001,0,
-                0x10043000,0x10082000,0x10021001,0,0x10065000};
-            std::vector<uint8_t> cob(256);
-            auto put=[&](size_t pos,uint32_t v){std::memcpy(cob.data()+pos,&v,4);};
-            put(0,6);put(4,1);put(12,uint32_t(code.size()));put(24,52);put(28,56);
-            put(36,128);put(44,60);put(52,0);put(56,72);
-            std::memcpy(cob.data()+72,"Start",6);
-            for(size_t i=0;i<code.size();++i)put(128+i*4,code[i]);
+        {
+            // A score set outside the kill accounting (World::setScriptScore) is
+            // authoritative: hashed, and no kill points accrue on top of it.
+            // Scores are hashed in a campaign mission only.
             TypeRegistry registry;ta::tdf::Node header;World world;
             world.player(0).score=2500;world.player(1).score=-17;
-            world.setMission(std::make_unique<MissionScript>(cob,header,registry,0,"score fixture"));
-            world.mission()->step(world,1.f/30);
-            check(world.player(0).score==(slot==0?2500:-17),"mission GET40 must read selected score, not elapsed time");
-            check(world.scoreAutomaticDisabled(),"mission SET40 must disable automatic accrual");
+            world.setMission(std::make_unique<MissionScript>(header,registry));
+            world.setScriptScore(2500);
+            check(world.scoreAutomaticDisabled(),"a set score must disable automatic accrual");
             auto hash=world.stateHash();++world.player(1).score;
             check(world.stateHash()!=hash,"campaign score must be authoritative hash input");
             UnitType type;type.maxHp=100;
@@ -57,7 +48,7 @@ int main(int argc,char** argv) {
             check(world.stateHash()!=hash,"campaign future score attribution must be hashed");
             world.unit(victim)->lastHitPlayer=0;
             world.tick(1.f/30);
-            check(world.player(0).score==(slot==0?2500:-17),"SET40 must prevent subsequent kill points");
+            check(world.player(0).score==2500,"a set score must prevent subsequent kill points");
             world.resetForReplay();check(!world.scoreAutomaticDisabled(),"replay reset must restore automatic scoring");
         }
         if(argc<2) {std::puts("PASS: native score accumulation and one-shot death accounting");return 0;}

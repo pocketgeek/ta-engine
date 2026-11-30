@@ -5,7 +5,6 @@
 // gates (0x4071b0..0x4071d8).
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
-#include "sim/mission.h"
 #include "sim/sim.h"
 #include <algorithm>
 #include <cstdio>
@@ -222,19 +221,6 @@ int main(int argc,char** argv) try {
         check(blast(false,true,false)>0,"a death blast in water did nothing on an ordinary map");
         check(blast(true,false,false)>0,"a death blast on land did nothing on a nosealeveltrigger map");
         check(blast(true,true,true)>0,"a shot that struck a unit in water did nothing on a nosealeveltrigger map");
-    }
-    {
-        // 513130: Kill ignores its arguments and kills every unit, kind 10,
-        // crediting nobody; their shots in flight go.
-        World w;terrain(w);
-        const int a=w.spawn(&t,400,400,0,0),b=w.spawn(&t,600,400,0,1),c=w.spawn(&t,800,400,0,2);
-        w.unit(b)->lastHitBy=a;w.unit(b)->lastHitPlayer=0;
-        TypeRegistry registry;
-        MissionScript mission(std::vector<uint8_t>{},ta::tdf::Node{},registry,0,"kill fixture");
-        mission.command(w,"Kill",{a});   // names one unit; retail ignores it
-        w.tick(1.f/30);
-        for (int id:{a,b,c}) check(!w.unit(id)->alive() && w.unit(id)->deathType==10,"Kill left a unit alive");
-        check(w.player(0).kills==0 && w.player(0).score==0,"Kill credited a kill");
     }
     {
         // 51e13f: deadly water, once a second, whole HP, at or below sea level

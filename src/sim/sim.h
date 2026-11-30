@@ -2219,7 +2219,7 @@ constexpr int kMaxPlayers = 10;
 // older than 3.0 stores it as 8 (crt::kOldNeutralOwner); crt::parse renumbers it.
 constexpr int kNeutralPlayer = kMaxPlayers;
 
-class MissionScript;   // src/sim/mission.h -- optional campaign "god" script + win/lose
+class MissionScript;   // src/sim/mission.h -- a campaign mission's orders + win/lose
 class ScenarioScript;  // src/sim/scenario.h -- optional .crt per-player trigger runner
 
 // Benchmark staged-spawn plan: a set of units to spawn at a scheduled tick. Built once in
@@ -2299,8 +2299,6 @@ public:
     void setKills(Unit& u, int kills) { u.kills = uint16_t(std::clamp(kills, 0, 65535)); }
     int scenarioCreate(const UnitType* type,int player,int lx,int lz,int hx,int hz);
     void scenarioDestroy(int unitId,uint8_t deathType=0);
-    // The mission Kill verb (513130): every unit dies, its shots gone.
-    void missionKillAll();
 #ifndef NDEBUG
     // Dev harness: hit `targetId` with `w` through the combat damage path
     // (applyHit), so the death edge sees authored overkill and damage type.
@@ -3211,7 +3209,7 @@ public:
     void hashTrace() const;
 #endif
 
-    // Campaign mission: an optional in-sim "god" script + win/lose rules
+    // Campaign mission: the placed units' orders + win/lose rules
     // (src/sim/mission.h). Ticked inside tick(), and folded into stateHash().
     World();                                                    // out-of-line (mission_ member)
     ~World();                                                   // out-of-line (mission_ dtor)

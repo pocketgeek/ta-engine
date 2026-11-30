@@ -183,8 +183,8 @@ public:
     // list so other players don't see it. Still hosted on the server (AIs run
     // there); the host just doesn't advertise it.
     // mission: a campaign mission stem (e.g. "takmission01_mt"). When set, the server
-    // builds the world from the mission (placements + in-sim god script) instead of a
-    // skirmish, and reports MissionOutcome; see docs/campaign-design.md.
+    // builds the world from the mission (placements + the in-sim mission runner) instead of a
+    // skirmish, and reports MissionOutcome; see docs/retail-campaign.md.
     // name: sent as printable ASCII only, cut to kRoomNameMax bytes; an empty result asks
     // for the server's "<player>'s Game". A bad password is the server's to refuse.
     void createGame(const std::string& name, const std::string& password,

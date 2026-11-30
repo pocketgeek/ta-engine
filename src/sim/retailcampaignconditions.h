@@ -31,17 +31,6 @@ constexpr bool retailCampaignReady(bool live,bool dying,bool selectable,bool fin
                                    bool transferring,bool carried,bool holder) {
     return live && !dying && selectable && finished && !transferring && (!carried || holder);
 }
-// 4d2b20: a SetTrigger rectangle holds the unit's footprint-origin cell
-// (+0x74/+0x76) inclusively, the corners as given (an inverted one never hits).
-constexpr bool retailTriggerRect(int x,int z,int x1,int z1,int x2,int z2) {
-    return x1<=x && x<=x2 && z1<=z && z<=z2;
-}
-// 4d33a0: a SetTrigger circle, in cells from the origin cell, measured with
-// 535e90's max + min/4 (arithmetic shift).
-constexpr bool retailTriggerCircle(int x,int z,int centerX,int centerZ,int32_t radius) {
-    const int32_t dx=x-centerX<0?centerX-x:x-centerX, dz=z-centerZ<0?centerZ-z:z-centerZ;
-    return (dx>dz ? dx+(dz>>2) : dz+(dx>>2))<=radius;
-}
 inline void retailCampaignDeath(RetailCampaignConditionState::Kind kind,
         RetailCampaignConditionState& state,int owner,bool matching,bool commander,
         bool mobile,bool survivor) {

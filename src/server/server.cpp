@@ -2356,7 +2356,7 @@ void Server::tryStart(Client& c) {
     // that mounted the same game mods.
     DataSet* ds = &dataSet;
     const bool isMission = wantMission;
-    // A campaign mission builds its own world (placements + the in-sim god script) and
+    // A campaign mission builds its own world (placements + the in-sim mission runner) and
     // needs no map id; a skirmish resolves its map by name (resolved above, where a
     // failure refuses the start).
     const std::string& mapPath = mapResolved;

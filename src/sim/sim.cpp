@@ -9962,8 +9962,6 @@ bool World::changeOwner(Unit& u, int newPlayer, MissionScript* notify) {
             notifyUnitScript(u, wasActive ? "Activate" : "Deactivate");
         }
     }
-    if (notify) notify->objectReplaced(unitId);
-    if (mission_ && mission_.get() != notify) mission_->objectReplaced(unitId);
     return true;
 }
 
@@ -10099,32 +10097,6 @@ void World::retireDeath(Unit& u) {
     if (deathWeapon)
         deathBlasts_.push_back({deathWeapon, {u.x.v, (u.type->canFly ? u.flightY : u.groundY).v, u.z.v},
                                 u.player, 0, u.id});
-}
-
-// Retail's mission Kill (0x4d36eb -> 513130) ignores its arguments. Every
-// unit this machine runs (owner +0xea 1 or 2; lockstep runs them all) loses
-// its shots in flight (52ae30(u, 1) -> 529af0, removed without impact); then
-// one whose Dying runs (+0x130 & 0x10000000) retires at once (512ae0) and
-// every other one dies with kind 10 (512610), which credits nobody and,
-// with zero severity, runs no Dying and fires no death weapon. The last
-// hitter is left as it is. A retired unit is skipped.
-void World::missionKillAll() {
-    std::unordered_set<int> killed;
-    for (auto& u : units_) {
-        if (!retailObjectLives(u)) continue;
-        killed.insert(u.id);
-        if (u.alive()) {
-            u.hp = Fixed(); u.deathType = 10;
-            continue;
-        }
-        // The handoff its Dying would have reached: corpse and retirement now.
-        u.deathAnimationTicks = u.deadFor;
-        updateCorpseWindow(u);
-        retireDeath(u);
-        if (u.deadFor<u.corpseUntil && !placeCorpse(u,corpseTypeOf(u.type))) retireCorpse(u);
-    }
-    std::erase_if(projectiles_, [&](const Projectile& p) { return killed.contains(p.fromId); });
-    std::erase_if(bursts_, [&](const BurstEmitter& b) { return killed.contains(b.fromId); });
 }
 
 // Stamp every PARKED ground unit into the occupancy layer. O(n), one cell each:
@@ -21336,26 +21308,16 @@ void World::tick(float dt) {
     // The old objects of this tick's changes of owner retired too (changeOwner).
     const auto replaced=std::move(replacedObjects_);
     replacedObjects_.clear();
-    // Campaign mission runner: feed this tick's deaths into the "god" script,
-    // then advance it (VM + UnitCreated/trigger sweep + win/lose). Runs on every
-    // peer (events queue VM threads; the spawns/orders happen in step()), so the
-    // mission stays in lockstep with no relayed actions.
-    // The retirements since the last feed: a retirement the mission's own
-    // step makes (its Kill) is heard at the next tick's feed.
+    // Campaign mission runner: feed this tick's deaths to the mission's
+    // conditions, then advance it (the once-a-second win/lose poll). Runs on
+    // every peer, so the mission stays in lockstep with no relayed actions.
     const auto died=std::move(justDied_);
     justDied_.clear();
     if (mission_) {
         TA_PASS();
-        // Each UnitDestroyed runs its first slice in its retirement, where the
-        // population words still hold the units retiring after it.
-        std::vector<std::pair<int,int>> retiring;
-        for (int id : died) if (const Unit* u=unit(id)) retiring.push_back({id,u->player});
-        for (const auto& o : replaced) retiring.push_back({o.id,o.owner});
-        mission_->setRetiring(std::move(retiring));
         for (int id : died) mission_->unitDied(*this, id);
-        for (const auto& o : replaced) mission_->replacedObjectDied(*this, o.id, o.type, o.owner);
-        mission_->setRetiring({});
-        mission_->step(*this, dt);
+        for (const auto& o : replaced) mission_->replacedObjectDied(*this, o.type, o.owner);
+        mission_->step(*this);
     }
     // Scenario (.crt) trigger runner: same lockstep contract as the mission
     // runner -- built identically on every peer, ticked here, hashed below.
@@ -22500,7 +22462,7 @@ void World::setPathfindingMode(PathfindingMode mode) {
 World::~World() = default;
 void World::setMission(std::unique_ptr<MissionScript> m) {
     mission_ = std::move(m);
-    if (mission_) mission_->start(*this);   // queue the Start script (runs on the first tick)
+    if (mission_) mission_->start(*this);   // the placed units' InitialMission queues
 }
 int World::missionOutcome() const { return mission_ ? mission_->outcome() : 0; }
 

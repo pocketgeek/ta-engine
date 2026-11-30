@@ -1680,8 +1680,8 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
 // maps/<file>.ota + .tnt, the [Schema N] picked by difficulty with retail's
 // fallback order, its [units] placed fully built (Player=1 the human, index 0;
 // Player=2 the computer, index 1, the only "enemy"), HumanMetal/ComputerMetal...
-// as start resources, and the GlobalHeader conditions run by MissionScript's
-// TA rules (once a second, the 5 s end countdown, default DestroyAllUnits).
+// as start resources, and the GlobalHeader conditions run by MissionScript
+// (once a second, the 5 s end countdown, default DestroyAllUnits).
 // `spec` is "<missionfile>[:<difficulty 0..2>]".
 static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs& vfs,
                            const std::string& spec, int& humanOut, MissionSetup* out) {
@@ -1835,8 +1835,7 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
         for (size_t i = 0; i < out->slotPos.size(); ++i)
             if (n[i]) { out->slotPos[i].first /= float(n[i]); out->slotPos[i].second /= float(n[i]); }
     }
-    auto ms = std::make_unique<MissionScript>(std::vector<uint8_t>{}, *gh, reg, 0, stem,
-                                              std::vector<int>{-1, 0, 1}, /*taRules=*/true);
+    auto ms = std::make_unique<MissionScript>(*gh, reg);
     ms->setPlayerCommanders({reg.find(sides::commander(sideOf[0])), reg.find(sides::commander(sideOf[1]))});
     ms->setInitialOrders(std::move(initialOrders));
     ms->setPlacements(std::move(placements));

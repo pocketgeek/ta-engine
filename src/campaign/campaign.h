@@ -4,7 +4,7 @@
 // controller for progression (current index, win -> next / lose -> retry). SDL-free
 // and data-only, so it lives in ta-formats and is testable headless. The actual
 // mission run happens elsewhere (setupMission + the server); this just picks which
-// mission and tracks how far the player has got. See docs/campaign-design.md.
+// mission and tracks how far the player has got. See docs/retail-campaign.md.
 
 #include <memory>
 #include <string>

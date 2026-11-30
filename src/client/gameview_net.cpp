@@ -270,9 +270,9 @@
         // carried that map into the match (World::resetForMatch).
         writableWorld().resetForMatch();
         // Campaign mission: build the SAME world the referee did. setupMission is
-        // deterministic (terrain + placed units + the in-sim god script), so our sim,
+        // deterministic (terrain + placed units + the in-sim mission runner), so our sim,
         // the referee, and every peer stay byte-identical -- the mission runs in
-        // lockstep with no relayed actions. See docs/campaign-design.md.
+        // lockstep with no relayed actions. See docs/retail-campaign.md.
         if (!room.mission.empty()) {
             mapPath_ = ta::sim::missionMapPath(vfs_, room.mission);
             resetMinimap();   // its thread reads the map being swapped

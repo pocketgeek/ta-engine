@@ -1,7 +1,7 @@
 // missiontool: load a campaign mission (terrain + placed units + the in-sim
 // MissionScript) via setupMission, run it through World::tick and print how it
-// stands: the units each side has left and the mission outcome (0 undecided,
-// 1 won, -1 lost).
+// stands: the units each side has left, the mission outcome (0 undecided,
+// 1 won, -1 lost) and the world's state hash.
 //
 //   missiontool <retail-install-dir> [missionfile[:difficulty]] [seconds]   (default: ac01, 2s)
 //   missiontool <retail-install-dir> --campaigns
@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
     tick(w, seconds);
     int alive[2] = {0, 0};
     for (const auto& u : w.units()) if (u.alive() && (u.player == 0 || u.player == 1)) ++alive[u.player];
-    std::printf("after %.0fs: player0=%d player1=%d units, outcome=%d\n", double(seconds), alive[0], alive[1],
-                w.missionOutcome());
+    std::printf("after %.0fs: player0=%d player1=%d units, outcome=%d hash=%016llx\n", double(seconds), alive[0],
+                alive[1], w.missionOutcome(), static_cast<unsigned long long>(w.stateHash()));
     return 0;
 }

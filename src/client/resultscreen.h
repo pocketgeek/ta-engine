@@ -4,7 +4,7 @@
 // its per-player statistics table (Player / Units / Kills / Losses / Time / Score),
 // then the player's next step. A self-contained modal (own pump + cursor), shown after
 // a campaign mission resolves and after a skirmish/multiplayer game ends.
-// See docs/campaign-design.md.
+// See docs/retail-campaign.md.
 
 #include <SDL.h>
 
