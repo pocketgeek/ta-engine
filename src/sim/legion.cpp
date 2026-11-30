@@ -12791,11 +12791,14 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                             if(in!=phase)continue;
                         }
                         if(d2<lo*lo||d2>=hi*hi||!legal(p,x,z)||compAt(p,z*W+x)!=comp)continue;
+                        // The sight test (band 0 sees the target, band 1 does not).
+                        // In a phased box an origin the memo does not know yet is
+                        // left to the walk below, tested when the walk comes to it.
                         if(lm) {
                             uint8_t& s=lm->v[size_t(z-lm->z0)*size_t(lm->w)+size_t(x-lm->x0)];
-                            if(!s)s=sight.losBetween(float(x*16+fx*8),float(z*16+fz*8),t->x.toFloat(),t->z.toFloat(),foot/2,
-                                                     std::max(t->type->footX,t->type->footZ)/2)?2:1;
-                            if((s==2)!=(b==0))continue;
+                            if(!s&&!phased)s=sight.losBetween(float(x*16+fx*8),float(z*16+fz*8),t->x.toFloat(),t->z.toFloat(),foot/2,
+                                                              std::max(t->type->footX,t->type->footZ)/2)?2:1;
+                            if(s&&(s==2)!=(b==0))continue;
                         }
                         const int64_t angle=pseudoAngle(dx*ax+dz*az,dx*az-dz*ax);
                         // The waiting bands keep to the approach side: waiting
@@ -12822,6 +12825,20 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                         bool clear=true;
                         for(int j=0;j<fz&&clear;++j)for(int i=0;i<fx&&clear;++i)clear=!used.count((z+j)*W+x+i);
                         if(!clear)continue;
+                        // A phased box (2026-11-30): sight-tested only now, a spot
+                        // the walk would take. Every candidate was tested before the
+                        // sort, and the walk reads at most a few hundred of them --
+                        // round a 27000 px reach 2279 rays of up to 1700 cells each
+                        // for 256 spots, most of the ring build. A filter and the
+                        // sorted walk commute, so the spots taken are the same. (A
+                        // smaller box is tested whole as before: its walk reads most
+                        // of it anyway, and ringScan asks for the rest.)
+                        if(lm&&phased) {
+                            uint8_t& s=lm->v[size_t(z-lm->z0)*size_t(lm->w)+size_t(x-lm->x0)];
+                            if(!s)s=sight.losBetween(float(x*16+fx*8),float(z*16+fz*8),t->x.toFloat(),t->z.toFloat(),foot/2,
+                                                     std::max(t->type->footX,t->type->footZ)/2)?2:1;
+                            if((s==2)!=(b==0))continue;
+                        }
                         for(int j=0;j<fz;++j)for(int i=0;i<fx;++i)used.insert((z+j)*W+x+i);
                         cells.push_back(cell);band.push_back(uint8_t(b));
                     }
