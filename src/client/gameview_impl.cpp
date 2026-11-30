@@ -859,6 +859,7 @@
         replayDropQueued();
         shakeTime_ = 0;
         anims_.clear();unitType_.clear();birthFx_.clear();
+        animAbsentSince_.clear();animPruneTick_=0;
         beams_.clear();effects_.clear();explosionGlows_.clear();rings_.clear();
         detachedPieces_.clear();
         pointParticles_.clear();smokeSprites_.clear();featureSmokeSprites_.clear();
@@ -2087,6 +2088,7 @@
         }
         pickRegistered_ = {front().gen, front().unitSlots.size(), !unregistered};
         registerEveryUnit_ = false;
+        if (!jumpPass) pruneRetiredAnims();
         consumeSmokeTicks();
         for(auto it=pointParticles_.begin();it!=pointParticles_.end();) {
             const auto* owner=frameUnitP(it->first);
@@ -3640,7 +3642,7 @@
         }
         // Lobby choices are applied before match setup; discard art/audio cached
         // while the lobby still used the previous data set.
-        destroyGpuTextures();anims_.clear();cobCache_.clear();visuals_.clear();
+        destroyGpuTextures();anims_.clear();animAbsentSince_.clear();animPruneTick_=0;cobCache_.clear();visuals_.clear();
         atlasRect_.clear();atlasLaidOut_=false;modelTextureAnimations_.clear();animatedTex_.clear();
         hitBoxes_.clear();ringBoxes_.clear();pickBoundsValid_=false;pickRegistered_={};
         featureDefs_.clear();featurePal_.reset();cursorsInit_=false;
@@ -4729,6 +4731,30 @@
     // (Unit::constructionEmissions[0], emitConstruction at exactly those
     // wakes), so those follow its cadence tick for tick; the other three are
     // read off the state the frame carries.
+    void GameView::pruneRetiredAnims() {
+        // Once a game second, on the main thread, outside every walk of anims_.
+        const Frame& f = front();
+        const uint32_t now = f.gameTick;
+        if (now < animPruneTick_) { animAbsentSince_.clear(); animPruneTick_ = now; }   // a rewind
+        if (now - animPruneTick_ < 30) return;
+        animPruneTick_ = now;
+        for (auto it = anims_.begin(); it != anims_.end();) {
+            const int id = it->first;
+            // The frame holds every sim record, dead ones too, until compaction.
+            // Ids <= 0 are dev-harness fixtures that never enter a frame.
+            if (id <= 0 || f.unit(id)) {
+                if (!animAbsentSince_.empty()) animAbsentSince_.erase(id);
+                ++it;
+                continue;
+            }
+            const auto since = animAbsentSince_.try_emplace(id, now).first;
+            if (now - since->second < kAnimRetireTicks) { ++it; continue; }
+            animAbsentSince_.erase(since);
+            unitType_.erase(id);
+            it = anims_.erase(it);
+        }
+    }
+
     void GameView::nanoStep() {
         namespace nano = ta::client::nano;
         const uint32_t now = front().gameTick;

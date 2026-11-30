@@ -2557,7 +2557,19 @@ private:
     std::unordered_map<std::string, Visual> visuals_;
     ta::render::UnitTypeTable unitType_;   // unit id -> visual name (client/unittypetable.h)
     std::unordered_map<int, Anim> anims_;
-    // The map holds every unit registered this match (the dead keep their Anim), and a
+    // pruneRetiredAnims: a registered unit's Anim outlives its death (a body is a dead
+    // unit's record) and goes only once the sim has compacted the record away
+    // (World::compactRetiredUnits: dead past kRetiredTicks, no corpse, script or shot
+    // still naming it) and the published frame has gone kAnimRetireTicks without it.
+    // Unit ids are never reused within a match, and a replay jump clears the map
+    // (replayResetDisplay), so an erased id cannot come back to a missing Anim.
+    // Survivors keep their relative order (unordered_map::erase does not reorder).
+    void pruneRetiredAnims();
+    std::unordered_map<int, uint32_t> animAbsentSince_;   // id -> first frame tick without it
+    uint32_t animPruneTick_ = 0;
+    static constexpr uint32_t kAnimRetireTicks = 300;
+    // The map holds every unit registered this match that is still in, or only recently
+    // gone from, the frame (the dead keep their Anim until then), and a
     // walk of it is a cache miss or more a unit, so two of the per-frame walks are
     // skipped when they have nothing to find:
     //  - animOutputPending_: a display VM stashed an emit-sfx, a point or a sound
