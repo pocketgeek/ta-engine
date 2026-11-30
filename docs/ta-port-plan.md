@@ -1358,10 +1358,39 @@ the Cartographer's RANDOM MAP SETTINGS. `kNetVersion` 377 -> 378.
   lines, and the Cartographer's settings (a field per slider, shown and named by the
   WORLD chosen in the dialog; New Map's planet and the dialog's WORLD field bring a
   world's own sea the same way, `mapgen::changeWorld`). A version-10 recipe opened in either becomes version
-  11 with its first change; the Cartographer regenerates an unchanged one as it was.
+  11 with its first change; the Cartographer regenerates an unchanged one as it was
+  (from version 12: a version-10 or -11 recipe becomes 12).
 - `tagen` builds a map from an id or from recipe fields and prints its hash and the
   sea / land-mass / relief / feature numbers; `TA_ROOM_SCRIPT` has `panel:<id>` (the
   CHANGE MAP panel opened on a map, for a picture).
+
+- **Recipe version 12** (`kNetVersion` 385 -> 386). The same 23-byte layout; version
+  11 and 10 ids still build what they always did (`generateTa` keeps version 11's
+  branches as they stood; checked on 144 version-10 / -11 ids over the six worlds,
+  map hash before and after, and `mapgen_test` pins two version-11 hashes).
+  - ISLANDS was nearly an on/off switch at the default 8 x 8 for four (one islet at
+    most there: version 11 asked for a tenth of the sea corners, and only where the
+    field had left a 3 x 3 block of sea). Now an islet makes its own ring of sea; on a
+    map too small for sixteen corners a start, only the start's own section is kept
+    from it; the slider runs from one islet to as many as fit (at least four asked
+    for); and island sections go on any open sea -- the sea side of a coast too --
+    with a block of open sea round them. Measured with `tagen` (land masses at
+    ISLANDS 0 / 64 / 128 / 192 / 255, WATER 128, seed 3): at 8 x 8 Green went from
+    3-2-2-3-3 (version 11) to 2-5-6-9-12 and Metal from 1-1-1-1-1 to 1-2-3-4-5; at
+    16 x 16 Metal from 1-1-1-1-1 to 1-5-9-13-18. Seeds 9 and 17, WATER 64 and 200,
+    Mars and Archipelago rise the same way (Archipelago, already islands, with
+    some dips of a few masses at 16 x 16). `mapgen_test` holds every ISLANDS world to more land masses at HIGH
+    than NONE and three distinct maps at NONE / MED / HIGH on the 8 x 8 map.
+  - Each slider's part of the map (islets, island sections, hills, metal, trees,
+    rocks, the coast sections' picks) rolls from its own stream, so one slider no
+    longer reshuffles another's work.
+  - Lava has no ISLANDS (version 11 still reads it): its sea is blocked
+    (docs/retail-pathfinding.md 1.7), so an island is land nothing reaches. Instead
+    every start's corner is joined to the first start's land by the path that lands
+    the fewest lava corners, and the finished map is checked as TotalA.exe grades a
+    vehicle (TANKSH3, a 3 x 3 footprint and MaxSlope 15, retail-pathfinding 1.3, the
+    lava block of 1.7, blocking features, the boundary cells). A map that still cuts
+    a start off is built again without HILLS, and then without LAVA.
 
 Left as they are:
 
@@ -1369,7 +1398,8 @@ Left as they are:
   off the map, TotalA.exe 0x4833b0 steps 2 to 4): retail's building test refuses them
   (0x47d570); the engine tests them only on a lava world's sea
   (docs/retail-pathfinding.md 1.7).
-- WATER can put starts on separate land masses (it always could); nothing joins them.
+- WATER can put starts on separate land masses (it always could); nothing joins them
+  -- except on Lava from recipe version 12, whose sea nothing crosses (below).
 - Metal's walls sections (`walls/center*`, a 139 / 255 two-level set) could give
   Metal a WALLS slider through the same corner-pattern routine; not done.
 

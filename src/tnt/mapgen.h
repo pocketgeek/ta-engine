@@ -5,9 +5,9 @@
 // server referee build the BYTE-IDENTICAL map from the same seed -- the generated
 // terrain/features feed the hashed lockstep sim, so it must agree on every peer.
 // The parameters ride inside the mapId string ("~gen1~<hex>"), which the lobby
-// threads to every peer. A recipe is version 11 (what this build writes) or version
-// 10 (ids older builds wrote: saved rooms, settings and .ota recipes hold them), and
-// a version-10 id still builds the map it always did; an id carrying any other
+// threads to every peer. A recipe is version 12 (what this build writes) or version
+// 11 or 10 (ids older builds wrote: saved rooms, settings and .ota recipes hold them),
+// and an older id still builds the map it always did; an id carrying any other
 // version is malformed. The maps are assembled from TA's terrain sections
 // (mapgen_ta.cpp).
 
@@ -48,9 +48,10 @@ constexpr Slider kSliderOrder[kSliders] = {Slider::Hills, Slider::Water, Slider:
 // version). The generator reads seed, mapType, the size, players and the world's
 // sliders (worldHas): a slider the world has no art for is not read.
 struct Params {
-    // The recipe version: 11, or 10 for an id an older build wrote. Version 10 has no
-    // SHORELINE or ISLANDS and is generated exactly as that build did (mapgen_ta.cpp).
-    uint16_t formatVer = 11;
+    // The recipe version: 12, or 11 or 10 for an id an older build wrote, which is
+    // generated exactly as that build did (mapgen_ta.cpp). Version 10 has no SHORELINE
+    // or ISLANDS; version 11 carries the same fields as 12.
+    uint16_t formatVer = 12;
     uint64_t seed = 1;
     std::string name;               // optional ASCII map title, up to 24 characters
     uint8_t  mapType = Green;
@@ -62,10 +63,10 @@ struct Params {
     uint8_t  waterDensity = 0;       // WATER (Lava: LAVA): how much of the map is sea, laid with the world's coasts; 0 = dry
     uint8_t  reliefDensity = 128;    // HILLS: how much of the land is laid with the world's hilly sections; 0 = flat
     uint8_t  shoreline = 128;        // SHORELINE: where the sea lies; 0 = inland (lakes), 128 = anywhere, 255 = round the map's edge
-    uint8_t  islands = 0;            // ISLANDS: separate land masses in the open sea; 0 = none
+    uint8_t  islands = 0;            // ISLANDS: separate land masses with the sea round them; 0 = none
     // A version-10 id's last five fixed bytes, which no TA generator ever read (the
     // Kingdoms kits' layout, scatter and plateau/mountain/town densities). Kept only so
-    // a version-10 id encodes back to itself; a version-11 id does not carry them.
+    // a version-10 id encodes back to itself; a later id does not carry them.
     uint8_t  v10tail[5] = {0, 0, 96, 48, 64};
 };
 
@@ -73,14 +74,19 @@ struct Params {
 // it, and every UI that edits a recipe shows only those, under the world's own names:
 // no sea on the Moon (it has no coast sections), no hills on Metal (its land is one
 // flat section), trees on Green and Archipelago, rocks on Green, Mars, the Moon and
-// Lava; Lava's sea is LAVA and Metal's metal features are SCRAP.
+// Lava; Lava's sea is LAVA and Metal's metal features are SCRAP. Lava has no ISLANDS:
+// its sea is blocked (lavaWorld), so an island there is land nothing can reach.
 bool        worldHas(uint8_t world, Slider s);
+// The same for a recipe of an older version, which had ISLANDS on Lava too (what its
+// generator read, and what a room's recipe lines say of such a map).
+bool        worldHas(uint8_t world, Slider s, uint16_t formatVer);
 const char* sliderLabel(uint8_t world, Slider s);
 // The recipe's value for a slider.
 uint8_t  sliderValue(const Params& p, Slider s);
 uint8_t& sliderValue(Params& p, Slider s);
-// False for SHORELINE and ISLANDS while the recipe has no sea (WATER at 0): they
-// shape a sea that is not there.
+// False for a slider the recipe's world does not have (by the recipe's version), and
+// for SHORELINE and ISLANDS while the recipe has no sea (WATER at 0): they shape a
+// sea that is not there.
 bool        sliderActive(const Params& p, Slider s);
 // A slider's value in a word: NONE / LOW / MED / HIGH; METAL is never none (LOW at 0);
 // SHORELINE reads LAKES / MIXED / COAST.
@@ -103,8 +109,8 @@ struct Result {
 bool        isGeneratedMapId(const std::string& id);
 std::string encodeMapId(const Params& p);
 // encodeMapId writes the layout of the recipe's own version, so a decoded id encodes
-// back to itself. An id is well formed only with a known recipe version (11 or 10)
-// and that version's exact payload. decodeMapId gives sane defaults for a malformed id
+// back to itself. An id is well formed only with a known recipe version (12, 11 or
+// 10) and that version's exact payload. decodeMapId gives sane defaults for a malformed id
 // (for labels and menus); parseMapId throws std::runtime_error, for every path that
 // builds the map, so a malformed id is refused rather than built as some other map.
 Params      decodeMapId(const std::string& id);
@@ -131,7 +137,7 @@ constexpr int kSizeSteps[] = {8, 12, 16, 20, 24, 32, 40, 48, 56, 64};
 constexpr int kMaxPlayers = 10;
 
 // Clamp UI inputs: a known world, section multiples (8..64 per side), 2..kMaxPlayers
-// players, a safe name, a known recipe version (anything but 10 is 11).
+// players, a safe name, a known recipe version (anything but 10 or 11 is 12).
 Params sanitize(Params p);
 
 }  // namespace ta::mapgen

@@ -11,13 +11,16 @@
 // tnt::Map::loadSct. A section family that shares
 // one border height tiles seamlessly.
 //
-// Two recipe versions are built. Version 11 is this build's: integer arithmetic
+// Three recipe versions are built. Version 12 is this build's: integer arithmetic
 // throughout (every peer rolls the same map from the id, whatever its libm), the
-// SHORELINE and ISLANDS sliders, and only the sliders the world has (worldHas).
-// Version 10 is what older builds wrote into ids that saved rooms, settings and map
-// recipes still hold: its branches below are those builds' code as it stood (the
-// doubles and libm calls included), so such an id builds the map it always did.
-// Change a v10 branch and every stored version-10 map changes with it.
+// SHORELINE and ISLANDS sliders, only the sliders the world has (worldHas), each
+// slider's part rolled from its own stream (so one slider does not reshuffle another's
+// work), ISLANDS graded at every size, and on Lava -- whose sea is blocked -- a ground
+// route between the starts. Versions 11 and 10 are what older builds wrote into ids
+// that saved rooms, settings and map recipes still hold: their branches below are
+// those builds' code as it stood (version 10's doubles and libm calls included), so
+// such an id builds the map it always did. Change a v10 or v11 branch and every stored
+// map of that version changes with it.
 #include "tnt/mapgen.h"
 
 #include "hpi/hpi.h"
@@ -26,6 +29,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <random>
@@ -59,7 +64,7 @@ int isin(uint32_t turn) {
 int icos(uint32_t turn) { return isin(turn + 16384); }
 
 // A world feature the generator may place (features/<world>/*.tdf).
-struct Feat { std::string name; int fx = 1, fz = 1; };
+struct Feat { std::string name; int fx = 1, fz = 1; bool blocks = false; };
 
 struct Sct {
     int w = 0, h = 0;                 // blocks
@@ -149,17 +154,36 @@ std::vector<std::string> assetPaths(const hpi::Vfs& vfs) {
     return paths;
 }
 
-Result generateTa(const Params& p, const hpi::Vfs& vfs) {
+namespace {
+
+// One map from the recipe. `relax` is 0 for the recipe as it is; a version-12 Lava
+// map whose starts the lava or the hills cut apart is built again with 1 (no hills)
+// and then 2 (no lava, no hills, no rocks: flat open ground). `joined` says whether
+// every start reaches the first over the ground (always true where it is not asked:
+// other worlds, older versions, a map without lava).
+Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
+    joined = true;
     const TaWorld& W = kTaWorlds[p.mapType % 6];
-    const bool v10 = p.formatVer == 10;
-    // The sliders: a version-11 recipe reads only its world's (a hidden one is not a
-    // way to make another map); version 10 read every byte it had on every world.
+    const bool v10 = p.formatVer == 10, v11 = p.formatVer == 11, v12 = !v10 && !v11;
+    // The sliders: a version-11 or -12 recipe reads only its world's (a hidden one is
+    // not a way to make another map), by that version's table; version 10 read every
+    // byte it had on every world.
     const auto slider = [&](Slider s, int absent) {
-        return v10 || worldHas(p.mapType, s) ? int(sliderValue(p, s)) : absent;
+        return v10 || worldHas(p.mapType, s, p.formatVer) ? int(sliderValue(p, s)) : absent;
     };
-    const int hillsV = slider(Slider::Hills, 128), waterV = slider(Slider::Water, 0), metalV = slider(Slider::Metal, 128);
-    const int treesV = slider(Slider::Trees, 0), rocksV = slider(Slider::Rocks, 0);
+    const int hillsV = relax >= 1 ? 0 : slider(Slider::Hills, 128), waterV = relax >= 2 ? 0 : slider(Slider::Water, 0);
+    const int metalV = slider(Slider::Metal, 128);
+    const int treesV = slider(Slider::Trees, 0), rocksV = relax >= 2 ? 0 : slider(Slider::Rocks, 0);
     const int shoreV = v10 ? 128 : slider(Slider::Shoreline, 128), islandsV = v10 ? 0 : slider(Slider::Islands, 0);
+    // Version 12 rolls each part of the map from a stream of its own, so a slider
+    // changes its part and leaves the others as they were.
+    const auto stream = [&](uint64_t salt) { return std::mt19937_64(p.seed ^ salt); };
+    // A section for a coarse cell, the same whatever was laid before it (version 12).
+    const auto pickAt = [&](int x, int z, size_t n) {
+        uint64_t v = (p.seed ^ 0x5ec7105ULL) + (uint64_t(uint32_t(x)) << 32 | uint32_t(z)) * 0x9E3779B97F4A7C15ULL;
+        v ^= v >> 30; v *= 0xBF58476D1CE4E5B9ULL; v ^= v >> 27; v *= 0x94D049BB133111EBULL; v ^= v >> 31;
+        return size_t(v % n);
+    };
     std::vector<Sct> all;
     std::vector<uint8_t> pal;
     try { pal = vfs.read("palettes/palette.pal"); } catch (...) {}
@@ -306,6 +330,16 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     // sea edge may carry shoals -- up to 40 under the sea level, not 12 above the
     // floor -- which admits Archipelago's north-west corner pieces (without them no
     // closed island can be laid there) and Green's island sections.
+    //
+    // Version 12's ISLANDS makes its own room. Version 11 set islets only where the
+    // field had left a 3 x 3 block of sea corners, which a small map or a low WATER
+    // almost never has: at 8 x 8 sections every setting above 0 gave the same map.
+    // Now an islet brings the sea round it -- its eight neighbours are made sea --
+    // and the slider sets how many: from one to as many as fit of a sixth of the sea
+    // corners WATER asked for (four at least), the same ones and then more as it
+    // rises (they are tried in one order, sea-most places first). So ISLANDS adds
+    // some sea of its own. Island sections go on any open sea, not only into the
+    // all-sea sections (below).
     constexpr int S = 16;
     std::vector<size_t> byPattern[16];   // corners NW 1, NE 2, SW 4, SE 8: set = land
     std::vector<size_t> isles;           // version 11: sections with sea on every edge and land inside
@@ -458,11 +492,23 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
         // start, or -- on a map too small to give every player that and still have a
         // sea -- the nine round the start's nearest corner.
         const bool roomy = corners >= r.starts.size() * 32;
+        std::vector<uint8_t> guard(corners, 0);   // the starts' corners
+        // ISLANDS' guard (version 12): the same on a roomy map; on a small one only
+        // the four corners of the section each start stands in, so an islet's ring of
+        // sea may come up to it -- nine corners to each of four starts leave an 8 x 8
+        // map room for one islet at most.
+        std::vector<uint8_t> core(corners, 0);
+        for (const auto& [sx, sz] : r.starts) {
+            const int cx = sx / (S * 2), cz = sz / (S * 2);
+            for (int z = cz; z <= cz + 1; ++z)
+                for (int x = cx; x <= cx + 1; ++x)
+                    if (x <= gx && z <= gz) core[size_t(z) * (gx + 1) + x] = 1;
+        }
         for (const auto& [sx, sz] : r.starts) {
             const int cx = roomy ? sx / (S * 2) : (sx + S) / (S * 2) - 1, cz = roomy ? sz / (S * 2) : (sz + S) / (S * 2) - 1;
             for (int z = cz - (roomy ? 1 : 0); z <= cz + 2; ++z)
                 for (int x = cx - (roomy ? 1 : 0); x <= cx + 2; ++x)
-                    if (x >= 0 && z >= 0 && x <= gx && z <= gz) landAt[size_t(z) * (gx + 1) + x] = 1;
+                    if (x >= 0 && z >= 0 && x <= gx && z <= gz) guard[size_t(z) * (gx + 1) + x] = landAt[size_t(z) * (gx + 1) + x] = 1;
         }
         // ISLANDS: islets set in open sea, one land corner (four coast sections round
         // it) or a block of four, each with sea on every side so it is a land mass of
@@ -470,7 +516,82 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
         // at the top of the slider, which also makes more of them the larger kind.
         bool islets = islandsV > 0;
         for (int pt : {1, 2, 4, 8}) islets = islets && !byPattern[pt].empty();
-        if (islets) {
+        if (islets && v12) {
+            // Version 12. An islet is one land corner, or a block of four, with every
+            // corner round it sea: the land corners there are made sea, the starts' own
+            // excepted (a place whose ring would take one is passed over), and so are
+            // places that would leave a corner pattern the world has no section for.
+            // Up to a sixth of the sea corners WATER cut, and never fewer than four.
+            const int asked = int(corners * size_t(waterV) * 70 / 25500);   // the sea corners WATER cut
+            const int room = std::max(4, asked / 6);
+            const std::vector<uint8_t>& keep = roomy ? guard : core;
+            std::mt19937_64 irng = stream(0x151e75ULL);
+            struct Site { int x, z, big, cost; };
+            std::vector<Site> sites;
+            for (int z = 1; z < gz; ++z)
+                for (int x = 1; x < gx; ++x) sites.push_back({x, z, 0, 0});
+            for (size_t i = sites.size(); i > 1; --i) std::swap(sites[i - 1], sites[size_t(roll(irng, i))]);
+            for (auto& site : sites) {   // one in three is tried as the larger kind first
+                site.big = roll(irng, 3) == 0;
+                for (int z = site.z - 1; z <= site.z + 1; ++z)
+                    for (int x = site.x - 1; x <= site.x + 1; ++x) site.cost += landAt[size_t(z) * (gx + 1) + x];
+            }
+            // Where the sea already is first: the places that take the least land.
+            std::stable_sort(sites.begin(), sites.end(), [](const Site& a, const Site& b) { return a.cost < b.cost; });
+            std::vector<uint8_t> islet(corners, 0);   // 1 an islet's land, 2 its ring of sea
+            const auto fits = [&](int x0, int z0, int n) {   // an n x n block of land corners at (x0, z0)
+                if (x0 < 1 || z0 < 1 || x0 + n > gx || z0 + n > gz) return false;
+                for (int z = z0 - 1; z <= z0 + n; ++z)
+                    for (int x = x0 - 1; x <= x0 + n; ++x) {
+                        const size_t k = size_t(z) * (gx + 1) + x;
+                        const bool inside = x >= x0 && x < x0 + n && z >= z0 && z < z0 + n;
+                        if (keep[k] || islet[k] == 1 || (inside && islet[k])) return false;
+                    }
+                return true;
+            };
+            const auto lay = [&](int x0, int z0, int n) {
+                std::vector<uint8_t> before;
+                for (int z = z0 - 1; z <= z0 + n; ++z)
+                    for (int x = x0 - 1; x <= x0 + n; ++x) {
+                        const size_t k = size_t(z) * (gx + 1) + x;
+                        before.push_back(landAt[k]);
+                        landAt[k] = x >= x0 && x < x0 + n && z >= z0 && z < z0 + n;
+                    }
+                // Every cell that touches a changed corner keeps a pattern the world has.
+                bool ok = true;
+                for (int z = std::max(0, z0 - 2); z <= std::min(gz - 1, z0 + n) && ok; ++z)
+                    for (int x = std::max(0, x0 - 2); x <= std::min(gx - 1, x0 + n) && ok; ++x) {
+                        const int pt = landAt[size_t(z) * (gx + 1) + x] | landAt[size_t(z) * (gx + 1) + x + 1] << 1 |
+                                       landAt[size_t(z + 1) * (gx + 1) + x] << 2 | landAt[size_t(z + 1) * (gx + 1) + x + 1] << 3;
+                        ok = pt == 0 || pt == 15 || !byPattern[pt].empty();
+                    }
+                size_t at = 0;
+                for (int z = z0 - 1; z <= z0 + n; ++z)
+                    for (int x = x0 - 1; x <= x0 + n; ++x) {
+                        const size_t k = size_t(z) * (gx + 1) + x;
+                        if (!ok) landAt[k] = before[at];
+                        else islet[k] = landAt[k] ? 1 : 2;
+                        ++at;
+                    }
+                return ok;
+            };
+            const auto layUpTo = [&](int count) {
+                int made = 0;
+                for (const Site& site : sites) {
+                    if (made >= count) break;
+                    if (site.big && fits(site.x, site.z, 2) && lay(site.x, site.z, 2)) { ++made; continue; }
+                    if (fits(site.x, site.z, 1) && lay(site.x, site.z, 1)) ++made;
+                }
+                return made;
+            };
+            // How many the map has room for (a small map, or one with many starts,
+            // holds fewer than WATER would pay for): the slider runs from one to that.
+            const std::vector<uint8_t> landBefore = landAt;
+            const int holds = layUpTo(room);
+            landAt = landBefore;
+            std::fill(islet.begin(), islet.end(), uint8_t(0));
+            layUpTo(std::max(1, (holds * islandsV + 127) / 255));
+        } else if (islets) {
             size_t seaCorners = 0;
             for (uint8_t v : landAt) seaCorners += !v;
             const int want = seaCorners ? std::max(1, int(seaCorners * size_t(islandsV) / 2550)) : 0;
@@ -491,18 +612,64 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     }
     if (coasts && waterV && gx >= 2 && gz >= 2) {
         // A pattern with no section (a diagonal, say) is made land, until none is left.
-        for (bool changed = true; changed;) {
-            changed = false;
-            for (int z = 0; z < gz; ++z)
-                for (int x = 0; x < gx; ++x) {
-                    uint8_t* c[4] = {&landAt[size_t(z) * (gx + 1) + x], &landAt[size_t(z) * (gx + 1) + x + 1],
-                                     &landAt[size_t(z + 1) * (gx + 1) + x], &landAt[size_t(z + 1) * (gx + 1) + x + 1]};
-                    const int pt = *c[0] | *c[1] << 1 | *c[2] << 2 | *c[3] << 3;
-                    if (pt == 15 || pt == 0 || !byPattern[pt].empty()) continue;
-                    for (auto* v : c) *v = 1;
-                    changed = true;
+        const auto settle = [&] {
+            for (bool changed = true; changed;) {
+                changed = false;
+                for (int z = 0; z < gz; ++z)
+                    for (int x = 0; x < gx; ++x) {
+                        uint8_t* c[4] = {&landAt[size_t(z) * (gx + 1) + x], &landAt[size_t(z) * (gx + 1) + x + 1],
+                                         &landAt[size_t(z + 1) * (gx + 1) + x], &landAt[size_t(z + 1) * (gx + 1) + x + 1]};
+                        const int pt = *c[0] | *c[1] << 1 | *c[2] << 2 | *c[3] << 3;
+                        if (pt == 15 || pt == 0 || !byPattern[pt].empty()) continue;
+                        for (auto* v : c) *v = 1;
+                        changed = true;
+                    }
+            }
+        };
+        settle();
+        // Lava (version 12): its sea is blocked (lavaWorld), so the starts are joined
+        // by land. Two land corners side by side have a section edge of land between
+        // them, with a section on either side of it unless the edge is the map's own
+        // (which the map boundary takes): over those links every start's corner is
+        // brought into the first start's land mass by the path that lands the fewest
+        // sea corners. The finished map is checked cell by cell below (`joined`).
+        const auto joinStarts = [&] {
+            const int cw = gx + 1;
+            const auto cornerOf = [&](const std::pair<int, int>& start) {
+                return std::clamp((start.second + S) / (S * 2), 0, gz) * cw + std::clamp((start.first + S) / (S * 2), 0, gx);
+            };
+            const auto linked = [&](int a, int b) {   // side by side, not both on one edge of the map
+                const int ax = a % cw, az = a / cw, bz = b / cw;
+                if (az == bz) return az != 0 && az != gz;
+                return ax != 0 && ax != gx;
+            };
+            bool changed = false;
+            for (size_t i = 1; i < r.starts.size(); ++i) {
+                // Cheapest path from the first start's corner: 0 onto land, 1 onto sea.
+                const int from = cornerOf(r.starts[0]), to = cornerOf(r.starts[i]);
+                std::vector<int> cost(landAt.size(), 1 << 30), parent(landAt.size(), -1);
+                std::vector<int> queue{from};   // a two-ended queue in a vector: land steps go in front
+                cost[size_t(from)] = 0;
+                for (size_t head = 0; head < queue.size(); ++head) {
+                    const int at = queue[head];
+                    const int ax = at % cw, az = at / cw;
+                    const int next[4] = {ax > 0 ? at - 1 : -1, ax < gx ? at + 1 : -1, az > 0 ? at - cw : -1, az < gz ? at + cw : -1};
+                    for (const int nb : next) {
+                        if (nb < 0 || !linked(at, nb)) continue;
+                        const int step = cost[size_t(at)] + (landAt[size_t(nb)] ? 0 : 1);
+                        if (step >= cost[size_t(nb)]) continue;
+                        cost[size_t(nb)] = step; parent[size_t(nb)] = at;
+                        if (landAt[size_t(nb)]) queue.insert(queue.begin() + long(head) + 1, nb);
+                        else queue.push_back(nb);
+                    }
                 }
-        }
+                for (int at = to; at >= 0 && at != from; at = parent[size_t(at)])
+                    if (!landAt[size_t(at)]) { landAt[size_t(at)] = 1; changed = true; }
+            }
+            return changed;
+        };
+        if (v12 && lavaWorld(p.mapType))
+            while (joinStarts()) settle();
         bool any = false;
         for (int z = 0; z < gz; ++z)
             for (int x = 0; x < gx; ++x) {
@@ -528,7 +695,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
                     continue;
                 }
                 const auto& list = byPattern[pt];
-                const size_t si = list[size_t(roll(rng, list.size()))];
+                const size_t si = list[v12 ? pickAt(x, z, list.size()) : size_t(roll(rng, list.size()))];
                 const Sct& c = all[si];
                 const uint16_t base = addSection(si);
                 for (int yy = 0; yy < S; ++yy)
@@ -543,7 +710,54 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
         if (any) m.seaLevel = uint8_t(seaFloor + (border - seaFloor) * W.seaShare / 100);
         // ISLANDS: the world's island sections over the open sea, anywhere they fit
         // clear of each other, until they cover the slider's share of it (to a half).
-        if (islandsV > 0 && !isles.empty() && !openSea.empty()) {
+        if (v12 && islandsV > 0 && !isles.empty() && !openSea.empty()) {
+            // Version 12: open sea is every block wholly under the shoal line (seaMax),
+            // in an all-sea section or on the sea side of a coast, and an island section
+            // goes where its blocks and the ring of blocks round it are all open, so it
+            // touches no land -- not only into the all-sea sections, which a small map
+            // hardly has. Every coarse cell in one shuffled order, twice round, each with
+            // its section and place drawn whether it is laid or not, so a higher setting
+            // lays the same islands and then more: up to half the open sea's blocks.
+            const int bw = m.blocksX, bh = m.blocksY;
+            size_t open = 0;
+            for (int by = 0; by < bh; ++by)
+                for (int bx = 0; bx < bw; ++bx) {
+                    bool sea = true;
+                    for (int z = 0; z < 2 && sea; ++z)
+                        for (int x = 0; x < 2 && sea; ++x) sea = m.heights[size_t(by * 2 + z) * m.width + bx * 2 + x] <= seaMax;
+                    openSea[size_t(by) * bw + bx] = sea;
+                    open += sea;
+                }
+            std::mt19937_64 srng = stream(0x15ec7105ULL);
+            std::vector<std::pair<int, int>> order;
+            for (int z = 0; z < gz; ++z)
+                for (int x = 0; x < gx; ++x) order.push_back({x, z});
+            for (size_t i = order.size(); i > 1; --i) std::swap(order[i - 1], order[size_t(roll(srng, i))]);
+            const size_t want = open * size_t(islandsV) * 50 / 25500;
+            size_t covered = 0;
+            for (int round = 0; round < 2; ++round)
+                for (const auto& [cx, cz] : order) {
+                    const size_t si = isles[size_t(roll(srng, isles.size()))];
+                    const Sct& c = all[si];
+                    const int bx = cx * S + rollIn(srng, 0, S - 1) - c.w / 2, by = cz * S + rollIn(srng, 0, S - 1) - c.h / 2;
+                    if (covered >= want || bx < 0 || by < 0 || bx + c.w > bw || by + c.h > bh) continue;
+                    bool fits = true;
+                    for (int y = std::max(0, by - 1); y < std::min(bh, by + c.h + 1) && fits; ++y)
+                        for (int x = std::max(0, bx - 1); x < std::min(bw, bx + c.w + 1) && fits; ++x)
+                            fits = openSea[size_t(y) * bw + x] == 1;
+                    if (!fits) continue;
+                    const uint16_t base = addSection(si);
+                    for (int y = 0; y < c.h; ++y)
+                        for (int x = 0; x < c.w; ++x) {
+                            openSea[size_t(by + y) * bw + bx + x] = 2;
+                            m.tileIndex[size_t(by + y) * bw + bx + x] = uint16_t(base + c.tileMap[size_t(y) * c.w + x]);
+                        }
+                    for (int z = 0; z < c.h * 2; ++z)
+                        for (int x = 0; x < c.w * 2; ++x)
+                            m.heights[size_t(by * 2 + z) * m.width + bx * 2 + x] = c.heights[size_t(z) * c.w * 2 + x];
+                    covered += size_t(c.w) * size_t(c.h);
+                }
+        } else if (islandsV > 0 && !isles.empty() && !openSea.empty()) {
             std::vector<std::pair<int, int>> cells;   // the open-sea cells of the coarse grid
             for (int z = 0; z < gz; ++z)
                 for (int x = 0; x < gx; ++x)
@@ -587,6 +801,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     // Sections go down at random spots until they cover the slider's share of the
     // land (0 to 85%), so the middle of the slider is half as hilly as its top
     // (a per-block chance saturates: one section covers many blocks).
+    if (v12) rng = stream(0x48494c4c53ULL);
     size_t landBlocks = 0, covered = 0;
     for (uint8_t v : used) landBlocks += !v;
     const size_t want = v10 ? size_t(double(landBlocks) * 0.85 * (p.reliefDensity / 255.0))
@@ -635,7 +850,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
                 for (char& c : cat) c = char(std::tolower(static_cast<unsigned char>(c)));
                 for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
                 const Feat ft{name, std::clamp(f->intOr("footprintx", 1), 1, 8),
-                              std::clamp(f->intOr("footprintz", 1), 1, 8)};
+                              std::clamp(f->intOr("footprintz", 1), 1, 8), f->numberOr("blocking", 0) != 0};
                 const bool metal = f->numberOr("metal", 0) > 0, hard = f->numberOr("indestructible", 0) != 0;
                 if (metal && hard && low.find("glyph") == std::string::npos)
                     (low.find("aquaore") != std::string::npos ? aqua : patches).push_back(ft);
@@ -652,6 +867,9 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     // One feature to a cell, footprints apart, never in the sea; trees and rocks also
     // keep clear of the starts.
     std::vector<uint8_t> taken(size_t(m.width) * m.height, 0);
+    std::vector<uint8_t> wall;   // version 12 Lava: the cells under a blocking feature (for `joined`)
+    const bool route = v12 && lavaWorld(p.mapType) && m.seaLevel > 0;
+    if (route) wall.assign(taken.size(), 0);
     for (const auto& [sx, sz] : r.starts)
         for (int z = sz - 6; z <= sz + 6; ++z)
             for (int x = sx - 6; x <= sx + 6; ++x)
@@ -683,7 +901,10 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
                 if (!sea && m.heights[size_t(z) * m.width + x] <= m.seaLevel) return false;
             }
         for (int z = cz; z < cz + f.fz; ++z)
-            for (int x = cx; x < cx + f.fx; ++x) taken[size_t(z) * m.width + x] = 1;
+            for (int x = cx; x < cx + f.fx; ++x) {
+                taken[size_t(z) * m.width + x] = 1;
+                if (f.blocks && !wall.empty()) wall[size_t(z) * m.width + x] = 1;
+            }
         auto it = std::find(m.featureNames.begin(), m.featureNames.end(), f.name);
         uint16_t idx;
         if (it == m.featureNames.end()) { idx = uint16_t(m.featureNames.size()); m.featureNames.push_back(f.name); }
@@ -695,6 +916,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     const int64_t cells = int64_t(m.width) * m.height;    // version 11's
     // METAL: a cluster by every start, and clusters over the land and the sea floor,
     // each a few deposits apart: patches on land, aqua ore under the sea.
+    if (v12) rng = stream(0x4d4554414cULL);
     if (!patches.empty() || !aqua.empty()) {
         auto deposit = [&](bool sea) -> const Feat& {
             if (sea || patches.empty()) return aqua[size_t(roll(rng, aqua.size()))];
@@ -746,6 +968,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
         }
     }
     // TREES: woods, each a clump round a centre.
+    if (v12) rng = stream(0x5452454553ULL);
     if (!trees.empty() && treesV) {
         const int woods = v10 ? int(area / 2048.0 * p.treeDensity / 255.0) : int(cells * treesV / (2048 * 255));
         for (int k = 0; k < woods; ++k) {
@@ -762,6 +985,7 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
         }
     }
     // ROCKS: scattered one by one.
+    if (v12) rng = stream(0x524f434b53ULL);
     if (!rocks.empty() && rocksV) {
         const int count = v10 ? int(area / 1024.0 * p.rockDensity / 255.0) : int(cells * rocksV / (1024 * 255));
         for (int k = 0; k < count; ++k) {
@@ -771,6 +995,75 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
             place(rocks[rock], x, z, false);
         }
     }
+    // Lava (version 12): does every start reach the first over the ground? As
+    // TotalA.exe grades a cell for a vehicle (TANKSH3: a 3 x 3 footprint, MaxSlope 15,
+    // docs/retail-pathfinding.md 1.3) on a lava world: a cell is closed when its
+    // lowest corner is at or under the sea level (the lava block, 1.7), when its four
+    // corners differ by more than 15, under a blocking feature, and on the map
+    // boundary (the last two columns and the rows that project off the map).
+    if (route) {
+        const int w = m.width, h = m.height, sea = m.seaLevel;
+        const auto at = [&](int x, int z) { return int(m.heights[size_t(std::min(z, h - 1)) * w + std::min(x, w - 1)]); };
+        std::vector<uint8_t> open(size_t(w) * h, 0);
+        for (int z = 0; z < h; ++z)
+            for (int x = 0; x < w - 2; ++x) {
+                const int a = at(x, z), b = at(x + 1, z), c = at(x, z + 1), d = at(x + 1, z + 1);
+                const int lo = std::min(std::min(a, b), std::min(c, d)), hi = std::max(std::max(a, b), std::max(c, d));
+                open[size_t(z) * w + x] = lo > sea && hi - lo <= 15 && !wall[size_t(z) * w + x] && z * 16 - a / 2 >= 0;
+            }
+        for (int x = 0; x < w; ++x)
+            for (int z = h - 1; z > 0 && z * 16 - at(x, z) / 2 > h * 16 - 128; --z) open[size_t(z) * w + x] = open[size_t(z - 1) * w + x] = 0;
+        // A vehicle stands at (x, z) when its nine cells are open.
+        std::vector<uint8_t> stand(open.size(), 0);
+        for (int z = 0; z + 2 < h; ++z)
+            for (int x = 0; x + 2 < w; ++x) {
+                bool ok = true;
+                for (int dz = 0; dz < 3 && ok; ++dz)
+                    for (int dx = 0; dx < 3 && ok; ++dx) ok = open[size_t(z + dz) * w + x + dx];
+                stand[size_t(z) * w + x] = ok;
+            }
+        // The place a start's vehicle stands: the nearest one within three cells.
+        const auto footing = [&](const std::pair<int, int>& start) {
+            int best = -1, bestD = 1 << 30;
+            for (int dz = -4; dz <= 2; ++dz)
+                for (int dx = -4; dx <= 2; ++dx) {
+                    const int x = start.first + dx, z = start.second + dz;
+                    if (x < 0 || z < 0 || x >= w || z >= h || !stand[size_t(z) * w + x]) continue;
+                    const int dist = (dx + 1) * (dx + 1) + (dz + 1) * (dz + 1);
+                    if (dist < bestD) { bestD = dist; best = z * w + x; }
+                }
+            return best;
+        };
+        const int first = footing(r.starts[0]);
+        joined = first >= 0;
+        if (joined) {
+            std::vector<int> stack{first};
+            stand[size_t(first)] = 2;
+            while (!stack.empty()) {
+                const int cell = stack.back(); stack.pop_back();
+                const int cx = cell % w, cz = cell / w;
+                const int next[4] = {cx > 0 ? cell - 1 : -1, cx + 1 < w ? cell + 1 : -1, cz > 0 ? cell - w : -1, cz + 1 < h ? cell + w : -1};
+                for (const int nb : next)
+                    if (nb >= 0 && stand[size_t(nb)] == 1) { stand[size_t(nb)] = 2; stack.push_back(nb); }
+            }
+            for (size_t i = 1; i < r.starts.size() && joined; ++i) {
+                const int place = footing(r.starts[i]);
+                // Its footing, or one beside it that the first start's ground reaches.
+                joined = place >= 0 && stand[size_t(place)] == 2;
+            }
+        }
+    }
+    return r;
+}
+
+}  // namespace
+
+Result generateTa(const Params& p, const hpi::Vfs& vfs) {
+    bool joined = true;
+    Result r = build(p, vfs, 0, joined);
+    // A Lava map whose starts are cut apart is built again without its hills, and
+    // then without its lava: the recipe's sliders give way to a map that can be played.
+    for (int relax = 1; relax <= 2 && !joined; ++relax) r = build(p, vfs, relax, joined);
     return r;
 }
 

@@ -165,7 +165,7 @@ static void generatorFieldRules() {
     bad=fields;bad[4]="x";q.mapType=Green;
     if(cart::parseGeneratorFields(bad,q,error) || error!="Shoreline must be a whole number from 0 to 255.")fail("a slider that is no number: "+error);
     const auto shown=[](uint8_t world) {std::string list;for(size_t i=0;i<cart::kGeneratorFields;++i)if(cart::generatorFieldShown(i,world))list+=std::to_string(i);return list;};
-    if(shown(Green)!="012345678" || shown(Moon)!="01268" || shown(Metal)!="013456" || shown(Lava)!="01234568" || shown(Mars)!="01234568" || shown(Archipelago)!="01234567")
+    if(shown(Green)!="012345678" || shown(Moon)!="01268" || shown(Metal)!="013456" || shown(Lava)!="0123468" || shown(Mars)!="01234568" || shown(Archipelago)!="01234567")
         fail("the fields each world shows");
     if(cart::generatorFieldLabel(3,Lava,true)!="LAVA (0-255)" || cart::generatorFieldLabel(3,Green,true)!="WATER (0-255)" ||
        cart::generatorFieldLabel(6,Metal,true)!="SCRAP (0-255)" || cart::generatorFieldLabel(4,Green,true)!="SHORELINE (0 LAKES - 255 COAST)" ||
@@ -179,7 +179,7 @@ static void generatorFieldRules() {
     auto same=restored;cart::settleGeneratorVersion(same,old);
     if(same.formatVer!=10 || encodeMapId(same)!=old)fail("an unchanged version-10 recipe stays version 10");
     auto changed=restored;changed.seed=2;cart::settleGeneratorVersion(changed,old);
-    if(changed.formatVer!=11)fail("a changed version-10 recipe becomes version 11");
+    if(changed.formatVer!=12)fail("a changed version-10 recipe becomes version 12");
     // SHORELINE and ISLANDS are not in a version-10 id: a change to either alone (on a
     // recipe with a sea, where the dialog offers both) still has to leave version 10,
     // whose generator reads neither.
@@ -190,13 +190,22 @@ static void generatorFieldRules() {
         if(encodeMapId(shaped)!=wetId)fail("a version-10 id carries no shoreline or islands");
         cart::settleGeneratorVersion(shaped,wetId);
         const auto saved=decodeMapId(encodeMapId(shaped));
-        if(shaped.formatVer!=11 || saved.formatVer!=11 || sliderValue(saved,slider)!=200)
-            fail(std::string("a version-10 recipe with only ")+sliderLabel(shaped.mapType,slider)+" changed becomes version 11 and keeps the value");
+        if(shaped.formatVer!=12 || saved.formatVer!=12 || sliderValue(saved,slider)!=200)
+            fail(std::string("a version-10 recipe with only ")+sliderLabel(shaped.mapType,slider)+" changed becomes version 12 and keeps the value");
     }
     auto unshaped=wet;cart::settleGeneratorVersion(unshaped,wetId);
     if(unshaped.formatVer!=10)fail("an unchanged version-10 recipe with a sea stays version 10");
     auto fresh=restored;cart::settleGeneratorVersion(fresh,"");
-    if(fresh.formatVer!=11)fail("a new map's recipe is version 11");
+    if(fresh.formatVer!=12)fail("a new map's recipe is version 12");
+    // A version-11 recipe (Lava's ISLANDS among its fields) likewise stays itself
+    // unedited and becomes version 12 with a change.
+    const std::string v11="~gen1~0b000300000000000000050001000104806080c88000ff";
+    Params lava11;
+    if(!cart::restoreGeneratorRecipe(v11,lava11,error) || lava11.formatVer!=11 || lava11.islands!=255)fail("a version-11 recipe restores as version 11");
+    auto lavaSame=lava11;cart::settleGeneratorVersion(lavaSame,v11);
+    if(lavaSame.formatVer!=11 || encodeMapId(lavaSame)!=v11)fail("an unchanged version-11 recipe stays version 11");
+    auto lavaChanged=lava11;lavaChanged.seed=4;cart::settleGeneratorVersion(lavaChanged,v11);
+    if(lavaChanged.formatVer!=12)fail("a changed version-11 recipe becomes version 12");
 }
 static int generationWorkflow(const char* data) {
     namespace fs=std::filesystem;

@@ -53,7 +53,9 @@ bool parseGeneratorFields(const GeneratorFields& f,ta::mapgen::Params& p,std::st
     p=next;error.clear();return true;
 }
 void settleGeneratorVersion(ta::mapgen::Params& params,const std::string& savedRecipe) {
-    if(params.formatVer!=10)return;
+    // An older build's recipe (version 10 or 11) regenerates as it was while it is
+    // unedited; an edit makes it this build's recipe, with the sliders the form shows.
+    if(params.formatVer==ta::mapgen::Params{}.formatVer)return;
     auto saved=savedRecipe;
     std::transform(saved.begin(),saved.end(),saved.begin(),[](unsigned char c){return char(std::tolower(c));});
     // A version-10 id has no SHORELINE or ISLANDS byte (mapgen.cpp encodeMapId), so the
