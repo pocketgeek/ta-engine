@@ -241,24 +241,4 @@ std::vector<AiGroupUnit> aiGroupLineUnits(const std::vector<AiLine>&, size_t lin
 int aiGroupRuleChance(const AiGroupRule&);
 int aiGroupRuleLimit(const AiGroupRule&);
 
-// ---- our levels' limits in play (design 4, the per-level preview) ----------------------
-// How a level treats a profile limit while it plays (ai::paramsFor and the AI's build
-// pick, ai.cpp): Easy halves it, Hard and Absurd raise it by half (minimum 1), Normal
-// keeps it; the defensive levels ignore every limit except 0. A mobile builder never
-// passes its own number; Hard and Absurd lift economy buildings with income and may
-// raise army, factory and defence limits to their plan in long games. The scale and
-// the defensive rule mirror ai::paramsFor.
-int aiLevelLimitScale(ta::ai::Difficulty);   // percent
-bool aiLevelIgnoresLimits(ta::ai::Difficulty);
-struct AiLevelLimit {
-    int limit = -1;         // in play: -1 = no cap from the profile, 0 = never built
-    bool changed = false;   // differs from the profile's number
-    bool mayRise = false;   // Hard / Absurd may raise it further in long games
-    std::string text;       // "4 in play", "no cap in play", ...
-};
-// `limit`: the profile's limit for the unit (the file over the built-in table), or none.
-// `registry` (may be null) tells mobile production sides apart.
-AiLevelLimit aiEffectiveLimit(ta::ai::Difficulty, std::optional<int> limit, const ta::sim::UnitType*,
-                              const ta::sim::TypeRegistry* registry = nullptr);
-
 } // namespace cart

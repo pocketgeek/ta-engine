@@ -585,8 +585,6 @@ std::string cart::Editor::aiRowExplanation(const AiRosterRow& row) {
         else if(l!=view.level.limit.end())out+="; limit "+std::to_string(l->second)+" (built-in).";
         else out+="; no cap"+std::string(builtinWeight || weight?".":" ");
         out+=" (Previewing "+std::string(cart::aiLevelName(*aiTabLevel()))+"'s built-in table.)";
-        const auto effective=cart::aiEffectiveLimit(*aiTabLevel(),l==view.level.limit.end()?std::optional<int>():l->second,row.type,&aiRegistry());
-        if(effective.changed || effective.mayRise)out+=" In play on "+std::string(cart::aiLevelName(*aiTabLevel()))+": "+effective.text+".";
     }
     for(const auto& issue:view.issues)if(issue.unit==row.key && issue.severity!=AiIssue::Severity::Info) {out+=" "+issue.message;break;}
     if(!row.reachable)out+=" No builder of its side can make it.";
@@ -904,7 +902,7 @@ void cart::Editor::drawAiProfiles() {
         cart::drawText(ren,"BUILD",x0+234,y0+80,1,150,200,150);
         cart::drawText(ren,aiTab?"WEIGHT":"CHANCE",x0+280,y0+80,1,150,200,150);
         cart::drawText(ren,aiTab?"BUILT-IN":"SET BY",x0+378,y0+80,1,150,200,150);
-        cart::drawText(ren,aiTab?"LIMIT (IN PLAY)":"LIMIT",x0+462,y0+80,1,150,200,150);
+        cart::drawText(ren,"LIMIT",x0+462,y0+80,1,150,200,150);
         aiList={x0,listTop,W,listBottom-listTop};
         fillRect(ren,aiList.x,aiList.y,aiList.w,aiList.h,22,24,32);
         const auto rows=aiVisibleRows();
@@ -946,7 +944,7 @@ void cart::Editor::drawAiProfiles() {
                 continue;
             }
             // Effective values, from the engine's reading of the file.
-            bool builds=true;std::string value,limit,middle,inPlay;
+            bool builds=true;std::string value,limit,middle;
             bool valueSet=setWeight.count(row.key)>0,limitSet=setLimit.count(row.key)>0;
             Uint8 vr=235,vg=235,vb=240;
             if(!aiTab) {
@@ -965,10 +963,6 @@ void cart::Editor::drawAiProfiles() {
                 limit=lv!=view.level.limit.end()?std::to_string(lv->second):"no cap";
                 middle=bw==view.builtin.weight.end()?"-":std::to_string(bw->second);
                 middle+=bl==view.builtin.limit.end()?"":" / "+std::to_string(bl->second);
-                // What the level makes of the limit while it plays (Easy halves, Hard x1.5, ...).
-                const auto effective=cart::aiEffectiveLimit(*aiTabLevel(),lv==view.level.limit.end()?std::optional<int>():lv->second,row.type,&aiRegistry());
-                if(effective.changed)inPlay=effective.limit<0?"> no cap":"> "+std::to_string(effective.limit);
-                if(effective.mayRise)inPlay+=inPlay.empty()?"+":" +";
             }
             const SDL_Rect buildCell{x0+232,y+5,40,16},valueCell{x0+278,y+5,92,16},limitCell{x0+460,y+5,W-462,16};
             aiCells.push_back({buildCell,row.key,2});aiCells.push_back({valueCell,row.key,0});aiCells.push_back({limitCell,row.key,1});
@@ -983,8 +977,6 @@ void cart::Editor::drawAiProfiles() {
             cell(valueCell,0,value,valueSet,vr,vg,vb);
             cart::drawText(ren,middle,x0+378,y+10,1,140,150,165);
             cell(limitCell,1,limit,limitSet,235,235,240);
-            if(!inPlay.empty() && !(aiFocus==AI_CELL && aiCellKey==row.key && aiCellColumn==1))
-                cart::drawText(ren,inPlay,limitCell.x+limitCell.w-4-cart::textWidth(inPlay,1),limitCell.y+5,1,150,190,230);
         }
         if(rows.empty())cart::drawText(ren,aiSetOnly?"This file sets no units that match.":"No units match.",x0+6,aiList.y+6,1,205,210,220);
         SDL_RenderSetClipRect(ren,nullptr);

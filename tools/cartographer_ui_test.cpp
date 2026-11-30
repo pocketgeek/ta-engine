@@ -907,7 +907,7 @@ static int aiPackListWorkflow(const char* data) {
 // rules (a word from this install's catalogue picked, a unit set individually shown
 // as skipped, the value edited; a second rule moved down and back up, one undo step
 // each, to the same bytes), Ctrl+Z / Ctrl+Y inside the window down to where it
-// opened, and a limit in play previewed on Hard (Hard raises 3 to 4). TA_EDITOR_TEST_CAPTURE=
+// opened, and a limit typed on the TA ENGINE AI tab while it previews Hard. TA_EDITOR_TEST_CAPTURE=
 // <prefix> also writes <prefix>-groups.png and <prefix>-hard.png.
 static int aiExtrasWorkflow(const char* data) {
     namespace fs=std::filesystem;
@@ -1061,7 +1061,8 @@ static int aiExtrasWorkflow(const char* data) {
             check(file("ai/taengine.txt").find("\nlimit "+unitId+" 3\n")!=std::string::npos,"the limit was not written to ai/taengine.txt");
             const auto* row=listed(editor->aiLevelRoster,unitId);
             const auto why=row?editor->aiRowExplanation(*row):std::string();
-            check(why.find("In play on Hard: 4 in play")!=std::string::npos,"Hard's limit in play is not shown: "+why);
+            check(why.find("; limit 3 (line ")!=std::string::npos && why.find("In play")==std::string::npos,
+                  "the row does not explain the limit as the file's line and nothing more: "+why);
             capture("-hard.png");click(editor->aiModOpenButton);break;
         }
         case 33:{
@@ -1087,7 +1088,7 @@ static int aiExtrasWorkflow(const char* data) {
     },hooks);
     fs::remove_all(root);
     if(result || !failure.empty() || lastFrame>48) {std::cerr<<failure<<'\n';return 1;}
-    std::cout<<"PASS: AI Profiles extras: pack roster, group rules with the lock shown and move down / up, undo inside the window, Hard's limit in play\n";return 0;
+    std::cout<<"PASS: AI Profiles extras: pack roster, group rules with the lock shown and move down / up, undo inside the window, a limit typed while previewing Hard\n";return 0;
 }
 static int resizeSaveWorkflow(const char* data) {
     namespace fs=std::filesystem;
