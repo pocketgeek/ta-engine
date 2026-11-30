@@ -150,7 +150,7 @@ static bool localCopy(ta::video::StreamConfig config) {
         require(s.local=="SAVING LOCAL COPY","status says SAVING LOCAL COPY");
         require(fs::path(s.localFile).parent_path()==videos,"the copy is in the videos folder");
         const auto name=fs::path(s.localFile).filename().string();
-        require(name.size()==23 && name.starts_with("TA-") && name[12]=='-' && name.ends_with(".mp4"),"named TA-YYYYMMDD-HHMMSS.mp4");
+        require(name.size()==22 && name.starts_with("TA-") && name[11]=='-' && name.ends_with(".mp4"),"named TA-YYYYMMDD-HHMMSS.mp4");
         stream.stop();waitStopped(stream);
         s=stream.status();
         require(s.local=="LOCAL COPY SAVED" && fs::exists(s.localFile),"status says LOCAL COPY SAVED, with the path");
