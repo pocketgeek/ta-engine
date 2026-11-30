@@ -107,6 +107,9 @@ struct FreshMap {
     std::vector<ta::tnt::StartPos> starts;   // only for random terrain
     std::string note;   // random terrain: what the generator could not fit (shown on its preview)
 };
+// The random-map generator's world (ta::mapgen::MapType) for a world named as --world
+// or a map's planet names it.
+uint8_t generatorWorldOf(const std::string& world);
 FreshMap buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested=nullptr);
 

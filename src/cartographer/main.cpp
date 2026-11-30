@@ -40,19 +40,33 @@
 float cart::kUIScale = 1.5f;
 float cart::kBacking = 1.0f;
 
+uint8_t cart::generatorWorldOf(const std::string& world) {
+    // By the generator's own key (--world archipelago) or the planet a map names
+    // ("red planet" is mars, "lunar" the moon); any other world generates as Green.
+    const std::string folder = ta::tnt::taSectionFolder(world);
+    for (uint8_t i = 0; i < ta::mapgen::kMapTypes; ++i) if (folder == ta::mapgen::worldKey(i)) return i;
+    return ta::mapgen::Green;
+}
+
 cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested) {
     FreshMap out;
     if (random) {
         ta::mapgen::Params gp=requested?*requested:ta::mapgen::Params{};
-        gp.mapType = ta::mapgen::Green;
-        for (uint8_t i = 0; i < ta::mapgen::kMapTypes; ++i) if (world == ta::mapgen::worldKey(i)) gp.mapType = i;
+        // The world's own sea, as the game's RANDOM MAP picker gives it (changeWorld):
+        // a recipe that sets none is an Archipelago of water and islands, not a dry one.
+        // A sea the caller's recipe set is kept.
+        ta::mapgen::changeWorld(gp, cart::generatorWorldOf(world));
         gp.widthCells = uint16_t(wUnits * 32);
         gp.heightCells = uint16_t(hUnits * 32);
         if(!requested) {gp.players=4;gp.seed=uint64_t(SDL_GetPerformanceCounter());}
         gp=ta::mapgen::sanitize(gp);out.recipe=ta::mapgen::encodeMapId(gp);
         auto res = ta::mapgen::generate(ta::mapgen::sanitize(gp), vfs);
         out.map = std::move(res.map);
+        // The generator leaves the radar picture out. A headless --save / --bundle of
+        // this map writes it as it is (nothing was edited), so draw it here, as the
+        // RANDOM dialog's job and the game's saved copies do.
+        cart::generateMinimap(out.map, cart::loadGamePalette(vfs));
         int n = 1;
         for (auto& [sx, sz] : res.starts) out.starts.push_back({n++, sx, sz});
     } else {
