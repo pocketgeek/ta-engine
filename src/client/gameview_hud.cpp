@@ -659,8 +659,8 @@
         if (!radLogosLoaded_) {
             radLogosLoaded_ = true;
             // In the game palette (palettes/palette.pal), as the minimap draws them: the
-            // GUI palette gafTexture uses maps the player-colour entries alike, which
-            // made every dot one colour. Point-sampled: 4 x 4 art scaled up stays crisp.
+            // GUI palette maps the player-colour entries alike, which made every dot
+            // one colour. Point-sampled: 4 x 4 art scaled up stays crisp.
             try {
                 const std::string palPath = "palettes/palette.pal", gafPath = "anims/fx.gaf";
                 const auto pal = ta::gaf::Palette::fromBytes(vfs_.read(palPath), palPath);

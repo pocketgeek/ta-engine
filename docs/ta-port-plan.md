@@ -1170,3 +1170,62 @@ and no script calls that now), `PowerCode` 2, `Cmd::SetWeapon` and
 `Cmd::RetiredAreaBuild`, and the `pad*_` fields. Also left: `ai/builtinprofile.*`
 and the Cartographer's TA ENGINE AI tab, which edit and carry an
 `ai/taengine.txt` no game reads.
+
+## Resolved (Kingdoms leftovers in the client, 2026-11-30)
+
+Client, `src/gui` and `src/video` only. The fixed-seed skirmish hash is what it was
+before (two commits drop loader-only `UnitType` fields; neither is hashed). No
+`kNetVersion` bump.
+
+Two were bugs a player could see:
+
+- **HUD text.** `GameView` gated its text on four Kingdoms GAF fonts TA does not
+  ship, so PAUSED, VICTORY / DEFEAT / TEAM N WINS, every notice, the NETWORK and
+  BEHIND BY banners and the self-destruct countdown never drew. They draw in the UI
+  face (`blockText` -> `ta::uiText`) now. `TA_SHOT_HUDTEXT=[p][v|d]` puts them up
+  for a `--shot`.
+- **`src/gui/gui.cpp`.** The Kingdoms token-stream `.gui` parser threw on every TA
+  `.gui` and its callers fell back silently. It is gone; `src/gui/tagui` +
+  `client/taguiview` is the only `.gui` loader.
+
+Removed with them, all unreachable on TA data:
+
+- `CampaignScreen`'s Book of Days picker (TA's any-mission picker is the screen).
+- `MainMenu`'s three-door title screen, its hover hotspots (`dooranimation.h`), the
+  Ctrl motto and its embedded Cinzel font. The menu is the engine's screens over
+  TA's backdrop; when its last screen closes it returns to TA's title screen.
+- The F1 Unit Info dialog (`Act::UnitInfo`). TA's own UNITINFOx.GUI is not ported:
+  what retail writes into its fields has not been read from TotalA.exe.
+- `ResultScreen`'s `victory<side>.gui` / `defeat.gui` plates and fonts; the
+  briefing overlay's fonts; the GAF `Font` class (`client/font.h`) once nothing
+  loaded one.
+- The blood system (QueryBlood, flesh spray, stains) and the procedural particle
+  list only it fed; `UnitType::blood` / `bloodColors`.
+- Damage flames (`gamedata/damageflames`), the transport swirl (mindspin /
+  transportfx), the FBI `ghost` material, and the probes for `palettes/cursors.pcx`,
+  `palettes/fx.pcx`, `anims/buildpic/<id>.jpg`, `gamedata/soundclasses/` and
+  `anims/<bank>_4444.taf`. `effectFor` always decodes through the game palette (it
+  read an uninitialised one when `fx.pcx` was missing).
+- `GameView` methods with no callers, the `anims/shadows.gaf` shadow bank and the
+  `gamedata/explosions/explosions.tdf` class table.
+- Names: `ta::video::Movie` / `movietool` (were BinkVideo / biktool; they play TA's
+  Smacker `Data/*.zrb`), `GameView::buildMenu`, the engine panels' click kinds as
+  allsound.tdf entries. `KINGDOMS.icd` citations in `src/client` are marked
+  unverified for TA.
+
+Still Kingdoms, left for a decision or a port rather than a delete:
+
+- The summon fade (`birthFx_`, the "conjuring" material): every unit leaving a
+  factory fades in for 0.9 s. Retail TA has no such effect.
+- Unit smoke, steam and fire (EMIT_SFX 257 / 258 / 265 and `sfxAnimFor`), feature
+  smoke, the weapon `weaponart` sprite, `radiusart` rings, `shadowart` and the
+  firestarter flame all name Kingdoms banks (`bigsmoke`, `smoke`, `steam`, `flames`,
+  `flame`, `shadows`) that TA does not have, so they draw nothing. TA's own are
+  `fx.gaf` sequences drawn by TotalA.exe 0x472810 (smoke) and 0x472ab0 (fire); they
+  need porting, not renaming.
+- `skipLiveModelPiece`'s helper-piece name rule: it hides a flat plate on armah,
+  corckfus and cormine1 (see `client/modelpiece.h`).
+- The sim still records `World::transportEffects()`; no client code reads them.
+- `src/cartographer/thumbnails` keeps its `anims/buildpic/<id>.jpg` fallback, and
+  `tools/cursor_test`'s data check still expects Kingdoms' cursor roster.
+- The debug `TA_CONJURE_*` fixture names and the "conjure" vocabulary in comments.

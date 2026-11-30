@@ -1321,8 +1321,9 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Front-end: the retail three-door main menu. Its choice drives the setup below
-    // (single-player -> local server + lobby; multiplayer -> connect + browser).
+    // Front end: TA's title screen (TaFrontEnd) and the engine menu's screens
+    // (MainMenu). The choice drives the setup below (single-player -> local server +
+    // lobby; multiplayer -> connect + browser).
     std::string rememberServer;   // menu-picked MP server; saved to Settings on a
                                   // successful connect (feeds the CONNECT dropdown)
     bool serverPlainFallback = false;   // no scheme typed: TLS first, then unencrypted
