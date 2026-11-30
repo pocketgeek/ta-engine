@@ -375,6 +375,15 @@ constexpr int kRingWaitReach=8;
 // ... and leaves a spot to later arrivals when a body standing on it would
 // put another free spot unreached or more than this many bodies farther.
 constexpr int kRingDetour=3;
+// A ring is deep (ringDeep) only up to this radius. Its walks cover a box twice the
+// radius across with a line-of-sight test per cell, so a long-range attacker's ring (its
+// radius the weapon's range) cost so much that one tick of a 60-minute AI game took 23 s
+// and froze the game (stall.log, tick 107649). The walled yards and corridors deep rings
+// are for (attackring-gatehouse-40) are short-range rings.
+constexpr int64_t kRingDeepMaxR=640;
+// Ring upkeep (ringScan) floods and sight-tests the box round a ring only up to this
+// reach; a wider one is treated as a reach wider than the map (no flood).
+constexpr int64_t kRingScanMaxR=2048;
 // ... and lets the owner of an unspent band-1 spot look for a better one by
 // walk every this many scans (ringScan; round 6 review).
 constexpr uint32_t kRingDeepRechoose=2;
@@ -12893,7 +12902,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     void ringDeep(Group& g,const Plane& p) {
         auto& r=g.ring;
         r.deep=false;
-        if(!r.shadow||!r.sight||r.blind)return;
+        if(!r.shadow||!r.sight||r.blind||int64_t(r.R)>kRingDeepMaxR)return;
         const int W=width(),fx=p.footX,fz=p.footZ,foot=std::max(fx,fz),body=16*foot;
         const int comp=groupComp(g,p);
         const int64_t outer=int64_t(r.R)+2*body,start=int64_t(r.R)+body;
@@ -13243,6 +13252,10 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                 const int64_t dx=int64_t(x)*16+fx*8-r.tx,dz=int64_t(z)*16+fz*8-r.tz;
                 seedable|=dx*dx+dz*dz>=(int64_t(r.R)+body)*(int64_t(r.R)+body);
             }
+            // Nor for a reach past kRingScanMaxR: on a map big enough to hold it (a 2048-cell
+            // random map held a 27000 px reach) the pass was ~11 million sight tests, a 2 s
+            // tick every 30 ticks.
+            if(int64_t(r.R)>kRingScanMaxR)seedable=false;
             // The sight tests are buildRing's own (losMemo), while the target
             // stands where the ring was planned round it.
             LosMemo* lm=nullptr;
