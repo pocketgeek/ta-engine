@@ -73,9 +73,8 @@ bool CursorSet::load(SDL_Renderer* ren, const hpi::Vfs& vfs, const Settings* set
     try {
         gafBytes = vfs.read("anims/cursors.gaf");
     } catch (...) { return false; }
-    // Kingdoms shipped palettes/cursors.pcx; Total Annihilation draws its cursors
-    // with the game palette, palettes/palette.pal.
-    std::string palName = vfs.has("palettes/cursors.pcx") ? "palettes/cursors.pcx" : "palettes/palette.pal";
+    // Total Annihilation draws its cursors with the game palette.
+    const std::string palName = "palettes/palette.pal";
     try { palBytes = vfs.read(palName); } catch (...) { return false; }
 
     gaf::Palette pal;

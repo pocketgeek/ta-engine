@@ -1,12 +1,9 @@
 // Weapon impact sounds resolve to real WAVs.
 //
-// A sound-class table lists its impact classes as "soundN = FILE.wav", while unit
-// voice classes are weighted "NAME = weight" entries. Reading the impact classes the
-// voice way picked a sound called "sound0" that does not exist, so every hit was
-// silent. Without data this checks the layout helpers. TA has no class tables: a
-// weapon's soundhit= (weapons/*.tdf) names the WAV itself, and the client plays it
-// directly (gameview_impl's impact loop). With a retail install every soundhit a
-// shipped unit's weapon names must be in the sound bank.
+// A weapon's soundhit= (weapons/*.tdf) names the WAV itself, and the client plays it
+// directly (gameview_impl's impact loop). Without data this checks the WAV-name
+// helper. With a retail install every soundhit a shipped unit's weapon names must be
+// in the sound bank.
 #include "client/sound.h"
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
@@ -28,10 +25,6 @@ static void check(bool ok, const std::string& what) {
 }
 
 int main(int argc, char** argv) {
-    check(SoundClasses::isVariantKey("sound0") && SoundClasses::isVariantKey("Sound12"),
-          "soundN keys are variants");
-    check(!SoundClasses::isVariantKey("TONEARA") && !SoundClasses::isVariantKey("sound") &&
-          !SoundClasses::isVariantKey("soundx1"), "voice names are not variants");
     check(SoundClasses::wavStem("RHITFLS1.wav") == "rhitfls1", "WAV value -> bank stem");
     if (argc == 2) {
         auto vfs = ta::hpi::mountRetailRoot(argv[1]);

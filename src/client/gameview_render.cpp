@@ -6455,15 +6455,12 @@
             // looking blocky at large build-bar scales. Callers size from their own
             // boxes (or the texture's aspect), so the 2x dimensions change no layout.
             // TA's build picture: unitpics/<id>.pcx, 8-bit with its own palette (the
-            // build pages' art); a Kingdoms-style anims/buildpic/<id>.jpg otherwise.
+            // build pages' art). A unit without one has no picture.
             std::string id = typeId;
             for (char& c : id) c = char(std::tolower(static_cast<unsigned char>(c)));
             const std::string pcx = "unitpics/" + id + ".pcx";
             if (vfs_.has(pcx)) {
                 auto img = ta::gaf::loadPcx(vread(pcx), pcx);
-                tex = ta::art::makeTexture(ren_, img.rgba, img.width, img.height);
-            } else {
-                auto img = ta::jpeg::load(vread("anims/buildpic/" + typeId + ".jpg"));
                 tex = ta::art::makeTexture(ren_, img.rgba, img.width, img.height);
             }
         } catch (const std::exception&) {}

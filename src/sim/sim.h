@@ -336,7 +336,7 @@ struct UnitType {
     // An air carrier's attach piece: the script piece its QueryTransport names
     // (cob::queryTransportPiece; TotalA.exe VTOL_PICKUP 0x41138a). -1 for none.
     int transportPiece = -1;
-    std::string soundClass;   // FBI soundcategory, keys gamedata/soundclasses
+    std::string soundClass;   // FBI soundcategory, keys gamedata/sound.tdf
     std::string bodyType = "default";   // FBI bodytype (flesh/armor/wood/..) = hit-sound material
     bool instantCorpse = false; // proven constant Killed + no Dying callback
     bool explosionCorpse = false; // Killed explicitly requests a corpse for death type 3

@@ -1050,45 +1050,12 @@ private:
     std::vector<int> lfeMono_;   // per-callback mono accumulator (reused, no hot alloc)
 };
 
-// Sound classes: gamedata/soundclasses/*.tdf map a class to event ->
+// Sound classes: gamedata/sound.tdf maps a class (an FBI's soundcategory) to event ->
 // candidate WAV names.
 class SoundClasses {
 public:
     void load(const ta::hpi::Vfs& vfs) {
         classes_.clear();
-        try {
-            for (const std::string& path : vfs.list("gamedata/soundclasses")) {
-                if (ta::vpath::extension(path) != ".tdf") continue;
-                try {
-                    auto sb = vfs.read(path);
-                    auto root = ta::tdf::parseText(std::string(sb.begin(), sb.end()), path);
-                    for (const auto& clsName : root.childOrder) {
-                        auto& cls = classes_[clsName];
-                        const auto& node = root.children.at(clsName);
-                        for (const auto& evName : node.childOrder) {
-                            auto& list = cls[evName];
-                            // Two shipped layouts. Unit voice classes are WEIGHTED
-                            // "NAME = weight" entries: the "_NN-note" click tone
-                            // carries 100.0 vs 1.0 per voice line, so retail mostly
-                            // bongs and only occasionally speaks. The weapon impact
-                            // classes in soundclasses.tdf (sword, arrow, rock, ...)
-                            // list "soundN = FILE.wav" instead: the WAV is the VALUE,
-                            // and every variant is equally likely. Reading those as
-                            // "name = weight" picked a sound called "sound0" that
-                            // does not exist, so every soundhitclass impact was silent.
-                            for (const auto& [key, value] : node.children.at(evName).values) {
-                                if (isVariantKey(key)) {
-                                    list.push_back({wavStem(value), 1.0f});
-                                    continue;
-                                }
-                                float w = float(std::atof(value.c_str()));
-                                list.push_back({key, w > 0 ? w : 1.0f});
-                            }
-                        }
-                    }
-                } catch (const std::exception&) {}
-            }
-        } catch (const std::exception&) {}
         // Total Annihilation: gamedata/sound.tdf, one flat section per class
         // ([ARM_KBOT] { select1=kbarmsel; ok1=kbarmmov; arrived1=...; }). The event is
         // the key without its trailing digits; "ok" also answers the engine's "move".
@@ -1115,8 +1082,8 @@ public:
         if (ci == classes_.end()) return nullptr;
         auto ei = ci->second.find(event);
         if (ei == ci->second.end() || ei->second.empty()) return nullptr;
-        // Weighted pick (retail: note tone at 100.0 dwarfs 1.0 voice lines).
-        // The salt is a counter, so whiten it into a uniform draw first.
+        // Weighted pick (sound.tdf's entries all weigh 1). The salt is a counter, so
+        // whiten it into a uniform draw first.
         float total = 0;
         for (const auto& [w, wt] : ei->second) total += wt;
         uint32_t hsh = salt * 2654435761u;
@@ -1128,14 +1095,6 @@ public:
         return &ei->second.back().first;
     }
 
-    // "sound0".."soundNN" (any case): the soundclasses.tdf variant layout.
-    static bool isVariantKey(const std::string& key) {
-        if (key.size() < 6) return false;
-        std::string head = key.substr(0, 5);
-        std::transform(head.begin(), head.end(), head.begin(), ::tolower);
-        if (head != "sound") return false;
-        return std::all_of(key.begin() + 5, key.end(), [](unsigned char c) { return std::isdigit(c); });
-    }
     // "RHITFLS1.wav" -> "rhitfls1": the SoundBank indexes sounds/ by lowercase stem.
     static std::string wavStem(std::string v) {
         std::transform(v.begin(), v.end(), v.begin(), ::tolower);

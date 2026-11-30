@@ -49,7 +49,7 @@ int fail(const char* message) {
 bool checkAssets(const char* root) {
     ta::hpi::Vfs vfs;
     vfs.addLayer(ta::hpi::MountSet(root));
-    const auto palette = ta::gaf::Palette::fromBytes(vfs.read("palettes/cursors.pcx"));
+    const auto palette = ta::gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palettes/palette.pal");
     const auto sequences = ta::gaf::load(vfs.read("anims/cursors.gaf"), palette, -1,
                                           "anims/cursors.gaf");
     std::unordered_map<std::string, const ta::gaf::Sequence*> byName;
