@@ -1328,7 +1328,6 @@ add_executable(retail_scheduler_test tools/retail_scheduler_test.cpp)
 target_link_libraries(retail_scheduler_test PRIVATE ta-formats)
 add_executable(retail_ai_test tools/retail_ai_test.cpp)
 target_link_libraries(retail_ai_test PRIVATE ta-formats)
-add_test(NAME retail_ai COMMAND retail_ai_test)
 add_executable(map_transfer_test tools/map_transfer_test.cpp)
 target_link_libraries(map_transfer_test PRIVATE ta-formats)
 # MAP SCENARIO (protocol 259): the map scenario inspector, and its agreement with setupMatch.

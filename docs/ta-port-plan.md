@@ -992,8 +992,9 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   scenario_restrictions_test, cartographer_aiprofile_test, match_codec_test
   (its pinned bytes predate the current codec); retail_construction_test
   (built; Kingdoms' construction object) deleted with
-  RetailConstructionResources; retail_ai_test keeps its oracle modes, its
-  World checks went with Player::retailAi. Of the nine first left unbuilt:
+  RetailConstructionResources; retail_ai_test keeps its map-boundary,
+  mobile-placement and patrol-point probe modes (its Kingdoms planner modes and
+  self-test went with sim/retailai.h), its World checks went with Player::retailAi. Of the nine first left unbuilt:
   built again -- acme_test_driver (docs/public-server.md), featburn_bench and
   legion_staticsync_bench (their scripts; TA map defaults); ported and
   registered -- replay_writer (found the ".takrep"-length cut in the
