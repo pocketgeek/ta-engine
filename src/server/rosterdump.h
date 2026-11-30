@@ -1,7 +1,6 @@
 #pragma once
-// Debug-only JSONL roster of a referee game, for the retail AI comparison
-// (tools/re/compare_ai.py; the retail side is tools/re/retail_ai_poll.py, and
-// both write the same schema). Off unless TA_ROSTER_DUMP names an output file;
+// Debug-only JSONL roster of a referee game, for comparing an AI's army with the
+// retail game's. Off unless TA_ROSTER_DUMP names an output file;
 // TA_ROSTER_EVERY sets the cadence in ticks (default 30 = once a second). The
 // first room that ticks writes to that path, any later room to "<path>.room<id>".
 // A release (NDEBUG) taserver compiles none of it and reads neither variable.

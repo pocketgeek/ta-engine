@@ -85,8 +85,7 @@ void rosterDump(uint32_t roomId,const sim::World& world,const std::vector<ai::Co
                      remaining(u),int(std::floor(u.x.toFloat())),int(std::floor(u.z.toFloat())));
         comma=true;
     }
-    // Squads: none yet. The Classic brain will add {"p","squads":[...]} here in
-    // retail_ai_poll.py's layout once it has them.
+    // Squads: none.
     std::fprintf(f,"]}\n");
     std::fflush(f);
 }
