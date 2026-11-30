@@ -802,7 +802,6 @@ public:
     int debugSmokeDrawCount_ = 0;
     int debugPointDrawCount_ = 0;
     int debugGlowDrawCount_ = 0;
-    int debugDamageFlameDrawCount_ = 0;
     int debugFeatureFlameDrawCount_ = 0;
     int debugFeatureFlameExpected_ = 2;
     int debugFeatureSmokeDrawCount_ = 0;
@@ -1825,13 +1824,13 @@ private:
     // World effects in the painter list (collectWorldFx). One entry per drawable:
     // a projectile, a beam, a ring sprite, an explosion, a
     // glow, a debris piece (with its shadow), a nanolathe dot,
-    // or one of a unit's attached smoke / damage-flame / point sprites. `p`, `a` and
+    // or one of a unit's attached smoke / point sprites. `p`, `a` and
     // `b` locate it in its family's container (valid for this frame only: nothing
     // mutates them between collection and the draw). `queued`: it went into the
     // painter list; the rest (far outside the view) draw in the late pass, in the
     // old family order, so nothing is ever dropped.
     enum class FxKind : uint8_t { Beam, Projectile, Ring,
-                                  Debris, Glow, Effect, Point, Smoke, DamageFlame, UnitFx, Nano };
+                                  Debris, Glow, Effect, Point, Smoke, UnitFx, Nano };
     struct FxItem { const void* p; uint32_t a, b; FxKind kind; bool queued; };
     std::vector<FxItem> fxItems_;
     std::vector<uint32_t> fxOrder_;   // fxItems_ indices in painter order (DrawOp::fxFirst)
@@ -4978,7 +4977,6 @@ private:
     std::vector<ExplosionGlow> explosionGlows_;
     ta::RetailFlightAnimationQueue flightAnimationQueue_; // guarded by hitQueueMutex_
     ta::WeaponAnimationQueue weaponAnimationQueue_; // guarded by hitQueueMutex_
-    std::deque<ta::sim::World::TransportFx> transportEffectQueue_; // guarded by hitQueueMutex_
     struct FeatureSmokeEmission {
         int id=0;
         std::string type;
@@ -5007,16 +5005,6 @@ private:
     uint32_t smokeCaptureTick_=0;
     std::map<int,std::vector<SmokeSprite>> smokeSprites_;
     std::map<int,std::vector<ta::RetailPointParticle>> pointParticles_;
-    struct DamageFlameSprite {
-        std::array<int32_t,3> position{};
-        const EffectAnim* art=nullptr;
-        ta::sim::RetailEffectClock clock;
-        int life=15;
-    };
-    std::map<int,std::vector<DamageFlameSprite>> damageFlames_;
-    std::array<std::vector<const EffectAnim*>,3> damageFlameClasses_;
-    bool damageFlameClassesLoaded_=false;
-    void loadDamageFlameClasses();
     uint32_t smokeTick_=0,smokeRandom_=1;
     void consumeSmokeTicks();
     static constexpr float kEffectFps = 20.0f;

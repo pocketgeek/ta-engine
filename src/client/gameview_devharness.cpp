@@ -5011,51 +5011,19 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
         }
         float cx = mapView_.map().blocksX * 16.0f, cz = mapView_.map().blocksY * 16.0f;
         if (ta::devFlag("TA_TRANSPORT_EFFECT_TEST")) {
-            ta::sim::World::TransportFx event;
-            event.tick=front().gameTick-4;
-            event.passenger={int32_t(cx*65536),101*65536+32768,int32_t(cz*65536)};
-            event.carrier={int32_t((cx+80)*65536),181*65536+32768,int32_t(cz*65536)};
-            const auto before=effects_.size();
-            transportEffectQueue_.push_back(event);
-            cosmeticStep(0);
-            if (!transportEffectQueue_.empty() || effects_.size()!=before+2)
-                throw std::runtime_error("transport event did not create two loaded effects");
-            const auto passenger=effects_[before],carrier=effects_[before+1];
-            if (passenger.worldPosition!=event.passenger || carrier.worldPosition!=event.carrier ||
-                passenger.started!=event.tick || carrier.started!=event.tick ||
-                !passenger.authoredTiming || !carrier.authoredTiming)
-                throw std::runtime_error("transport effects lost captured position or event tick");
-            cosmeticStep(0);
-            if (effects_.size()!=before+2)
-                throw std::runtime_error("transport event was consumed more than once");
-            effects_.clear();
-            for (auto sample:{passenger,carrier}) {
-                uint32_t duration=0;
-                for (auto delay:sample.anim->durations) duration+=std::max(1u,unsigned(delay));
-                for (uint32_t age:{0u,duration-1,duration,duration+20}) {
-                    sample.started=front().gameTick-age;
-                    effects_.push_back(sample);updateEffects(0);
-                    if (effects_.empty()!=(age>=duration))
-                        throw std::runtime_error("transport effect expiry differs from authored duration");
-                    effects_.clear();
-                }
-            }
-            effects_.push_back(passenger);effects_.push_back(carrier);
             // Exercise the actual draw paths across a passenger's visibility
-            // transition. This is separate from detached transport-beam effects.
+            // transition. Any fx.gaf sequence stands in for the attached sprite's art.
             const int passengerId=spawn("armpw",cx,cz,0,localPlayer_);
             const int carrierId=spawn("armatlas",cx+80,cz,0,localPlayer_);
-            const auto* art=effectFor("bigsmoke");
+            const auto* art=effectFor("fx:h2oboom2");
             if(passengerId<0 || carrierId<0 || !art || art->frames.empty())
                 throw std::runtime_error("transport attached-effect assets unavailable");
-            smokeSprites_.clear();pointParticles_.clear();damageFlames_.clear();
+            smokeSprites_.clear();pointParticles_.clear();
             const std::array<int32_t,3> point{int32_t(cx*65536),0,int32_t(cz*65536)};
             ta::RetailSmokeParticle smoke;smoke.position=point;
             smokeSprites_[passengerId].push_back({smoke,art});
             ta::RetailPointParticle wake;wake.position=point;
             pointParticles_[passengerId].push_back(wake);
-            DamageFlameSprite flame;flame.position=point;flame.art=art;flame.clock.start(art->durations);
-            damageFlames_[passengerId].push_back(flame);
             int width=0,height=0;SDL_GetRendererOutputSize(ren_,&width,&height);
             winW_=width;winH_=height; // draw normally sets these before culling
             mapView_.setZoom(1);
@@ -5065,15 +5033,13 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 captureFrame();beginFrame();endFrame();
                 collectWorldFx(mapViewW(width),height,false);drawLateFx();
                 const int expected=aboard ? 0 : 1;
-                if(debugSmokeDrawCount_!=expected || debugPointDrawCount_!=expected ||
-                   debugDamageFlameDrawCount_!=expected) {
-                    std::fprintf(stderr,"cargo effects: aboard=%d smoke=%d points=%d flames=%d\n",
-                        int(aboard),debugSmokeDrawCount_,debugPointDrawCount_,debugDamageFlameDrawCount_);
+                if(debugSmokeDrawCount_!=expected || debugPointDrawCount_!=expected) {
+                    std::fprintf(stderr,"cargo effects: aboard=%d smoke=%d points=%d\n",
+                        int(aboard),debugSmokeDrawCount_,debugPointDrawCount_);
                     throw std::runtime_error("passenger attached effects did not hide aboard and resume after unloading");
                 }
             }
-            if(smokeSprites_[passengerId].size()!=1 || pointParticles_[passengerId].size()!=1 ||
-               damageFlames_[passengerId].size()!=1)
+            if(smokeSprites_[passengerId].size()!=1 || pointParticles_[passengerId].size()!=1)
                 throw std::runtime_error("boarding discarded attached effect lifetime state");
             // A passenger destroyed aboard must not spawn visible death
             // sprites/bursts at the carrier's position or run its death scripts.
@@ -5095,7 +5061,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             cosmeticStep(0);
             if(effects_.size()!=ordinaryEffects)
                 throw std::runtime_error("ordinary death fabricated effects outside its authored script");
-            std::fprintf(stderr,"PASS: transport effects, cargo hide/release and authored deaths\n");
+            std::fprintf(stderr,"PASS: cargo effects hide/release and authored deaths\n");
             return;
         }
         if(ta::devEnv("TA_FEATURE_CACHE_TEST")) {

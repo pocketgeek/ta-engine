@@ -846,7 +846,7 @@
     void GameView::replayDropQueued() {
         std::lock_guard<std::mutex> lock(hitQueueMutex_);
         hitQueue_.clear();missionSoundQueue_.clear();unitSoundQueue_.clear();
-        transportEffectQueue_.clear();smokeTickQueue_.clear();
+        smokeTickQueue_.clear();
         flightAnimationQueue_.clear();weaponAnimationQueue_.clear();
         pendingHurt_.clear();pendingSpeech_.clear();
     }
@@ -860,7 +860,7 @@
         anims_.clear();unitType_.clear();birthFx_.clear();
         beams_.clear();effects_.clear();explosionGlows_.clear();rings_.clear();
         detachedPieces_.clear();
-        pointParticles_.clear();damageFlames_.clear();smokeSprites_.clear();featureSmokeSprites_.clear();
+        pointParticles_.clear();smokeSprites_.clear();featureSmokeSprites_.clear();
         smokeOwners_.clear();featureSmokeOwners_.clear();
         effectVisibility_.reset();
         // Features the game added (corpses) go, and the map's own re-sync from the world.
@@ -1169,13 +1169,6 @@
                 if (transportFlags_[i]&2)
                     flightAnimationQueue_.capture(world_.tickCount(),unit.id,unit.flightGroundMode==2,
                         unit.flightBeginCallbackSerial,unit.flightLandingCallbackSerial);
-            }
-        }
-        if (!world_.transportEffects().empty()) {
-            std::lock_guard<std::mutex> lock(hitQueueMutex_);
-            for (const auto& event:world_.transportEffects()) {
-                if (transportEffectQueue_.size() >= kMaxPendingHits) transportEffectQueue_.pop_front();
-                transportEffectQueue_.push_back(event);
             }
         }
         if (!world_.scriptSounds().empty()) {
@@ -2119,7 +2112,6 @@
             if(!owner || !owner->alive())it=pointParticles_.erase(it);else ++it;
         }
         // Drain mission-time events even when whole render snapshots were skipped.
-        std::deque<ta::sim::World::TransportFx> transportEffects;
         std::unordered_map<int,std::vector<ta::RetailWeaponAnimation>> weaponAnimations;
         std::unordered_map<int,std::vector<ta::WeaponAnimationQueue::Shot>> weaponShots;
         std::unordered_map<int,std::vector<ta::RetailFlightAnimationQueue::Snapshot>> flightSnapshots;
@@ -2133,19 +2125,6 @@
             },[&](int unit,const auto& shot) {
                 weaponShots[unit].push_back(shot);
             });
-            while (!transportEffectQueue_.empty() &&
-                   int32_t(front().gameTick-transportEffectQueue_.front().tick)>=0) {
-                transportEffects.push_back(transportEffectQueue_.front());
-                transportEffectQueue_.pop_front();
-            }
-        }
-        for (const auto& event:transportEffects) {
-            const auto spawn=[&](const char* name,const std::array<int32_t,3>& point) {
-                spawnEffectAnim(name,float(point[0])/65536.0f,float(point[2])/65536.0f,
-                    0,0,1,0,true,point,event.tick);
-            };
-            spawn("mindspin",event.passenger);
-            spawn("transportfx:transswirl",event.carrier);
         }
         // Kick off the summon fade-in/shimmer for anything just conjured from a
         // building (the producer flags justBuilt for that one tick); then age the
@@ -2789,25 +2768,6 @@
         return int(std::lround(642 * uiScale_));
     }
 
-    void GameView::loadDamageFlameClasses() {
-        if(damageFlameClassesLoaded_)return;
-        damageFlameClassesLoaded_=true;
-        for(const auto& path:vfs_.list("gamedata/damageflames")) {
-            if(!path.ends_with(".tdf"))continue;
-            const auto definitions=vtdf(path);
-            for(const auto& [name,node]:definitions.orderedChildren()) {
-                const auto key=ta::hpi::MountSet::key(std::string(name));
-                const int kind=key=="smallflame" ? 0 : key=="mediumflame" ? 1 : key=="largeflame" ? 2 : -1;
-                if(kind<0)continue;
-                const auto bank=node->valueOr("gaf","");
-                const auto sequence=node->valueOr("anim","");
-                if(bank.empty() || sequence.empty())continue;
-                if(const auto* art=effectFor(bank+":"+sequence);art && !art->frames.empty())
-                    damageFlameClasses_[size_t(kind)].push_back(art);
-            }
-        }
-    }
-
     void GameView::consumeSmokeTicks() {
         std::deque<SmokeTick> ticks;
         {
@@ -2818,10 +2778,10 @@
         }
         const auto random=[&] {return ta::sim::retailCrtRandom(smokeRandom_);};
         for(const auto& tick:ticks) {
-            if(tick.tick<=smokeTick_) {smokeSprites_.clear();featureSmokeSprites_.clear();damageFlames_.clear();pointParticles_.clear();smokeRandom_=1;}
+            if(tick.tick<=smokeTick_) {smokeSprites_.clear();featureSmokeSprites_.clear();pointParticles_.clear();smokeRandom_=1;}
             smokeTick_=tick.tick;
             for(int owner:tick.removedOwners) {
-                smokeSprites_.erase(owner);damageFlames_.erase(owner);pointParticles_.erase(owner);
+                smokeSprites_.erase(owner);pointParticles_.erase(owner);
             }
             for(int id:tick.removedFeatures)featureSmokeSprites_.erase(id);
             const auto updateFeatureSmoke=[&](const FeatureSmokeEmission& event) {
@@ -2867,14 +2827,6 @@
                 });
                 if(it->second.empty())it=pointParticles_.erase(it);else ++it;
             }
-            for(auto it=damageFlames_.begin();it!=damageFlames_.end();) {
-                std::erase_if(it->second,[](auto& sprite) {
-                    if(--sprite.life<=0)return true;
-                    sprite.clock.tick(sprite.art->durations,sprite.art->loop);
-                    return !sprite.clock.active;
-                });
-                if(it->second.empty())it=damageFlames_.erase(it);else ++it;
-            }
             for(auto it=smokeSprites_.begin();it!=smokeSprites_.end();) {
                 std::erase_if(it->second,[&](auto& sprite) {
                     return !sprite.particle.tick(tick.windX,tick.windZ,8155,random);
@@ -2893,16 +2845,9 @@
                         float(point[0])/65536.f,float(point[2])/65536.f,0,0,1,0,true,point,event.tick);
                     continue;
                 }
-                if(event.code>=260 && event.code<=262) {
-                    loadDamageFlameClasses();
-                    auto& sprites=damageFlames_[event.unitId];
-                    const auto& variants=damageFlameClasses_[size_t(event.code-260)];
-                    if(sprites.size()>=40 || variants.empty())continue;
-                    const auto* art=variants[size_t(uint64_t(random())*variants.size()/32768)];
-                    DamageFlameSprite sprite; sprite.position=event.position;sprite.art=art;
-                    sprite.clock.start(art->durations);sprites.push_back(sprite);
-                    continue;
-                }
+                // 260..262 are the damage-flame codes (client/retaildeathsfx.h); TA has no
+                // gamedata/damageflames classes for them, so they draw nothing.
+                if(event.code>=260 && event.code<=262)continue;
                 auto& sprites=smokeSprites_[event.unitId];
                 if(sprites.size()>=10)continue;
                 const char* name=event.code==265 ? "steam" : event.code==258 ? "smoke:smoke01" : "bigsmoke";

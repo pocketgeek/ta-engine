@@ -6943,7 +6943,7 @@
         fxItems_.clear();
 #ifndef NDEBUG
         debugGlowDrawCount_=0;
-        debugSmokeDrawCount_=0;debugDamageFlameDrawCount_=0;debugPointDrawCount_=0;
+        debugSmokeDrawCount_=0;debugPointDrawCount_=0;
         debugFxReplayed_=0;debugFxLate_=0;
         if(ta::devEnv("TA_GLOW_TEST") && explosionGlows_.empty()) {
             const float cx=mapView_.map().blocksX*16.f,cz=mapView_.map().blocksY*16.f;
@@ -7065,12 +7065,6 @@
             for(const auto& sprite:sprites)
                 if(sprite.particle.frame<sprite.art->frames.size() && admitted(sprite.particle.position))
                     attached(owner,sprite.particle.position,FxKind::Smoke,&sprite);
-        }
-        for(const auto& [owner,sprites]:damageFlames_) {
-            if(const auto* unit=frameUnitP(owner);unit && unit->embarked())continue;
-            for(const auto& sprite:sprites)
-                if(sprite.clock.active && sprite.clock.frame<sprite.art->frames.size() && admitted(sprite.position))
-                    attached(owner,sprite.position,FxKind::DamageFlame,&sprite);
         }
         const float kLinger = 0.8f;   // seconds after the last emit to keep drawing
         for (const auto& [id, a] : anims_) {
@@ -7252,31 +7246,21 @@
 #endif
             return;
         }
-        case FxKind::Smoke:
-        case FxKind::DamageFlame: {
-            // Native smoke and damage flames: format-4 frames opaque, others half.
-            const auto blit = [&](const EFrame& f, const std::array<int32_t,3>& position) {
-                const int x=position[0]>>16,y=position[1]>>16,z=position[2]>>16;
-                const float sx=(float(x)-mapView_.offX())*zm;
-                const float sy=(float(z-(y>>1))-mapView_.offY())*zm;
-                SDL_FRect dst{sx-f.ax*zm,sy-f.ay*zm,f.w*zm,f.h*zm};
-                SDL_SetTextureAlphaMod(f.tex,f.encoding==4 ? 255 : 128);
-                SDL_RenderCopyF(ren_,f.tex,nullptr,&dst);
-                SDL_SetTextureAlphaMod(f.tex,255);
-            };
-            if (item.kind == FxKind::Smoke) {
-                const auto& sprite = *static_cast<const SmokeSprite*>(item.p);
-                blit(sprite.art->frames[sprite.particle.frame], sprite.particle.position);
+        case FxKind::Smoke: {
+            // Smoke: format-4 frames opaque, others half.
+            const auto& sprite = *static_cast<const SmokeSprite*>(item.p);
+            const EFrame& f = sprite.art->frames[sprite.particle.frame];
+            const auto& position = sprite.particle.position;
+            const int x=position[0]>>16,y=position[1]>>16,z=position[2]>>16;
+            const float sx=(float(x)-mapView_.offX())*zm;
+            const float sy=(float(z-(y>>1))-mapView_.offY())*zm;
+            SDL_FRect dst{sx-f.ax*zm,sy-f.ay*zm,f.w*zm,f.h*zm};
+            SDL_SetTextureAlphaMod(f.tex,f.encoding==4 ? 255 : 128);
+            SDL_RenderCopyF(ren_,f.tex,nullptr,&dst);
+            SDL_SetTextureAlphaMod(f.tex,255);
 #ifndef NDEBUG
-                ++debugSmokeDrawCount_;
+            ++debugSmokeDrawCount_;
 #endif
-            } else {
-                const auto& flame = *static_cast<const DamageFlameSprite*>(item.p);
-                blit(flame.art->frames[flame.clock.frame], flame.position);
-#ifndef NDEBUG
-                ++debugDamageFlameDrawCount_;
-#endif
-            }
             return;
         }
         case FxKind::UnitFx: {
