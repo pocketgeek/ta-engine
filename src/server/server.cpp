@@ -668,6 +668,8 @@ private:
     uint32_t nextClientId_ = 1, nextRoomId_ = 1;
     std::unordered_map<uint32_t, std::unique_ptr<Client>> clients_;
     std::map<uint32_t, Room> rooms_;
+    // Every room worker's finished tick counts here; the main loop sleeps on it (run()).
+    std::shared_ptr<ta::srv::TickSignal> tickSignal_ = std::make_shared<ta::srv::TickSignal>();
 
     void onFrame(Client& c, const Frame& f);
     void handshake(Client& c, const Frame& f);
@@ -3273,7 +3275,7 @@ void Server::closeTick(Room& r, unsigned simThreads, size_t game) {
     if (auto it=r.pendingAt.find(r.tick);it!=r.pendingAt.end()) {
         input.scheduled=std::move(it->second);r.pendingAt.erase(it);
     }
-    if(!r.worker)r.worker=std::make_unique<ta::srv::RoomWorker>();
+    if(!r.worker)r.worker=std::make_unique<ta::srv::RoomWorker>(tickSignal_);
     // Frozen inputs become committed at submission. New commands/events stay on
     // main for the following tick, including leaves or reconnects during this job.
     r.tickJob=r.worker->submit([ref=r.ref.get(),ai=&r.ai,reg=r.reg,input=std::move(input)]() mutable {
@@ -3767,6 +3769,9 @@ int Server::run() {
             return 0;
         }
         finishValidations();
+        // Sampled BEFORE the harvest: a tick that finishes after this point moves the
+        // count, so the wait below returns at once instead of sleeping through it.
+        const uint64_t ticksSeen = tickSignal_->seen();
         for(auto& [id,room]:rooms_) {(void)id;finishTick(room);}
         // Build the pollfd set: listen + every client (POLLOUT when it has pending writes).
         pfds.clear();
@@ -3818,13 +3823,15 @@ int Server::run() {
         // A tick in flight on a room worker caps the timeout at 2 ms above, but sleeping in
         // poll() for it costs a whole timer quantum on Windows (~15.6 ms), not 2 ms -- one
         // quantum per tick, which held a Windows server near 70 ticks/s whatever the speed
-        // (8x wants 240). So poll without sleeping, and if no socket is ready wait on the
-        // job's future instead: its completion wakes the wait at once.
-        std::future<TickResult>* inFlight = nullptr;
-        for (auto& [rid, r] : rooms_) { (void)rid; if (r.tickJob.valid()) { inFlight = &r.tickJob; break; } }
+        // (8x wants 240). So poll without sleeping, and if no socket is ready wait for a
+        // job to finish instead: ANY room's (TickSignal), which wakes the wait at once.
+        // (It waited on the first such room's future: a fast room's finished tick then
+        // sat behind a slower, lower-numbered room's, up to the 2 ms cap.)
+        bool inFlight = false;
+        for (auto& [rid, r] : rooms_) { (void)rid; if (r.tickJob.valid()) { inFlight = true; break; } }
         int n = TA_POLL(pfds.data(), (unsigned)pfds.size(), inFlight ? 0 : timeout);
         if (n < 0) { if (sockInterrupted(sockErr())) continue; break; }
-        if (n == 0 && inFlight && timeout > 0) inFlight->wait_for(std::chrono::milliseconds(timeout));
+        if (n == 0 && inFlight && timeout > 0) tickSignal_->waitPast(ticksSeen, std::chrono::milliseconds(timeout));
 
         for(auto& [id,room]:rooms_) {(void)id;finishTick(room);}
         throttle_.expire(now);   // forget hosts that have long since behaved

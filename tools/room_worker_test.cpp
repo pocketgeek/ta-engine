@@ -34,6 +34,22 @@ int main() {
     check(blocked.wait_for(0s)==std::future_status::timeout,"slow room remains blocked");
     release.set_value();check(blocked.get()==7,"slow room completes after release");
     check(independent.get()==42,"independent room result");
+    {
+        // The shared wake source: the network thread sleeps on any room's finished
+        // tick, not on one room's future (a held room does not hide another's).
+        auto signal=std::make_shared<srv::TickSignal>();
+        srv::RoomWorker held(signal),quick(signal);
+        std::promise<void> go,in;auto open=go.get_future().share();
+        auto first=held.submit([&]{in.set_value();open.wait();return 1;});
+        in.get_future().wait();
+        const uint64_t seen=signal->seen();
+        auto second=quick.submit([]{return 2;});
+        check(signal->waitPast(seen,2s),"any room's finished tick wakes the wait");
+        check(second.wait_for(0s)==std::future_status::ready,"and its future is ready by then");
+        check(!signal->waitPast(signal->seen(),5ms),"nothing finished since: the wait times out");
+        check(signal->waitPast(seen,0ms),"a tick finished before the wait is not slept through");
+        go.set_value();check(first.get()==1,"the held room lands afterwards");
+    }
     for(uint32_t tick=0;tick<180;++tick) {
         srv::TickInput in;in.tick=tick;in.simThreads=1;
         in.replayBudget=std::numeric_limits<uint64_t>::max();
