@@ -135,8 +135,11 @@ private:
 HeaderInfo inspect(const std::filesystem::path& archive);
 std::string describe(const HeaderInfo& info);
 
-// A directory's worth of archives, layered exactly as the retail engine does
-// (verified by disassembling KINGDOMS.icd's file-open path, 0x53aff0):
+// A directory's worth of archives. The default layering below is the rule read
+// from KINGDOMS.icd's file-open path (0x53aff0; unverified for TA). It is not what
+// TotalA.exe does with its root archives -- that is MountConfig::firstMountWins,
+// which the retail-root layer sets -- and it serves the engine's own layers
+// (Maps/, mod packs):
 //
 //   1. A loose file on disk (dir/<path>) overrides everything -- the engine
 //      fopen()s the plain path first and only falls back to archives.
@@ -146,8 +149,8 @@ std::string describe(const HeaderInfo& info);
 //      mount (*.hpi before *.ufo, alphabetical). This is why each retail patch
 //      shipped a new HPI that simply superseded older copies of a file.
 //
-// So dropping newer patch archives (or a loose override file) into a game
-// directory Just Works, same as the original.
+// So a newer archive (or a loose override file) dropped into such a directory
+// supersedes older copies of a file.
 // How a MountSet scans one directory. The defaults reproduce the retail
 // behaviour (loose files override; *.hpi then *.ufo). The runtime data-root
 // model overrides these: the retail-install ROOT layer sets includeLoose=false
@@ -167,7 +170,7 @@ struct MountConfig {
     std::vector<std::string> archiveNames;
     // Total Annihilation precedence (TotalA.exe 0x41d4c0 mounts, 0x4bb320 looks
     // up): archives are searched in MOUNT order and the first one holding the
-    // path wins -- entry dates play no part. Off = the TA newest-date rule.
+    // path wins -- entry dates play no part. Off = the newest-date rule above.
     bool firstMountWins = false;
     // Optional archive filter on the LOWERCASED filename (after archiveNames).
     std::function<bool(const std::string&)> archiveFilter;

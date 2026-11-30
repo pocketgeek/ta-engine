@@ -551,7 +551,7 @@ std::string describe(const HeaderInfo& info) {
     out << buf;
     switch (info.version) {
         case 0x00010000: out << " (classic Total Annihilation)"; break;
-        case 0x00020000: out << " (TA: Kingdoms)"; break;
+        case 0x00020000: out << " (v2: TA Engine map bundle)"; break;
         case 0x4B4E4142: out << " ('BANK' savegame)"; break;
         default:         out << " (unknown)"; break;
     }

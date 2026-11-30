@@ -14,14 +14,14 @@ namespace ta::net {
 enum class Cmd : uint8_t {
     Move, Attack, AttackMove, Patrol, Stop, Train, Build, Load, Unload, Guard,
     SetWeapon,     // retired (Kingdoms' weaponswitching): kept for the numbering, never applied
-    RepeatTrain,   // ctrl+click a conjure icon: toggle infinite production of `type`
+    RepeatTrain,   // ctrl+click a build icon: toggle infinite production of `type`
     Destroy,       // self-destruct unitId (Ctrl+D) -- via the command path so
                    // networked sims stay in lockstep
     Unqueue,       // remove `targetId` copies of `type` from unitId's build queue
                    // (Train also carries a count in targetId; 0 => 1)
-    Assist,        // unitId (a mobile builder) resumes/assists conjuring the
+    Assist,        // unitId (a mobile builder) resumes/assists building the
                    // existing construction site targetId (revives a decaying one)
-    Disco,         // cosmetic emote: unitId dances for 10s (Shift+D); 0 = living monarch.
+    Disco,         // cosmetic emote: unitId dances for 10s (Shift+D); 0 = living Commander.
                    // queue=0 starts a real-time emote; queue=1 appends selection targets.
     Reclaim,       // mobile builder unitId reclaims feature targetId (metal / energy)
     Stance,        // set unitId's combat stance to targetId (0=offensive/1=defensive/
@@ -30,7 +30,7 @@ enum class Cmd : uint8_t {
     SetActive,     // onOffable unitId: targetId != 0 powers on, 0 powers down
     Repair,        // mobile builder unitId repairs damaged friendly targetId (restores
                    // HP, paid in energy through its books)
-    Headbang,      // cosmetic emote: unitId headbangs 10s (Shift+H); 0 = living monarch.
+    Headbang,      // cosmetic emote: unitId headbangs 10s (Shift+H); 0 = living Commander.
     SetSquad,      // assign unitId to a control squad: targetId = 0 none, +N group N,
                    // -N formation N (N=1..10). A unit is in exactly one squad; formations
                    // move at their slowest member's speed and their stragglers rejoin.

@@ -35,14 +35,16 @@ struct Map {
     int blocksX = 0, blocksY = 0;    // in 32px blocks (width/2, height/2)
 
     std::vector<uint8_t> heights;    // width*height
-    // Per-cell feature plane. Normal values index featureNames; retail also
-    // packs per-cell ATTRIBUTES in as special values (icd map loader 0x50f0f0):
+    // Per-cell feature plane. Normal values index featureNames; values >= 0xFFFB
+    // are not feature indices (TotalA.exe 0x483b2e, see the header notes above):
     //   0xFFFF = empty
+    //   0xFFFC = BLOCKER, an impassable void marker (TotalA.exe 0x483aca)
+    // The rest is read from KINGDOMS.icd's map loader (0x50f0f0) and unverified
+    // for TA:
     //   0xFFFB = ROAD cell (roadmultiplier speed bonus, COB walk_road gait;
-    //            retail converts it to a cell flag at load)
-    //   0xFFFC = hard BLOCKER (impassable + no building; under wall/gate art)
-    //   0xFFFD / 0xFFFE never appear in files -- retail generates them at
-    //   runtime (border margin / covered-by-multi-cell-feature).
+    //            converted to a cell flag at load)
+    //   0xFFFD / 0xFFFE never appear in files -- generated at runtime (border
+    //   margin / covered-by-multi-cell-feature).
     std::vector<uint16_t> features;  // width*height
     std::vector<uint16_t> tileIndex; // blocksX*blocksY: index into tileGfx
     std::vector<uint8_t> tileGfx;    // tileCount * 1024 (32x32, 8-bit palette)

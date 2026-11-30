@@ -801,7 +801,7 @@ static std::string optionsChanged(const GameOptions& a, const GameOptions& b) {
     field(a.gameMods != b.gameMods, "mods");
     field(a.speedUnlock != b.speedUnlock, "speedunlock");
     field(a.unitCap != b.unitCap, "cap");
-    field(a.commanderExpendable != b.commanderExpendable, "monarch");
+    field(a.commanderExpendable != b.commanderExpendable, "commander");
     field(a.stressTest != b.stressTest, "stress");
     field(a.randomStarts != b.randomStarts, "starts");
     field(a.fogExplored != b.fogExplored, "fog");
