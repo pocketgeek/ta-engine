@@ -993,11 +993,15 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   (its pinned bytes predate the current codec); retail_construction_test
   (built; Kingdoms' construction object) deleted with
   RetailConstructionResources; retail_ai_test keeps its oracle modes, its
-  World checks went with Player::retailAi. Left unbuilt, as they reference
-  nothing removed: acme_test_driver (docs/public-server.md),
-  featburn_bench / legion_staticsync_bench (their scripts), footprobe,
-  retail_cost_test (an oracle driver), cartographer_document_test,
-  cartographer_playtest_test, replay_writer_test, music_decode_test.
+  World checks went with Player::retailAi. Of the nine first left unbuilt:
+  built again -- acme_test_driver (docs/public-server.md), featburn_bench and
+  legion_staticsync_bench (their scripts; TA map defaults); ported and
+  registered -- replay_writer (found the ".takrep"-length cut in the
+  recovered name), cartographer_document (TA's ten starts and rule banks;
+  found the ';' lost from .ota text), cartographer_playtest (a map with its
+  own tiles), music_decode (music/16.mp3); deleted -- footprobe (a throwaway
+  on Kingdoms maps), retail_cost_test (its oracle script is gone) and
+  featburn_build_base.sh (linked the old libtak-* names).
 
 ## Resolved (close-final pass, 2026-11-25)
 

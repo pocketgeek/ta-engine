@@ -1,7 +1,7 @@
 // featburn_bench -- explicit timing harness for feature burning and fading
 // (World::tickBurning / World::tickFeatureFades), not a CTest.
 //
-// A retail map's real scenery (setupMatch, two monarchs, no AI) with scripted,
+// A retail map's real scenery (setupMatch, two Commanders, no AI) with scripted,
 // deterministic scenery events that use only the production entry points:
 //   nofire   nothing burns or fades (the common case)
 //   sparse   one random flamable feature ignites every 60 ticks; fires spread
@@ -15,7 +15,7 @@
 //
 //   --mode routine  time ONLY tickBurning + tickFeatureFades per tick (the
 //                   tick counter is advanced by hand, nothing else runs)
-//   --mode tick     time the complete World::tick (two idle monarchs)
+//   --mode tick     time the complete World::tick (two idle Commanders)
 //
 // Prints per-tick ns (mean/median/p95/p99/max), work counters (features,
 // burning per tick, ignitions, fades), and the final state hash plus a
@@ -41,7 +41,7 @@ struct RetailReplayProbe {
 
 int main(int argc,char** argv) try {
     using namespace ta;
-    std::string data="assets/game",mapName="Black Forest",scene="nofire",mode="routine";
+    std::string data="assets/game",mapName="Greenhaven",scene="nofire",mode="routine";
     int ticks=3000,gen=0;
     for (int i=1;i<argc;++i) {
         const std::string arg=argv[i];

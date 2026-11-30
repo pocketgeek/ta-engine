@@ -24,8 +24,7 @@ static int runTest(int argc,char** argv) try {
         check(!snapshot.entries().empty(),"child could not read snapshot");
         // The game's own import (taclient --play-map): the whitelisted AI profiles
         // reach the test room; a stray ai/ file stays behind.
-        ta::hpi::Vfs base;auto art=std::make_shared<ta::hpi::Vfs::Files>();
-        (*art)["terrain/00000001.jpg"]={1};base.setModFiles(art);   // the tile art a real install supplies
+        ta::hpi::Vfs base;   // nothing installed: a TA map carries its tile art inside the TNT
         const auto package=ta::net::maps::importSnapshot(base,ta::u8path(argv[4]));
         check(package->files->count("ai/taengine.txt") && package->files->at("ai/taengine.txt")==std::vector<uint8_t>({'w',' ','x',' ','0','\n'}),"test room lost ai/taengine.txt");
         check(package->files->count("ai/islands.txt"),"test room lost the map's own DEFAULT profile");
@@ -62,7 +61,8 @@ static int runTest(int argc,char** argv) try {
     cart::Playtest test;
     ta::tnt::Map map;map.width=map.height=32;map.blocksX=map.blocksY=16;
     map.heights.assign(1024,40);map.features.assign(1024,0xffff);
-    map.tileKeys.assign(256,1);map.tileCols.assign(256,0);map.tileRows.assign(256,0);
+    map.tileCount=1;map.tileGfx.assign(1024,7);map.tileIndex.assign(256,0);
+    map.tileKeys.assign(256,0);map.tileCols.assign(256,0);map.tileRows.assign(256,0);
     ta::tnt::Scenario metadata;metadata.aiProfile="islands";
     const auto files=cart::documentFiles(map,metadata, {},{}, {},
         {{"ai/taengine.txt",{'w',' ','x',' ','0','\n'}},{"ai/islands.txt",{'l','i','m','i','t',' ','f','l','y',' ','2','\n'}},{"ai/notes.txt",{'p','l','a','n','\n'}}},"Snapshot");

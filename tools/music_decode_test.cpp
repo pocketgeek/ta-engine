@@ -62,14 +62,15 @@ int main(int argc, char** argv) {
     check(ta::music::customFile(15).empty(), "cleared: the original");
     {
         // A game plays the chosen file for track 15; the title screen and the lobby
-        // (loadTrack with custom off) keep the original. Original: tone.wav (mono),
+        // (loadTrack with custom off) keep the original. Logical track 15 is
+        // music/16.mp3 (docs/retail-music.md section 4). Original: tone.mp3 (mono),
         // chosen: tone.ogg (stereo).
         namespace fs = std::filesystem;
         const fs::path root = fs::temp_directory_path() / ("ta-music-test-" + std::to_string(::getpid()));
-        fs::create_directories(root / "Music");
-        fs::copy_file(dir + "tone.wav", root / "Music" / "track15.wav", fs::copy_options::overwrite_existing);
+        fs::create_directories(root / "music");
+        fs::copy_file(dir + "tone.mp3", root / "music" / "16.mp3", fs::copy_options::overwrite_existing);
         ta::hpi::Vfs vfs;
-        vfs.addLayer(ta::hpi::MountSet(root / "Music",
+        vfs.addLayer(ta::hpi::MountSet(root / "music",
                          ta::hpi::MountConfig{.includeLoose = true, .archiveExts = {}, .keep = {}, .archiveNames = {}}),
                      "music/");
         ta::music::setCustom({{15, dir + "tone.ogg"}});

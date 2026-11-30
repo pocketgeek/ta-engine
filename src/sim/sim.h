@@ -4627,8 +4627,8 @@ public:
     // it decides the death-animation window and the corpse cull from the same
     // numbers the sim counts with.
     static constexpr int32_t kRetiredTicks = 1000 * 30;    // record explicitly retired
-    // Terrain accessors for offline analysis tools (tools/footprobe): the raw
-    // heightmap and its dimensions. Read-only; nothing in the sim uses these.
+    // Terrain accessors for the AI, the client and the tools: the raw heightmap,
+    // its dimensions and the sea level. Read-only; nothing in the sim uses these.
     const std::vector<uint8_t>& mapHeights() const { return heights_.values(); }
     int mapW() const { return terW_; }
     int mapH() const { return terH_; }
