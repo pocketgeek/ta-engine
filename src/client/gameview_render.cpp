@@ -6749,18 +6749,18 @@
         blockText(placing_->name, cxp - tw / 2, czp - hh - 20, px, {230, 230, 200, 255});
     }
 
-    const GameView::EffectAnim* GameView::effectFor(const std::string& animName, const char* palettePath) {
-        const std::string cacheKey = palettePath ? animName + "@" + palettePath : animName;
-        auto it = effectAnims_.find(cacheKey);
+    const GameView::EffectAnim* GameView::effectFor(const std::string& animName) {
+        auto it = effectAnims_.find(animName);
         if (it != effectAnims_.end())
             return it->second.frames.empty() ? nullptr : &it->second;
         EffectAnim ea;
-        // Retail 4bd980 loads fx.pcx into game+17410, passed to effect banks
-        // including smoke and damage flames. Feature palettes are different.
-        ta::gaf::Palette effectPalette;
-        const char* const paletteFile = palettePath ? palettePath : "palettes/fx.pcx";
-        try { effectPalette=ta::gaf::Palette::fromBytes(vread(paletteFile),paletteFile); }
-        catch(const std::exception&) {} // retain the decoder's missing-palette fallback
+        // Effect art blits through the game palette (palettes/palette.pal; TotalA.exe
+        // 0x49be60's 0x4b7f90 / 0x4b8500). Zeroed first, so a data set without the
+        // palette decodes to black rather than to whatever the stack held.
+        ta::gaf::Palette effectPalette{};
+        static constexpr const char* kPaletteFile = "palettes/palette.pal";
+        try { effectPalette=ta::gaf::Palette::fromBytes(vread(kPaletteFile),kPaletteFile); }
+        catch(const std::exception&) {}
         // "file:sequence" targets a specific GAF sequence (e.g. "flames:flame large");
         // A bare name uses the file of that name and its like-named sequence.
         // Native 537550 returns null when the requested name is absent.
@@ -6770,16 +6770,14 @@
             seqWant = animName.substr(c + 1);
         }
         seqWant=ta::hpi::MountSet::key(seqWant);
-        for (const std::string suf : {"_4444.taf", "_1555.taf", ".taf", ".gaf"}) {
-            if (!ea.frames.empty()) break;
-            try {
-                std::string ap = "anims/" + file + suf;
-                auto seqs = ta::gaf::load(vread(ap), effectPalette, -1, ap);
-                const ta::gaf::Sequence* seq = nullptr;
-                for (auto& s : seqs) {
-                    if (ta::hpi::MountSet::key(s.name) == seqWant) { seq = &s; break; }
-                }
-                if (!seq) continue;
+        try {
+            const std::string ap = "anims/" + file + ".gaf";
+            auto seqs = ta::gaf::load(vread(ap), effectPalette, -1, ap);
+            const ta::gaf::Sequence* seq = nullptr;
+            for (auto& s : seqs) {
+                if (ta::hpi::MountSet::key(s.name) == seqWant) { seq = &s; break; }
+            }
+            if (seq) {
                 ea.loop=seq->loopFlag!=0;
                 for (auto& fr : seq->frames) {
                     // Blank frames still occupy an authored frame index and
@@ -6806,9 +6804,9 @@
                     ea.frames.push_back({t, fr.width, fr.height, fr.xoff, fr.yoff,
                         int(fr.retailDelayTicks),fr.encoding});
                 }
-            } catch (const std::exception&) {}
-        }
-        auto& stored = effectAnims_[cacheKey];
+            }
+        } catch (const std::exception&) {}
+        auto& stored = effectAnims_[animName];
         stored = std::move(ea);
         return stored.frames.empty() ? nullptr : &stored;
     }
@@ -7440,11 +7438,9 @@
     }
 
     // One projectile, drawn per weapon family.
-    // Shot art blits through the game palette, not fx.pcx (TotalA.exe 0x4b7f90).
-    static constexpr const char* kGamePalette = "palettes/palette.pal";
     // fx.gaf "shadow" frame 0 on the ground under the shot (client/tashotdraw.h).
     void GameView::drawTaShotShadow(const ta::sim::Projectile& p) {
-        const EffectAnim* art = effectFor("fx:shadow", kGamePalette);
+        const EffectAnim* art = effectFor("fx:shadow");
         if (!art || art->frames.empty()) return;
         const auto whole = [](int32_t v) { return int(std::bit_cast<int16_t>(uint16_t(uint32_t(v) >> 16))); };
         const int x = whole(p.position[0]), z = whole(p.position[2]);
@@ -7512,14 +7508,14 @@
             case 4: {
                 const auto sequence = ta::taShotSequence(w.color);
                 if (!sequence || w.color >= 0xff) return;
-                const EffectAnim* art = effectFor("fx:" + std::string(*sequence), kGamePalette);
+                const EffectAnim* art = effectFor("fx:" + std::string(*sequence));
                 if (!art) return;
                 if (const auto index = ta::taShotCycleFrame(elapsed, uint32_t(art->frames.size())))
                     frameAt(*art, *index);
                 return;
             }
             case 5: {
-                const EffectAnim* art = effectFor("fx:flamestream", kGamePalette);
+                const EffectAnim* art = effectFor("fx:flamestream");
                 if (!art) return;
                 if (const auto index = ta::taShotBurnFrame(left, uint32_t(art->frames.size()), w.weaponTimerTicks))
                     frameAt(*art, *index);

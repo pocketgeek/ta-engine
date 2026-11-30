@@ -3066,7 +3066,7 @@
         if(light>=0)
             explosionGlows_.push_back({float(position[0]>>16),float(position[2]>>16),0,started,
                                        unsigned(std::min(light,2)),position});
-        const EffectAnim* ea=effectFor(anim,"palettes/palette.pal");
+        const EffectAnim* ea=effectFor(anim);
         if(!ea)return false;
         effects_.push_back({ea,float(position[0]>>16),float(position[2]>>16),0.0f,0.0f,0.0f,1,0.0f,
                             true,started,position});

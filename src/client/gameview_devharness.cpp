@@ -2923,7 +2923,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(world_.unit(unit)!=nullptr,std::string("fixture has ")+name);
                 const auto* type=world_.unit(unit)->type;
                 const auto& weapon=type->hasSelfDestructAs ? type->selfDestructAs : type->explodeAs;
-                const EffectAnim* want=effectFor(weapon.explosionGaf+":"+weapon.explosionArt,"palettes/palette.pal");
+                const EffectAnim* want=effectFor(weapon.explosionGaf+":"+weapon.explosionArt);
                 check(want!=nullptr,std::string(name)+": its death weapon "+weapon.section+" has art "+
                       weapon.explosionGaf+":"+weapon.explosionArt);
                 selection_={unit};captureFrame();beginFrame();cosmeticStep(0);
@@ -5227,7 +5227,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     throw std::runtime_error("debris splash suppression/glow mismatch");
                 if(!suppressed) {
                     const bool matched=effects_.back().anim==
-                        effectFor(lava ? "fx:lavasplash" : "fx:h2oboom2","palettes/palette.pal");
+                        effectFor(lava ? "fx:lavasplash" : "fx:h2oboom2");
                     if(!matched || effects_.back().worldPosition!=splashPosition ||
                        effects_.back().started!=front().gameTick)
                         throw std::runtime_error("debris splash class/position/tick mismatch");
@@ -5363,7 +5363,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             return;
         }
         if (ta::devEnv("TA_EXPLOSION_CLASSES_TEST")) {
-            if(!effectFor("fx:explosion","palettes/palette.pal"))
+            if(!effectFor("fx:explosion"))
                 throw std::runtime_error("missing fx.gaf explosion sequences");
             UnitR unit{};unit.x=cx;unit.z=cz;
             Anim snapshot;

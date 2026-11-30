@@ -5041,10 +5041,10 @@ private:
     // Missing classes/art remain silent, as in the native impact dispatcher.
     void spawnWeaponImpact(const ta::sim::Weapon& weapon, float x, float z, float alt = 0,
                            std::optional<std::array<int32_t,3>> position = {}, bool struckUnit = false);
-    // Load a named effect animation from its TAF/GAF (truecolor _4444 preferred).
-    // `palettePath` replaces fx.pcx: shot art blits through the game palette
-    // (palettes/palette.pal; TotalA.exe 0x49be60's 0x4b7f90 / 0x4b8500).
-    const EffectAnim* effectFor(const std::string& animName, const char* palettePath = nullptr);
+    // Load a named effect animation, "<bank>:<sequence>" of anims/<bank>.gaf (a bare
+    // name is both), through the game palette (palettes/palette.pal; TotalA.exe
+    // 0x49be60's 0x4b7f90 / 0x4b8500). Null when the bank or sequence is absent.
+    const EffectAnim* effectFor(const std::string& animName);
     // TotalA.exe's effect list entry 0x420a30(point, sequence, light, quiet): the
     // GAF sequence `anim` ("bank:sequence", through the game palette) played on its
     // own frame clock at `position`, plus explosion glow `light` (0..2, -1 none).
