@@ -1378,14 +1378,26 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
     now_ = now;
     if (!latticeBuilt_) { buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
     if (smart_ && !dryBlocked_) blockDryTypes(world);
-    // Commander hit: hold new builds for 30 + Random(300) ticks.
-    for (const auto& u : world.units())
-        if (u.alive() && u.type && u.player == player_ && u.type->commander) {
-            const int hp = u.hp.floorInt();
+    // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept
+    // by id: this was a walk of every unit each tick, to the end of the list -- every
+    // tick, for the rest of the game -- once the Commander was dead (an AI plays on
+    // without one unless the Monarch rule is set) or the player was out. One that is
+    // gone is looked for at once, and after that once a second.
+    {
+        auto mine = [&](const sim::Unit& u) { return u.alive() && u.type && u.player == player_ && u.type->commander; };
+        const sim::Unit* cmd = commanderId_ ? world.unit(commanderId_) : nullptr;
+        if (cmd && !mine(*cmd)) cmd = nullptr;
+        if (!cmd && (commanderId_ || now >= commanderScan_)) {
+            commanderId_ = 0; commanderScan_ = now + 30;
+            for (const auto& u : world.units())
+                if (mine(u)) { cmd = &u; commanderId_ = u.id; break; }
+        }
+        if (cmd) {
+            const int hp = cmd->hp.floorInt();
             if (lastCommanderHp_ >= 0 && hp < lastCommanderHp_) cmdHoldUntil_ = now + 30 + random(300);
             lastCommanderHp_ = hp;
-            break;
         }
+    }
     if (--squadCountdown_ <= 0) {
         squadCountdown_ = 30; assignSquads(world);
         // Smart: a striking squad's units whose target died get a new one now, not at

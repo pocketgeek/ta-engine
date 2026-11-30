@@ -123,6 +123,8 @@ private:
     bool cacheRan_ = false;
     std::vector<int> squadOf_;   // unit id -> squad (0 unassigned)
     int lastCommanderHp_ = -1;
+    int commanderId_ = 0;          // the Commander tick() watches, 0: none known
+    uint32_t commanderScan_ = 0;   // with none known: the next tick to look for one
     bool aggressive_ = true;
     bool campaign_ = false;
     bool smart_ = false;
