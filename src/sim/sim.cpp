@@ -798,10 +798,9 @@ std::vector<const UnitType*> TypeRegistry::combatUnits(const std::string& side) 
 // +0xa6 is 0; the death clears that word (0x4866d0 -> 0x486dc7), so the slot
 // is free again as soon as the unit dies. The path scheduler walks the same
 // block from +0x67 to +0x6b (0x40ed0c, the player record's +0x1bca / +0x1bce
-// seen from 0x1b63), skipping records whose +0xa6 is 0 (0x40ed33). No draw:
-// Kingdoms' CRT-ranked free slot (KINGDOMS.icd 5121d8) is gone. Freed slots
-// are reclaimed when the pool is next searched, which nothing observes in
-// between.
+// seen from 0x1b63), skipping records whose +0xa6 is 0 (0x40ed33). No random
+// draw is involved. Freed slots are reclaimed when the pool is next searched,
+// which nothing observes in between.
 void World::allocateEntitySlot(int unitId,int player) {
     auto& table=entitySlots_;
     auto& pool=table.unitAt[size_t(player)];
@@ -929,12 +928,7 @@ int World::spawn(const UnitType* type, float x, float z, std::optional<float> he
         u.flightNavigation={{u.x.v,u.flightY.v,u.z.v},{},portHeadingToRetail(u.heading)};
     }
     u.hp = Fixed::fromFloat(type ? type->maxHp : 100.0f);
-    // Every new unit starts with an empty pool: 511990, which every creation
-    // runs (512060 / 512460 -> 511f60), sets +0xd8 to 0 and only the maximum
-    // +0xdc from MaxMana (401000). Only a placement's ManaPercentage (514cd3,
-    // default 0), a script's SetAttribute (4d3eb9), regeneration once complete
-    // and ManaMe fill it (check_new_unit_mana.py). The HP samples +0x110/+0x111
-    // the death severity reads start at 0 (511b40).
+    // The HP samples +0x110/+0x111 the death severity reads start at 0 (511b40).
     u.hpPct1s = 0; u.hpPctCur = 0;
     // 511990 clears the activation byte +0x114; only activateBuilt sets it.
     u.active = false;
@@ -968,7 +962,7 @@ int World::spawn(const UnitType* type, float x, float z, std::optional<float> he
 // rising edge only; it tests no onoffable (the Pillar of Light is not). The
 // callers test activatewhenbuilt (UnitDef +0x260 & 0x40000): 512301 for a
 // finished creation, 429a8d for a completion, after the detach and before the
-// isfeature test (check_change_owner.py, check_construction_completion.py).
+// isfeature test.
 void World::activateBuilt(int unitId,bool hold) {
     Unit* u=unit(unitId);
     if (!u || !u->type || !u->type->activateWhenBuilt) return;
@@ -1001,7 +995,7 @@ void World::switchScript(Unit& u,bool on,bool hold) {
 // so no Killed, Dying or death credit, nor a loss (512b71's switch leaves 9
 // out), and 512ae0 puts its corpse down at once -- the wall's feature (ARAWALL
 // and the rest: blocking, 30000 damage, not reclaimable). So a built or
-// placed wall is a feature, not a unit (check_construction_completion.py).
+// placed wall is a feature, not a unit.
 void World::finishAsFeature(int unitId) {
     Unit* u=unit(unitId);
     if (!u || !u->type || !u->type->classicFbi.isFeature || !u->alive() || u->underConstruction) return;
@@ -2878,7 +2872,7 @@ bool World::flightLandingFree(const Unit& self,Fixed x,Fixed z) const {
     // order, so simultaneous descents serialize: the later lander sees the
     // earlier one's descent in the same tick. It refuses a mobile ground
     // unit's footprint too: 509400 sees those, moving or not, only at an
-    // explored site (tools/re/check_landing_moving_ground.py).
+    // explored site.
     if (isLegionPathfinding(pathfindingMode_) && flyerLandingOccupied(self,x0,z0,fx,fz)) return false;
     return true;
 }
@@ -3159,8 +3153,7 @@ uint32_t World::retailOrderFlags(const Unit& u,const Order& o) const {
     // AirStrike on a selected `dropped` weapon, else AirToGround or the hover.
     // On a flyer: AirToAir (row 0x5ebd82), and VTOL_Evade ahead of it (row
     // 0x5ebe63); both 0x1000200 with their live target. A flyer's guard is
-    // VTOL_Follow (row 0x5ebd37), 0x1000200 with its ward. (E:
-    // tools/re/check_air_point_mission.py.)
+    // VTOL_Follow (row 0x5ebd37), 0x1000200 with its ward. (E.)
     if (u.type && u.type->canFly && !u.type->isStructure() && o.targetId && !o.load) {
         const Unit* t=unit(o.targetId);
         if (t && t->type && (o.guard || t->type->canFly)) return o.mission.flags|0x1000200u;
@@ -3372,7 +3365,7 @@ static void legionFrontSlots(const std::vector<std::array<int64_t,2>>& at,int64_
     for (int j=0;j<count;++j) out[size_t(j)]={Fixed::raw(int32_t(best[size_t(j)][0])),Fixed::raw(int32_t(best[size_t(j)][1]))};
 }
 
-// Legion (a deliberate difference from retail, docs/legion-pathfinding.md):
+// Legion (a deliberate difference from retail):
 // a flyer in an Alt+N formation (squad < 0) that also has ground members
 // travels with the ground of its own click. Retail flies it at its own speed
 // toward the shared point and, once it is far out of slot, pulls it back to
@@ -3898,8 +3891,7 @@ int World::legionStandbyCheck(Unit& u) {
 // last mission retired in the same call -- it builds the FBI default mission for
 // owner types 1/2. The mover's controller is not a mission and does not defer it:
 // VTOL_UNLOAD retires with its step-out controller, aimed 2*(range+400)px ahead,
-// still attached, and VTOL_Standby lands the carrier two ticks later
-// (tools/re/probe_transport_air_unload_default_mission.py). Waiting for that
+// still attached, and VTOL_Standby lands the carrier two ticks later. Waiting for that
 // controller to finish flew a Roc 1100-1400px past its drop point.
 // Known deviation kept: after a point controller has ARRIVED (flyer moves), World
 // still lets the detached coast settle before standing by. Retail does not wait
@@ -6580,8 +6572,7 @@ void World::destroy(int unitId) {
     // sets bit 22 (0x4c0a1f), leaving the field at 2. Emulating the mission
     // confirms it: at 2 it reschedules twice at 30 ticks, then draws
     // rand(15) and applies its 30000 damage that many ticks later -- two
-    // seconds and up to 14 ticks (tools/re/emuself.py, check_kill_credit.py
-    // self-destruct). The mission sits in the background list (+0x64, its
+    // seconds and up to 14 ticks. The mission sits in the background list (+0x64, its
     // definition's 0x20000), so the unit goes on with its orders meanwhile.
     Unit* u = unit(unitId);
     if (!u || !u->alive() || !u->type) return;
@@ -6843,8 +6834,9 @@ void TypeRegistry::internCategories() {
 }
 
 float Weapon::damageVs(const UnitType* t) const {
-    // KINGDOMS.icd 531e50 reads only UnitDef+9e (DamageCategory); 531de0
-    // returns the precomputed integer table entry, or the unsigned default.
+    // KINGDOMS.icd 531e50 (unverified for TA) reads only UnitDef+9e
+    // (DamageCategory); 531de0 returns the precomputed integer table entry, or the
+    // unsigned default.
     if (!t) return damage;
     if (t->damageCategoryId >= 0 && !dmgVsIds.empty()) {
         for (const auto& [key, amount] : dmgVsIds)
@@ -7849,7 +7841,7 @@ bool World::slotClearShot(const Unit& u,const Unit& t,int slot) const {
 // Blocked shots (engine deviation; retail has no such test). Retail's weapon
 // update (52ae90/52fe30) admits a shot on range alone, and its projectile
 // collision (52a4d0) stops the shot on the first terrain or feature cell it
-// meets (tools/re/probe_ballistic_blocked_target.py), so a retail archer
+// meets, so a retail archer
 // behind a rock empties its quiver into the rock for ever. The 2D sight test
 // above (slotClearShot) catches walls on the nav grid; it cannot see a hill
 // crest a low arc clips, a tall feature that does not block movement, water
@@ -7877,9 +7869,8 @@ static bool blockedSpotLeft(const Unit& u,int64_t sx,int64_t sz,int64_t tx,int64
 
 // Is (dx,dz), in whole px from a body's centre, within `slack` of the body?
 // Retail's collision (52a4d0) reaches a unit through the map cells it owns,
-// its footprint, whatever its extent the other way
-// (tools/re/probe_long_footprint_blocked.py: a ridge one cell before a long
-// body's near face still stops the shot on terrain). A square footprint keeps
+// its footprint, whatever its extent the other way (a ridge one cell before a
+// long body's near face still stops the shot on terrain). A square footprint keeps
 // the circle of its half-extent plus slack; a longer one (a castle, a gate)
 // is also held to its footprint rectangle plus slack, so a crest in front of
 // its long face is short of it rather than inside a circle of its length.
@@ -9193,8 +9184,7 @@ void World::tickCombat(Unit& u, float /*dt*/, bool& groundMovementHandled) {
     // controller fire: VERMAGE's waits for static 7, which restore_x sets
     // when the controller finds the body stopped and not yet aiming; aiming
     // on the tick it stops leaves the controller in restore_legs, and the
-    // aim waits for ever. (Emulated end to end: docs/retail-engine.md,
-    // "Attack_Chase: the stop comes before the aim".)
+    // aim waits for ever. (Emulated end to end.)
     // Both ride the front order, so a route that lands on a walk's last tick
     // (as one does after a single step) leaves the arrival unheld. Kept on
     // the goal leg through replaceLeg instead, the hold also follows those
@@ -9342,7 +9332,7 @@ void World::tickCombat(Unit& u, float /*dt*/, bool& groundMovementHandled) {
 
 // ---------------------------------------------------------------------------
 // SUPPRESS: fire at a point (icd 0x404d70, registry row 0x5eb8b8, jump table
-// 0x405548; docs/retail-engine.md, "Fire at a point: SUPPRESS"). The order
+// 0x405548). The order
 // holds its point (mission +0x22) in attackPointX/Z; its weapon slots hold
 // the point too once stage 3 has aimed them (Unit::slotPoint), and their
 // weapon update (tickPointWeapons) aims, fires and refuses on its own.
@@ -9572,8 +9562,7 @@ void World::pushSuppressApproach(Unit& u,Fixed x,Fixed z,int32_t outer) {
 //            left -> 9; else a circle of radius reach on the point
 //            (0x438930, wait 0xe0), reach -= rand(range / 3) (0x40392e..
 //            0x403957), stage 1, 4.
-// No feature, melee, minimum-range or weapon-switch branch: those were
-// Kingdoms' SUPPRESS (KINGDOMS.icd 4040b0).
+// No feature, melee, minimum-range or weapon-switch branch.
 int World::suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events) {
     const int n=int(std::min<size_t>(3,u.type->weapons.size()));
     if (!n) return 5;
@@ -9762,7 +9751,7 @@ void World::scenarioDestroy(int unitId,uint8_t deathType) {
 }
 
 // The CRT's Heal (kind 12) and Damage (kind 13) are 51a140 with no hitter
-// (4cb189 / 4cb23b, S; the routine E in check_kill_credit.py): a damage below
+// (4cb189 / 4cb23b, S; the routine E): a damage below
 // 30000 on an activated unit goes through its damagemodifier (51a16e) before
 // the packet keeps its low 16 bits (51a1d4), a heal never does; with no
 // hitter, 51a240 leaves the last hitter (+0xf8/+0xfc) as it was (51a350).
@@ -9802,8 +9791,7 @@ void World::captureUnit(Unit& t, int newPlayer) {
     changeOwner(t, newPlayer, mission_.get());
 }
 
-// Retail's change of owner, 514da0 (tools/re/check_change_owner.py runs it
-// natively). It does nothing for a unit the new owner already has, or one
+// Retail's change of owner, 514da0 (E). It does nothing for a unit the new owner already has, or one
 // not alive or dying (514dae..514dce). It hands the old object to the
 // conditions' capture event (523570) before anything else, then makes a new
 // object of the same type for the new owner at the same place (512060, with
@@ -9904,8 +9892,7 @@ bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
     // An unfinished site's GetBuilt is one of the old object's missions. The
     // new object is created finished (512060's sixth argument 1, 514ec6) and
     // takes the old one's remaining work and HP afterwards (514f8a..514fa1),
-    // with no mission pushed: it has no GetBuilt, so it never decays (E,
-    // check_change_owner.py unfinished).
+    // with no mission pushed: it has no GetBuilt, so it never decays (E).
     u.siteTimer = {}; u.siteWorkLate = false; u.beingBuilt = false; u.siteGetBuilt = false;
     // 52aae0, 51a880, 519b10: fresh weapon records, every slot auto.
     u.weaponAuto = true;
@@ -10052,8 +10039,7 @@ void World::retireDeath(Unit& u) {
     // 512b40 / 512b4e: retirement, not the death, hands the conditions their
     // death event (523510, the only caller) and the scenario its +0x18
     // (a campaign's UnitDestroyed, a CRT game's tallies): a unit whose Dying
-    // runs is heard of when its Dying ends (E: check_kill_credit.py
-    // retirement).
+    // runs is heard of when its Dying ends (E).
     if (mission_ || scenario_) justDied_.push_back(u.id);
     const bool finished = !u.underConstruction;
     u.deathPending = false;
@@ -16840,8 +16826,8 @@ void World::clearProductionRoom(Unit& producer,const UnitType* type,Fixed x,Fixe
 // Clads can block a yard door", then the same at land factories). Retail moves
 // no idle body, at a Navy Yard or a land factory alike: BUGGER_OFF only stores
 // a bit (0x50d50e, read back by GET 19 and save/load alone), an output leaving
-// on its PARK presses on a parked body and only clamps and slows (0x4dbe2c,
-// docs/retail-engine.md "Retail wedges: there is no avoidance"), and BUILD stage 2 holds the
+// on its PARK presses on a parked body and only clamps and slows (0x4dbe2c),
+// and BUILD stage 2 holds the
 // next site while any body is on the pad (401deb). A crowd of idle units a few
 // cells off the door then shuts the factory for good: the first output wedges
 // against it just out of the yard and the next is born behind that one; one
@@ -20078,7 +20064,7 @@ void World::tickNavigationMovement(Unit& u,Fixed maximum) {
         // unit fighting for the exact same point. (Described as "flow-field orders"
         // when the arrival radius came from the field; it is the o.goal flag now.)
         // Retail move goals are AREAS -- NavGoalCircle / NavGoalRect / NavGoalRing
-        // in the RTTI, not points (docs/retail-engine.md). A FINAL goal therefore
+        // in the RTTI, not points. A FINAL goal therefore
         // completes on a circle wide enough to hold a body: 16px, or the unit's own
         // footprint if that is bigger, so a 4x4 trebuchet is not asked to stand on
         // the same pixel a swordsman would. Intermediate route waypoints keep the tight
@@ -20200,7 +20186,7 @@ void World::tick(float dt) {
     // unit-index order), so lockstep peers stay in sync.
     // RETAIL FIDELITY: zero. Retail has no pathfinder at all -- its PathNavigator
     // keeps a two-point segment [position, goal] and searches for nothing
-    // (docs/retail-engine.md) -- so neither do we. A* repathing was ours.
+    // -- so neither do we. A* repathing was ours.
     //
     // Know what this costs before changing it back. Measured, 30 units sent the
     // length of a map:
@@ -20660,7 +20646,7 @@ void World::tick(float dt) {
         // PREVIOUS sample, i.e. your health ~1s before death. The update takes
         // it before its death (512610 ends the update, 51e36c), so a unit
         // dying on a sample tick reads the sample of the second before it,
-        // not of two seconds before (E: check_kill_credit.py death sample).
+        // not of two seconds before (E).
         if (tickCounter_ % 30 == 0) {
             u.hpPct1s = u.hpPctCur;
             u.hpPctCur = retailHpSample(retailHpWord(u.hp.floorInt()), u.maximumHp());
@@ -20702,7 +20688,7 @@ void World::tick(float dt) {
                 sweepDeath(u); continue;
             }
         }
-        // Self-repair (KINGDOMS.icd 0x51e152..0x51e1bc). healtime is the unit's own
+        // Self-repair (KINGDOMS.icd 0x51e152..0x51e1bc, unverified for TA). healtime is the unit's own
         // WORKER TIME, not seconds per hit point: every eighth tick a finished unit
         // below full health puts healtime * 8/30 build-seconds into itself through
         // the shared repair routine, so it regains maxdamage * healtime / buildtime
@@ -21208,7 +21194,7 @@ void World::tick(float dt) {
     // ...and so does an ordinary BALLISTIC shell that missed. A retail ballistic
     // projectile has no lifetime at all: it flies its arc under gravity and always
     // comes down, and the terrain impact runs the ordinary area-damage path with no
-    // hit unit (KINGDOMS.icd 0x52a6f3 -> 0x529c10). Ours simply vanished, so every
+    // hit unit (KINGDOMS.icd 0x52a6f3 -> 0x529c10, unverified for TA). Ours simply vanished, so every
     // missed siege shell -- 32 ballistic weapon blocks with a real blast radius,
     // the catapults, trebuchets and mortars -- dealt nothing whatsoever.
     // A guided or hitscan shot that runs out is still a silent dud, which is retail
@@ -22628,7 +22614,7 @@ void World::removeScenarioUnits(int player, uint8_t taKind) {
     // 5131b0, under the CRT defeat (4f6be0) and 512610's commander rule: for a
     // player with units (record +0xe8), every unit whose object lives dies
     // with death type 10 and retires at once; one whose Dying runs retires at
-    // once (E: check_kill_credit.py commander). Zero severity skips
+    // once (E). Zero severity skips
     // Killed/Dying, corpse and death weapons; this is immediate removal, not
     // timed self destruction.
     for (auto& u : units_) {
@@ -22651,7 +22637,7 @@ void World::removeScenarioUnits(int player, uint8_t taKind) {
         u.hp = Fixed();
         // 512610 (through 512860) keeps the last hitter while its object
         // lives and its player either way, so a CRT game's killed tally
-        // credits that player (E: check_kill_credit.py cargo).
+        // credits that player (E).
         if (!retailHitter(u.lastHitBy,u.lastHitPlayer)) u.lastHitBy = 0;
         u.deathType = 10; u.severity = 0;
         // TotalA.exe's commander rule (0x486f10) hands each unit a 30000 damage

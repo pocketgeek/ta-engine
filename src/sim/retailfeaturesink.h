@@ -7,7 +7,7 @@
 // (+0x3c stays 0; a land body takes the type's +0x130). A type with isfeature
 // (UnitDef +0x260 & 0x1000000, the walls) gets no velocity. Every tick, after
 // the units, the feature update then runs this on each record in its moving
-// list (E: tools/re/check_corpse_sink.py):
+// list (E):
 //
 //  - decay (+0x3c), loaded on a water grave only by a reclaim wake (406615 /
 //    420ba4) while it is still on the moving list: counted down, and the

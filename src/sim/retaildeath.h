@@ -1,8 +1,7 @@
 #pragma once
 #include <cstdint>
 
-// Retail deaths no weapon causes (KINGDOMS.icd); tools/re/check_kill_credit.py
-// runs them natively.
+// Retail deaths no weapon causes (KINGDOMS.icd, unverified for TA).
 namespace ta::sim {
 
 // Deadly water, the unit update's 51e0d5..51e14c: once a second (the game
@@ -32,7 +31,7 @@ inline int32_t retailDamageModifier(int32_t damage, uint8_t kind, bool armored, 
 }
 
 // The 16-bit HP word (+0x10c) for World's whole hit points, which do not wrap
-// (hurt clamps them; see retail-engine.md, "A dying unit takes no more hits").
+// (hurt clamps them).
 inline int16_t retailHpWord(int32_t whole) {
     return int16_t(whole < -32768 ? -32768 : whole > 32767 ? 32767 : whole);
 }
@@ -42,7 +41,7 @@ inline int16_t retailHpWord(int32_t whole) {
 // maxdamage (+0x1be), an unsigned 32-bit division, then 0 below 0 and 100
 // above 100 (signed compares). The new value goes to +0x110 and the old one
 // to +0x111. A dying unit's negative HP wraps to a large quotient, so it
-// reads 100 (0 over a maxdamage of 1). (E: tools/re/check_kill_credit.py.)
+// reads 100 (0 over a maxdamage of 1). (E.)
 inline uint8_t retailHpSample(int16_t hp, int32_t maxDamage) {
     if (maxDamage == 0) return 0;   // retail faults; no shipped type has none
     const int32_t value = int32_t(uint32_t(int32_t(hp) * 100) / uint32_t(maxDamage));
@@ -54,7 +53,7 @@ inline uint8_t retailHpSample(int16_t hp, int32_t maxDamage) {
 // for the others (1-4, 12, 13) 0 while the HP word is above 0; otherwise the
 // overkill (-HP x 100 over maxdamage, unsigned) plus the sample of a second
 // before (+0x111), halved toward zero and kept in 1..100. Only that last case
-// runs Killed. (E: tools/re/check_kill_credit.py.)
+// runs Killed. (E.)
 inline uint8_t retailDeathSeverity(uint8_t kind, int16_t hp, int32_t maxDamage, uint8_t previousSample) {
     switch (kind) {
     case 0: case 6: case 7: case 8: case 9: case 10: case 11: case 14: case 15: return 0;
@@ -89,8 +88,7 @@ inline uint8_t retailTaDeathSeverity(uint8_t taKind, int16_t hp, int32_t maxDama
 // decomposition D goes D + 58 updates after it; with none (0) it rests for
 // good (494a80). A land corpse has no velocity, so this closed form is the
 // whole record; retailfeaturesink.h steps the same +0x3c / +0x40 for a water
-// grave a reclaim wake reloads. (E: tools/re/check_corpse_decay.py, which
-// also requires the two to agree.)
+// grave a reclaim wake reloads. (E, and the two agree.)
 inline int32_t retailCorpseDecayLife(int32_t decompose) {
     return decompose > 0 ? decompose + 58 : -1;
 }
@@ -102,7 +100,7 @@ inline int32_t retailCorpseDecayLife(int32_t decompose) {
 // (the removal comes when it passes 60 whatever +0x3c holds). The reload
 // starts the count again unless +0x40 runs out first: when +0x3c empties
 // before or on the removal update, +0x40 starts again at 1. Returns the
-// updates left after the wake. (E: tools/re/check_corpse_decay.py.)
+// updates left after the wake. (E.)
 inline int32_t retailCorpseDecayHold(int32_t remaining, int32_t decompose) {
     if (decompose <= 0) return remaining >= 59 ? -1 : remaining;
     if (remaining >= 59 || decompose - 1 <= remaining) return decompose + 58;

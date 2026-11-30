@@ -1081,8 +1081,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // One nav grid per distinct movement-limit tuple, as retail bakes one per class.
     // After setTerrain (it needs the heights) and before anything blocks a cell.
     world.buildNavClasses(reg);
-    // Retail's background pathfinder. Every match gets it; see
-    // docs/retail-engine.md for what it is and what it still cannot do.
+    // Retail's background pathfinder. Every match gets it (docs/retail-pathfinding.md).
     world.setPathService(true);
     world.setPathfindingMode(cfg.pathfindingMode);
     world.setPatrolRepairs(cfg.patrolRepairs);
@@ -1249,7 +1248,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // in slot 1 and an AI in slot 8 open at StartPos1 and StartPos2. That is retail's
     // rule, not an accident -- the skirmish spawn (0x4d2e70) and the multiplayer
     // host's start table (0x4ea950) both hand the k-th occupied battle-room row the
-    // k-th start (docs/retail-engine.md, "Start positions"; start_positions_test).
+    // k-th start (start_positions_test).
     // BY SLOT, which is not retail, gives slot N spot N instead (startSpotsFor).
     int used = 0;
     for (auto& s : cfg.slots) if (s.used) ++used;

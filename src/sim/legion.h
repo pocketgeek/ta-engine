@@ -1,6 +1,5 @@
 #pragma once
 // Legion: group-planned, clearance-exact ground navigation (PathfindingMode 4).
-// Design and guarantees: docs/legion-pathfinding.md.
 #include "sim/fixed.h"
 #include "sim/navbudget.h"
 #include <cstddef>
@@ -14,8 +13,7 @@ namespace ta::sim {
 class World;
 struct Unit;
 
-// The ground missions whose goal Legion routes (docs/legion-pathfinding.md
-// "Mission goals"). None: the leg is Retail's (native search and mover).
+// The ground missions whose goal Legion routes. None: the leg is Retail's (native search and mover).
 // Build..Park are the work/logistics approaches: build sites, repair and
 // reclaim targets, transport boarding/drop circles, production exits and
 // PARK rings.

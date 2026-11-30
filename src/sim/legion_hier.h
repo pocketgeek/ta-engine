@@ -1,6 +1,5 @@
 #pragma once
-// legion_hier.h -- the routing hierarchy above Legion's exact footprint-origin planes
-// (docs/legion-pathfinding.md "Hierarchical routes and tiles").
+// legion_hier.h -- the routing hierarchy above Legion's exact footprint-origin planes.
 //
 // A plane (one mobility class's `legal` origins) is cut into square SECTORS of K x K origins, K a power of two
 // (32; the size was chosen by measurement, see the record). Inside a sector the legal origins fall into REGIONS:

@@ -32,7 +32,7 @@ inline RetailBallisticShot retailBallisticLaunch(const std::array<int32_t,3>& mu
     return shot;
 }
 
-// DroppedBallistic::initShot (KINGDOMS.icd 0x52c3b0). Unlike the regular
+// DroppedBallistic::initShot (KINGDOMS.icd 0x52c3b0, unverified for TA). Unlike the regular
 // ballistic launcher, a bomb starts with no vertical velocity and a fixed
 // downward model angle. Retail computes the number of fall ticks from the
 // muzzle/aim-point height difference and world gravity, then divides the

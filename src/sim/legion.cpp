@@ -26,8 +26,6 @@
 #include <unordered_map>
 #include <vector>
 
-// Legion navigation. See docs/legion-pathfinding.md for the design.
-//
 // Everything below is integer arithmetic on the footprint-ORIGIN lattice: a
 // unit of footprint fx*fz whose centre is at x occupies origin column
 // footprintOrigin(x,fx). That is the coordinate the mover's legality test
@@ -61,8 +59,7 @@ constexpr uint32_t kBlockedRetry=120;
 // staggered by unit id, unless something around it changed (heldRest).
 constexpr uint32_t kRestAfter=60;
 constexpr uint32_t kRestStride=2;
-// Liveness and its rules (see liveOf, standDown, knotGiveWay; docs/legion-pathfinding.md, "Bodies that
-// stand for good"). A body is live while it, or anything it waits on, makes progress; its dead age is
+// Liveness and its rules (see liveOf, standDown, knotGiveWay). A body is live while it, or anything it waits on, makes progress; its dead age is
 // the time since that liveness last rose. The thresholds are dead ages, and every one is measured:
 //   kStandDown      a body whose step is covered only by bodies that will never move by themselves ends its
 //                   order where it stands, once its own route has stood kStandMeet ticks too (the dead age
@@ -1042,7 +1039,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     // Legion is the route provider for the goal of any supported ground
     // mission; the mission's own handler keeps its semantics (when to fire,
     // when in range, when to build, retirement events). A kind's Policy says
-    // how its goal is served. See docs/legion-pathfinding.md "Mission goals".
+    // how its goal is served.
     using Kind=LegionMission;
     struct Policy {
         // Legion arrival raises the native arrival event (0x500 on the leg's
@@ -6702,8 +6699,8 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     // a later slice could change has the route run on to done (runOn). So
     // they no longer require `done`, and run on the paused builds of the
     // groups above. Extending pausing to the slot class, pinwheel parts and
-    // reach groups was measured and is not taken here (docs/legion-10000-
-    // progress.md 7.5: the quota-saturated rows' longest wait halves, but
+    // reach groups was measured and is not taken here (the quota-saturated
+    // rows' longest wait halves, but
     // awareness on those paused routes asks for whole-window refreshes and
     // sched-load's stuck bodies double); setPauseAllForTest takes it in the
     // tests that exercise those consumers on paused routes.
@@ -9153,7 +9150,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     // at most kMaxGiveWays times per leg, never straight back the way it last
     // gave way.
     // Retail has no give-way at all (its blocked mover clamps, slows and
-    // presses on: docs/retail-engine.md, "Retail wedges: there is no avoidance").
+    // presses on).
     bool giveWay(const Unit& u,Member& m,const Plane& p,RouteView f,int ox,int oz) {
         if(!f||!policy(m.kind).completes)return false;
         const int W=width(),fx=u.type->footX,fz=u.type->footZ;

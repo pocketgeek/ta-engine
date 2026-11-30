@@ -164,8 +164,7 @@ struct NavAccounting {
     uint64_t passAdmits = 0, admitWaits = 0, admitTurns = 0, admitClosings = 0;
     uint64_t sharedAreas = 0;   // member registrations that joined an earlier order's destination area (one crowd)
     uint64_t groupEntrances = 0;   // entrances found for a point's further groups (their own plane, field and way in)
-    // ---- Route requests on large maps (docs/legion-pathfinding.md "Hierarchical routes and tiles", "Static changes
-    // and routes") ----
+    // ---- Route requests on large maps (hierarchical routes and tiles, static changes and routes) ----
     // Plans made for a group whose bounded window had failed, where the whole component's window is large; plans
     // over the seeds' own cells (every member cut off from the goals); window builds charged for their buried seeds'
     // tiles, and those charged for the window after all (a step opened before the first slice).

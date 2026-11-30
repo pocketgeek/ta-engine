@@ -1,5 +1,5 @@
 #pragma once
-// Legion convoys (docs/legion-pathfinding.md "Convoys"): the orders one click
+// Legion convoys: the orders one click
 // gives a selection are one convoy, even when the client's 64-per-tick uplink
 // lands them over several ticks.
 //

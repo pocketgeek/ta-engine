@@ -126,13 +126,13 @@ struct Weapon {
     // slot's for the unit as a whole -- never by "any weapon of the unit".
     // A weapon's reach to a structure is measured centre to centre, with no
     // allowance for the structure's size: retail's unit-target range test
-    // (530580, inclusive) for every TA class (tools/re/check_inrange_classes.py).
+    // (530580, inclusive) for every TA class.
     bool needsClearLine() const { return range > 64 && !ballisticClass(); }
 
     float turnRate = 0;      // guided: steering rate, radians/sec (FBI deg/s)
     // Retail splits a projectile's per-tick travel into sub-steps so no sub-step is
     // longer than one 16px cell, which is how its swept collision stays honest
-    // (KINGDOMS.icd 0x531ccb: subSteps = ceil(unitsPerTick/16), threshold 480 px/s).
+    // (KINGDOMS.icd 0x531ccb, unverified for TA: subSteps = ceil(unitsPerTick/16), threshold 480 px/s).
     // It matters here because a guided shot that SNAPS onto its target rebuilds its
     // velocity from the per-sub-step speed and then has that vector applied once per
     // sub-step -- so a correcting homer really does fly subSteps x nominal.
@@ -156,7 +156,7 @@ struct Weapon {
     // Shipped dropped bombs use this to aim at the current point; their
     // weaponvelocity is a fall parameter rather than a flight speed.
     bool noLead = false;
-    // BallisticWeapon's own two fields (KINGDOMS.icd 0x52bb70 parses exactly these).
+    // BallisticWeapon's own two fields (KINGDOMS.icd 0x52bb70 parses exactly these, unverified for TA).
     // gravityadjustment is a plain multiplier on world gravity for this weapon's
     // 3D arc; lobpreferred picks the HIGH root of the ballistic quadratic instead
     // of the low one, which is what lets a mortar drop its shell behind a wall.
@@ -256,7 +256,7 @@ struct UnitType {
     // FBI turninplacerate: the pivot rate used when the unit is STOPPED and merely
     // turning to face something, which retail keeps separate from the turn rate it
     // uses while moving (KINGDOMS.icd 0x4d91b0 picks between the two on an in-place
-    // flag). An omitted key has rate zero, including when a facing target is set.
+    // flag, unverified for TA). An omitted key has rate zero, including when a facing target is set.
     int32_t turnInPlaceRate = 0;   // unsigned 16-bit BAM/tick in retail
     int32_t maxHp = 100;        // maxdamage: readInt at +0x1be in retail
     bool canMove = false;
@@ -542,7 +542,8 @@ struct MoveClass {
     // FootprintX/Z: the real source of a MOBILE unit's size. 125 of our 152 movers
     // carry no footprintx in their own FBI at all -- it comes from here, and not one
     // of them is 1x1 (2x2 through 5x5). Retail copies these into the unit def at
-    // KINGDOMS.icd 0x4c0e54 and falls back to the FBI only for a unit with no class.
+    // KINGDOMS.icd 0x4c0e54 (unverified for TA) and falls back to the FBI only for a
+    // unit with no class.
     int footX = 0, footZ = 0;
     int32_t maxSlope = 255;
     int32_t maxWaterSlope = 255;   // the limit used when the cell's low corner is wet
@@ -637,12 +638,11 @@ private:
 // VTOL_PATROL's registry flags (row 0x5ebd50) as its ctor keeps them with a
 // point and no target (4d6c40): a flyer's patrol leg. Its stage 0 (4d6b80)
 // adds 0x4000 to the leg that has appended (or found) the loop's anchor.
-// tools/re/check_air_point_mission.py.
 inline constexpr uint32_t kVtolPatrolFlags = 0x1000412u;
 // VTOL_Move's (row 0x5ebcd3) with a point and no target: a flyer's move,
 // fight-move or rally step, and its return move after an attack (4de530
 // action 2 gives a flyer VTOL_Move: not Move_Ground's 0x3000400, so no
-// 0x2000000 navigator formation bit). tools/re/check_air_point_mission.py.
+// 0x2000000 navigator formation bit).
 inline constexpr uint32_t kVtolMoveFlags = 0x1000402u;
 
 // What another unit's reference to a unit becomes when that unit changes
@@ -1114,7 +1114,7 @@ struct alignas(64) Unit {
     Fixed x, z;   // FIXED-POINT: 16.16, 65536/px. See fixed.h.
     int32_t deadFor = -1;  // >= 0 once dead; counts up for death animation
     int inTransport = 0;   // id of carrying transport, 0 = none
-    // Fixed, not float: retail keeps no float in its unit state (docs/retail-engine.md).
+    // Fixed, not float: retail keeps no float in its unit state.
     //
     // RANGE. Fixed is 16.16 in an int32, so it saturates at 32768 -- and the largest
     // `maxdamage` in the 155 shipped FBIs is 29999, which fits with about 9% to spare.
@@ -1178,7 +1178,7 @@ struct alignas(64) Unit {
     // The landing mission (see the lift and flight blocks below).
     HeapOptional<RetailLandingState> landing;
     // TICKS, all four -- see the note on `reloads`. Retail counts a timer in
-    // 30Hz ticks and scales by 1/30 only to display it (tools/re/emufields.py).
+    // 30Hz ticks and scales by 1/30 only to display it.
     int32_t padFrozen_ = 0, padStoned_ = 0;   // were Kingdoms' freeze / stone timers; kept for the layout asserts
     int32_t paralyzedFor = 0;// >0 = paralyzed (can't act, still takes damage)
     // Self-destruct (the SelfDestruct mission 4017e0): -1 not armed; >= 0 the
@@ -1232,7 +1232,7 @@ struct alignas(64) Unit {
     // TICKS, not seconds -- retail stores a reload as an integer count and only
     // multiplies by 1/30 to PRINT it. Confirmed by emulating the display path
     // (0x4fbfb2: mov 0x9c(%esi),%cx; fildl; fmull 0x5f25d8 where 0x5f25d8 == 1/30):
-    // a planted 90 renders as "3.000000" seconds. See docs/retail-engine.md.
+    // a planted 90 renders as "3.000000" seconds.
     int32_t reloads[3] = {0, 0, 0};  // per weapon slot, in ticks
     uint32_t firedWeapons = 0; // display event mask; each bit identifies an actual shot
     uint32_t fireAnimations = 0; // callback delivery, before script-triggered projectile creation
@@ -1606,7 +1606,7 @@ struct alignas(64) Unit {
     // owner never does: 514da0 creates it finished (512060's sixth argument 1,
     // 514ec6) and only then copies the old object's remaining work and HP, so
     // an unfinished site that changes sides never decays (E: no mission is
-    // pushed on it, check_change_owner.py unfinished). Hashed when clear on an
+    // pushed on it). Hashed when clear on an
     // unfinished site.
     bool siteGetBuilt = true;
     // TotalA.exe's +0xf5: the damage kind (sim/retailveterancy.h, tadeath) of
@@ -1912,8 +1912,8 @@ struct Projectile {
     std::array<int32_t,3> taTargetPoint{}; // +0x28
     std::array<int32_t,3> muzzle{};
     // Position in the same 16.16 as a unit's: retail's world is 0x100000 per 16px
-    // cell, i.e. 65536 per pixel (docs/retail-engine.md), and a projectile is bounded
-    // by the map exactly as a unit is, so the range that rules mana out does not bite.
+    // cell, i.e. 65536 per pixel, and a projectile is bounded by the map exactly as
+    // a unit is, so the 32768 px range of a Fixed does not bite.
     // (On a 2048-cell map the east and south edges ARE the end of that range: x and z
     // stop there, as every Fixed sum does; the 3D `position` of a shot that flies on
     // past them wraps as retail's does, which reads as off the map and retires it.)
@@ -1952,7 +1952,7 @@ class NavGrid {
 public:
     NavGrid() = default;
     NavGrid(const std::vector<uint8_t>& heights, int w, int h, int cliff = 20);
-    // Retail's passability rule (KINGDOMS.icd 0x508660 ClassifyCell). The TNT height
+    // Retail's passability rule (KINGDOMS.icd 0x508660 ClassifyCell, unverified for TA). The TNT height
     // bytes are a CORNER LATTICE at 16-unit spacing, not per-cell centre values, so
     // cell (x,z)'s surface is the quad between corners (x,z) and (x+1,z+1). Retail
     // caches that quad's MAX and MIN (cell+5 / cell+6, written by 0x50ed60) and
@@ -2393,7 +2393,7 @@ public:
 
     // Passability is a function of the unit's MOVEMENT CLASS, not its domain:
     // retail bakes one grid per class at map load and its path search reads that
-    // (KINGDOMS.icd 0x4e0940 builds them, 0x4139d0 queries them). A Catapult's
+    // (KINGDOMS.icd 0x4e0940 builds them, 0x4139d0 queries them, unverified for TA). A Catapult's
     // MaxSlope of 15 really is a different map from a Swordsman's 30. We bake one
     // grid per distinct LIMIT TUPLE rather than per class, which is the same thing
     // with the duplicates collapsed -- the shipped classes reduce to a handful.
@@ -4410,7 +4410,7 @@ public:
     int retailMissionScan(Unit& u);
     // How a mission turns its scan's hit into an attack: the arguments its
     // call site passes to 4d7de0 (unit, target, explicit, point, auto,
-    // forceLeash) (docs/retail-engine.md, "Mission target scan").
+    // forceLeash).
     enum class MissionAttack : uint8_t {
         Standby,     // (0, &pos, 1, 0): Standby 40784e (the hit response 409e4b too)
         Patrol,      // (0, &pos, 1, 1): Patrol 403972: a forced leash and return move

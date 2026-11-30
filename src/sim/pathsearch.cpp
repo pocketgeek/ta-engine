@@ -118,7 +118,7 @@ bool PathSearch::buildDijkstraRoute(const std::function<int(int, int)>& score) {
     out.clear();
     if (!inside(start) || !inside(goal)) return false;
 
-    // The exact per-grade cell cost from init (emuphase.py): the grade the score()
+    // The exact per-grade cell cost from init: the grade the score()
     // callback returns (retail's 0..7) maps to the entry cost. Grades below the
     // threshold are impassable and never entered.
     auto gradeCost = [](int g) -> int {

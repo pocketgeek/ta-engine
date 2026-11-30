@@ -1,6 +1,5 @@
 #pragma once
-// legion_route.h -- the route-query interface of Legion's navigator
-// (docs/legion-pathfinding.md "Route queries").
+// legion_route.h -- the route-query interface of Legion's navigator.
 //
 // Movement consumers -- steering and its descent, the pinwheel and the passage gate, group awareness, destination
 // packing (formation and packed slots, the area bounds), attack rings, the settle rule, the lift walk -- read a route

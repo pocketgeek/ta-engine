@@ -147,7 +147,7 @@ struct RetailPieceBounds {
 // pitch/heading/roll, unit-relative (position zero, no final Z flip). A drawn
 // retail unit's SweetSpot is therefore the centre of its drawn piece bounds.
 // Lockstep cannot depend on drawing, so the simulation always uses the drawn
-// geometry from its own pose (docs/retail-engine.md, "SweetSpot").
+// geometry from its own pose.
 // `vertices` are the piece's authored vertices with X/Z mirrored as the model
 // loader installs them. Each vertex takes the piece's own turn (plus the body
 // attitude on the root), then its translated offset, then every parent's.

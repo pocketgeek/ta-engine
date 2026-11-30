@@ -2,8 +2,7 @@
 
 // Gameplay routes use the executable-verified RetailSearchWorker phases.
 // PathSearch is retained below as a legacy comparison harness. PathService's
-// admission wrapper still differs from the retail singleton scheduler; see
-// docs/pathfinding-port.md for integration gaps and executable comparisons.
+// admission wrapper still differs from the retail singleton scheduler.
 
 #include <array>
 #include <cstdint>
@@ -155,9 +154,8 @@ struct PathSearch {
     // Legacy approximation, retained for comparison tests. Retail instead uses a
     // weighted goal heuristic, a heading-dependent neighbor fan, indexed heap
     // updates and resumable state. Its first-attempt node limit is map cells/20.
-    // The former emuphase.py used an incorrect goal-distance stub; its claims
-    // of Dijkstra equivalence were invalid. The corrected, separately verified
-    // kernel is RetailCostSearch in retailcost.h, used by the gameplay worker.
+    // The separately verified kernel is RetailCostSearch in retailcost.h, used by
+    // the gameplay worker.
     // Fills `out` and returns true iff it reached the goal within budget.
     bool buildDijkstraRoute(const std::function<int(int, int)>& score);
 
@@ -210,8 +208,7 @@ private:
 // shares govern admission; an active search may spend beyond its player's
 // share until the GLOBAL budget is exhausted. Admission rotates players and
 // scans their allocated entity slots, charging 7 even for empty slots. Init
-// costs 500 and may overshoot the budget. See tools/re/emuscheduler.py, which
-// executes those branches in the retail binary. RetailSearchScheduler owns
+// costs 500 and may overshoot the budget. RetailSearchScheduler owns
 // admission and RetailSearchWorker owns resumable search phases.
 //
 // How many corners RECONSTRUCTION may hand back. This is NOT the navigator's

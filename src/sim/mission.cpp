@@ -137,8 +137,7 @@ void MissionScript::replacedObjectDied(World& w, const UnitType* type, int oldPl
 //   r ...            resurrect: no shipped mission uses it
 // When any clause pushed a mission, the parse ends by clearing the unit's
 // selectable bit and, unless a patrol, an `a X Y` that got an order, an `s` or
-// a `d` was among them, appending MakeSelectable (514a7d..514aba; E,
-// tools/re/check_mission_selectable.py): its owner cannot select it, and the
+// a `d` was among them, appending MakeSelectable (514a7d..514aba; E): its owner cannot select it, and the
 // retail AI leaves it alone, until its script is through. `i`, `v`, `o` and `c`
 // push nothing. A structure's move or patrol is its rally here (retail pushes
 // QMove/QPatrol); it counts as a push.
@@ -244,8 +243,7 @@ void MissionScript::applyOrders(World& w, int unitId, const std::string& orders)
         switch (c) {
         case 'm': {                                       // 514120: m X Y / ma X Y
             // m, p, u, b and a take orderPoint's X*16, Y*16 px (scenario +0xdc5 =
-            // 16), no half cell (E, check_mission_points.py,
-            // check_mission_attack_point.py).
+            // 16), no half cell (E).
             const bool fight = c2 == 'a';
             scan.i = fight ? 2 : 1;
             if (!scan.number(fx) || !scan.number(fz)) break;
