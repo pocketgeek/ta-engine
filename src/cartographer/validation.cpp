@@ -121,6 +121,7 @@ std::vector<MapIssue> validateMap(const ta::tnt::Map& map,
     auto inside=[&](float x,float z) {return std::isfinite(x) && std::isfinite(z) && x>=0 && z>=0 && x<map.width*16.f && z<map.height*16.f;};
     auto world=std::make_unique<ta::sim::World>();
     world->setTerrain(map.heights,map.width,map.height,map.seaLevel,&map.features);
+    world->setLavaWorld(metadata.lavaWorld!=0);
     world->buildNavClasses(registry);
     ta::sim::registerMapFeatures(*world,map,vfs,&registry);
     std::set<uint16_t> missingFeatures;

@@ -969,6 +969,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     int windMin = 100, windMax = 2000;
     double mapGravity = 112.0;
     bool noSeaLevelTrigger = false, authoredPlaytest = false, scenarioOn = false, meteorSet = false;
+    bool lavaWorld = false;   // .ota lavaworld: the sea is lava, which nothing enters (World::setLavaWorld)
     world.setBuildRestrictions({},false);
     // A random map has no .ota to read: its score weights are the ones the engine's own
     // .ota writer gives a map (tnt::Scenario: killmul 50, timemul 0), retail's usual
@@ -1021,6 +1022,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                 windMax = gh->intOr("maxwindspeed", 2000);
                 mapGravity = gh->numberOr("gravity", 112.0);
                 noSeaLevelTrigger = gh->numberOr("nosealeveltrigger", 0) != 0;
+                lavaWorld = gh->numberOr("lavaworld", 0) != 0;   // TotalA.exe 0x43657b -> rules +0xd44
                 const auto restriction = gh->valueOr("useonlyunits", "");
                 if (scenarioOn && !restriction.empty()) {
                     // Map companion names are virtual archive paths, never native paths.
@@ -1064,6 +1066,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         // A random map has no schema: its SurfaceMetal is its world's (a Metal world's
         // ground is its metal, and stood at 0 -- extractors there made nothing).
         world.setSurfaceMetal(ta::mapgen::surfaceMetal(genParams.mapType));
+        lavaWorld = ta::mapgen::lavaWorld(genParams.mapType);   // as the .ota the Cartographer writes for it
         auto g = ta::mapgen::generate(genParams, vfs);
         map = std::move(g.map);
         for (auto& [scx, scz] : g.starts)   // cell -> px, matching parseStartPositions
@@ -1078,6 +1081,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     world.setPathfindingMode(PathfindingMode::Retail);
     world.setTerrain(map.heights, map.width, map.height, map.seaLevel, &map.features);
     world.setNoSeaLevelTrigger(noSeaLevelTrigger);
+    world.setLavaWorld(lavaWorld);
     // One nav grid per distinct movement-limit tuple, as retail bakes one per class.
     // After setTerrain (it needs the heights) and before anything blocks a cell.
     world.buildNavClasses(reg);

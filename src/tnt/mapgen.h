@@ -28,7 +28,10 @@ enum MapType : uint8_t { Green = 0, Mars = 1, Archipelago = 2, Metal = 3, Moon =
 const char* worldKey(uint8_t world);
 // The world's name for menus, in capitals.
 const char* worldTitle(uint8_t world);
-// Lava, not water: retail blocks every lava cell (0xfffc), so nothing walks or sails it.
+// Lava, not water: the world's maps say lavaworld=1, and on such a map TotalA.exe
+// blocks every cell at or under the sea level (0x48359a marks them 0xfffd; nothing
+// walks, sails, hovers or builds there -- docs/retail-pathfinding.md 1.7). The sim
+// does the same for a random map of this world (World::setLavaWorld).
 bool lavaWorld(uint8_t world);
 // The world's SurfaceMetal (the metal of every cell no patch covers), as its shipped
 // maps' Network schemas set it: Metal 250 (its maps 249..255; it has no patches, its

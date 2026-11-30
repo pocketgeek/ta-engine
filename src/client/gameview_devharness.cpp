@@ -201,6 +201,7 @@
         writableWorld().setTerrain(mapView_.map().heights, mapView_.map().width,
                           mapView_.map().height, mapView_.map().seaLevel,
                           &mapView_.map().features);
+        writableWorld().setLavaWorld(debrisLavaWorld_);
         ta::sim::registerMapFeatures(writableWorld(), mapView_.map(), vfs_, &registry_);
         std::string crtPath = mapSibling(".crt");
         ta::crt::Scenario scen = vhas(crtPath) ? ta::crt::parse(vread(crtPath))

@@ -108,6 +108,47 @@ This runs when a body appears, parks or leaves.
 - 0x440be0 runs when the search finishes and re-blocks the requester if needed.
 - Net rule: **a unit that changed cells within the last 30 ticks is invisible to the search. Older bodies and all structures are walls.** There is no intermediate grade.
 
+### 1.7 Map boundary and lava worlds — 0x4833b0 [S]
+The map loader calls 0x4833b0 once (from 0x483cf1), after the features are installed.
+It writes 0xfffd into the feature word (cell `+8`) of cells that hold no feature
+(0xffff) or a feature's tail (0xfffe); a feature's anchor and the other markers stay.
+0xfffd is one of the values §1.3 grades 0 for every movement class, and the building
+placement test refuses it under every yard cell with bit 5, which is every yard
+character but `G` (0x47d567..0x47d5f5, the same predicate; docs/retail-data.md §2.4).
+
+1. It first stores the playable size: `G+0x1422b` = pixel width − 32, `G+0x1422f` =
+   pixel height − 128.
+2. The last two columns, `x = W−2` and `W−1`, every row (0x4833e6..0x48346f).
+3. Per column from the top, every cell while `z·16 − height/2 < 0`: the rows that
+   project above the top of the map (0x483471..0x4834ee).
+4. Per column from the bottom, with `z` starting at `H−1`: while
+   `z·16 − height(x,z)/2 > G+0x1422f`, mark cell `(x, z−1)` and step `z` up
+   (0x4834f5..0x483594).
+5. **Lava.** If the map's `.ota` says `lavaworld` (rules `+0xd44`, read at 0x4835a5):
+   every cell of the map whose minimum corner height (cell `+6`) is **at or under the
+   sea level** (`G+0x1427f`) (0x48359a..0x4835fe).
+
+So on a lava world the "sea" is not water: nothing walks, sails or hovers over it
+(§1.3 returns 0 before it looks at any depth limit) and nothing is built on it. Only
+aircraft cross. The shipped Lava maps carry no marker in the TNT for this: their lava
+cells hold 0xffff in the file (Lava Run, Lava Highground, Lava & Two Hills, Lava
+Mania: 0 cells of 0xfffc among 1435 to 22081 under the sea level), and the block
+comes from this pass alone. There is no lava damage: `waterdoesdamage` /
+`waterdamage` (rules `+0xd4c` / `+0xd50`, read only at 0x48aedf / 0x48aee9) are separate
+keys that the acid maps set and the Lava maps do not.
+
+`lavaworld` has four readers in all: this pass; the random start position, which
+refuses a point whose ground is at or under the sea level on a lava world (0x46536f,
+in the loop at 0x465250 that also asks for a clear 3×3 and no feature); the debris
+splash (0x421036, 0x421409: docs/retail-weapon-scripts.md) and the weapon's
+lava / water explosion art (0x42ee1f: docs/retail-data.md §3.2).
+
+The engine: `retailMapBoundary` (`sim/retailmap.h`) is this routine, and
+`World::setLavaWorld` (from the `.ota`, or `mapgen::lavaWorld` for a random map) turns
+on step 5. `World::placementCheck` refuses a building on a lava cell. Not ported:
+the building test on the other boundary cells (steps 2 to 4), which the engine still
+bounds with the map rectangle only.
+
 ---
 
 ## 2. The search

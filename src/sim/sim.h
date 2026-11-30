@@ -2748,6 +2748,15 @@ public:
     // a second (retailDeadlyWaterDamage).
     void setWaterDamage(int32_t perSecond) { waterDamage_ = perSecond; }
     void setNoSeaLevelTrigger(bool value) { noSeaLevelTrigger_ = value; }
+    // .ota lavaworld (a random Lava map: mapgen::lavaWorld). TotalA.exe's map loader
+    // blocks a lava world's sea: 0x48359a..0x4835fe, the last pass of the boundary
+    // routine 0x4833b0, turns every cell whose lowest corner is at or under the sea
+    // level and that holds no feature into 0xfffd, which the terrain grade 0x47de60
+    // blocks for every movement class and the building test 0x47d570 refuses
+    // (docs/retail-pathfinding.md 1.7). Set after setTerrain (which clears it) and
+    // before setMapPlacementFeatures, whose boundary pass reads it.
+    void setLavaWorld(bool value) { lavaWorld_ = value; }
+    bool lavaWorld() const { return lavaWorld_; }
     bool isWater(float x, float z) const {
         if (depth_.empty()) return false;
         int cx = int(x) / 16, cz = int(z) / 16;
@@ -4776,6 +4785,7 @@ private:
     std::vector<ScriptEmission> scriptEmissions_;
     std::vector<ScriptSound> scriptSounds_;
     bool noSeaLevelTrigger_ = false; // OTA: projectile/effect sea-surface bypass.
+    bool lavaWorld_ = false;         // OTA lavaworld: the sea's cells are blocked (setLavaWorld)
     int32_t ballisticGravityRaw_ = 8155; // retail default OTA gravity 112, in native 16.16/tick².
     int32_t mapGravity_ = 112;           // the OTA gravity integer (setMapGravity)
     int32_t waterDamage_ = 0;   // .ota waterdamage when waterdoesdamage=1

@@ -1305,8 +1305,9 @@ void World::setMapPlacementFeatures(const std::vector<uint16_t>& raw,
     // before the boundary pass (which marks only empty cells and tails), so
     // matchsetup and a late-loading viewer register exactly these.
     installedMapFeatures_=retailSurvivingMapFeatures(hW_,hH_,raw,cell);
+    // TotalA.exe 0x4833b0; on a lava world its last pass (0x48359a) blocks the sea.
     if (hW_>=2 && hH_>=16)
-        retailMapBoundary(hW_,hH_,hH_*16,seaLevel_,false,cell);
+        retailMapBoundary(hW_,hH_,hH_*16,seaLevel_,lavaWorld_,cell);
 }
 
 void World::setTerrain(const std::vector<uint8_t>& heights, int w, int h, int seaLevel,
@@ -1323,6 +1324,7 @@ void World::setTerrain(const std::vector<uint8_t>& heights, int w, int h, int se
     compCache_.clear();
     seaLevel_ = seaLevel;
     noSeaLevelTrigger_ = false;
+    lavaWorld_ = false;
     heights_ = std::vector<uint8_t>(heights);
     hW_ = w; hH_ = h;
     airOccupancy_.reset(w,h);
@@ -11490,6 +11492,11 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
                 if (land) { lo = std::min(lo, cellLo); hi = std::max(hi, cellHi); }
                 if (water) wHi = std::max(wHi, cellHi);
                 const size_t at = size_t(gz) * terW_ + gx;
+                // A lava world's sea (setLavaWorld): its cells are 0xfffd, which the
+                // building test refuses under every yard cell with bit 5 -- all but
+                // 'G' (TotalA.exe 0x47d567..0x47d5f5, the feature test 0x47de60 makes).
+                if (lavaWorld_ && cell != 'G' && mapPlacementCells_.size() == size_t(hW_) * hH_ && terW_ == hW_ &&
+                    mapPlacementCells_[at].feature == 0xfffd && int(mapPlacementCells_[at].low) <= sea) return false;
                 if (obst_.empty() || !obst_[at]) continue;
                 if (!clearObstacle(gx,gz)) return false;
             }

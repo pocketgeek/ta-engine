@@ -108,6 +108,12 @@ inline std::vector<uint16_t> retailInstalledMapFeatures(int width,int height,
 // 50eef0: mark the projected map boundary after feature installation. Named
 // feature anchors and existing special markers survive; footprint tails do not.
 // CellAt returns a mutable reference. The caller supplies valid map dimensions.
+// TotalA.exe has the same routine at 0x4833b0 (called by the map loader, 0x483cf1):
+// the last two columns (0x4833e6), the rows that project above the map's top
+// (0x483471) and below its playable height, map +0x1422f = pixel height - 128
+// (0x4834f5), then, when the .ota says lavaworld (rules +0xd44, read at 0x4835a5),
+// every cell whose lowest corner (cell +6) is at or under the sea level
+// (0x48359a..0x4835fe) -- blockWater here.
 template<class CellAt>
 void retailMapBoundary(int width,int height,int pixelHeight,int sea,bool blockWater,
                        CellAt cellAt) {

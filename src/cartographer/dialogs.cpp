@@ -542,8 +542,8 @@ void cart::Editor::buildOverlay(cart::OverlayKind kind) {
     auto snapshot=mapView.map();
     discardOverlay=quitAfterOverlay=false;
     overlayCancel=std::make_shared<std::atomic_bool>(false);
-    overlayJob=std::async(std::launch::async,[&,snapshot=std::move(snapshot),occupants=units,type,kind,cancel=overlayCancel] {
-        return cart::terrainOverlay(snapshot,unitRegistry,vfs,kind,type,occupants,cancel.get());
+    overlayJob=std::async(std::launch::async,[&,snapshot=std::move(snapshot),occupants=units,type,kind,cancel=overlayCancel,lava=scenario.lavaWorld!=0] {
+        return cart::terrainOverlay(snapshot,unitRegistry,vfs,kind,type,occupants,cancel.get(),lava);
     });
     modal=M_ANALYZING;SDL_StopTextInput();
 }

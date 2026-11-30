@@ -75,6 +75,7 @@
         writableWorld().setTerrain(mapView_.map().heights, mapView_.map().width,
                           mapView_.map().height, mapView_.map().seaLevel,
                           &mapView_.map().features);
+        writableWorld().setLavaWorld(debrisLavaWorld_);
         ta::sim::registerMapFeatures(writableWorld(), mapView_.map(), vfs_, &registry_);
         loadFeatures();
         float cx = mapView_.map().blocksX * 16.0f, cz = mapView_.map().blocksY * 16.0f;

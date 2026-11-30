@@ -7,7 +7,8 @@
 #include <stdexcept>
 namespace cart {
 TerrainOverlay terrainOverlay(const ta::tnt::Map& map,const ta::sim::TypeRegistry& registry,
-    const ta::hpi::Vfs& vfs,OverlayKind kind,const std::string& unitType,const std::vector<PlacedUnit>& occupants,const std::atomic_bool* cancel) {
+    const ta::hpi::Vfs& vfs,OverlayKind kind,const std::string& unitType,const std::vector<PlacedUnit>& occupants,const std::atomic_bool* cancel,
+    bool lavaWorld) {
     const auto cancelled=[&] {return cancel && cancel->load(std::memory_order_relaxed);};
     if(cancelled())return {};
     if(map.width<=0 || map.height<=0 || map.heights.size()!=size_t(map.width)*map.height)
@@ -20,6 +21,7 @@ TerrainOverlay terrainOverlay(const ta::tnt::Map& map,const ta::sim::TypeRegistr
     if(classify) {
         world=std::make_unique<ta::sim::World>();
         world->setTerrain(map.heights,map.width,map.height,map.seaLevel,&map.features);
+        world->setLavaWorld(lavaWorld);
         world->buildNavClasses(registry);ta::sim::registerMapFeatures(*world,map,vfs,&registry);
         if(kind==OverlayKind::Buildability) {
             world->setPlayerCount(ta::sim::kMaxPlayers);
@@ -48,8 +50,10 @@ TerrainOverlay terrainOverlay(const ta::tnt::Map& map,const ta::sim::TypeRegistr
         const int low=std::min({a,b,c,d}),high=std::max({a,b,c,d});
         auto* pixel=out.rgba.data()+(size_t(z)*map.width+x)*4;
         if(classify) {
+            // A lava world's sea is blocked for every mover but a flyer (World::setLavaWorld).
+            const bool lava=lavaWorld && low<=map.seaLevel && world->mapPlacementCells()[size_t(z)*map.width+x].feature==0xfffd;
             const bool allowed=kind==OverlayKind::Buildability?placement[size_t(z)*map.width+x]:
-                (type->canFly || world->navFor(type).fits(x,z,std::max(type->footX,type->footZ)));
+                (type->canFly || (!lava && world->navFor(type).fits(x,z,std::max(type->footX,type->footZ))));
             pixel[0]=allowed?30:235;pixel[1]=allowed?210:35;pixel[2]=45;pixel[3]=100;
         } else if(kind==OverlayKind::WaterDepth) {
             const int depth=std::max(0,map.seaLevel-low);

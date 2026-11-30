@@ -1365,9 +1365,10 @@ the Cartographer's RANDOM MAP SETTINGS. `kNetVersion` 377 -> 378.
 
 Left as they are:
 
-- Lava's sea is ordinary water to the sim (`mapgen::lavaWorld` is read only by the
-  client's debris). Blocking it needs a TotalA.exe check and a land route between
-  the starts first.
+- Buildings on the map-boundary cells (the last two columns and the rows that project
+  off the map, TotalA.exe 0x4833b0 steps 2 to 4): retail's building test refuses them
+  (0x47d570); the engine tests them only on a lava world's sea
+  (docs/retail-pathfinding.md 1.7).
 - WATER can put starts on separate land masses (it always could); nothing joins them.
 - Metal's walls sections (`walls/center*`, a 139 / 255 two-level set) could give
   Metal a WALLS slider through the same corner-pattern routine; not done.
