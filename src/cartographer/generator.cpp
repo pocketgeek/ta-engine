@@ -56,7 +56,12 @@ void settleGeneratorVersion(ta::mapgen::Params& params,const std::string& savedR
     if(params.formatVer!=10)return;
     auto saved=savedRecipe;
     std::transform(saved.begin(),saved.end(),saved.begin(),[](unsigned char c){return char(std::tolower(c));});
-    if(ta::mapgen::encodeMapId(params)!=saved)params.formatVer=ta::mapgen::Params{}.formatVer;
+    // A version-10 id has no SHORELINE or ISLANDS byte (mapgen.cpp encodeMapId), so the
+    // text alone cannot show an edit to either: they are compared with what the saved
+    // recipe decodes to.
+    const auto was=ta::mapgen::decodeMapId(saved);
+    if(ta::mapgen::encodeMapId(params)!=saved || params.shoreline!=was.shoreline || params.islands!=was.islands)
+        params.formatVer=ta::mapgen::Params{}.formatVer;
 }
 bool restoreGeneratorRecipe(const std::string& recipe,ta::mapgen::Params& params,std::string& error) {
     auto encoded=recipe;

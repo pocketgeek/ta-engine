@@ -181,6 +181,21 @@ static void generatorFieldRules() {
     if(same.formatVer!=10 || encodeMapId(same)!=old)fail("an unchanged version-10 recipe stays version 10");
     auto changed=restored;changed.seed=2;cart::settleGeneratorVersion(changed,old);
     if(changed.formatVer!=11)fail("a changed version-10 recipe becomes version 11");
+    // SHORELINE and ISLANDS are not in a version-10 id: a change to either alone (on a
+    // recipe with a sea, where the dialog offers both) still has to leave version 10,
+    // whose generator reads neither.
+    auto wet=restored;wet.waterDensity=120;const auto wetId=encodeMapId(wet);
+    if(!cart::restoreGeneratorRecipe(wetId,wet,error) || wet.formatVer!=10 || wet.waterDensity!=120)fail("a version-10 recipe with a sea restores");
+    for(const auto slider:{Slider::Shoreline,Slider::Islands}) {
+        auto shaped=wet;sliderValue(shaped,slider)=200;
+        if(encodeMapId(shaped)!=wetId)fail("a version-10 id carries no shoreline or islands");
+        cart::settleGeneratorVersion(shaped,wetId);
+        const auto saved=decodeMapId(encodeMapId(shaped));
+        if(shaped.formatVer!=11 || saved.formatVer!=11 || sliderValue(saved,slider)!=200)
+            fail(std::string("a version-10 recipe with only ")+sliderLabel(shaped.mapType,slider)+" changed becomes version 11 and keeps the value");
+    }
+    auto unshaped=wet;cart::settleGeneratorVersion(unshaped,wetId);
+    if(unshaped.formatVer!=10)fail("an unchanged version-10 recipe with a sea stays version 10");
     auto fresh=restored;cart::settleGeneratorVersion(fresh,"");
     if(fresh.formatVer!=11)fail("a new map's recipe is version 11");
 }

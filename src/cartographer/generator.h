@@ -19,7 +19,8 @@ bool generatorFieldShown(size_t field,uint8_t world);
 std::string generatorFieldLabel(size_t field,uint8_t world,bool sea);
 // The version a recipe is generated as. An older build's (version 10) stays one only
 // while it is still exactly the saved recipe, so Regenerate restores that map; any
-// change makes it this build's version, with the sliders the dialog shows.
+// change makes it this build's version, with the sliders the dialog shows -- SHORELINE
+// and ISLANDS included, which a version-10 id does not carry and its generator ignores.
 void settleGeneratorVersion(ta::mapgen::Params& params,const std::string& savedRecipe);
 // The settings of a saved recipe (the .ota's tageneratorrecipe), refused unless it
 // encodes back to exactly the same text (never silently use defaults or other inputs).
