@@ -1041,17 +1041,18 @@ loads the package from `ModCache/` (in the per-user folder, `hpi::userMapRoot`;
 never the game data folder). The room's game-mod ticks are part of the
 remembered room settings, kept separately for single player and multiplayer.
 
-The package also carries a pack's `ai/taengine.txt` (loose in the pack's `ai/`
-folder or under `ai/` in an archive in it), and a map package carries it when
-the map's own archive (its `.kmp`) has it (`maps::build`, checked on decode). No
-game reads that file: every AI level runs TA's own computer player, and the
-server no longer loads `ai/taengine.txt` (`src/ai/builtinprofile.h` is what the
-Cartographer's TA ENGINE AI tab edits and previews). A root `taengine.txt` is
-not carried, cosmetic packs can never supply `ai/` files. Every level reads the
-map's `ai/<aiprofile>.txt` / `ai/default.txt` with this rule for `ai/` files:
-game mods, else the map package, else the base data
-(`ai::classicProfileScript` with the room's layers); other map content keeps the
-view's map-over-mod layering.
+The package also carries a pack's AI profiles: `ai/<name>.txt`, loose in the
+pack's `ai/` folder or under `ai/` in an archive in it (at most 256 KiB each).
+A map package carries `ai/default.txt` and the `ai/<aiprofile>.txt` its `.ota`
+names when the map's own archive (its `.kmp`) has them (`maps::build`, checked on
+decode: any other `ai/` file is refused). A file at a pack's root is not a
+profile, and cosmetic packs can never supply `ai/` files. Every AI level runs
+TA's own computer player and reads the map's `ai/<aiprofile>.txt` /
+`ai/default.txt` with this rule for `ai/` files: game mods, else the map
+package, else the base data (`ai::classicProfileScript` with the room's layers);
+other map content keeps the view's map-over-mod layering. Until protocol 384 a
+map package also carried `ai/taengine.txt`, the file of the engine's own
+per-level profiles; no AI level read it and that code is gone.
 
 ## 12. Match pathfinding selection
 

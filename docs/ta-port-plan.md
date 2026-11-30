@@ -1167,11 +1167,18 @@ stores state hashes): the constant folds in `World::stateHash` (the old rank,
 the Remote Effect count, the statue override) and `MissionScript::foldHash`'s
 region words, `scoreAutomaticDisabled_` (only `World::setScriptScore` sets it,
 and no script calls that now), `PowerCode` 2, `Cmd::SetWeapon` and
-`Cmd::RetiredAreaBuild`, and the `pad*_` fields. Also left: `ai/builtinprofile.*`
-and the Cartographer's TA ENGINE AI tab, which edit and carry an
-`ai/taengine.txt` no game reads. The tab, the map-package comment and the
-editor's help say so (NOT PLAYED: every AI level plays the DEFAULT AI profile),
-and the tab's "limit in play" preview, which mirrored `paramsFor`, is gone.
+`Cmd::RetiredAreaBuild`, and the `pad*_` fields.
+
+The rest of the engine-AI profile layer went in a second step (protocol 384):
+`src/ai/builtinprofile.{h,cpp}` (`ai::Profile`, `builtinProfile`,
+`levelProfile*`, `applyProfileText`, `engineProfileText`), the Cartographer's TA
+ENGINE AI tab with its second file grammar and PREVIEW LEVEL, and
+`ai/taengine.txt` in map packages. The AI Profiles window edits the one profile
+every level plays, the map's `ai/<aiprofile>.txt` (`ai/classicprofile.h`). A map
+or pack that already has an `ai/taengine.txt` keeps the file; nothing reads it
+and a map package no longer sends it (a map with one packs to a different
+digest than before, which is what the bump is for). The skirmish hash did not
+move.
 
 Removed afterwards, with no producer or reader left: the client's in-mission
 objectives panel (`missionObjectives_`, the O key), `World::requestShake` with
@@ -1254,7 +1261,8 @@ for what counts as game data or what a map package may carry, not for a sim chan
   `minimapPreview`, `loadGamePalette`). The 126 x 126 minimap, the ~430 px
   "overview" (`tnt::Map::overview*`, never read or written by the TNT code) and the
   per-world `palettes/<world>.pcx` are gone.
-- **Map packages** (`net/mappackage`) carry the map, its companions, AI profiles,
+- **Map packages** (`net/mappackage`) carry the map, its companions, AI profiles
+  (`ai/default.txt` and the `.ota`'s `ai/<aiprofile>.txt`; no `ai/taengine.txt`, 384),
   feature TDFs and `anims/*.gaf`. No `terrain/*.jpg`, `palettes/*.pcx` (376) or
   `anims/*.taf` (377). A map without tile graphics is refused when a package is
   built and when one is decoded.
