@@ -234,7 +234,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // HP, heal and repair paths stays inside 16.16's whole-number range.
             t.maxHp = truncSat32(double(float(std::min(info->numberOr("maxdamage", 100), 32767.0))));
             t.isBuilder = info->numberOr("builder", 0) != 0;
-            t.commander = info->numberOr("commander", 0) != 0;   // the Monarch
+            t.commander = info->numberOr("commander", 0) != 0;   // the Commander
             // Integer-then-float (atol): 12.9 -> 12.
             t.buildCostMetal = float(info->intOr("buildcostmetal", 0));
             t.buildCostEnergy = float(info->intOr("buildcostenergy", 0));
@@ -6583,7 +6583,7 @@ void World::destroy(int unitId) {
 // The SelfDestruct mission's hit (40188a): 51a140(u, u, 30000, 5, 0), the
 // unit its own hitter. It lives, so it becomes the last hitter (+0xf8, its
 // own player at +0xfc) and the hit response 409a50 runs for it before the
-// hit points drop (its event 0x10 reaches the unit's guards; an AI Monarch
+// hit points drop (its event 0x10 reaches the unit's guards; an AI Commander
 // rolls its threat deadline). Kind 5 credits nobody at retirement. A unit
 // with more than 30000 hit points lives on, the mission done.
 bool World::selfDestructHit(Unit& u) {
@@ -6914,7 +6914,7 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         ? attacker->atkBuff * attacker->scenarioWeapon : 1.0f;
     // Damage + status one victim, honouring its kills, auras and immunities.
     auto hurt = [&](Unit& e, float scale) {
-        if (benchmarkMode() && e.type && e.type->commander) return;   // benchmark: Monarchs are invincible
+        if (benchmarkMode() && e.type && e.type->commander) return;   // benchmark: Commanders are invincible
         // Engine rule (factoryOutputOf): a unit still being built in a factory takes no
         // hit of its own -- direct or splash -- as it is no target; the factory takes them,
         // and its output dies with it.
@@ -19288,12 +19288,12 @@ void World::sweepDeath(Unit& u, int taKind) {
         if (corpse>=0 && !u.underConstruction && !placeCorpse(u,corpse)) retireCorpse(u);
     }
     // TotalA.exe's commander rule (0x48667e..0x4866b3): with "commander dies:
-    // game ends" on (our Monarch Expendable off) outside a campaign mission,
+    // game ends" on (our Commander Expendable off) outside a campaign mission,
     // the death of the side's commander sweeps its player (0x486f10,
     // commanderSweep). Only the commander's own death: a carried one dies of
     // its carrier's record first (killPassengers) and sweeps at its own death
     // (Kingdoms' 512610 also swept for a carrier holding one). Our scenario
-    // rooms keep their own rules (Monarch Expendable does not apply there).
+    // rooms keep their own rules (Commander Expendable does not apply there).
     if (!commanderExpendable_ && !mission_ && !scenario_ && validUnitOwner(u.player) && u.type->commander)
         commanderSweep(u.player);
 }
@@ -22686,7 +22686,7 @@ int World::updateOutcome() {
     // alive counts, then per-team. This runs on every sim (referee included),
     // so all peers conclude win/defeat on the same tick.
     std::vector<int> aliveByPlayer(players_.size(), 0);
-    // Living Monarch (commander unit) per player, for the monarch-loss rule.
+    // Living Commander (commander unit) per player, for the commander-loss rule.
     std::vector<int> commanderByPlayer(players_.size(), 0);
     TA_PASS();
     for (const auto& u : units_)
@@ -22698,8 +22698,8 @@ int World::updateOutcome() {
     if (hadCommander_.size() != players_.size()) hadCommander_.assign(players_.size(), 0);
     for (int p = 0; p < numPlayers(); ++p) {
         if (commanderByPlayer[size_t(p)] > 0) hadCommander_[size_t(p)] = 1;
-        // No living units OR -- when the Monarch is NOT expendable -- a player who
-        // once fielded a Monarch has now lost it. Both are deterministic and computed
+        // No living units OR -- when the Commander is NOT expendable -- a player who
+        // once fielded a Commander has now lost it. Both are deterministic and computed
         // identically on every peer + the referee, so win/defeat agree in lockstep.
         bool commanderDead = !commanderExpendable_ && hadCommander_[size_t(p)] &&
                            commanderByPlayer[size_t(p)] == 0;
@@ -22730,8 +22730,8 @@ int World::updateOutcome() {
     // Count DISTINCT teams that still have a living unit (robust to any team id,
     // not just 0..n-1): a surviving player counts its team once -- the first time
     // that team appears among survivors. If exactly one team remains it wins.
-    // A player counts as surviving only if NOT defeated -- so a monarch-loss
-    // elimination (units still alive but the Monarch is dead) removes them from the
+    // A player counts as surviving only if NOT defeated -- so a commander-loss
+    // elimination (units still alive but the Commander is dead) removes them from the
     // running just like being wiped out.
     int survivingTeam = -1, survivingCount = 0;
     for (int p = 0; p < numPlayers(); ++p) {

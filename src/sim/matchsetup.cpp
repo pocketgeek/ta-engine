@@ -365,7 +365,7 @@ void applyCommand(World& world, const TypeRegistry& reg, const ta::net::Command&
                 append = true;
             };
             if (c.unitId != 0) emote(c.unitId); // World checks ownership and life
-            else { // Empty selection: living monarch only.
+            else { // Empty selection: living Commander only.
                 for (const auto& u : world.units()) {
                     if (!u.alive() || u.player != int(c.player) || !u.type) continue;
                     if (ta::sides::isCommander(u.type->id))
@@ -1140,7 +1140,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     world.setRoomVision(cfg.roomMapRevealed, cfg.roomLosOff);
     world.setTrueLos(cfg.trueLos);
 
-    // Cartographer scenarios use authored placements instead of skirmish monarchs.
+    // Cartographer scenarios use authored placements instead of skirmish commanders.
     // Read the same map-local CRT on every peer, before any default units spawn.
     if (scenarioOn && !generated) {
         const auto otaPath = ta::vpath::replaceExtension(cfg.mapPath, ".ota");
@@ -1219,7 +1219,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
             // Each seat's position (the opening camera and the AI's first targets): the
             // centre of its placed units, else its own slot's start (slot N at StartPos N,
             // as BY SLOT does), else the map centre. START LOCATIONS does not apply here
-            // in any mode: CRT owners are slot numbers and no Monarch is spawned. A
+            // in any mode: CRT owners are slot numbers and no Commander is spawned. A
             // scenario of rules alone falls through to the assignment below, which does.
             std::vector<std::pair<float,float>> assigned;
             const auto starts = parseStartPositions(vfs, cfg.mapPath);
@@ -1234,7 +1234,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
             runner->setTraceSink(cfg.scenarioTrace);
             pendingScenario = std::move(runner);
             // Rules/regions without placements extend an ordinary skirmish;
-            // keep its authored start positions and default monarchs.
+            // keep its authored start positions and default commanders.
             if (!scenario.units.empty()) {
                 world.setScenario(std::move(pendingScenario));
                 prebuildReachability(world, reg);
@@ -1459,19 +1459,19 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         }
         return false;                             // the map really is full
     };
-    // The Monarch needs the same treatment as everything else, and used only to have its
+    // The Commander needs the same treatment as everything else, and used only to have its
     // square RESERVED so a snapped unit would not stand on it -- its own position was
-    // never checked. Every other body gets snapped to ground it can occupy; the Monarch
+    // never checked. Every other body gets snapped to ground it can occupy; the Commander
     // was spawned at the raw start spot whatever was there.
     //
     // That matters most exactly where it is least visible. A real map's start positions
     // are authored and fine, but the benchmark ignores them and spreads factions around a
     // computed ring (cx + cos(a)*radius), and any game with more slots than the map has
     // starts fills the shortfall from a second computed ring. Neither consults the
-    // terrain, so a Monarch could open the match standing in a lake or on a cliff face --
+    // terrain, so a Commander could open the match standing in a lake or on a cliff face --
     // and being unable to move, it stayed there.
     //
-    // Keep the authored spot when the Monarch actually fits it, so valid maps place
+    // Keep the authored spot when the Commander actually fits it, so valid maps place
     // exactly as before; snap only when it does not.
     auto placeCommander = [&](const UnitType* t, float& ux, float& uz) {
         if (!t || t->canFly) return;
@@ -1484,7 +1484,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     };
 
     const int kBenchSpawns = benchmarkSpawns(cfg.benchmark);   // 0 when off
-    // Reserve every monarch before an earlier player's stress army can consume
+    // Reserve every Commander before an earlier player's stress army can consume
     // the remaining ground cells on a cramped map.
     std::vector<std::pair<float,float>> commanderPositions(cfg.slots.size());
     for (size_t i=0;i<cfg.slots.size();++i) if (cfg.slots[i].used) {
@@ -1515,17 +1515,17 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     }
     for (int i = 0; i < int(cfg.slots.size()); ++i) {
         if (!cfg.slots[i].used) continue;
-        const UnitType* monarch = reg.find(ta::sides::commander(cfg.slots[i].faction));
+        const UnitType* commanderType = reg.find(ta::sides::commander(cfg.slots[i].faction));
         auto [mx,mz]=commanderPositions[size_t(i)];
         // AFTER the snap, not before: this list is what the caller opens the camera on
         // (and what the server records as the slot's position), so recording the raw
-        // spot would point the opening view at the lake the Monarch was just moved out
+        // spot would point the opening view at the lake the Commander was just moved out
         // of. Unchanged whenever the spot was already good, which is every real map.
         assigned.push_back({mx, mz});
-        // 4d3200's 512060 passes 1: the Monarch's mogriumstorage (5000 for all
+        // 4d3200's 512060 passes 1: the Commander's mogriumstorage (5000 for all
         // five) is the pool a skirmish or multiplayer game opens with.
         world.setStartResources(i, cfg.startEnergy, cfg.startMetal);
-        world.spawn(monarch, mx, mz, 0, i);
+        world.spawn(commanderType, mx, mz, 0, i);
 #ifndef NDEBUG
         // Harness fixture (TA_START_FLYERS=N, at most 16): every player also
         // starts with N finished flying builders of its side (every other one at
@@ -1534,10 +1534,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         // autoplay runs put flying guards to work (VTOL_Follow's help, repair
         // and orbit) from the first minute. A shared input to the lockstep
         // setup, as TA_GODS: set it for EVERY peer in the run, the server too.
-        if (const char* e = std::getenv("TA_START_FLYERS"); e && monarch) {
+        if (const char* e = std::getenv("TA_START_FLYERS"); e && commanderType) {
             std::vector<const UnitType*> flyers;
             for (const auto& [id, t] : reg.types())
-                if (t.side == monarch->side && t.canFly && t.isBuilder && !t.isStructure() && !t.commander)
+                if (t.side == commanderType->side && t.canFly && t.isBuilder && !t.isStructure() && !t.commander)
                     flyers.push_back(&t);
             const int n = std::clamp(std::atoi(e), 0, 16);
             const float right = float(map.width) * 16.0f - 48.0f, bottom = float(map.height) * 16.0f - 48.0f;
@@ -1561,10 +1561,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         // combat units right now, so an all-AI game starts under a heavy sim load.
         // Deterministic: fixed roster (name-sorted), round-robin, grid placement --
         // every peer builds the identical army, so lockstep holds.
-        if (cfg.stressTest && monarch) {
+        if (cfg.stressTest && commanderType) {
             // Land+air combat units only (exclude Water-domain so no boats spawn on land).
             std::vector<const UnitType*> roster;
-            for (const UnitType* t : reg.combatUnits(monarch->side))
+            for (const UnitType* t : reg.combatUnits(commanderType->side))
                 if (t->domain != UnitType::Domain::Water) roster.push_back(t);
             int cap = cfg.unitCap > 0 ? cfg.unitCap : 1000;   // unlimited -> a sane default
             int target = (cap * 95) / 100;
@@ -1602,7 +1602,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                 // so units spawned inside each other would simply stay that way.
                 const float spacing = 24.0f;
                 float x0 = mx - float(cols) * spacing * 0.5f; // centre the block on the start
-                float z0 = mz + spacing;                      // just south of the Monarch
+                float z0 = mz + spacing;                      // just south of the Commander
                 size_t cursor=0;
                 for (int k = 0; k < target; ++k) {
                     const UnitType* t = nextType(roster,cursor);
@@ -1626,9 +1626,9 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         // Benchmark: append this faction's staged units (land+air combat only -- Water-
         // domain excluded, so no boats on land) to the plan, on a deterministic grid
         // centred on the start. Same roster/order/grid on every peer -> lockstep.
-        if (cfg.benchmark && monarch) {
+        if (cfg.benchmark && commanderType) {
             std::vector<const UnitType*> roster;
-            for (const UnitType* t : reg.combatUnits(monarch->side))
+            for (const UnitType* t : reg.combatUnits(commanderType->side))
                 if (t->domain != UnitType::Domain::Water) roster.push_back(t);
             if (!roster.empty()) {
                 // Cap the plan at what the map can hold, exactly as the stress fill
@@ -1665,7 +1665,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // Two executors: the stress fill by tick, the benchmark ramp by the server's BenchClock.
     if (stressStaged) world.setStagedSpawns(std::move(stressPlan));
     if (cfg.benchmark) world.setBenchmarkPlan(std::move(benchPlan));
-    // Block the (structure) footprints just spawned. Monarchs move, so this is a
+    // Block the (structure) footprints just spawned. Commanders move, so this is a
     // no-op today, but it mirrors the client and covers any non-mover spawns.
     for (auto& u : world.units()) {
         // isStructure (maxVel <= 0), not canMove: see the note in World::startBuild --

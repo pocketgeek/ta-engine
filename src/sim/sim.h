@@ -198,7 +198,7 @@ struct Weapon {
     int32_t shakeTicks = 0;     // the same, ticks truncated (WeaponType+0x84)
     bool  fireStarter = false;  // firestarter: leaves ground fire at the impact
     // Precomputed integer damage (default * multiplier, truncated at load),
-    // keyed by lowercased category token (e.g. "monarch", "dragon", "fort").
+    // keyed by lowercased category token (e.g. "kbot", "tank", "ship").
     std::map<std::string, int32_t> dmgVs;
     // The same overrides with the category token INTERNED to an int, in the string
     // map's order. damageVs() is the hottest lookup in the
@@ -277,7 +277,7 @@ struct UnitType {
     // Each script piece's authored vertices, X/Z mirrored and deduplicated: the
     // geometry 4dd2a0 bounds for SweetSpot once the draw path has posed it.
     std::vector<std::vector<std::array<int32_t,3>>> scriptPieceVertices;
-    bool commander = false;   // FBI commander=1: the faction's Monarch (loss condition)
+    bool commander = false;   // FBI commander=1: the faction's Commander (loss condition)
     // Buildings vs mobile units: the reliable test is maxVel. The FBI `canmove`
     // flag is set on some buildings too (e.g. the Keep, or the Taros Hell), so a
     // canMove building would otherwise be mistaken for a mobile builder.
@@ -590,7 +590,7 @@ public:
     const std::vector<BuildSlot>& buildPages(const std::string& builderId) const;
     // Mobile, armed combat units of a faction `side` ("ARA".."CRE"), in a fixed
     // (name-sorted) order so every peer builds the same stress-test army. Excludes
-    // structures, builders, the Monarch, and anything with no weapon.
+    // structures, builders, the Commander, and anything with no weapon.
     std::vector<const UnitType*> combatUnits(const std::string& side) const;
     // Intern every category token and resolve the per-weapon overrides against it.
     // Called once after loading; idempotent.
@@ -2160,7 +2160,7 @@ struct Player {
     // the last budget-limited pass stopped on. INT32_MAX is the constructor's
     // "last slot of the pool" (40fed0). Hashed.
     int32_t sweepCursor = INT32_MAX;
-    // 409a8a: an AI Monarch hit sets the controller's threat deadline (ctrl
+    // 409a8a: an AI Commander hit sets the controller's threat deadline (ctrl
     // +0xd = now+30+3 x rand(300)) that the unported AI planner 40c890 reads.
     // Hashed.
     uint32_t aiThreatUntil = 0;
@@ -2306,7 +2306,7 @@ public:
         if (ended) benchEnded_ = true;
     }
     // Stress fill: a staged executor by tick, without making this a benchmark run
-    // (Monarchs stay mortal).
+    // (Commanders stay mortal).
     void setStagedSpawns(std::vector<BenchStage> plan) {
         size_t n = 0;
         for (const auto& stage : plan) n += stage.units.size();
@@ -2491,7 +2491,7 @@ public:
     // tank on the shore.
     bool canHitNow(const Unit& from, const Unit& t) const;
     // Cosmetic emotes. A positive ID targets one owned living unit; callers
-    // resolve empty-selection monarch fallback. ID 0 queries the latest trigger kind. The viewer owns real-time duration.
+    // resolve empty-selection commander fallback. ID 0 queries the latest trigger kind. The viewer owns real-time duration.
     void startDisco(int player, int unitId, bool append = false);
     bool discoTarget(int player, int unitId = 0) const;
     void startHeadbang(int player, int unitId, bool append = false);
@@ -3078,7 +3078,7 @@ public:
     // retail allies share no sonar), and not inside an activated sonar jammer
     // of another player? From this tick's sonar sources (collectSonar).
     bool sonarContact(int player, const Unit& u) const;
-    // Monarch-expendable rule (net GameOptions): when FALSE, losing your Monarch
+    // Commander-expendable rule (net GameOptions): when FALSE, losing your Commander
     // (a commander unit) loses you the game even if other units survive.
     void setCommanderExpendable(bool e) { commanderExpendable_ = e; }
     bool commanderExpendable() const { return commanderExpendable_; }
@@ -4375,7 +4375,7 @@ private:
     // reach test; a flyer's keeps a current target inside its minimum range.
     void guardSlotRetarget(Unit& u,const Unit& attacker);
 
-    // 409a50: the victim's response to a hit -- the AI Monarch block, the
+    // 409a50: the victim's response to a hit -- the AI Commander block, the
     // idle retaliation mission (part a) and, failing that, the per-slot
     // retarget (part b).
     void retailHitResponse(Unit& victim,const Unit* attacker,int dmgType);
@@ -4805,7 +4805,7 @@ private:
         return v;
     }();
     int winningTeam_ = -1;
-    bool commanderExpendable_ = true;      // default: Monarch is just a unit (net option overrides)
+    bool commanderExpendable_ = true;      // default: Commander is just a unit (net option overrides)
     // Derived, unhashed: per 8x8-cell block, the AND of navigationExplored_,
     // so fully explored blocks are skipped. Every writer of the plane keeps it
     // equal to that AND (the exploration pass per block it changes,
@@ -4830,7 +4830,7 @@ private:
     // first use; see simPool().
     LeftEmptyOnCopy<std::unique_ptr<SimPool>> pool_;
     SimPool& simPool();
-    std::vector<uint8_t> hadCommander_;   // per-player: ever fielded a Monarch (for the loss rule)
+    std::vector<uint8_t> hadCommander_;   // per-player: ever fielded a Commander (for the loss rule)
     bool buildRestrictionsEnabled_ = false;
     std::vector<std::string> buildRestrictions_; // lowercase, sorted, unique
     int unitCap_ = 0;                 // per-player live-unit limit (0 = unlimited)

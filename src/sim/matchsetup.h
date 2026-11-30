@@ -3,7 +3,7 @@
 // SDL-free match setup shared by the taclient client and the taserver referee
 // sim (docs/multiplayer-design.md, "Determinism contract"). Both must build a BIT-IDENTICAL initial
 // world -- same terrain, feature nav-blocking, metal patches, players, teams,
-// and monarch spawns -- so their state hashes agree in lockstep.
+// and commander spawns -- so their state hashes agree in lockstep.
 
 #include <stdexcept>
 #include <string>
@@ -80,7 +80,7 @@ struct MatchConfig {
     // max(start, 200) (docs/retail-economy.md).
     float startMetal = 1000, startEnergy = 1000;
     int unitCap = 2000;             // per-player live-unit limit (0 = unlimited)
-    bool commanderExpendable = true;  // false = losing your Monarch loses the game
+    bool commanderExpendable = true;  // false = losing your Commander loses the game
     PathfindingMode pathfindingMode = PathfindingMode::Retail;
     bool patrolRepairs = true;
     bool doubleSight = false;       // double authored sight and radar distances (not weapon range)
