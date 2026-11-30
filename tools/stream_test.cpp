@@ -2,6 +2,7 @@
 extern "C" {
 #include <libavformat/avformat.h>
 }
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -35,8 +36,16 @@ static std::vector<unsigned char> slurp(const std::filesystem::path& path) {
 }
 // Coded video frames in an FLV file (the stream's own packets); `firstGop`: only those
 // before its second keyframe.
-static int flvVideoFrames(const std::vector<unsigned char>& bytes,bool firstGop=false) {
+// recentGap: the largest gap (ms) between the last kRecentGaps+1 video timestamps,
+// i.e. the encoder's per-frame time when the stream stopped. A stop that lands after
+// the worker caught audio up to the clock but before it submitted the next video frame
+// leaves audio ahead of the last video packet by up to that gap (src/video/stream.cpp
+// run()), so the A/V end checks allow it: the stream-wide maximum would also count the
+// overload run's injected stall.
+static int flvVideoFrames(const std::vector<unsigned char>& bytes,bool firstGop=false,uint32_t* recentGap=nullptr) {
+    constexpr int kRecentGaps=4;
     int videos=0,keys=0;
+    std::array<uint32_t,kRecentGaps> gaps{};uint32_t last=0;
     for(size_t pos=13;pos+15<=bytes.size();) {
         const size_t len=be24(&bytes[pos+1]);
         if(pos+11+len+4>bytes.size())break;
@@ -46,11 +55,14 @@ static int flvVideoFrames(const std::vector<unsigned char>& bytes,bool firstGop=
             const int packet=enhanced?(p[0]&15):p[1];
             if(packet==1 || (enhanced && packet==3)) {
                 if(((p[0]>>4)&7)==1 && ++keys==2 && firstGop)break;
-                ++videos;
+                const uint32_t ts=be24(&bytes[pos+4])|(uint32_t(bytes[pos+7])<<24);
+                if(videos>0)gaps[videos%kRecentGaps]=ts>last?ts-last:0;
+                last=ts;++videos;
             }
         }
         pos+=11+len+4;
     }
+    if(recentGap)*recentGap=*std::max_element(gaps.begin(),gaps.end());
     return videos;
 }
 // A fragmented MP4, read box by box (the shipped FFmpeg has no MP4 demuxer): its
@@ -188,10 +200,14 @@ static bool localCopy(ta::video::StreamConfig config) {
         std::printf("local copy %s: %d fragments, video %llu samples %.2fs, audio %.2fs, %llu bytes\n",s.localFile.c_str(),
                     m.fragments,(unsigned long long)v->samples,vs,as,(unsigned long long)fs::file_size(s.localFile));
         require(m.mdat>10000 && v->samples>=30,"video samples written");
+        uint32_t gap=0;
+        const int flvFrames=flvVideoFrames(slurp(flv),false,&gap);
         // Against the time actually fed (2.5 s, more on a machine that needed longer for
-        // its 30 frames): the same -0.7/+1.0 s the fixed 2.5 s allowed.
-        require(vs>fed-0.7 && vs<fed+1.0 && std::abs(vs-as)<0.2,"duration matches the stream");
-        const int flvFrames=flvVideoFrames(slurp(flv));
+        // its 30 frames): the same -0.7/+1.0 s the fixed 2.5 s allowed. Audio may run
+        // ahead by the encoder's last frame gap (see flvVideoFrames), and the MP4 video
+        // track's end adds its last sample's duration, which is about that gap too.
+        std::printf("local copy A/V end %.3f/%.3fs, fed %.3fs, last video gap %u ms\n",vs,as,fed,gap);
+        require(vs>fed-0.7 && vs<fed+1.0 && std::abs(vs-as)<0.2+gap/1000.0,"duration matches the stream");
         std::printf("stream video frames %d, copy %llu\n",flvFrames,(unsigned long long)v->samples);
         require(uint64_t(flvFrames)==v->samples,"the copy holds exactly the stream's packets");
     }
@@ -460,8 +476,11 @@ int main(int argc,char** argv) {
     }
     require(vc&&ac,"both codec configuration headers present");
     require(videos>=30&&audios>=40&&keys>=1,"decodable video and audio packets");
-    std::printf("audio/video end_ms=%u/%u\n",vt,at);
-    require(std::abs(int(vt)-int(at))<100,"audio/video end times within 100 ms");
+    uint32_t gap=0;flvVideoFrames(bytes,false,&gap);
+    std::printf("audio/video end_ms=%u/%u last video gap %u ms\n",vt,at,gap);
+    // Audio may lead by the encoder's last frame gap (see flvVideoFrames); real drift
+    // either way still fails.
+    require(int(vt)-int(at)<100 && int(at)-int(vt)<100+int(gap),"audio/video end times within 100 ms (+ the last frame gap)");
     std::printf("file=%s video=%d audio=%d keyframes=%d end_ms=%u/%u\n",path.string().c_str(),videos,audios,keys,vt,at);
     if(argc<2 || (argc>2 && std::string(argv[2])=="overload"))std::filesystem::remove(path);
     path += ".restart";
