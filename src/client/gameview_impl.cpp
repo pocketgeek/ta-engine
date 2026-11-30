@@ -4135,9 +4135,12 @@
 
     void GameView::finishTerrain() {
         mapView_.finishChunks();
-        for (int i = 0; i < 1000 && !miniTex_; ++i) {   // adopt once the crunch lands
+        // Adopt once the crunch lands. Not when there is nothing to wait for: a texture
+        // the renderer refused (buildMinimap retries on its own clock), or no map.
+        const bool noMap = mapView_.map().blocksX <= 0 || mapView_.map().blocksY <= 0;
+        for (int i = 0; i < 1000 && !miniTex_ && !miniFailed_ && !noMap; ++i) {
             buildMinimap();
-            if (!miniTex_) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (!miniTex_ && !miniFailed_) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
 

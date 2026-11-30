@@ -326,6 +326,7 @@
     void GameView::resetMinimap() {
         if (miniThread_.joinable()) miniThread_.join();
         miniBuilding_ = miniReady_ = false;
+        miniFailed_ = false;
         miniPix_.clear();
         if (miniTex_) { gpuvram::destroy(miniTex_); miniTex_ = nullptr; }
     }
@@ -359,21 +360,49 @@
     }
 
     void GameView::buildMinimap() {
+        const int bw = mapView_.map().blocksX, bh = mapView_.map().blocksY;
+        // The overview's texture from its composited picture (miniRgb_). False when the
+        // renderer refuses it (a lost device, no video memory, a size it cannot make).
+        const auto makeTexture = [&] {
+            if (bw <= 0 || bh <= 0 || miniRgb_.size() != size_t(bw) * size_t(bh) * 4) return false;
+            miniTex_ = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, bw, bh);
+            if (!miniTex_) return false;
+            SDL_UpdateTexture(miniTex_, nullptr, miniRgb_.data(), bw * 4);
+            SDL_SetTextureScaleMode(miniTex_, SDL_ScaleModeLinear);
+            return true;
+        };
+        // The picture is there but its texture was refused: ask again every two seconds,
+        // from the pixels kept. (Every frame calls this while there is no texture, and
+        // without this latch each call after a refusal started the compositing thread
+        // over -- every block of the map, again and again for the rest of the session,
+        // with nothing in the log.)
+        if (miniFailed_) {
+            const uint64_t now = SDL_GetTicks64();
+            if (now < miniRetryMs_) return;
+            miniRetryMs_ = now + 2000;
+            if (makeTexture()) {
+                miniFailed_ = false;
+                std::fprintf(stderr, "minimap: the overview texture was created on a later try\n");
+            }
+            return;
+        }
         if (miniBuilding_) {
             std::lock_guard<std::mutex> lk(miniMu_);
             if (!miniReady_) return;    // still crunching
-            int bw = mapView_.map().blocksX, bh = mapView_.map().blocksY;
-            miniTex_ = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32,
-                                         SDL_TEXTUREACCESS_STATIC, bw, bh);
-            SDL_UpdateTexture(miniTex_, nullptr, miniPix_.data(), bw * 4);
-            SDL_SetTextureScaleMode(miniTex_, SDL_ScaleModeLinear);
             miniRgb_ = std::move(miniPix_);
             miniGreySet_ = false;
             miniPix_.clear();
             miniBuilding_ = false;
             if (miniThread_.joinable()) miniThread_.join();
+            if (!makeTexture()) {
+                miniFailed_ = true;
+                miniRetryMs_ = SDL_GetTicks64() + 2000;
+                std::fprintf(stderr, "minimap: could not create the %dx%d overview texture (%s) -- trying again every 2 s\n",
+                             bw, bh, SDL_GetError());
+            }
             return;
         }
+        if (bw <= 0 || bh <= 0) return;   // no map: nothing to composite, and no texture of that size
         miniBuilding_ = true;
         miniReady_ = false;
         if (miniThread_.joinable()) miniThread_.join();   // stale thread from a reload

@@ -3985,6 +3985,10 @@ private:
     std::mutex miniMu_;
     std::vector<uint8_t> miniPix_;
     bool miniBuilding_ = false, miniReady_ = false;
+    // The picture was composited but the renderer refused its texture: buildMinimap asks
+    // again at miniRetryMs_ (SDL ticks) instead of compositing the map over each frame.
+    bool miniFailed_ = false;
+    uint64_t miniRetryMs_ = 0;
 
     // Screenshot path only: block until terrain chunks and the minimap are done so
     // a capture never shows half-composited scenery. Normal play never waits.
