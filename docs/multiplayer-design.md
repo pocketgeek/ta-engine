@@ -9,8 +9,7 @@ Single player runs the same way: the client starts a private local `taserver`
 (`--local --no-auth`) and plays through it ([sp-mp-equivalence.md](sp-mp-equivalence.md)).
 The server requires `--data`, runs the referee for every game and hosts the AI.
 Accounts with sign-in are the default and public listeners use native TLS
-([public-server.md](public-server.md)). Allied mana sharing and unit gifting are
-described in [unit-gifting.md](unit-gifting.md). The headless test client is
+([public-server.md](public-server.md)). The headless test client is
 `TA_HEADLESS=1 taclient game ... --mpai` (debug builds).
 
 ## 1. Goals
@@ -32,7 +31,7 @@ described in [unit-gifting.md](unit-gifting.md). The headless test client is
   created.
 - **Game browser:** the server lists joinable (lobby-state) games and live
   (running, unjoinable) games.
-- **Spectators** and [verified map transfer](map-transfer.md).
+- **Spectators** and verified map transfer.
 - **Durable sessions:** a player the server stops hearing from holds the game
   for up to 30 seconds -- in all, per game, over all of their stalls, counted
   from when they went quiet -- (everyone sees the countdown); back in time -- the
@@ -1175,8 +1174,7 @@ are no compatibility variants of the simulation. The replay header records,
 beside the map, slots and seed, the pathfinding mode, the MAP SCENARIO byte, the
 POWER CODES byte (bit 0 the option, bit 1 the map started revealed: FOG OF WAR
 Explored or Full Vision, which +Mapping starts from), the FOG OF WAR byte, and
-the `gameMods` byte with the shared package's `modDigest`. The
-[CHANGELOG](../CHANGELOG.md) lists each release's protocol and replay format.
+the `gameMods` byte with the shared package's `modDigest`.
 
 ## 16. Testing
 

@@ -14,7 +14,7 @@ independent security audit or protection against a volumetric DDoS.
 Server and clients must speak the same network protocol: a 1.0.9 server plays
 with 1.0.9 clients. A `taserver` turns away a client of another protocol with a
 *protocol version mismatch* message, so update the server and every client
-together. The [CHANGELOG](../CHANGELOG.md) says which releases play together.
+together.
 
 A server whose game has no human player left (AIs watched by spectators) does
 not compute the lockstep check nobody compares, except for a recorded replay's
@@ -98,8 +98,6 @@ You do **not** need to download or copy a service unit from the source repositor
    A listening service can still be waiting for issuance or a persisted retry deadline.
    Players then enter just your hostname in the multiplayer connection screen.
    Press Ctrl+C to leave the log viewer; this does not stop the server.
-
-   ![The Connect to Server panel with NEW SERVER... selected and ta.example.org typed in the address box](img/mp-connect-custom.jpg)
 
 **Optional: change server defaults.** Copy and edit the settings template:
 

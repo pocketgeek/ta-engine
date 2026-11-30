@@ -863,7 +863,7 @@ int main(int argc, char** argv) {
     // their own flags untouched. If the choice is missing from this SDL build or fails to
     // create, this launch falls back to AUTO, logs it, and the menu shows a one-time
     // notice. The saved choice is kept (no implicit write): it is re-checked every launch,
-    // and a transient failure does not silently lose it. See docs/user-guide.md.
+    // and a transient failure does not silently lose it.
     const char* vidDrv = SDL_GetCurrentVideoDriver();
     const bool applyRenderer = shot.empty() && !(vidDrv && std::strcmp(vidDrv, "dummy") == 0);
     auto& renState = ta::renderdriver::active();

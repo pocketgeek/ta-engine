@@ -2,8 +2,6 @@
 
 TA Engine can broadcast the game straight to YouTube, with no extra software.
 
-![The YouTube Streaming panel: stream key, Remember Key, resolution, frame rate, bitrate, encoder, Save a Local Copy and Start Streaming](img/streaming.jpg)
-
 ## Quick start
 
 1. Open the panel: press **F9** (rebindable in Settings → Controls) at the title screen or in a game, or choose

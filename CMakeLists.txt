@@ -472,7 +472,7 @@ foreach(legion_case improvedefer chainresolve trafficlane)
   add_test(NAME legion_${legion_case} COMMAND legion_world_test ${legion_case})
   set_tests_properties(legion_${legion_case} PROPERTIES LABELS "legion" ENVIRONMENT TA_LEGION_VERIFY=1)
 endforeach()
-# Route requests on large maps (2026-11-15; docs/legion-pathfinding.md sections 2 and 9): the situations that asked
+# Route requests on large maps (2026-11-15): the situations that asked
 # for a route over the whole component where a small one does, each on a small map with the field allowance shrunk
 # so that the component is large. fullplan: a group whose bounded window failed plans a chain. demandown: a second
 # command to a point another still walks to takes a chain. seedcover: a covered goal is searched through its legal
@@ -939,7 +939,7 @@ if(Python3_Interpreter_FOUND)
         if(TA_SLOW_TEST_BUILD)
     # Unoptimized: 613 s alone in Clang Debug, 862 s of its 900 s in a parallel Clang Debug suite (2026-10-18).
       endif()
-    # Route requests on large maps (2026-11-15; docs/legion-pathfinding.md sections 2 and 9; the audited 2048 x 2048
+    # Route requests on large maps (2026-11-15; the audited 2048 x 2048
   # game, where a route over the whole map is an eighth of the field allowance and units stood waiting for one).
   # legion_starve (starve-1024: an allowance of eight whole-map fields, lone groups behind a wall, later commands to
   # a point another still walks to, a covered and a buried goal): nobody waits long, no reservation, and the fields
@@ -990,7 +990,7 @@ if(Python3_Interpreter_FOUND)
   # other five. The arrival bound alone failing at -4 with nobody stuck is a loss of over 6% at that offset from
   # whatever changed the meet, not the gridlock this test is for (that one leaves hundreds stuck).
         # Bodies that stand for good holding an order (the audit of an 18-hour all-computer game, 2026-11-14: 148 units
-  # at its end; docs/legion-pathfinding.md, "Bodies that stand for good"). Each of these failed on the parent.
+  # at its end). Each of these failed on the parent.
   # doorway-pair: a 4x4 and a 3x3 body that meet at the mouth of a channel one large body wide each stood on cells the
   # other needed, for good; the one whose step frees the other's now gives way (both arrive; Retail walks both
   # through). On attack-move orders after kStandPair dead ticks, on move orders (doorway-pair-move) after
@@ -1039,8 +1039,8 @@ if(Python3_Interpreter_FOUND)
   # behind each. A firing line is its owner's to end: the orders behind it are kept past the long stand-down (read
   # as bodies without progress, the line of C ended five of its six at 4,800 dead ticks). A guard for the rule;
   # siege-gap is the same on a whole army. The file's part A, a plug of guards beside a still ward, keeps its
-  # orders as well and is not bounded here: whether such guards count as settled is an open question
-  # (docs/legion-pathfinding.md, "Known weaknesses"). Asset-free.
+  # orders as well and is not bounded here: whether such guards count as settled is an open question.
+  # Asset-free.
     # churn-knot: pairs in each other's way while a 1x1 feature beside a lane's mouth is placed and lifted every 1,500
   # ticks. Each change refreshes the routes it touches and re-bases the stall clock's record to where the body
   # stands; a body one step back from its best place then read its next step forward as a gain, and its knot's dead
@@ -1061,8 +1061,8 @@ if(Python3_Interpreter_FOUND)
     # pocket-far: the give-way's reach (kGiveReach, 4 origins). A 3x3 against a 2x2 body on move orders in a lane whose
   # one pocket lies 7 cells behind the small body, and four bodies meeting at a crossing of two lanes, twice: all
   # ten stood for good. Nobody gets through now either (Retail walks the pair through), but every order ends and no
-  # body gives way more than kMaxGiveWays times on its leg (80 in all at offset 0). The measure of that limit
-  # (docs/legion-pathfinding.md, "Known weaknesses"). Asset-free.
+  # body gives way more than kMaxGiveWays times on its leg (80 in all at offset 0).
+  # Asset-free.
         # crowdlock: the audited game's standing crowd rebuilt on its real ground (246 bodies among the wrecks of a base,
   # 147 attack-move orders). Stock Legion ended 53 of the orders in 9,000 ticks and left 85 bodies standing with
   # theirs; every order now ends and nobody stands (Retail ends 143).
@@ -1191,13 +1191,12 @@ endforeach()
 # pitch (1-cell gaps) behind a gated door. The block leaves deepest-first, but
 # the door reorders a pair in one row; the shallower unit settles first and
 # seals the deeper goal, which is reachable only through neighbouring goals.
-# Legion reaches 62/64 in goal at the W0 base (AR-09, docs/legion-pathfinding.md
-# "Known weaknesses"); the test passes at 61 or more in goal (the physical_in_goal
+# Legion reaches 62/64 in goal at the W0 base (AR-09); the test passes at 61 or more in goal (the physical_in_goal
 # rule prints its value) and still fails on any spin, terrain-stuck unit or a
 # lower count. Group right-clicks use a shared point with re-choosable slots and
 # do not create this layout. Raise the 61 with the count as AR-09 improves.
 # The one terrain-stuck unit (units_ever_terrain_stuck 1) is a limit the user accepted at the close of
-# the Legion plan (decision W9-1, "Known weaknesses"), so only spin still fails the test.
+# the Legion plan (decision W9-1), so only spin still fails the test.
 set_tests_properties(legion_acceptance_crowdheld_legion PROPERTIES
                      PASS_REGULAR_EXPRESSION "physical_in_goal == moving \\(value 6[1-4]\\)"
                      FAIL_REGULAR_EXPRESSION "FAIL: spin_while")

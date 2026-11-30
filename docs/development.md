@@ -63,8 +63,7 @@ client, server, and tools use the same code.
 
 ### Building a tagged release
 
-Every release has a git tag (the [CHANGELOG](../CHANGELOG.md) lists them). To
-build exactly a release, check out its tag:
+Every release has a git tag. To build exactly a release, check out its tag:
 
 ```sh
 git clone https://github.com/pocketgeek/ta-engine.git
