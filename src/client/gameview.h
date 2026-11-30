@@ -3973,7 +3973,7 @@ public:
     void presentFrame();
 private:
     float interpAlpha_ = 0.0f;          // 0..1 through the current tick interval (per render frame)
-    uint32_t lastCosmeticGen_ = 0;      // front().gen last processed by cosmeticStep's per-tick pass
+    uint32_t lastCosmeticGen_ = 0;      // front().gen last processed by cosmeticStep's per-snapshot pass
     // Fight-move ('f') reuses the Attack glyph tinted this red-orange, so it reads apart
     // from a real attack order -- for both the order-column button and the mouse cursor.
     static constexpr SDL_Color kFightMoveTint{255, 90, 80, 255};

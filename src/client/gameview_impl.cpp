@@ -1828,12 +1828,17 @@
         } else if (jumpPass) {
             replayDropQueued();
         }
-        const bool newTick_ = (front().gen != lastCosmeticGen_);
+        // A rebuilt display (the replay restore just above, or one asked for before this
+        // pass) starts every unit's display state over, whatever snapshot is on show.
+        const bool displayReset = registerEveryUnit_;
+        // The first pass over this snapshot. With the presentation clock on this runs once
+        // per rendered frame, so most passes show a snapshot already gone through.
+        const bool newSnapshot = (front().gen != lastCosmeticGen_);
         lastCosmeticGen_ = front().gen;
         // Weapon impacts this tick: play each weapon's soundhitclass, picking the
         // material-specific variant from the struck unit's bodytype (flesh/armor/..).
         // A mission script asking for a camera shake: fire on the sequence edge.
-        if (newTick_) {
+        if (newSnapshot) {
             const auto& sr = front().shakeReq;     // snapshot, not live world_
             if (sr.seq != shakeSeqSeen_) {
                 shakeSeqSeen_ = sr.seq;
@@ -1876,7 +1881,7 @@
             const bool selected=!watchOnly() && std::find(selection_.begin(),selection_.end(),sound.unitId)!=selection_.end();
             playUnitSound(sound.name,sound.flags,sound.x,sound.z,visible,selected);
         }
-        // Drained, not gated on newTick_: the whole point is to pick up impacts
+        // Drained, not gated on newSnapshot: the whole point is to pick up impacts
         // from ticks whose snapshots the render never saw.
         // Released by the displayed tick, like the other tick-stamped queues below.
         std::vector<ta::sim::World::HitFx> hitsToShow;
@@ -2089,13 +2094,16 @@
         // Cursor picking (perf follow-up C) also learns here whether every typed record of
         // this snapshot is registered (a budget break leaves that unknown).
         bool unregistered = false;
+        bool registeredAny = false;   // a unit met here needs its first transition pass
         for (const UnitR* _up : front().live) {
             const UnitR& u = *_up;
             // A rebuilt display brings the dead back too: a body is a dead unit's record.
-            if (u.type && (u.alive() || registerEveryUnit_) && !unitType_.count(u.id)) {
+            // (registered(): the dense flag, not a hash lookup a unit a frame.)
+            if (u.type && (u.alive() || registerEveryUnit_) && !unitType_.registered(u.id)) {
                 if (u.replacementModel && !visuals_.count(u.replacementModel->id))
                     loadVisual(u.replacementModel->id);
                 registerUnit(u.id, u.type);
+                registeredAny = true;
                 if (!unitType_.registered(u.id)) unregistered = true;   // no model
                 // One that finished dying before this moment does not die again.
                 if (auto a = anims_.find(u.id); !u.alive() && a != anims_.end() &&
@@ -2131,10 +2139,17 @@
                 weaponShots[unit].push_back(shot);
             });
         }
+        // The per-unit passes below are edge detectors over the snapshot and the three
+        // queues just drained: a second pass over the same snapshot with nothing drained
+        // finds every edge already taken. So they run on a snapshot's first pass, when a
+        // queue delivered something, when a unit was registered here, and across a display
+        // rebuild or a replay jump -- not on every rendered frame in between.
+        const bool unitPass = newSnapshot || registeredAny || displayReset || jumpPass ||
+                              !weaponAnimations.empty() || !weaponShots.empty() || !flightSnapshots.empty();
         // Kick off the summon fade-in/shimmer for anything just conjured from a
         // building (the producer flags justBuilt for that one tick); then age the
         // active effects and drop finished or dead ones. Cosmetic, viewer-only.
-        for (const UnitR* _up : front().live) {
+        if (unitPass) for (const UnitR* _up : front().live) {
             const UnitR& u = *_up;
             if (u.justBuilt && !birthFx_.count(u.justBuilt)) birthFx_[u.justBuilt] = 0.0f;
         }
@@ -2175,6 +2190,8 @@
                 mapView_.setOffset(cx / float(n) - 640 / mapView_.zoom(),
                                    cz / float(n) - 400 / mapView_.zoom());
         }
+        // The state transitions (see unitPass above). Nothing follows this loop.
+        if (!unitPass) return;
         for (const UnitR* _up : front().live) {
             const UnitR& u = *_up;
             if (!u.alive() && u.corpsePhase) maybeSwapCorpseModel(u);
@@ -2490,8 +2507,8 @@
         // (The per-unit animation VMs are advanced in animFrame(), once per RENDER frame
         // rather than per sim tick, so the heavy parallel pass doesn't clump onto the
         // 1-in-8 net frame that also runs the sim tick, and animation runs at display rate.
-        // The STATE transitions above -- which script/gait, script starts, sounds -- stay
-        // here on the sim tick.)
+        // The STATE transitions above -- which script/gait, script starts, sounds -- run
+        // once per snapshot shown (unitPass), however many frames show it.)
     }
 
     void GameView::animFrame(float realDt) {
