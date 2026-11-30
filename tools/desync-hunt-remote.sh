@@ -34,7 +34,7 @@
 #              cd /src && PREFIX=/src/third_party/static-deps-u2404 ./tools/build-static-deps.sh &&
 #              cmake -B /out/bdbg -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 #                    -DCMAKE_CXX_FLAGS_DEBUG="-O2 -g" \
-#                    -DTAK_STATIC_DEPS_PREFIX=/src/third_party/static-deps-u2404 &&
+#                    -DTA_STATIC_DEPS_PREFIX=/src/third_party/static-deps-u2404 &&
 #              cmake --build /out/bdbg --target taserver'
 #
 # build-static-deps.sh reads PREFIX, NOT TA_STATIC_DEPS_PREFIX. Setting only the

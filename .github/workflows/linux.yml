@@ -284,8 +284,7 @@ jobs:
           ccache --version | head -1
           if [ "${{ matrix.cxx12 }}" = "true" ]; then export CC=gcc-12 CXX=g++-12; fi
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            \
-            -DTAK_DISTRO_TAG=${{ matrix.tag }}
+            -DTA_DISTRO_TAG=${{ matrix.tag }}
           # Every target the Linux install() rules reference, or cpack fails at
           # package time with "file INSTALL cannot find build/<target>" -- which is
           # exactly how 0.6.0 broke when cartographer joined those rules.

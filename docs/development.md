@@ -30,7 +30,7 @@ cmake --build build -j4
 
 The dependency scripts download their sources and reuse existing installations
 under `third_party/`. Their `PREFIX` environment variable sets the destination;
-pass matching `-DTAK_FFMPEG_PREFIX=...` and `-DTAK_STATIC_DEPS_PREFIX=...`
+pass matching `-DTA_FFMPEG_PREFIX=...` and `-DTA_STATIC_DEPS_PREFIX=...`
 CMake options when using custom locations. Missing required libraries fail
 configuration rather than silently switching to shared libraries.
 
@@ -52,7 +52,7 @@ build. An optimized Debug build keeps those features while improving performance
 
 ```sh
 cmake -S . -B build-o2 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_CXX_FLAGS_DEBUG="-O2 -g" -DTAK_TEST_DATA=/path/to/tak_install
+  -DCMAKE_CXX_FLAGS_DEBUG="-O2 -g" -DTA_TEST_DATA=/path/to/ta_install
 cmake --build build-o2 -j4
 ctest --test-dir build-o2 --output-on-failure
 ```
@@ -111,7 +111,7 @@ frameworks. CI checks these dependency boundaries for release packages.
   `TARGET_ARCH=x86_64`. Configure with a toolchain file that includes the
   distribution's and puts both prefixes FIRST on `CMAKE_FIND_ROOT_PATH`
   (`list(PREPEND ...)`; otherwise SDL2 and libjpeg resolve to the sysroot's import
-  libraries), plus `-DTAK_STATIC_DEPS_PREFIX=<deps-win> -DTAK_FFMPEG_PREFIX=<ffmpeg-win>`,
+  libraries), plus `-DTA_STATIC_DEPS_PREFIX=<deps-win> -DTA_FFMPEG_PREFIX=<ffmpeg-win>`,
   with `PKG_CONFIG_LIBDIR=<ffmpeg-win>/lib/pkgconfig` in the environment.
 - **Windows ARM64:** use Windows 11 ARM64 and MSYS2 **CLANGARM64** with its
   native Clang/LLVM and ARM64 dependency packages. Set `CC=clang`, `CXX=clang++`,

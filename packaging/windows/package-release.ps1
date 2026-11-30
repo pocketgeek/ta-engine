@@ -62,7 +62,7 @@ foreach ($group in $groups) {
     Remove-Item $extracted -Recurse -Force
 }
 $build = Join-Path $output 'installer-build'
-& cmake -S $PSScriptRoot -B $build "-DTAK_VERSION=$version" "-DTAK_SIGNED_PAYLOAD=$payload/taclient-windows-x64"
+& cmake -S $PSScriptRoot -B $build "-DTA_VERSION=$version" "-DTA_SIGNED_PAYLOAD=$payload/taclient-windows-x64"
 if ($LASTEXITCODE -ne 0) { throw 'Installer configuration failed' }
 & cpack --config "$build/CPackConfig.cmake" -G NSIS -B $build
 if ($LASTEXITCODE -ne 0) { throw 'NSIS packaging failed' }

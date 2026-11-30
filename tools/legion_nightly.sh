@@ -160,9 +160,9 @@ COMMIT=$(cat "$OUT/commit")
 build() {   # DIR BUILD_TYPE CXX_FLAGS TARGETS...
     local dir=$1 type=$2 flags=$3; shift 3
     cmake -S "$WT" -B "$dir" -G Ninja \
-        -DTAK_STATIC_DEPS_PREFIX=/home/pocket_geek/TA/third_party/static-deps \
-        -DTAK_FFMPEG_PREFIX=/home/pocket_geek/TA/third_party/ffmpeg-bink \
-        -DTAK_TEST_DATA="$DATA" -DCMAKE_BUILD_TYPE="$type" -DCMAKE_CXX_FLAGS="$flags" &&
+        -DTA_STATIC_DEPS_PREFIX=/home/pocket_geek/TA/third_party/static-deps \
+        -DTA_FFMPEG_PREFIX=/home/pocket_geek/TA/third_party/ffmpeg-bink \
+        -DTA_TEST_DATA="$DATA" -DCMAKE_BUILD_TYPE="$type" -DCMAKE_CXX_FLAGS="$flags" &&
         cmake --build "$dir" -j"$JOBS" --target "$@"
 }
 BODY="$(declare -f build); WT='$WT'; DATA='$DATA'; JOBS=$JOBS"
