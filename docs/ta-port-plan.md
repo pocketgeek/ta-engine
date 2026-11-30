@@ -1230,3 +1230,63 @@ Still Kingdoms, left for a decision or a port rather than a delete:
 - `src/cartographer/thumbnails` keeps its `anims/buildpic/<id>.jpg` fallback, and
   `tools/cursor_test`'s data check still expects Kingdoms' cursor roster.
 - The debug `TA_CONJURE_*` fixture names and the "conjure" vocabulary in comments.
+
+## Resolved (Kingdoms leftovers in the formats, 2026-11-30)
+
+`src/terrain`, `src/tnt`, `src/hpi`, `src/gaf`, `src/net/mappackage.cpp` and what
+reads them. The fixed-seed skirmish hash, a random map's hash and the stock gameplay
+hash are what they were before. `kNetVersion` went 374 -> 377 in three steps, each
+for what counts as game data or what a map package may carry, not for a sim change.
+
+- **Terrain.** `terrain::Compositor` draws a block from the map's own tile and
+  nothing else: the content-addressed `terrain/<8hex>.jpg` path, its `stockTerrain`
+  flag and `tnt::Map::stockTerrain` are gone. `tnt::Map` lost `tileCols` /
+  `tileRows` (always zero) and `tileKeys` (a copy of `tileIndex`); the renderer's
+  key per block is `tileIndex`.
+- **Minimap.** A map has one radar picture, 252 x 252 (`terrain::generateMinimap`,
+  `minimapPreview`, `loadGamePalette`). The 126 x 126 minimap, the ~430 px
+  "overview" (`tnt::Map::overview*`, never read or written by the TNT code) and the
+  per-world `palettes/<world>.pcx` are gone.
+- **Map packages** (`net/mappackage`) carry the map, its companions, AI profiles,
+  feature TDFs and `anims/*.gaf`. No `terrain/*.jpg`, `palettes/*.pcx` (376) or
+  `anims/*.taf` (377). A map without tile graphics is refused when a package is
+  built and when one is decoded.
+- **GAF.** Encodings 4 / 5 (Kingdoms' truecolour TAF) are refused like any unknown
+  encoding; `gaf::animationTiming` reads `anims/<name>.gaf` only (377).
+- **Data hash.** `hpi::affectsGameplay` no longer counts `*gods*.tdf` and
+  `gamedata/effects/*.tdf` as gameplay data (375).
+- **Names.** `tnt::Scenario::planet` (was `kingdom`; the `kingdom=` header fallback
+  is gone), `hpi::describe`'s v2 label, the server's "commander" rules-diff word,
+  and the KINGDOMS.icd-derived comments in `hpi.h` / `tnt.h` marked unverified for
+  TA. The lobby's big map preview scans the map's own planet folder for feature art
+  (it read `kingdom=`, always empty, and so scanned `features/green` for every map).
+
+Left as they are:
+
+- The feature keys `seqnamefrontflame` / `seqnamebackflame`: no TA feature TDF
+  uses them, but `gaf::FeatureBurnTiming::duration` (sim burn time, data hash), the
+  packer and the client's flame draw all read them. Removing them is one sim-facing
+  change with a protocol bump, and wants a TotalA.exe check that TA has no such
+  keys first.
+- The `.ota` text-escape section keeps its on-disk names (`[TAKText]`, inner key
+  `kingdom`): maps saved so far carry them.
+- `hpi::Vfs::read`'s `skipMapResources` (stock data under a map's own files) is a
+  separate mechanism and stays.
+- `mapgen::Params`' unused recipe bytes: the generator options are being redesigned.
+- The Cartographer still has a "bare key plane" path for a map or section without
+  tile graphics (`stampSection`, `copyTerrain`, `SectionMatcher::attribute`,
+  `mirrorTerrain`). No TA section lacks tiles, so only `cartographer_document_test`
+  reaches it; a TA map mirrors through `mirrorOwnTiles`. `newBlankMap` also keeps a
+  Kingdoms sea-level ladder behind the same test.
+
+Found on the way, not Kingdoms leftovers:
+
+- `gamedata/los.tdf` and `gamedata/meteor.tdf` are read by the sim
+  (`sim/matchsetup.cpp`) but `hpi::affectsGameplay` does not class them as gameplay,
+  so they are neither hashed nor kept out of a cosmetic pack. Classing them changes
+  the data hash of every install: a protocol bump of its own.
+- A debug `taserver` spends longer than the client's 15 s receive timeout in
+  `hpi::gameplayHash` when a room starts on a random map
+  (`gaf::FeatureBurnTiming::body` decodes every feature GAF in full to add up frame
+  delays), so the headless harness cannot start a random map against a debug server.
+  A Release server is quick enough.
