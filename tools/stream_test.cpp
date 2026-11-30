@@ -9,6 +9,7 @@ extern "C" {
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -16,6 +17,14 @@ extern "C" {
 #include <thread>
 #include <vector>
 using namespace std::chrono_literals;
+// How long a feed goes on past its nominal length for what the test then asserts of the
+// encoder (so many frames, a status). The stream drops the frame slots a busy encoder
+// misses, so how many frames a fixed stretch of wall clock yields is the machine's
+// business: in 2.5 s a loaded macOS Intel CI runner encoded 21 where a desktop encodes
+// 75, and 'video frames encoded' / 'its finished fragments remain' failed there with no
+// source change behind them. Waiting costs a fast machine nothing, and an encoder that
+// delivers nothing still fails, this much later.
+static constexpr auto kPatience=20s;
 static void require(bool value,const char* message) {if(!value){std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}}
 static uint32_t be24(const unsigned char* p){return uint32_t(p[0])<<16|uint32_t(p[1])<<8|p[2];}
 static uint32_t be32(const unsigned char* p){return uint32_t(p[0])<<24|be24(p+1);}
@@ -24,9 +33,10 @@ static std::vector<unsigned char> slurp(const std::filesystem::path& path) {
     std::ifstream file(path,std::ios::binary);
     return {std::istreambuf_iterator<char>(file),{}};
 }
-// Coded video frames in an FLV file (the stream's own packets).
-static int flvVideoFrames(const std::vector<unsigned char>& bytes) {
-    int videos=0;
+// Coded video frames in an FLV file (the stream's own packets); `firstGop`: only those
+// before its second keyframe.
+static int flvVideoFrames(const std::vector<unsigned char>& bytes,bool firstGop=false) {
+    int videos=0,keys=0;
     for(size_t pos=13;pos+15<=bytes.size();) {
         const size_t len=be24(&bytes[pos+1]);
         if(pos+11+len+4>bytes.size())break;
@@ -34,7 +44,10 @@ static int flvVideoFrames(const std::vector<unsigned char>& bytes) {
         if(bytes[pos]==9&&len>=5) {
             const bool enhanced=(p[0]&0x80)!=0;
             const int packet=enhanced?(p[0]&15):p[1];
-            if(packet==1 || (enhanced && packet==3))++videos;
+            if(packet==1 || (enhanced && packet==3)) {
+                if(((p[0]>>4)&7)==1 && ++keys==2 && firstGop)break;
+                ++videos;
+            }
         }
         pos+=11+len+4;
     }
@@ -111,14 +124,24 @@ static void waitStopped(ta::video::Stream& stream) {
     while(stream.active() && std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(1ms);
     require(!stream.active(),"stream stops");
 }
-// Feeds moving pixels and a tone for `seconds`, requiring the stream to stay up.
-static void feed(ta::video::Stream& stream,std::chrono::milliseconds length) {
+// Feeds moving pixels and a tone, requiring the stream to stay up: for `length` of
+// recording (counted from when the worker reports it, not from the start request) and
+// on until `done` holds, kPatience at most. Returns the seconds of recording fed.
+using Done=std::function<bool(const ta::video::StreamStatus&)>;
+static double feed(ta::video::Stream& stream,std::chrono::milliseconds length,const Done& done={}) {
     std::vector<uint8_t> pixels(640*480*4);
     std::array<int16_t,1024*2> audio{};
     int samples=0,frame=0;
     const auto begin=std::chrono::steady_clock::now();
-    while(std::chrono::steady_clock::now()-begin<length) {
-        require(stream.active(),stream.status().state.c_str());
+    auto recording=begin;bool up=false;
+    auto fed=[&]{return up?std::chrono::duration<double>(std::chrono::steady_clock::now()-recording).count():0.0;};
+    for(;;) {
+        const auto s=stream.status();
+        require(s.active,s.state.c_str());
+        if(!up && s.state=="RECORDING"){up=true;recording=std::chrono::steady_clock::now();}
+        const auto now=std::chrono::steady_clock::now();
+        if(now-begin>=length+kPatience)break;
+        if(up && now-recording>=length && (!done || done(s)))break;
         for(size_t i=0;i<pixels.size();i+=4){pixels[i]=uint8_t(i/7+frame);pixels[i+1]=uint8_t(i/13);pixels[i+2]=80;pixels[i+3]=255;}
         ++frame;
         stream.video(pixels.data(),640,480,640*4);
@@ -126,6 +149,7 @@ static void feed(ta::video::Stream& stream,std::chrono::milliseconds length) {
         stream.audio(audio.data(),1024,2);
         std::this_thread::sleep_for(23ms);
     }
+    return fed();
 }
 // SAVE A LOCAL COPY: the stream's packets, also in a fragmented MP4 beside it. Returns
 // false (skipped) when this FFmpeg build has no MP4 writer -- tools/build-ffmpeg-bink.sh
@@ -145,7 +169,7 @@ static bool localCopy(ta::video::StreamConfig config) {
     {
         ta::video::Stream stream;
         require(stream.startRecording(config,flv.string()),"start with a local copy");
-        feed(stream,2500ms);
+        const double fed=feed(stream,2500ms,[](auto& st){return st.frames>=30;});
         auto s=stream.status();
         require(s.local=="SAVING LOCAL COPY","status says SAVING LOCAL COPY");
         require(fs::path(s.localFile).parent_path()==videos,"the copy is in the videos folder");
@@ -164,7 +188,9 @@ static bool localCopy(ta::video::StreamConfig config) {
         std::printf("local copy %s: %d fragments, video %llu samples %.2fs, audio %.2fs, %llu bytes\n",s.localFile.c_str(),
                     m.fragments,(unsigned long long)v->samples,vs,as,(unsigned long long)fs::file_size(s.localFile));
         require(m.mdat>10000 && v->samples>=30,"video samples written");
-        require(vs>1.8 && vs<3.5 && std::abs(vs-as)<0.2,"duration matches the stream");
+        // Against the time actually fed (2.5 s, more on a machine that needed longer for
+        // its 30 frames): the same -0.7/+1.0 s the fixed 2.5 s allowed.
+        require(vs>fed-0.7 && vs<fed+1.0 && std::abs(vs-as)<0.2,"duration matches the stream");
         const int flvFrames=flvVideoFrames(slurp(flv));
         std::printf("stream video frames %d, copy %llu\n",flvFrames,(unsigned long long)v->samples);
         require(uint64_t(flvFrames)==v->samples,"the copy holds exactly the stream's packets");
@@ -174,19 +200,26 @@ static bool localCopy(ta::video::StreamConfig config) {
         ta::video::Stream stream;
         require(stream.startRecording(config,flv.string()),"start with a local copy (disk fills)");
         stream.testFailLocalAfter(2, 20);   // a finished fragment first, whatever the runner's speed
-        feed(stream,4000ms);
+        feed(stream,4000ms,[](auto& st){return st.local.starts_with("LOCAL COPY STOPPED");});
         auto s=stream.status();
         require(stream.active() && s.state=="RECORDING","a failed local write leaves the stream running");
         require(s.local.starts_with("LOCAL COPY STOPPED"),"status says the local copy stopped");
         const auto before=s.frames;
-        feed(stream,500ms);
+        feed(stream,500ms,[&](auto& st){return st.frames>before;});
         require(stream.status().frames>before,"frames keep encoding after the copy stopped");
         stream.stop();waitStopped(stream);
         require(stream.status().local.starts_with("LOCAL COPY STOPPED"),"stop keeps the stopped reason");
         Mp4 m;
         require(readMp4(stream.status().localFile,m),"the cut-off copy is still well-formed (no trailer)");
         const auto* v=trackOf(m,"vide");
-        require(!m.trailer && m.fragments>=1 && v && v->samples>=30,"its finished fragments remain");
+        require(!m.trailer && v,"the cut-off copy has its video track and no trailer");
+        // What remains is the fragment finished before the write failed: the stream's
+        // first GOP (two seconds of frame slots), exactly -- however many of those slots
+        // this machine's encoder filled. The stream went on, so its own file has the count.
+        const int gop=flvVideoFrames(slurp(flv),true);
+        std::printf("cut-off copy: %d fragments, video %llu samples; the stream's first GOP %d frames\n",
+                    m.fragments,(unsigned long long)v->samples,gop);
+        require(m.fragments>=1 && gop>=1 && v->samples==uint64_t(gop),"its finished fragments remain");
     }
     {
         // A folder that cannot be created: the copy fails, the stream runs.
@@ -339,13 +372,24 @@ int main(int argc,char** argv) {
         std::array<int16_t,1024*6> audio{};
         int samples=0;
         bool delayed=false;
+        uint64_t stalledAt=0;
         const bool overload=argc>2 && std::string(argv[2])=="overload";
+        // The nominal window, and on (kPatience at most) until the encoder has delivered
+        // what is required of it below: see kPatience.
+        const auto window=overload?4500ms:2500ms;
         auto begin=std::chrono::steady_clock::now();
-        while(std::chrono::steady_clock::now()-begin<(overload?4500ms:2500ms)) {
+        for(;;) {
             require(stream.active(),stream.status().state.c_str());
             if(overload && !delayed && stream.status().frames>=15) {
                 stream.testDelayOnce(1300); delayed=true;
+                // Read after the request: the worker finishes at most one more frame
+                // before it stalls, so a second one means the stall is over.
+                stalledAt=stream.status().frames;
             }
+            const auto now=stream.status();
+            const auto fed=std::chrono::steady_clock::now()-begin;
+            const bool enough=now.frames>=30 && (!overload || (delayed && now.frames>=stalledAt+2 && now.dropped>=30));
+            if(fed>=window+kPatience || (fed>=window && enough))break;
             stream.video(pixels.data(),640,480,640*4);
             for(int i=0;i<1024;++i) {
                 int16_t s=int16_t(std::sin(double(samples++)*6.283185307179586*440/44100)*12000);
