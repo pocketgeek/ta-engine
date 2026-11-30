@@ -1,13 +1,14 @@
 #pragma once
 
-// Decoder for the retail Total Annihilation `.bik` (Bink Video) menu
-// clips -- the animated doors on the front screen. Bink is proprietary (RAD Game
-// Tools / binkw32.dll); this uses FFmpeg's clean-room reverse-engineered decoder
-// (libavcodec's `binkvideo`), which is GPL-compatible.
+// Movie decoder: Total Annihilation's movies are Smacker files (Data/1.zrb .. 5.zrb:
+// the logo, the intro, the campaign endings and the credits). Smacker is proprietary
+// (RAD Game Tools / smackw32.dll); this uses FFmpeg's clean-room decoders through
+// libavformat / libavcodec (the vendored build, third_party/ffmpeg-bink, also carries
+// Bink), picking the codec the container names.
 //
 // Built with real decoding only when TA_HAVE_FFMPEG is defined (FFmpeg found at
-// configure time). Otherwise every open() fails and callers fall back to the GAF
-// door art. The header pulls in no FFmpeg types (pimpl), so it compiles either way.
+// configure time). Otherwise every open() fails and the movie is skipped. The header
+// pulls in no FFmpeg types (pimpl), so it compiles either way.
 
 #include <cstdint>
 #include <memory>
@@ -16,20 +17,20 @@
 
 namespace ta::video {
 
-class BinkVideo {
+class Movie {
 public:
-    BinkVideo();
-    ~BinkVideo();
-    BinkVideo(const BinkVideo&) = delete;
-    BinkVideo& operator=(const BinkVideo&) = delete;
-    BinkVideo(BinkVideo&&) noexcept;
-    BinkVideo& operator=(BinkVideo&&) noexcept;
+    Movie();
+    ~Movie();
+    Movie(const Movie&) = delete;
+    Movie& operator=(const Movie&) = delete;
+    Movie(Movie&&) noexcept;
+    Movie& operator=(Movie&&) noexcept;
 
     // True only when this build has FFmpeg compiled in.
     static bool available();
 
-    // Open an in-memory .bik. Returns false if unavailable, unreadable, or not a
-    // Bink video stream. The buffer is taken by value (moved) and kept for the
+    // Open an in-memory movie. Returns false if unavailable, unreadable, or without
+    // a video stream FFmpeg can decode. The buffer is taken by value (moved) and kept for the
     // lifetime of the decoder (FFmpeg demuxes from it in place).
     bool open(std::vector<uint8_t> data);
     bool isOpen() const;
@@ -41,7 +42,7 @@ public:
     // has none). TA's Smacker movies 1..4.zrb are 640x240 with the Y-interlaced flag
     // (header flags 0x2): FFmpeg gives them 1:2, shown at 640x480 (4:3).
     double pixelAspect() const;
-    double fps() const;   // frames per second (from the stream; ~30 for the doors)
+    double fps() const;   // frames per second (from the stream)
     // Total frames, or 0 if the container does not say. Lets a caller drive
     // playback position from something other than wall-clock -- the loading
     // screen ties it to load progress, so a fast load still shows the whole clip

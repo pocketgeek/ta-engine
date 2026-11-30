@@ -78,9 +78,9 @@ from a tag needs a server built from a tag of the same protocol.
 
 ### Static dependencies and menu videos
 
-Menu door clips use Bink video decoded by the bundled, minimal FFmpeg build.
+TA's movies (`Data/*.zrb`, Smacker) are decoded by the bundled, minimal FFmpeg build.
 No separate FFmpeg installation is needed at runtime. FFmpeg is required for a
-source build; a missing or unreadable clip can fall back to static menu art.
+source build; a missing or unreadable movie is skipped.
 The dependency script also builds H.264/AAC streaming with static x264 (GPL),
 compatible with the engine's GPLv3 license. See [streaming](streaming.md) for
 platform backends, dependency boundaries and tests.
@@ -433,7 +433,7 @@ attacks.
 | --- | --- |
 | `src/hpi/` | HPI archive reader (TA's revised format vs. classic TA) |
 | `src/gaf/` | GAF/TAF sprite, animation, and font decoding |
-| `src/video/` | `.bik` (Bink Video) decoding for the menu door clips (FFmpeg-backed) |
+| `src/video/` | Movie decoding (TA's Smacker `Data/*.zrb`, FFmpeg-backed) and streaming |
 | `src/tnt/` | TNT map decoding |
 | `src/tdo/` | 3DO model loading |
 | `src/cob/` | COB script bytecode VM (unit animation/scripting) |
@@ -449,5 +449,5 @@ attacks.
 | `src/gui/` | retail `.gui` HUD/gadget layout parsing |
 | `src/client/` | the SDL2 app (`taclient`: asset viewer + game) |
 | `src/cartographer/` | `cartographer`, a clean-room port of the retail map editor |
-| `tools/` | CLI dev tools (`hpitool`, `gaftool`, `tnttool`, `modeltool`, `cobtool`, `tdftool`, `missiontool`, `biktool`, `aitool`); a tool given too few arguments prints its usage on stderr and exits 2, `cartographer --version` / `--help` answer without opening the editor, and `simperf` (a benchmark, not a ctest target) generates its default map with the current random-map recipe and reports core ticks (AI + world tick: `median_ms`/`p95_ms`/`p99_ms`/`max_ms`) beside complete ticks that add the stateHash due every 30th tick (`complete_*`, `service_seconds`; the per-second diagnostic scan and output stay outside both); `tools/cli_tools_test.py` is the `cli_tools` test |
+| `tools/` | CLI dev tools (`hpitool`, `gaftool`, `tnttool`, `modeltool`, `cobtool`, `tdftool`, `missiontool`, `movietool`, `aitool`); a tool given too few arguments prints its usage on stderr and exits 2, `cartographer --version` / `--help` answer without opening the editor, and `simperf` (a benchmark, not a ctest target) generates its default map with the current random-map recipe and reports core ticks (AI + world tick: `median_ms`/`p95_ms`/`p99_ms`/`max_ms`) beside complete ticks that add the stateHash due every 30th tick (`complete_*`, `service_seconds`; the per-second diagnostic scan and output stay outside both); `tools/cli_tools_test.py` is the `cli_tools` test |
 | `docs/` | design notes + reverse-engineering findings (`retail-*.md` = the `TotalA.exe` specs) |

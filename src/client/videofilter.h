@@ -1,4 +1,5 @@
-// videofilter -- deblocking for the Bink clips.
+// videofilter -- deblocking for the movies (written for Kingdoms' Bink clips; the
+// numbers below are theirs).
 //
 // The videos are 640x360 at 15 fps and get stretched across the whole window: on a
 // 7680-wide display that is about 12x horizontally. At that magnification the limit on

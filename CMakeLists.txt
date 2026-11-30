@@ -1986,7 +1986,7 @@ target_include_directories(tls_test PRIVATE "${TA_FFMPEG_PREFIX}/include")
 target_link_libraries(tls_test PRIVATE ta-formats)
 add_test(NAME tls COMMAND tls_test)
 
-# One INTERFACE target both taclient and biktool link.
+# One INTERFACE target both taclient and movietool link.
 if(FFMPEG_FOUND)
   add_library(ta_ffmpeg INTERFACE)
   target_compile_definitions(ta_ffmpeg INTERFACE TA_HAVE_FFMPEG)
@@ -2146,7 +2146,7 @@ set_tests_properties(credstore PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 if(TA_BUILD_CLIENT)
   find_package(SDL2 QUIET)
   if(SDL2_FOUND)
-    add_executable(taclient src/client/main.cpp src/client/alloccount.cpp src/client/gameview_impl.cpp src/client/gameview_render.cpp src/client/gameview_hud.cpp src/client/gameview_clicks.cpp src/client/gameview_net.cpp src/client/gameview_lobby.cpp src/client/gameview_room.cpp src/client/gameview_mappicker.cpp src/client/roomchanges.cpp src/client/bigmapview.cpp src/cartographer/features.cpp src/client/gameview_benchmark.cpp src/client/gameview_input.cpp src/client/gameview_voice.cpp src/client/gameview_powercodes.cpp src/client/ordertrail.cpp src/client/gameview_hidden.cpp src/client/distantmodels.cpp src/client/animatedatlas.cpp src/client/mapview.cpp src/client/terrainchunks.cpp src/client/modelview.cpp src/client/replayfile.cpp src/client/mainmenu.cpp src/client/settings.cpp src/client/options.cpp src/client/hotkeys.cpp src/client/hotkeysscreen.cpp src/client/campaignscreen.cpp src/client/briefingscreen.cpp src/client/resultscreen.cpp src/client/loadscreen.cpp src/client/guiart.cpp src/client/taguiview.cpp src/client/tafrontend.cpp src/client/gameview_tahud.cpp src/client/cursors.cpp src/util/procmetrics.cpp src/util/relaunch.cpp src/video/bink.cpp src/video/stream.cpp src/video/streamcursor.cpp src/video/rgbascale.cpp src/client/streaming.cpp src/client/streamcapture_d3d.cpp)
+    add_executable(taclient src/client/main.cpp src/client/alloccount.cpp src/client/gameview_impl.cpp src/client/gameview_render.cpp src/client/gameview_hud.cpp src/client/gameview_clicks.cpp src/client/gameview_net.cpp src/client/gameview_lobby.cpp src/client/gameview_room.cpp src/client/gameview_mappicker.cpp src/client/roomchanges.cpp src/client/bigmapview.cpp src/cartographer/features.cpp src/client/gameview_benchmark.cpp src/client/gameview_input.cpp src/client/gameview_voice.cpp src/client/gameview_powercodes.cpp src/client/ordertrail.cpp src/client/gameview_hidden.cpp src/client/distantmodels.cpp src/client/animatedatlas.cpp src/client/mapview.cpp src/client/terrainchunks.cpp src/client/modelview.cpp src/client/replayfile.cpp src/client/mainmenu.cpp src/client/settings.cpp src/client/options.cpp src/client/hotkeys.cpp src/client/hotkeysscreen.cpp src/client/campaignscreen.cpp src/client/briefingscreen.cpp src/client/resultscreen.cpp src/client/loadscreen.cpp src/client/guiart.cpp src/client/taguiview.cpp src/client/tafrontend.cpp src/client/gameview_tahud.cpp src/client/cursors.cpp src/util/procmetrics.cpp src/util/relaunch.cpp src/video/movie.cpp src/video/stream.cpp src/video/streamcursor.cpp src/video/rgbascale.cpp src/client/streaming.cpp src/client/streamcapture_d3d.cpp)
     # Local dev/test harness (standalone scenario/demo/FFA setup, --testbuild/--firetest...):
     # debug builds only. The file is also wrapped in #ifndef NDEBUG, as are its callers, so
     # this just skips an empty TU when the config's flags define NDEBUG.
@@ -3211,7 +3211,7 @@ if(TA_BUILD_CLIENT)
     add_test(NAME campaign_presentation COMMAND campaign_presentation_test)
     add_executable(screen_lifecycle_test tools/screen_lifecycle_test.cpp
         src/client/loadscreen.cpp src/client/resultscreen.cpp src/client/campaignscreen.cpp src/client/taguiview.cpp
-        src/client/guiart.cpp src/client/cursors.cpp src/video/bink.cpp
+        src/client/guiart.cpp src/client/cursors.cpp
         src/client/hotkeys.cpp src/client/settings.cpp)
     target_compile_definitions(screen_lifecycle_test PRIVATE SDL_MAIN_HANDLED)
     target_link_libraries(screen_lifecycle_test PRIVATE ta-uifont ta-music ta-formats ta_ffmpeg ${_ta_sdl2})
@@ -3263,7 +3263,7 @@ if(TA_BUILD_CLIENT)
     if(TARGET ta_ffmpeg)
       target_link_libraries(taclient PRIVATE ta_ffmpeg)
     else()
-      message(STATUS "FFmpeg not found — menu .bik videos disabled (GAF door art fallback).")
+      message(STATUS "FFmpeg not found — movies (Data/*.zrb) disabled.")
     endif()
     if(WIN32)
       # WinMain forwards to our SDL_MAIN_HANDLED main without allocating a console.
@@ -3385,10 +3385,10 @@ if(TA_BUILD_CLIENT)
   endif()
 endif()
 
-# biktool: standalone Bink -> frame-dump debug tool (only when FFmpeg is present).
+# movietool: standalone movie (Smacker .zrb) -> frame-dump debug tool (only when FFmpeg is present).
 if(TARGET ta_ffmpeg)
-  add_executable(biktool tools/biktool.cpp src/video/bink.cpp)
-  target_link_libraries(biktool PRIVATE ta-formats ta_ffmpeg)
+  add_executable(movietool tools/movietool.cpp src/video/movie.cpp)
+  target_link_libraries(movietool PRIVATE ta-formats ta_ffmpeg)
 endif()
 
 # --- Multiplayer server (headless; no SDL) ------------------------------------

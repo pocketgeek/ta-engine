@@ -1,13 +1,14 @@
-// biktool: decode a Bink (.bik) video through the engine's FFmpeg-backed
-// BinkVideo and report its size/fps/frame count; optionally dump one frame as PNG.
+// movietool: decode a movie (TA's Smacker Data/*.zrb) through the engine's
+// FFmpeg-backed Movie and report its size/fps/frame count; optionally dump one
+// frame as PNG.
 //
-//   biktool <file.bik>                 -> print dimensions, fps, frame count
-//   biktool <file.bik> <n> <out.png>   -> also write frame n as a PNG
+//   movietool <file.zrb>                 -> print dimensions, fps, frame count
+//   movietool <file.zrb> <n> <out.png>   -> also write frame n as a PNG
 //
-// A quick standalone check that the door videos decode, independent of the viewer.
+// A quick standalone check that the movies decode, independent of the client.
 
 #include "util/png.h"
-#include "video/bink.h"
+#include "video/movie.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -18,7 +19,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: biktool <file.bik> [frameIndex out.png]\n");
+        std::fprintf(stderr, "usage: movietool <file.zrb> [frameIndex out.png]\n");
         return 2;
     }
     std::ifstream f(argv[1], std::ios::binary);
@@ -26,9 +27,9 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> data((std::istreambuf_iterator<char>(f)),
                               std::istreambuf_iterator<char>());
 
-    ta::video::BinkVideo v;
+    ta::video::Movie v;
     if (!v.open(std::move(data))) {
-        std::fprintf(stderr, "open/decode failed (not a Bink stream, or no FFmpeg)\n");
+        std::fprintf(stderr, "open/decode failed (not a movie FFmpeg can decode, or no FFmpeg)\n");
         return 1;
     }
 
@@ -44,6 +45,6 @@ int main(int argc, char** argv) {
         }
         ++n;
     }
-    std::printf("bik: %dx%d  fps=%.2f  frames=%d\n", v.width(), v.height(), v.fps(), n);
+    std::printf("movie: %dx%d  fps=%.2f  frames=%d\n", v.width(), v.height(), v.fps(), n);
     return 0;
 }

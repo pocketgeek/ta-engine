@@ -1,5 +1,5 @@
 #include <cstdio>
-#include "video/bink.h"
+#include "video/movie.h"
 
 #include <algorithm>
 #include <cstring>
@@ -20,8 +20,8 @@ namespace ta::video {
 
 #ifdef TA_HAVE_FFMPEG
 
-struct BinkVideo::Impl {
-    std::vector<uint8_t> data;      // owned .bik bytes, demuxed in place
+struct Movie::Impl {
+    std::vector<uint8_t> data;      // owned movie bytes, demuxed in place
     size_t pos = 0;
 
     AVIOContext* avio = nullptr;
@@ -108,14 +108,14 @@ struct BinkVideo::Impl {
     ~Impl() { teardown(); }
 };
 
-BinkVideo::BinkVideo() : d_(std::make_unique<Impl>()) {}
-BinkVideo::~BinkVideo() = default;
-BinkVideo::BinkVideo(BinkVideo&&) noexcept = default;
-BinkVideo& BinkVideo::operator=(BinkVideo&&) noexcept = default;
+Movie::Movie() : d_(std::make_unique<Impl>()) {}
+Movie::~Movie() = default;
+Movie::Movie(Movie&&) noexcept = default;
+Movie& Movie::operator=(Movie&&) noexcept = default;
 
-bool BinkVideo::available() { return true; }
+bool Movie::available() { return true; }
 
-bool BinkVideo::open(std::vector<uint8_t> data) {
+bool Movie::open(std::vector<uint8_t> data) {
     close();
     // Silence FFmpeg's own chatter (e.g. libswscale's per-frame "No accelerated colorspace
     // conversion found from yuv420p to rgba" -- our static build has no asm scaler, and the
@@ -155,14 +155,14 @@ bool BinkVideo::open(std::vector<uint8_t> data) {
     const AVCodec* dec = avcodec_find_decoder(st->codecpar->codec_id);
     if (!dec) {
         // The container parsed but the installed libavcodec has no decoder for this
-        // codec -- the usual reason menu/door videos won't play. On Fedora the stock
-        // "libavcodec-free" can lack the Bink decoder; the full FFmpeg (RPM Fusion)
-        // has it. Log ONCE so a static-doors report is self-diagnosing.
+        // codec -- the usual reason the movies won't play (a distribution's reduced
+        // libavcodec can lack the decoder; the vendored build has it). Log ONCE so
+        // a no-movies report is self-diagnosing.
         static bool warned = false;
         if (!warned) {
             warned = true;
-            std::fprintf(stderr, "video: installed FFmpeg has no '%s' decoder -- menu/door "
-                         "videos disabled. Install the full FFmpeg (e.g. RPM Fusion's "
+            std::fprintf(stderr, "video: installed FFmpeg has no '%s' decoder -- "
+                         "movies disabled. Install the full FFmpeg (e.g. RPM Fusion's "
                          "'ffmpeg', or 'libavcodec-freeworld').\n",
                          avcodec_get_name(st->codecpar->codec_id));
         }
@@ -181,7 +181,7 @@ bool BinkVideo::open(std::vector<uint8_t> data) {
     AVRational r = st->avg_frame_rate.num ? st->avg_frame_rate : st->r_frame_rate;
     d_->fps = (r.num && r.den) ? double(r.num) / double(r.den) : 30.0;
     // Total frames: the stream's own count when it has one, else derive it from
-    // the duration. Bink files from the retail install carry nb_frames.
+    // the duration.
     d_->frames = int(st->nb_frames);
     if (d_->frames <= 0 && st->duration > 0 && st->time_base.den > 0)
         d_->frames = int(double(st->duration) * av_q2d(st->time_base) * d_->fps);
@@ -228,22 +228,22 @@ bool BinkVideo::open(std::vector<uint8_t> data) {
     return true;
 }
 
-bool BinkVideo::isOpen() const { return d_->ctx != nullptr; }
-void BinkVideo::close() { d_->teardown(); d_->data.clear(); }
-int BinkVideo::width() const { return d_->w; }
-int BinkVideo::height() const { return d_->h; }
-double BinkVideo::fps() const { return d_->fps; }
-double BinkVideo::pixelAspect() const { return d_->sar; }
-int BinkVideo::frameCount() const { return d_->frames; }
-int BinkVideo::audioRate() const { return d_->aRate; }
-int BinkVideo::audioChannels() const { return d_->aCh; }
-void BinkVideo::drainAudio(std::vector<uint8_t>& pcm) {
+bool Movie::isOpen() const { return d_->ctx != nullptr; }
+void Movie::close() { d_->teardown(); d_->data.clear(); }
+int Movie::width() const { return d_->w; }
+int Movie::height() const { return d_->h; }
+double Movie::fps() const { return d_->fps; }
+double Movie::pixelAspect() const { return d_->sar; }
+int Movie::frameCount() const { return d_->frames; }
+int Movie::audioRate() const { return d_->aRate; }
+int Movie::audioChannels() const { return d_->aCh; }
+void Movie::drainAudio(std::vector<uint8_t>& pcm) {
     if (d_->aBuf.empty()) return;
     pcm.insert(pcm.end(), d_->aBuf.begin(), d_->aBuf.end());
     d_->aBuf.clear();
 }
 
-bool BinkVideo::nextFrame(std::vector<uint8_t>& rgba) {
+bool Movie::nextFrame(std::vector<uint8_t>& rgba) {
     if (!isOpen()) return false;
     for (;;) {
         int r = avcodec_receive_frame(d_->ctx, d_->frame);
@@ -331,7 +331,7 @@ bool BinkVideo::nextFrame(std::vector<uint8_t>& rgba) {
     }
 }
 
-void BinkVideo::rewind() {
+void Movie::rewind() {
     if (!isOpen()) return;
     av_seek_frame(d_->fmt, d_->stream, 0, AVSEEK_FLAG_BACKWARD);
     avcodec_flush_buffers(d_->ctx);
@@ -340,25 +340,25 @@ void BinkVideo::rewind() {
 
 #else  // ---- no FFmpeg: stub so callers compile + fall back to GAF art ---------
 
-struct BinkVideo::Impl {};
-BinkVideo::BinkVideo() = default;
-int BinkVideo::frameCount() const { return 0; }
-BinkVideo::~BinkVideo() = default;
-BinkVideo::BinkVideo(BinkVideo&&) noexcept = default;
-BinkVideo& BinkVideo::operator=(BinkVideo&&) noexcept = default;
-bool BinkVideo::available() { return false; }
-bool BinkVideo::open(std::vector<uint8_t>) { return false; }
-bool BinkVideo::isOpen() const { return false; }
-void BinkVideo::close() {}
-int BinkVideo::width() const { return 0; }
-int BinkVideo::height() const { return 0; }
-double BinkVideo::fps() const { return 0.0; }
-double BinkVideo::pixelAspect() const { return 1.0; }
-int BinkVideo::audioRate() const { return 0; }
-int BinkVideo::audioChannels() const { return 0; }
-void BinkVideo::drainAudio(std::vector<uint8_t>&) {}
-bool BinkVideo::nextFrame(std::vector<uint8_t>&) { return false; }
-void BinkVideo::rewind() {}
+struct Movie::Impl {};
+Movie::Movie() = default;
+int Movie::frameCount() const { return 0; }
+Movie::~Movie() = default;
+Movie::Movie(Movie&&) noexcept = default;
+Movie& Movie::operator=(Movie&&) noexcept = default;
+bool Movie::available() { return false; }
+bool Movie::open(std::vector<uint8_t>) { return false; }
+bool Movie::isOpen() const { return false; }
+void Movie::close() {}
+int Movie::width() const { return 0; }
+int Movie::height() const { return 0; }
+double Movie::fps() const { return 0.0; }
+double Movie::pixelAspect() const { return 1.0; }
+int Movie::audioRate() const { return 0; }
+int Movie::audioChannels() const { return 0; }
+void Movie::drainAudio(std::vector<uint8_t>&) {}
+bool Movie::nextFrame(std::vector<uint8_t>&) { return false; }
+void Movie::rewind() {}
 
 #endif
 

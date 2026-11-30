@@ -14,7 +14,7 @@
 #include "net/replaywriter.h"   // recoverReplayParts
 #include "util/png.h"
 #include "version.h"
-#include "video/bink.h"
+#include "video/movie.h"
 #include "client/campaignscreen.h"
 #include "client/resultscreen.h"
 #include "client/cursors.h"
@@ -1937,7 +1937,7 @@ std::string MainMenu::findMovie(const std::string& install, const char* nameLowe
 }
 
 void MainMenu::playIntro(SDL_Renderer* ren, const std::string& install, const char* nameLower) {
-    if (!video::BinkVideo::available() || install.empty() || !ren) return;
+    if (!video::Movie::available() || install.empty() || !ren) return;
     // Headless / dummy video: no display to play to (and no input to skip it), so a
     // movie would just block for its full length. Skip it.
     if (const char* drv = SDL_GetCurrentVideoDriver(); drv && !std::strcmp(drv, "dummy")) return;
@@ -1955,7 +1955,7 @@ void MainMenu::playIntro(SDL_Renderer* ren, const std::string& install, const ch
     // lines, the odd lines never written and left black. TA's 1..4.zrb are interlaced.
     const bool smacker = bytes.size() >= 0x18 && std::memcmp(bytes.data(), "SMK", 3) == 0;
     const bool scanlines = smacker && (bytes[0x14] & 6) == 2;
-    video::BinkVideo vid;
+    video::Movie vid;
     if (!vid.open(std::move(bytes))) return;
     const int vw = vid.width(), vh = vid.height();
     if (vw <= 0 || vh <= 0) return;
@@ -2047,7 +2047,7 @@ void MainMenu::playIntro(SDL_Renderer* ren, const std::string& install, const ch
         int ww = 0, wh = 0;
         SDL_GetRendererOutputSize(ren, &ww, &wh);
         // Fit + letterbox at the movie's DISPLAY size: its pixels need not be square
-        // (a Y-doubled movie is 1:2 -- BinkVideo::pixelAspect; an interlaced one is
+        // (a Y-doubled movie is 1:2 -- Movie::pixelAspect; an interlaced one is
         // already full height in its texture).
         const float dw = scanlines ? float(vw) : float(vw) * float(vid.pixelAspect());
         const float dh = float(th);
