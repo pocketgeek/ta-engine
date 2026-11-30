@@ -74,8 +74,6 @@ Map Map::load(const std::vector<uint8_t>& d, const std::string& origin) {
     m.tileGfx.assign(d.begin() + pGfx, d.begin() + pGfx + size_t(tiles) * 1024);
     for (auto& t : m.tileIndex)
         if (t >= tiles) t = 0;   // out-of-range tile: draw tile 0 rather than read past
-    // The renderer addresses a block's tile by key: its tile index.
-    m.tileKeys.assign(m.tileIndex.begin(), m.tileIndex.end());
 
     if (featCount > 65535) throw std::runtime_error(origin + ": bad feature count");
     need(d, pFeat, uint64_t(featCount) * 132, "feature names");
@@ -201,7 +199,6 @@ Map Map::loadSct(const std::vector<uint8_t>& d, const std::string& origin) {
         const uint16_t t = uint16_t(d[pd + i * 2] | d[pd + i * 2 + 1] << 8);
         m.tileIndex[i] = t < nt ? t : 0;
     }
-    m.tileKeys.assign(m.tileIndex.begin(), m.tileIndex.end());
     const size_t cells = size_t(m.width) * m.height, ha = pd + size_t(w) * h * 2;
     m.heights.resize(cells);
     for (size_t i = 0; i < cells; ++i) m.heights[i] = d[ha + i * stride];   // height first

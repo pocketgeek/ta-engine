@@ -79,13 +79,11 @@ uint16_t TileInterner::intern(const uint8_t* pixels) {
 
 void setBlockTile(ta::tnt::Map& map, size_t block, uint16_t tile) {
     map.tileIndex[block] = tile;
-    map.tileKeys[block] = tile;
 }
 
 void ensureTilePlane(ta::tnt::Map& map) {
     const size_t blocks = size_t(map.blocksX) * map.blocksY;
     if (map.tileIndex.size() != blocks) map.tileIndex.assign(blocks, 0);
-    map.tileKeys.assign(map.tileIndex.begin(), map.tileIndex.end());
 }
 
 void compactTiles(ta::tnt::Map& map) {
@@ -113,7 +111,7 @@ bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by
         return false;
 
     // A TA map carries its own tiles: copy the section's in (once each, by
-    // content) and point the blocks at them. tileKeys mirror tileIndex.
+    // content) and point the blocks at them.
     if (section.tileCount > 0) {
         ensureTilePlane(map);
         TileInterner tiles(map);
@@ -128,7 +126,8 @@ bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by
                 setBlockTile(map, mi, uint16_t(remap[st]));
             }
     } else
-    // Tile plane: one entry per 32px block, row-major over blocksX x blocksY.
+    // A section without tile graphics is a bare key plane: its keys are copied as
+    // they are, one entry per 32px block, row-major over blocksX x blocksY.
     for (int sy = 0; sy < section.blocksY; ++sy) {
         int my = by + sy;
         if (my < 0 || my >= map.blocksY) continue;
@@ -137,7 +136,7 @@ bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by
             if (mx < 0 || mx >= map.blocksX) continue;
             size_t si = size_t(sy) * section.blocksX + sx;
             size_t mi = size_t(my) * map.blocksX + mx;
-            map.tileKeys[mi] = section.tileKeys[si];
+            if (si < section.tileIndex.size() && mi < map.tileIndex.size()) map.tileIndex[mi] = section.tileIndex[si];
         }
     }
 

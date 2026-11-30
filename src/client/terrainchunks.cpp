@@ -473,7 +473,7 @@ void TerrainChunks::prepare(SDL_Renderer* renderer,const tnt::Map& map,float x,f
         job.tiles.reserve(size_t(job.bw)*job.bh);
         for(int by=job.by;by<job.by+job.bh;++by)for(int bx=job.bx;bx<job.bx+job.bw;++bx) {
             const auto at=size_t(by)*map.blocksX+bx;
-            job.tiles.push_back(map.tileKeys[at]);
+            job.tiles.push_back(map.tileIndex[at]);
         }
         job.control=std::make_shared<Control>();
         job.control->priority.store(priority,std::memory_order_relaxed);

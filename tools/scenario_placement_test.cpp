@@ -13,7 +13,7 @@ int main() try {
     text("units/tower.fbi","[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=tower;\nname=Tower;\nmaxdamage=100;\nfootprintx=2;\nfootprintz=3;\n}");
     tnt::Map map;map.width=map.height=64;map.blocksX=map.blocksY=32;
     map.heights.assign(4096,40);map.features.assign(4096,0xffff);
-    map.tileKeys.assign(1024,0);
+    map.tileIndex.assign(1024,0);
     (*files)["kmap/placement.tnt"]=map.save();
     tnt::Scenario metadata;metadata.hasScenario=true;
     text("kmap/placement.ota",metadata.write()+"\n[TAPlaytest]{\nauthoredscenario=1;\n}\n");

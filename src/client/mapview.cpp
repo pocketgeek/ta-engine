@@ -150,7 +150,7 @@ void MapView::quiesce() {
 void MapView::queueAllSections() {
     // Collect the unique tile keys the map's blocks use and hand them to the
     // decode worker; each becomes one GPU texture. Deduped via secPending_.
-    std::set<uint32_t> keys(map_.tileKeys.begin(), map_.tileKeys.end());
+    std::set<uint32_t> keys(map_.tileIndex.begin(), map_.tileIndex.end());
     std::lock_guard<std::mutex> lk(secMu_);
     for (uint32_t k : keys)
         if (secPending_.insert(k).second) decodeQueue_.push_back({k, false});
@@ -184,7 +184,7 @@ void MapView::tilesEdited(int bx,int by,int width,int height) {
     if(x0>=x1 || y0>=y1)return;
     chunks_.invalidate(x0,y0,x1,y1);tileBatchDirty_=true;
     std::set<uint32_t> keys;
-    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)keys.insert(map_.tileKeys[size_t(y)*map_.blocksX+x]);
+    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)keys.insert(map_.tileIndex[size_t(y)*map_.blocksX+x]);
     std::lock_guard lock(secMu_);
     for(uint32_t key:keys)if(secPending_.insert(key).second)decodeQueue_.push_back({key,false});
     secCv_.notify_all();
@@ -288,11 +288,11 @@ void MapView::rebuildTileBatch(int winW, int winH) {
         for (int bx = b0x; bx <= b1x; ++bx) {
             if(chunksEnabled_ && chunks_.covers(bx,by)) {bx=(bx/32+1)*32-1;continue;}
             size_t b = size_t(by) * mapW + bx;
-            auto si = sections_.find(map_.tileKeys[b]);
-            if (si == sections_.end()) { wanted_.push_back(map_.tileKeys[b]); ++underlayTiles_; continue; }  // underlay shows
+            auto si = sections_.find(map_.tileIndex[b]);
+            if (si == sections_.end()) { wanted_.push_back(map_.tileIndex[b]); ++underlayTiles_; continue; }  // underlay shows
             if (!si->second.tex) continue;   // no such tile
             const Section& s = si->second;
-            batchKeys_.push_back(map_.tileKeys[b]);
+            batchKeys_.push_back(map_.tileIndex[b]);
             // A block shows its whole tile (the texture is that one tile). Half-texel
             // inset: bilinear at the quad edge then samples exactly the tile's own edge
             // texel, never past it. Nearest sampling has always used these same UVs, so
@@ -328,11 +328,11 @@ void MapView::rebuildTileBatch(int winW, int winH) {
                 const int nx = nb[side][0], ny = nb[side][1];
                 if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) continue;
                 const size_t n = size_t(ny) * mapW + nx;
-                auto ni = sections_.find(map_.tileKeys[n]);
-                if (ni == sections_.end()) { wanted_.push_back(map_.tileKeys[n]); continue; }
+                auto ni = sections_.find(map_.tileIndex[n]);
+                if (ni == sections_.end()) { wanted_.push_back(map_.tileIndex[n]); continue; }
                 if (!ni->second.tex) continue;
                 const Section& ns = ni->second;
-                batchKeys_.push_back(map_.tileKeys[n]);
+                batchKeys_.push_back(map_.tileIndex[n]);
                 // The neighbour's texel row/column facing this tile, along its inset span.
                 const float nu0 = 0.5f / ns.w, nv0 = 0.5f / ns.h;
                 const float nu1 = (std::min(float(kBlock), float(ns.w)) - 0.5f) / ns.w;

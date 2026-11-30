@@ -86,8 +86,8 @@ int main(int argc,char** argv) try {
         // A TA map carries its own tiles: a block's tile index is also its
         // compositor section key, so an edit retiles it.
         auto retile=[&](size_t at,int by) {
-            const auto tile=uint16_t((edited.tileKeys[at]+uint32_t(by))%uint32_t(edited.tileCount));
-            edited.tileKeys[at]=tile;edited.tileIndex[at]=tile;
+            const auto tile=uint16_t((edited.tileIndex[at]+uint32_t(by))%uint32_t(edited.tileCount));
+            edited.tileIndex[at]=tile;
         };
         map.invalidateRenderTargets();warm();
         const auto resident=map.chunkStats().images;
@@ -107,7 +107,7 @@ int main(int argc,char** argv) try {
         map.invalidateRenderTargets();warm();
         check(read()==raced,"old in-flight tile snapshots cannot overwrite new edits");
         const auto before=read();
-        for(size_t at=0;at<edited.tileKeys.size();++at)retile(at,1);
+        for(size_t at=0;at<edited.tileIndex.size();++at)retile(at,1);
         map.tilesEdited();check(map.chunkStats().images==0,"terrain edits invalidate images");warm();
         check(read()!=before,"edited terrain appears in rebuilt chunks");
         check(map.chunkStats().bytes<=(size_t(256)<<20),"chunk memory budget");

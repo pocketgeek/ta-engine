@@ -22,17 +22,16 @@ std::string folded(std::string value) {
 std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map) {
     std::vector<MapIssue> issues;
     const auto count=size_t(std::max(0,map.blocksX))*std::max(0,map.blocksY);
-    if(map.blocksX<=0 || map.blocksY<=0 || map.blocksX!=map.width/2 || map.blocksY!=map.height/2 ||
-       map.tileKeys.size()!=count) {
-        issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile dimensions or key array"});return issues;
+    if(map.blocksX<=0 || map.blocksY<=0 || map.blocksX!=map.width/2 || map.blocksY!=map.height/2) {
+        issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile dimensions"});return issues;
     }
     struct Use {size_t first=0,count=0;};std::map<uint32_t,Use> used;
     // The map's own tiles (a map without any has no terrain). Every block must index
-    // one, and the tile map and the compositor's mirror (tileKeys) must agree.
+    // one.
     if(map.tileIndex.size()!=count || map.tileGfx.size()<size_t(std::max(0,map.tileCount))*1024) {
         issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile map or tile graphics"});return issues;
     }
-    for(size_t i=0;i<count;++i)if(int(map.tileIndex[i])>=map.tileCount || map.tileKeys[i]!=map.tileIndex[i]) {
+    for(size_t i=0;i<count;++i)if(int(map.tileIndex[i])>=map.tileCount) {
         auto& use=used[map.tileIndex[i]];if(use.count++==0)use.first=i;
     }
     for(const auto& [tile,use]:used)

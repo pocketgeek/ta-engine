@@ -43,9 +43,9 @@ public:
     // reads the VFS outside the cache lock).
     void clear();
 
-    // The map whose tiles the keys index: a tile index is the "section key"
-    // (tnt::Map::load mirrors tileIndex into tileKeys) and its image is built from
-    // the map's tile graphics through palettes/palette.pal (a grey ramp without one).
+    // The map whose tiles the keys index: a tile index (tnt::Map::tileIndex) is the
+    // "section key" and its image is built from the map's tile graphics through
+    // palettes/palette.pal (a grey ramp without one).
     // Until a map is set every key is absent. Swapping maps, or changing tiles the
     // cache may hold, clears the cache; the same map with its tiles only appended (an
     // editor stamp) keeps it. Returns true when every image decoded before stays

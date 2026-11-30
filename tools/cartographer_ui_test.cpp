@@ -1920,7 +1920,7 @@ static int symmetryWorkflow(const char* data) {
         case 8:if(!dirty)fail("redo lost the symmetrize");key(SDLK_s,KMOD_CTRL);break;
         case 9:{
             key(SDLK_RETURN);const auto file=readSaved(saved,&registry);
-            if(file.map.tileKeys!=expected.tileKeys || file.map.heights!=expected.heights)fail("saved terrain differs from the expected mirror");
+            if(file.map.tileIndex!=expected.tileIndex || file.map.heights!=expected.heights)fail("saved terrain differs from the expected mirror");
             if(file.map.features.size()!=expected.features.size())fail("saved feature plane size changed");
             else for(size_t i=0;i<expected.features.size();++i) {
                 const auto name=[](const ta::tnt::Map& m,size_t c){const auto v=m.features[c];return v<0xFFFA && v<m.featureNames.size()?m.featureNames[v]:std::to_string(v);};

@@ -46,13 +46,10 @@ struct Map {
     //   0xFFFD / 0xFFFE never appear in files -- generated at runtime (border
     //   margin / covered-by-multi-cell-feature).
     std::vector<uint16_t> features;  // width*height
-    std::vector<uint16_t> tileIndex; // blocksX*blocksY: index into tileGfx
+    std::vector<uint16_t> tileIndex; // blocksX*blocksY: index into tileGfx (the renderer's key per block)
     std::vector<uint8_t> tileGfx;    // tileCount * 1024 (32x32, 8-bit palette)
     int tileCount = 0;
     std::vector<uint8_t> cellExtra;  // width*height: 4th attribute byte (unused by retail)
-    // The compositor's key per block: a mirror of tileIndex (load, loadSct and the
-    // generator fill it; editors keep the two in step).
-    std::vector<uint32_t> tileKeys;  // blocksX*blocksY
 
     int minimapW = 0, minimapH = 0;
     std::vector<uint8_t> minimap;    // 8-bit game-palette indices (header +0x28; 252x252 as shipped)

@@ -62,7 +62,6 @@ static int runTest(int argc,char** argv) try {
     ta::tnt::Map map;map.width=map.height=32;map.blocksX=map.blocksY=16;
     map.heights.assign(1024,40);map.features.assign(1024,0xffff);
     map.tileCount=1;map.tileGfx.assign(1024,7);map.tileIndex.assign(256,0);
-    map.tileKeys.assign(256,0);
     ta::tnt::Scenario metadata;metadata.aiProfile="islands";
     const auto files=cart::documentFiles(map,metadata, {},{}, {},
         {{"ai/taengine.txt",{'w',' ','x',' ','0','\n'}},{"ai/islands.txt",{'l','i','m','i','t',' ','f','l','y',' ','2','\n'}},{"ai/notes.txt",{'p','l','a','n','\n'}}},"Snapshot");

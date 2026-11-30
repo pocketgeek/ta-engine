@@ -47,9 +47,9 @@ private:
 // protected, preserve existing object anchors, add no prefab objects, and update
 // terrain-only road/blocker markers where there is no object anchor.
 // TA maps carry their own art: 32x32 8-bit tiles (tileGfx) that blocks index
-// (tileIndex, mirrored into tileKeys for the compositor). The interner finds a
-// tile already in the map by content, or appends it, so edits that bring tiles
-// in (stamps, pastes, mirrored art) share one copy of each.
+// (tileIndex). The interner finds a tile already in the map by content, or appends
+// it, so edits that bring tiles in (stamps, pastes, mirrored art) share one copy
+// of each.
 class TileInterner {
 public:
     explicit TileInterner(ta::tnt::Map& map);
@@ -60,15 +60,14 @@ private:
     ta::tnt::Map& map_;
     std::unordered_multimap<uint64_t, uint16_t> index_;
 };
-// True when `map` draws from its own tiles (every map the game loads; a tile-less
-// map is a bare key plane, which only the section tools' tests build).
-inline bool ownTiles(const ta::tnt::Map& map) {
-    return map.tileCount > 0 || (!map.tileIndex.empty() && map.tileIndex.size() == size_t(map.blocksX) * map.blocksY);
-}
-// Point block `block` at tile `tile`: tileIndex and the tileKeys mirror the
-// compositor and the section tools read.
+// True when `map` has tile graphics (every map the game loads). A map without any
+// is a bare key plane: its tileIndex values are opaque keys the section tools copy
+// and match as they are, which only their tests build.
+inline bool ownTiles(const ta::tnt::Map& map) { return map.tileCount > 0; }
+// Point block `block` at tile `tile`.
 void setBlockTile(ta::tnt::Map& map, size_t block, uint16_t tile);
-// Size the TA tile plane (tileIndex + mirror) to the map's blocks, tile 0 everywhere.
+// Size the tile plane (tileIndex) to the map's blocks: tile 0 everywhere when it
+// was not that size.
 void ensureTilePlane(ta::tnt::Map& map);
 // Drop tiles no block uses and renumber the rest in their old order. Edits that
 // replace art (a symmetrize, a crop) leave unused tiles behind.

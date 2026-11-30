@@ -86,7 +86,7 @@ static BlockerRun runBlockerWall(bool legion,bool gap) {
     const int W=96,H=64;
     ta::tnt::Map map;map.width=W;map.height=H;map.blocksX=W/2;map.blocksY=H/2;map.seaLevel=20;
     map.heights.assign(size_t(W)*H,100);map.features.assign(map.heights.size(),cart::kCellEmpty);
-    map.tileKeys.assign(size_t(map.blocksX)*map.blocksY,0);
+    map.tileIndex.assign(size_t(map.blocksX)*map.blocksY,0);
     cart::applyBlockers(map,40,0,41,gap?47:H-1,cart::BlockOp::Paint);
     const auto saved=ta::tnt::Map::load(map.save(),"blocker wall");
     World w;

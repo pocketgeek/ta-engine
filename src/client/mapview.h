@@ -109,11 +109,10 @@ public:
     const ta::tnt::Map& map() const { return map_; }
 
     // --- Editing (Cartographer) ------------------------------------------------
-    // Mutable terrain access: edit map().tileIndex/tileGfx (keep tileKeys the
-    // mirror), heights and features, then call
-    // tilesEdited() so any newly-referenced tiles decode+upload and the tile-quad
-    // batch rebuilds next frame. Changed TA tile art (not just appended tiles)
-    // drops every decoded tile.
+    // Mutable terrain access: edit map().tileIndex/tileGfx, heights and features,
+    // then call tilesEdited() so any newly-referenced tiles decode+upload and the
+    // tile-quad batch rebuilds next frame. Changed tile art (not just appended
+    // tiles) drops every decoded tile.
     ta::tnt::Map& editMap() { return map_; }
     void tilesEdited() { refreshMapTiles(); chunks_.clear(); queueAllSections(); tileBatchDirty_ = true; }
     void tilesEdited(int bx,int by,int width,int height);

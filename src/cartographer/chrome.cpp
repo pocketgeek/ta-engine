@@ -41,7 +41,6 @@ void cart::Editor::updateLiveMinimap() {
         // a document joins it before replacing the borrowed asset index.
         const auto& source=mapView.map();ta::tnt::Map snapshot;
         snapshot.blocksX=source.blocksX;snapshot.blocksY=source.blocksY;
-        snapshot.tileKeys=source.tileKeys;
         snapshot.tileIndex=source.tileIndex;snapshot.tileGfx=source.tileGfx;snapshot.tileCount=source.tileCount;   // TA: the map's own tiles
         minimapJobRevision=minimapRevision;minimapPreviewPending=false;minimapCancel=std::make_shared<std::atomic_bool>(false);
         minimapJob=std::async(std::launch::async,[map=std::move(snapshot),&assets=vfs,stop=minimapCancel]() {

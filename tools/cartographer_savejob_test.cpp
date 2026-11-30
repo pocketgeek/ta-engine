@@ -15,7 +15,7 @@ int main() try {
     cart::SaveSnapshot source;auto& map=source.map;
     map.width=map.height=64;map.blocksX=map.blocksY=32;
     map.heights.assign(4096,40);map.features.assign(4096,0xffff);
-    map.tileKeys.assign(1024,0);
+    map.tileIndex.assign(1024,0);
     source.metadata.missionDescription="Snapshot before editing";
     source.destination=root/"Saved map.kmp";
     auto progress=std::make_shared<cart::SaveProgress>();

@@ -241,10 +241,11 @@ Compositor::Stats Compositor::stats() {
 void Compositor::renderBlock(const tnt::Map& map, int bx, int by,
                              std::vector<uint8_t>& dst, int dstW, int dx, int dy) {
     size_t b = size_t(by) * map.blocksX + bx;
+    if (b >= map.tileIndex.size()) return;   // no tile map: nothing to draw
     SectionRef pin;
     // A tile the map does not have must not throw out of the chunk worker
     // thread (std::terminate); the block just stays empty.
-    try { pin = sectionImage(map.tileKeys[b]); } catch (const std::exception&) { return; }
+    try { pin = sectionImage(map.tileIndex[b]); } catch (const std::exception&) { return; }
     // The pin keeps the image alive for the copy; no lock is held.
     const jpeg::Image& img = *pin;
     // A block shows its whole tile. Water is just a texture, exactly like land: the

@@ -93,7 +93,7 @@ int main() {
                                            "maxdamage=500;\nfootprintx=2;\nfootprintz=2;\nmaxvelocity=0;\n}");
     tnt::Map map; map.width = map.height = 64; map.blocksX = map.blocksY = 32;
     map.heights.assign(4096, 40); map.features.assign(4096, 0xffff);
-    map.tileKeys.assign(1024, 0);
+    map.tileIndex.assign(1024, 0);
     (*base)[kMap] = map.save();
     sim::TypeRegistry registry;
     { hpi::Vfs units; units.setMapFiles(base); registry.loadDir(units, "units"); }

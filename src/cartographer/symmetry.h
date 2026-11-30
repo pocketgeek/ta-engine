@@ -99,7 +99,7 @@ private:
     struct Tile {int section,x,z;};
     std::vector<SectionRef> refs_;
     std::vector<const ta::tnt::Map*> sections_;
-    std::map<uint32_t,std::vector<Tile>> tiles_;   // tile key -> the section blocks showing it
+    std::map<uint16_t,std::vector<Tile>> tiles_;   // tile key -> the section blocks showing it
     std::map<std::string,std::vector<std::string>> categories_;   // lowercase names
     mutable std::map<std::pair<int,Xf>,int> twins_;
     std::string key_;
