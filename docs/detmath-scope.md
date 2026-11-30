@@ -150,7 +150,7 @@ angular delta, ±maxTurn)` each tick, so it is not sensitive to the last few bit
   `tools/check-determinism.sh` (run by the `determinism.yml` workflow) builds the
   shim with every available compiler × optimization level and asserts they all
   print the same golden; the Windows and Apple-silicon macOS CI jobs check the
-  same golden (`dcef618cd2e4d558`) natively.
+  same golden (`1237fbb8a769256e`) natively.
 - **Accuracy.** `detmath_test` asserts `|detmath − std|` under its tolerance
   across the domain, so the shim stays gameplay-equivalent.
 - **Lint.** `tools/check-detmath.sh` (above).

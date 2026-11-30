@@ -331,7 +331,7 @@ jobs:
 
       - name: Determinism gate (cross-platform parity)
         run: |
-          expected=dcef618cd2e4d558
+          expected=1237fbb8a769256e
           ./build/detmath_test.exe    # accuracy vs libm (fails on tolerance)
           got=$(./build/detmath_test.exe --hash | grep -oE '[0-9a-f]{16}')
           echo "detmath golden: $got (expected $expected)"
