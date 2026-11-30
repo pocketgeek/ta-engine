@@ -12,6 +12,9 @@
 //                                rebuild reference, serial and workers, through
 //                                moves, flyers, gifts, construction, status
 //                                locks, deaths, revealer expiry, sight changes
+//   viewcount_delta_test truelos the same World run under True sight (ray
+//                                tables, allied planes, double sight): the
+//                                net-count window against the rebuild
 #include "sim/sim.h"
 #include "sim/retailviewcounts.h"
 #include "sim/matchsetup.h"
@@ -197,7 +200,16 @@ void moves() {
 
 // World level: four worlds -- delta and rebuild, serial and workers -- driven
 // identically must keep the same counts and state hash every tick.
-void world() {
+void world(bool trueLos) {
+    const std::string tag=trueLos ? "truelos: " : "world: ";
+    // True sight's rays: a table per radius, cast as the doubled footprint's are
+    // (los.tdf is game data; any rays exercise the same walk).
+    auto tables=std::make_shared<RetailSightTables>();
+    if (trueLos) {
+        std::vector<RetailLosTable> los;
+        for (int r=1;r<=12;++r) los.push_back(retailRimRays(r));
+        tables->setLos(std::move(los));
+    }
     constexpr int kMap=128;
     std::vector<uint8_t> raw(size_t(kMap)*kMap);
     for (int z=0;z<kMap;++z)
@@ -228,6 +240,7 @@ void world() {
         auto w=std::make_unique<World>();
         w->setSerialThreads(i<2);
         w->setViewCountsByRebuildForTest(i%2==1);
+        if (trueLos) { w->setSightTables(tables);w->setTrueLos(true); }
         w->setPlayerCount(4);
         w->setTeam(0,0);w->setTeam(1,0);w->setTeam(2,2);w->setTeam(3,3);
         w->player(3).automaticGates=true;   // a computer player: its dead are removed at once
@@ -255,6 +268,9 @@ void world() {
                 const int what=m.below(40);
                 if (what<14) {
                     u.x=u.x+Fixed::fromInt(m.range(-40,40));u.z=u.z+Fixed::fromInt(m.range(-40,40));
+                } else if (what<17 && trueLos && what==16) {
+                    // A small change of height: the eye moves on the same cell.
+                    u.groundY=u.groundY+Fixed::fromInt(m.range(-12,12));u.flightY=u.flightY+Fixed::fromInt(m.range(-12,12));
                 } else if (what<17) {
                     u.groundY=Fixed::fromInt(m.range(0,255));u.flightY=Fixed::fromInt(m.range(0,400));
                 } else if (what<18) {
@@ -285,10 +301,77 @@ void world() {
     }
     size_t seen=0;
     for (auto v:runs[0].w->viewCounts()) seen+=v!=0;
-    std::printf("world: %zu kills, %zu gifts, %zu seen cells at the end\n",kills,gifts,seen);
-    check(same,"world: delta and rebuild, serial and workers: same counts and hash every tick"+
+    std::printf("%s%zu kills, %zu gifts, %zu seen cells at the end\n",tag.c_str(),kills,gifts,seen);
+    check(same,tag+"delta and rebuild, serial and workers: same counts and hash every tick"+
                 (firstDiff>=0 ? " (first difference at step "+std::to_string(firstDiff)+")" : std::string()));
-    check(seen>0 && kills>0 && gifts>0,"world: the planes are not empty; deaths and gifts happened");
+    check(seen>0 && kills>0 && gifts>0,tag+"the planes are not empty; deaths and gifts happened");
+}
+
+// The True sight window at footprint level: moves of up to three cells (the
+// window takes two), eye changes on one cell, map edges, an off-plane centre
+// and back, and each table, against the removal and re-add.
+void trueMoves() {
+    constexpr int kW=96,kH=80;
+    std::vector<RetailExplorationHeight> heights(size_t(kW)*kH);
+    Rng r{0x7f4a7c159e3779b9ull};
+    for (int z=0;z<kH;++z)
+        for (int x=0;x<kW;++x) {
+            int hi=(x*5+z*9)%140;
+            if (x>30 && x<50 && z>20 && z<40) hi=220;
+            if (r.below(9)==0) hi=r.range(0,255);
+            heights[size_t(z)*kW+x]={uint8_t(hi),uint8_t(std::max(0,hi-r.range(0,40)))};
+        }
+    RetailSightTables set;
+    {
+        std::vector<RetailLosTable> los;
+        for (int k=1;k<=12;++k) los.push_back(retailRimRays(k));
+        set.setLos(std::move(los));
+    }
+    auto heightAt=[&](int cx,int cz){return heights[size_t(cz)*kW+cx];};
+    std::vector<uint16_t> rebuild(size_t(kW)*kH),delta(size_t(kW)*kH);
+    size_t rebuildVisits=0,deltaVisits=0,windowed=0;
+    bool same=true,state=true,reach=true;
+    for (int unit=0;unit<60 && same && state;++unit) {
+        RetailSightFootprint a,b;
+        a.distance=b.distance=int16_t(r.range(0,13)*32+r.below(32));
+        a.sightHeight=b.sightHeight=uint8_t(r.range(0,60));
+        a.trueLos=b.trueLos=true;
+        a.scale=b.scale=uint8_t(unit%5==4 ? 2 : 1);
+        const RetailLosTable* table=retailLosTable(set,a);
+        if (a.scale==1 && table) reach=reach && retailSightRadius(set,a)==retailLosReach(*table);
+        int px=r.range(0,kW*32-1),pz=r.range(0,kH*32-1),py=r.range(0,200);
+        for (int step=0;step<400 && same && state;++step) {
+            const int what=r.below(20);
+            if (what<12) { px+=r.range(-40,40);pz+=r.range(-40,40); }
+            else if (what<15) py=std::clamp(py+r.range(-14,14),0,255);
+            else if (what<17) { px+=r.range(-100,100);pz+=r.range(-100,100); }
+            else if (what<18) { px=r.range(-200,kW*32+200);pz=r.range(-200,kH*32+200); }
+            const Fixed x=Fixed::fromInt(px),y=Fixed::fromInt(py),z=Fixed::fromInt(pz);
+            const RetailSightFootprint before=b;
+            size_t visits=0;
+            retailUpdateSight(set,a,x,y,z,20,false,kW,kH,3,heightAt,
+                [&](int cx,int cz,int d,uint16_t){rebuild[size_t(cz)*kW+cx]=uint16_t(rebuild[size_t(cz)*kW+cx]+d);++rebuildVisits;});
+            retailUpdateSightCounts(set,b,x,y,z,20,kW,kH,3,heightAt,
+                [&](int cx,int cz,int d,uint16_t){delta[size_t(cz)*kW+cx]=uint16_t(delta[size_t(cz)*kW+cx]+d);++deltaVisits;++visits;});
+            windowed+=before.active && b.active && (before.x!=b.x || before.z!=b.z || before.eyeHeight!=b.eyeHeight) &&
+                      std::abs(before.x-b.x)<=2 && std::abs(before.z-b.z)<=2;
+            state=a.x==b.x && a.z==b.z && a.eyeHeight==b.eyeHeight && a.active==b.active;
+            same=rebuild==delta;
+        }
+        // Off: both planes must come back to what they held.
+        retailSightFootprint(set,a,false,false,kW,kH,3,heightAt,
+            [&](int cx,int cz,int d,uint16_t){rebuild[size_t(cz)*kW+cx]=uint16_t(rebuild[size_t(cz)*kW+cx]+d);});
+        retailSightFootprint(set,b,false,false,kW,kH,3,heightAt,
+            [&](int cx,int cz,int d,uint16_t){delta[size_t(cz)*kW+cx]=uint16_t(delta[size_t(cz)*kW+cx]+d);});
+        same=same && rebuild==delta;
+    }
+    const bool empty=std::all_of(delta.begin(),delta.end(),[](uint16_t v){return v==0;});
+    std::printf("truelos moves: %zu plane writes by removal and re-add, %zu by net counts (%zu windowed re-stamps)\n",
+                rebuildVisits,deltaVisits,windowed);
+    check(same && state,"truelos moves: net counts leave the plane and the footprint as the removal and re-add");
+    check(empty,"truelos moves: every footprint removed leaves an empty plane");
+    check(reach,"truelos moves: the cached table reach is the scanned one");
+    check(windowed>1000 && deltaVisits<rebuildVisits,"truelos moves: the window was taken, with fewer plane writes");
 }
 } // namespace
 
@@ -296,9 +379,10 @@ int main(int argc,char** argv) {
     const std::string part=argc>1 ? argv[1] : "all";
     if (part=="probe" || part=="all") auditProbe();
     if (part=="moves" || part=="all") moves();
-    if (part=="world" || part=="all") world();
-    if (part!="all" && part!="probe" && part!="moves" && part!="world") {
-        std::fprintf(stderr,"usage: viewcount_delta_test [probe|moves|world]\n");return 2;
+    if (part=="world" || part=="all") world(false);
+    if (part=="truelos" || part=="all") { trueMoves();world(true); }
+    if (part!="all" && part!="probe" && part!="moves" && part!="world" && part!="truelos") {
+        std::fprintf(stderr,"usage: viewcount_delta_test [probe|moves|world|truelos]\n");return 2;
     }
     return failures ? 1 : 0;
 }
