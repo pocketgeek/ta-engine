@@ -3878,8 +3878,9 @@ if(TARGET taclient AND TA_TEST_DATA AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND CM
            "-DDATA=${TA_TEST_DATA}" "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/pref-guard-selftest" -P "${TA_PREF_GUARD}")
   set_tests_properties(pref_guard_selftest PROPERTIES TIMEOUT 60)
 endif()
-# A scratch HOME hides the user's own Python modules (unicorn, for the native_*
-# emulation checks); keep them importable.
+# A scratch HOME hides the user's own Python modules (site.getuserbase() follows HOME);
+# keep them importable for a test script that imports one. The scripts registered here
+# use the standard library only.
 set(ta_python_userbase "")
 if(UNIX AND NOT APPLE AND Python3_EXECUTABLE)
   execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import site; print(site.getuserbase())"
