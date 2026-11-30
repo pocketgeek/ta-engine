@@ -3,15 +3,21 @@
 // The build profiles of OUR AI levels (Defensive, Easy, Normal, Hard, Absurd,
 // Absurdly Defensive, Passive): per-unit weight and limit, built into the engine.
 //
-// These levels never read a game's ai/default.txt. Each has its own built-in table
-// (builtinProfile). ONE file, ai/taengine.txt, adjusts all six of them: a GAME MOD
+// NO GAME PLAYS THESE. Every level runs Total Annihilation's own computer player
+// (ai/taretail.h), which reads the map's aiprofile script (ai/classicprofile.h) and
+// neither these tables nor ai/taengine.txt; ai::Controller and the server take no
+// Profile. What still uses this file is the Cartographer's TA ENGINE AI tab, which
+// edits and previews ai/taengine.txt, and the map package, which carries it.
+//
+// The file format, as that tab reads and writes it. Each level has its own built-in
+// table (builtinProfile, all empty). ONE file, ai/taengine.txt, adjusts all six of them: a GAME MOD
 // or the room's MAP PACKAGE may carry it in its ai/ folder -- loose in a game-mod
 // pack folder (mods/game/<pack>/ai/taengine.txt), at ai/ inside an archive in a
 // game mod, or at ai/ in the map's .kmp (it travels in the room's map package,
 // net/mappackage.h).
 //
 // Each level applies the file's lines on top of its OWN built-in table, so the levels
-// keep their differences (and paramsFor's per-level limit scaling still applies): a
+// keep their differences: a
 // `weight` or `limit` line replaces that unit's entry in every level, and every other
 // unit keeps each level's built-in values (`limit <unit> 0` keeps every level from
 // building that unit). A game mod's file wins over the map's (the map's is read only
@@ -30,13 +36,21 @@
 // Server-side only (an AI input, never part of the gameplay-data hash).
 
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "ai/ai.h"
 #include "hpi/hpi.h"
 
 namespace ta::ai {
+
+// Per-unit weights and limits: a missing weight is "never build that unit", a zero
+// limit is disabled and -1 unlimited.
+struct Profile {
+    std::unordered_map<std::string, int> weight, limit;
+};
 
 // A level's built-in profile; Classic (and anything out of range) has an empty one.
 const Profile& builtinProfile(Difficulty d);

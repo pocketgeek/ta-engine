@@ -1,7 +1,6 @@
 // Use the shipped build trees, scripts and movement profiles. A naval planner
 // that merely emits Train can still leave every ship stuck inside its factory.
 #include "ai/ai.h"
-#include "ai/builtinprofile.h"
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
 #include <algorithm>
@@ -20,7 +19,6 @@ static bool waterFighter(const sim::UnitType* t) {
 int main(int argc,char** argv) {
     if (argc!=2) return 2;
     auto vfs=hpi::mountRetailRoot(argv[1]);
-    const auto& retailProfile=ai::builtinProfile(ai::Difficulty::Normal);
     int failures=0,cases=0;
     auto check=[&](bool ok,const std::string& label) {
         std::printf("[%s] %s\n",ok?"PASS":"FAIL",label.c_str());
@@ -94,8 +92,8 @@ int main(int argc,char** argv) {
                 world.player(0).defensiveAi=defensive;
                 world.spawn(&parent,2000.f,800,std::nullopt,0);
                 world.setStartResources(0,100000.f,100000.f);   // TA's books: the AI scores by them
-                ai::Controller controller(0,registry,retailProfile,1,
-                    defensive?ai::Difficulty::Defensive:ai::Difficulty::Normal,{{3280,800}});
+                ai::Controller controller(0,registry,1,
+                    defensive?ai::Difficulty::Defensive:ai::Difficulty::Normal);
                 int completed=0,attackOrders=0;
                 const sim::UnitType* ship=nullptr;
                 for (uint32_t tick=0;tick<18000 && !completed;++tick) {
@@ -155,8 +153,8 @@ int main(int argc,char** argv) {
             sim::MatchConfig config;config.vfs=&vfs;config.mapPath=hpi::findMap(vfs,"Seven Islands");
             config.roomMapRevealed=true;   // FOG OF WAR: EXPLORED, the room's default
             config.slots={{true,0,0,1.f},{true,faction,1,1.f,true,false}};
-            const auto starts=sim::setupMatch(world,registry,config);
-            ai::Controller controller(1,registry,retailProfile,seed,ai::Difficulty::Normal,{starts[0]});
+            sim::setupMatch(world,registry,config);
+            ai::Controller controller(1,registry,seed,ai::Difficulty::Normal);
             auto isYard=[&](const sim::UnitType* t) {
                 if (!t || !t->isStructure()) return false;
                 for (const auto& child:registry.buildable(t->id))

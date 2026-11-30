@@ -22,9 +22,8 @@ int main() {
         w->spawn(&type,100,100,0,0);w->spawn(&type,600,600,0,1);
     }
     std::vector<ai::Controller> baselineAi,workerAi;
-    ai::Profile profile;
-    baselineAi.emplace_back(1,registry,profile,123,ai::Difficulty::Normal,std::vector<std::pair<float,float>>{{100,100}});
-    workerAi.emplace_back(1,registry,profile,123,ai::Difficulty::Normal,std::vector<std::pair<float,float>>{{100,100}});
+    baselineAi.emplace_back(1,registry,123,ai::Difficulty::Normal);
+    workerAi.emplace_back(1,registry,123,ai::Difficulty::Normal);
     srv::RoomWorker worker,slow;
     std::promise<void> release,entered;auto gate=release.get_future().share();
     auto blocked=slow.submit([&]{entered.set_value();gate.wait();return 7;});

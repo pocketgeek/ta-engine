@@ -23,7 +23,7 @@
 //            read as whole numbers (">> int": 0.5 reads 0); units by name only;
 //            the LAST line for a unit and keyword wins.
 
-#include "ai/ai.h"
+#include "ai/builtinprofile.h"
 #include "ai/classicprofile.h"
 #include "cartographer/document.h"
 

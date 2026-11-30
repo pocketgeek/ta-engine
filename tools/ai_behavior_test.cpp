@@ -44,7 +44,6 @@ static void levelWiring() {
     // onto its plans, the defensive ones and Passive never attacking.
     {
         sim::TypeRegistry none;
-        ai::Profile profile;
         struct Row { ai::Difficulty level; int difficulty; bool aggressive; };
         const Row rows[] = {
             {ai::Difficulty::RetailEasy, 0, true}, {ai::Difficulty::Classic, 1, true},
@@ -54,7 +53,7 @@ static void levelWiring() {
             {ai::Difficulty::AbsurdlyDefensive, 1, false}, {ai::Difficulty::Passive, 0, false}};
         bool all = true;
         for (const auto& r : rows) {
-            ai::Controller c(1, none, profile, 7, r.level);
+            ai::Controller c(1, none, 7, r.level);
             const auto* brain = c.retailBrain();
             all = all && brain && brain->difficulty() == r.difficulty && brain->aggressive() == r.aggressive &&
                   c.difficulty() == r.level;
@@ -120,9 +119,8 @@ static Opening playOpening(const hpi::Vfs& vfs,const sim::TypeRegistry& reg,ai::
     cfg.slots[0].used=true;cfg.slots[0].faction=0;cfg.slots[0].team=0;
     cfg.slots[1].used=true;cfg.slots[1].faction=1;cfg.slots[1].team=1;
     cfg.slots[1].incomeMult=ai::incomeMultFor(level);cfg.slots[1].defensiveAi=ai::defensiveLevel(level);
-    const auto starts=sim::setupMatch(w,reg,cfg);
-    ai::Profile profile;
-    ai::Controller controller(1,reg,profile,0x1234,level,{starts.empty() ? std::pair{0.f,0.f} : starts.front()});
+    sim::setupMatch(w,reg,cfg);
+    ai::Controller controller(1,reg,0x1234,level);
     controller.setClassicProfile(ai::classicProfileScript(vfs,ai::classicMapAiProfile(vfs,cfg.mapPath)));
     Opening out;
     for (uint32_t tick=0;tick<ticks;++tick) {

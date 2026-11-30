@@ -909,10 +909,8 @@ One `ai::Controller` per AI player (`src/ai/ai.h`):
 
 ```cpp
 namespace ta::ai {
-  Profile loadProfile(const hpi::Vfs&, const std::string& name = "default");
   class Controller {
-    Controller(int player, const sim::TypeRegistry&, const Profile&, uint32_t seed,
-               Difficulty = Difficulty::Normal, std::vector<std::pair<float,float>> enemyStarts = {});
+    Controller(int player, const sim::TypeRegistry&, uint32_t seed, Difficulty = Difficulty::Normal);
     // evaluated each sim tick; does nothing off its think cadence; emits net::Commands
   };
 }
@@ -1046,14 +1044,13 @@ remembered room settings, kept separately for single player and multiplayer.
 
 The package also carries a pack's `ai/taengine.txt` (loose in the pack's `ai/`
 folder or under `ai/` in an archive in it), and a map package carries it when
-the map's own archive (its `.kmp`) has it (`maps::build`, checked on decode). The
-server reads the room's one file, from the game-mod package, else from the map
-package, and each of its AI levels 0-5 applies it over that level's own built-in
-profile table (`src/ai/builtinprofile.h`). No other file name in `ai/` is read
-for them. A root `taengine.txt` is not read, cosmetic packs can never supply
-`ai/` files, and the base install's `ai/` folder is never consulted for these
-names. Classic reads the map's `ai/<aiprofile>.txt` / `ai/default.txt` with the
-same rule for `ai/` files: game mods, else the map package, else the base data
+the map's own archive (its `.kmp`) has it (`maps::build`, checked on decode). No
+game reads that file: every AI level runs TA's own computer player, and the
+server no longer loads `ai/taengine.txt` (`src/ai/builtinprofile.h` is what the
+Cartographer's TA ENGINE AI tab edits and previews). A root `taengine.txt` is
+not carried, cosmetic packs can never supply `ai/` files. Every level reads the
+map's `ai/<aiprofile>.txt` / `ai/default.txt` with this rule for `ai/` files:
+game mods, else the map package, else the base data
 (`ai::classicProfileScript` with the room's layers); other map content keeps the
 view's map-over-mod layering.
 

@@ -31,21 +31,6 @@ namespace ta::ai {
 
 struct ClassicProfileScript;   // ai/classicprofile.h
 
-// Retail AI profile weights and policy limits. Normal/Easy retain scaled limits;
-// sustained-growth modes raise them to their force/production targets. A zero
-// limit remains disabled; -1 is unlimited. Actual UnitType limits always apply.
-// Missing weight => the AI never builds that unit.
-struct Profile {
-    std::unordered_map<std::string, int> weight, limit;
-};
-
-// Parse a game's ai/<name>.txt (else ai/default.txt) from `vfs` in the
-// builtinprofile.h line format. One file covers every faction. Never throws; a
-// missing file yields an empty profile (the AI then builds nothing). The retail
-// brain reads the map's profile through classicprofile.h instead, so this serves
-// only the check that the built-in tables still reproduce the shipped default profile.
-Profile loadProfile(const ta::hpi::Vfs& vfs, const std::string& name = "default");
-
 // Opponent levels; the value is the wire aiLevel (SlotInfo.aiLevel). Every level
 // runs Total Annihilation's own computer player (TaRetailBrain, ai/taretail.h):
 // RETAIL EASY (8), RETAIL MEDIUM (6, named Classic) and RETAIL HARD (9) are its
@@ -94,23 +79,6 @@ inline constexpr float incomeMultFor(Difficulty d) {
     return d == Difficulty::Absurd || d == Difficulty::AbsurdlyDefensive ? 2.0f : 1.0f;
 }
 
-// Behaviour knobs derived from Difficulty (paramsFor).
-struct DiffParams {
-    int  thinkPeriod;      // sim ticks between decisions (30 = 1 Hz); lower = faster reactions
-    int  waveSize;         // base army size to gather before an attack; the actual "big
-                           // push" threshold scales UP with income (a rich AI masses
-                           // a larger army, a poor one strikes with what it has)
-    int  producersPerThink;// how many idle producers act each think (economy/APM pace)
-    int  limitScale;       // percent applied to the profile's unit limits (100 = as shipped)
-    bool attack;           // commit offensive waves (Defensive only intercepts local threats)
-    int  raidSize;         // fighters peeled off for a small harassing raid while the main
-                           // army musters (0 = no raiding)
-    bool unbounded;        // no AI-imposed caps: the planner's targets scale with income
-                           // without ceilings, profile limits do not apply, and spending
-                           // is paced by the economy alone (the defensive levels)
-};
-DiffParams paramsFor(Difficulty d);
-
 // Sink for the commands a Controller decides to issue this tick. Offline this
 // applies them immediately; on the server it queues them into the tick sequencer.
 using CommandSink = std::function<void(const ta::net::Command&)>;
@@ -122,12 +90,8 @@ using CommandSink = std::function<void(const ta::net::Command&)>;
 // levels and Passive never launching strike groups.
 class Controller {
 public:
-    // `profile` and `enemyStarts` are what the engine's own levels once read;
-    // the retail brain takes neither (it scouts and keeps its own tables).
-    Controller(int player, const ta::sim::TypeRegistry& registry,
-               const Profile& profile, uint32_t seed,
-               Difficulty difficulty = Difficulty::Normal,
-               std::vector<std::pair<float, float>> enemyStarts = {});
+    Controller(int player, const ta::sim::TypeRegistry& registry, uint32_t seed,
+               Difficulty difficulty = Difficulty::Normal);
     Controller(Controller&&) noexcept;
     ~Controller();
 

@@ -9,7 +9,6 @@
 
 #include <cstdlib>
 #include "ai/ai.h"
-#include "ai/builtinprofile.h"
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
 #include "sim/sim.h"
@@ -41,7 +40,6 @@ int main(int argc, char** argv) {
     hpi::Vfs vfs = hpi::mountRetailRoot(dataRoot);
     sim::TypeRegistry reg;
     sim::setupRegistry(reg, vfs);
-    const ai::Profile& profile = ai::builtinProfile(diff);
 
     // 2-player 1v1: slot 0 = idle human (Aramon), slot 1 = the AI under test (Taros).
     sim::World w;
@@ -105,13 +103,11 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    ai::Controller ctl(1, reg, profile, 0x1234, diff, enemyStarts);
+    ai::Controller ctl(1, reg, 0x1234, diff);
     // TA_2AI: put a second AI on player 0 (instead of an idle opponent) so we can see
     // whether two active AIs actually fight -- the realistic case.
-    std::vector<std::pair<float, float>> starts0;
-    if (!spots.empty()) starts0.push_back(spots[1]);   // AI-1's base is AI-0's enemy
     bool twoAi = std::getenv("TA_2AI") != nullptr;
-    ai::Controller ctl0(0, reg, profile, 0x5678, diff, starts0);
+    ai::Controller ctl0(0, reg, 0x5678, diff);
     std::map<int, int> cmdCount;   // Cmd kind -> count
     int fullSeconds = 0;           // seconds the AI's store sat at 90% or more
     std::map<std::string,std::set<int>> completedWater,completedAmphibious;

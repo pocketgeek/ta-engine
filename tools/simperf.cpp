@@ -1,7 +1,6 @@
 // Explicit performance harness, not a CTest: the full workloads take minutes.
 #include "sim/matchsetup.h"
 #include "ai/ai.h"
-#include "ai/builtinprofile.h"
 #include "hpi/hpi.h"
 #include "tnt/mapgen.h"
 #include <algorithm>
@@ -50,11 +49,10 @@ int main(int argc,char** argv) try {
 
     if (mode=="movement" && !mapName.empty()) throw std::invalid_argument("--map requires match, patrol or crowd mode");
 
-    // Lifetimes exceed World and its AI controllers: unit types and profiles are referenced.
+    // Lifetimes exceed World and its AI controllers: unit types are referenced.
     hpi::Vfs vfs;
     sim::TypeRegistry registry;
     sim::UnitType mover{};
-    ai::Profile profile;
     sim::World world;
     world.setSerialThreads(serial);
     std::vector<std::unique_ptr<ai::Controller>> controllers;
@@ -106,15 +104,8 @@ int main(int argc,char** argv) try {
                 if (u.type && !u.type->isStructure())
                     world.order(u.id,crowdGoals[size_t(u.player)].first,crowdGoals[size_t(u.player)].second,false);
         }
-        profile=ai::builtinProfile(ai::Difficulty::Absurd);
-        for (int p=0;p<8 && mode=="match";++p) {
-            std::vector<std::pair<float,float>> enemies;
-            for (const auto& u:world.units())
-                if (u.player!=p && u.type && u.type->commander)
-                    enemies.emplace_back(u.x.toFloat(),u.z.toFloat());
-            controllers.push_back(std::make_unique<ai::Controller>(p,registry,profile,2002+p,
-                ai::Difficulty::Absurd,enemies));
-        }
+        for (int p=0;p<8 && mode=="match";++p)
+            controllers.push_back(std::make_unique<ai::Controller>(p,registry,2002+p,ai::Difficulty::Absurd));
     }
     std::printf("mode=%s requested=%d initial=%zu setup_seconds=%.3f\n",mode.c_str(),count,
         world.units().size(),std::chrono::duration<double>(std::chrono::steady_clock::now()-setupStart).count());

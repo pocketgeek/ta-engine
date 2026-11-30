@@ -65,7 +65,6 @@
 #include <vector>
 
 #include "ai/ai.h"
-#include "ai/builtinprofile.h"
 #include "ai/classicprofile.h"
 #include "hpi/hpi.h"
 #include "net/auth.h"
@@ -326,11 +325,6 @@ struct Room {
     std::string name, password, mapId;
     std::shared_ptr<ta::net::maps::Package> mapPackage;
     std::unique_ptr<ta::hpi::Vfs> mapVfs;
-    // Our levels' build profiles for this game, by wire aiLevel (ai/builtinprofile.h):
-    // the built-in tables, each adjusted by its own ai/<x>.txt from the room's game mods,
-    // else from its map package. Classic's stays empty (its brain bakes ai/default.txt
-    // itself). Set at start; a Controller holds a reference, so they live with the room.
-    std::array<ta::ai::Profile, ta::ai::kAiLevels> aiProfiles;
     // The TA AI's setup every computer seat gets at the start, kept for a seat the
     // AI takes over later (takeOver): the map's (or mission's) aiprofile script.
     ta::ai::ClassicProfileScript classicProfile;
@@ -2237,19 +2231,6 @@ static const ta::hpi::Vfs::Files* roomMapFiles(const Room& r) {
     return r.mapPackage && r.mapVfs && r.mapPackage->files ? r.mapPackage->files.get() : nullptr;
 }
 
-// Our levels' profiles for a room (Room::aiProfiles): the room's one ai/taengine.txt
-// (its game mods' copy, else its map package's), read once and applied over each
-// level's own built-in table; logged once when there is one.
-static void loadAiProfiles(Room& r) {
-    bool fromMap = false;
-    const auto* text = ta::ai::engineProfileText(roomModFiles(r), roomMapFiles(r), &fromMap);
-    for (uint8_t level = 0; level < ta::ai::kAiLevels; ++level)
-        r.aiProfiles[level] = ta::ai::levelProfileFrom(ta::ai::Difficulty(level), text);
-    if (text)
-        std::fprintf(stderr, "game %u: our AI levels play their built-in profiles adjusted by "
-                     "the %s %s\n", r.id, fromMap ? "map package's" : "game mods'", ta::ai::kEngineProfileFile);
-}
-
 // The Classic AI's profile script for a room: retail's file choice (ai/<aiprofile>.txt,
 // else ai/default.txt), each file taken from the room's game mods, else its map
 // package, else the base data (a game mod wins over the map for ai/ files, whatever
@@ -2375,7 +2356,6 @@ void Server::tryStart(Client& c) {
     // that mounted the same game mods.
     DataSet* ds = &dataSet;
     const bool isMission = wantMission;
-    loadAiProfiles(*r);
     // A campaign mission builds its own world (placements + the in-sim god script) and
     // needs no map id; a skirmish resolves its map by name (resolved above, where a
     // failure refuses the start).
@@ -2424,10 +2404,9 @@ void Server::tryStart(Client& c) {
                 const auto missionDiff = ms.difficulty == 0 ? ta::ai::Difficulty::RetailEasy
                                        : ms.difficulty == 2 ? ta::ai::Difficulty::RetailHard
                                                             : ta::ai::Difficulty::Classic;
-                const ta::ai::Profile& prof = r->aiProfiles[size_t(missionDiff)];
                 const auto classicProfile = classicProfileFor(*r, ms.aiProfile, ds->vfs, true);
                 for (int slot : ms.aiSlots) {
-                    r->ai.emplace_back(slot, *r->reg, prof, r->seed + uint32_t(slot), missionDiff);
+                    r->ai.emplace_back(slot, *r->reg, r->seed + uint32_t(slot), missionDiff);
                     r->ai.back().setClassicProfile(classicProfile);
                     r->ai.back().setCampaign(true);
                 }
@@ -2480,7 +2459,7 @@ void Server::tryStart(Client& c) {
             for (int i = 0; i <= maxSlot; ++i)
                 if (r->slots[i].type == 2) {
                     auto diff = ta::ai::difficultyFromLevel(r->slots[i].aiLevel);
-                    r->ai.emplace_back(i, *r->reg, r->aiProfiles[size_t(diff)], r->seed, diff);
+                    r->ai.emplace_back(i, *r->reg, r->seed, diff);
                     r->ai.back().setClassicProfile(classicProfile);
                 }
             r->classicProfile = classicProfile;
@@ -3499,8 +3478,7 @@ void Server::takeOver(Room& r, int slot) {
     r.slots[slot].aiLevel = uint8_t(ta::ai::Difficulty::Normal);
     r.pendingEvents.push_back({ta::net::Event::Kind::AiTakeover, uint8_t(slot)});
     if (r.ref) {
-        r.ai.emplace_back(slot, *r.reg, r.aiProfiles[size_t(ta::ai::Difficulty::Normal)],
-                          r.seed + uint32_t(slot), ta::ai::Difficulty::Normal);
+        r.ai.emplace_back(slot, *r.reg, r.seed + uint32_t(slot), ta::ai::Difficulty::Normal);
         // The setup a computer seat gets at the match start (tryStart): the map's (or
         // mission's) aiprofile script. Without it the TA AI knows no build
         // preferences and builds nothing.
