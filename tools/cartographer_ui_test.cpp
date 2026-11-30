@@ -1,7 +1,6 @@
 #include <fstream>
 #include "cartographer/editor.h"
 #include "cartographer/editorstate.h"
-#include "ai/builtinprofile.h"
 #include "client/modelview.h"
 #include "sim/matchsetup.h"
 #include "sim/sides.h"
@@ -357,13 +356,12 @@ static int overlayWorkflow(const char* data) {
     if(result || failed || stage!=3) {std::cerr<<"overlay menu workflow failed\n";return 1;}
     std::cout<<"PASS: background water overlay, unchanged document and hide control\n";return 0;
 }
-// SCENARIO > AI Profiles (A) end to end through real input: a TA ENGINE AI row edited
-// in its cell (ai/taengine.txt, previewed on Normal and then Hard), the map's own
-// DEFAULT profile chosen and started empty, a preset applied
+// SCENARIO > AI Profiles (A) end to end through real input: the map's own DEFAULT
+// profile chosen and started empty, a unit's chance typed in its cell, a preset applied
 // after its confirmation, undo/redo after closing, and Save As writing the files at
 // the .kmp root with aiprofile= in the .ota. The map also carries ai/n.txt, which no
 // profile reads: it is not shown, never written, and saved byte for byte.
-// TA_EDITOR_TEST_CAPTURE=<prefix> also writes <prefix>-level.png and
+// TA_EDITOR_TEST_CAPTURE=<prefix> also writes <prefix>-cell.png and
 // <prefix>-default.png of the window.
 static int aiProfileWorkflow(const char* data) {
     namespace fs=std::filesystem;
@@ -405,43 +403,38 @@ static int aiProfileWorkflow(const char* data) {
         case 1:text((root/"AiTest.kmp").string());key(SDLK_RETURN);break;
         case 2:check(!dirty && file("ai/n.txt")==unrelated,"opening the fixture marked it dirty or changed ai/n.txt");key(SDLK_a);break;
         case 3:check(editor->aiOpen && title.find("[AI]")!=std::string::npos,"A did not open the AI Profiles window");
-            check(editor->aiTabKey()!="ai/n.txt" && editor->aiKeyFor(0)!="ai/n.txt" && editor->aiKeyFor(1)!="ai/n.txt","ai/n.txt is shown as a profile");
-            click(editor->aiTabRects[1]);break;
-        case 4:check(editor->aiTab==1 && editor->aiTabKey()=="ai/taengine.txt" && editor->aiTabLevel()==ta::ai::Difficulty::Normal,
-                     "the TA ENGINE AI tab was not selected, previewing Normal");click(editor->aiSearchBox);break;
-        case 5:text("armpw");break;
-        case 6:click(cell("armpw",0));break;
-        case 7:check(editor->aiFocus==cart::Editor::AI_CELL,"the weight cell did not take focus");text("0");key(SDLK_RETURN);break;
-        case 8:check(file("ai/taengine.txt").find("\nweight armpw 0\n")!=std::string::npos,"the archer weight 0 was not written to ai/taengine.txt");
-            check(file("ai/taengine.txt").starts_with(cart::kAiProfileMagic) && file("ai/taengine.txt").find("TA ENGINE AI (all six levels) profile for map")!=std::string::npos,
-                  "ai/taengine.txt is not in the canonical form with its header");
-            check(editor->aiFiles.size()==2 && file("ai/n.txt")==unrelated,"a level edit wrote more than ai/taengine.txt");
-            capture("-level.png");click(editor->aiPreviewBox);break;
-        case 9:{
-            check(editor->aiTabLevel()==ta::ai::Difficulty::Hard && editor->aiTabView().preview==ta::ai::Difficulty::Hard,"PREVIEW LEVEL did not step to Hard");
-            // The shown values are the engine's: Hard's own table with the file on top.
-            const auto want=ta::ai::levelProfileFrom(ta::ai::Difficulty::Hard,&editor->aiFiles.at("ai/taengine.txt"));
-            const auto& view=editor->aiTabView();
-            check(view.level.weight==want.weight && view.level.limit==want.limit && view.builtin.weight==ta::ai::builtinProfile(ta::ai::Difficulty::Hard).weight,
-                  "the Hard preview is not levelProfileFrom(Hard, ai/taengine.txt)");
-            check(view.level.weight.at("armpw")==0,"the file's row is not applied on Hard");
-            click(editor->aiTabRects[0]);break;
-        }
-        case 10:check(editor->aiTab==0,"the DEFAULT tab was not selected");click(editor->aiOwnRadio);break;
-        case 11:check(editor->aiStartOpen,"choosing an own profile did not ask where to start");click(editor->aiStartEmpty);break;
-        case 12:check(editor->scenario.aiProfile=="aitest","own profile name was not proposed from the map name");
+            check(editor->aiProfileKey().empty() && editor->aiFileView().readOnly,"the window did not open on the standard profile (ai/n.txt is shown as a profile?)");
+            click(editor->aiOwnRadio);break;
+        case 4:check(editor->aiStartOpen,"choosing an own profile did not ask where to start");click(editor->aiStartEmpty);break;
+        case 5:check(editor->scenario.aiProfile=="aitest" && editor->aiProfileKey()=="ai/aitest.txt","own profile name was not proposed from the map name");
             check(!file("ai/aitest.txt").empty() && file("ai/aitest.txt").find("\nlimit ")==std::string::npos,"Empty did not write ai/aitest.txt");
+            click(editor->aiSearchBox);break;
+        case 6:text("armpw");break;
+        case 7:click(cell("armpw",0));break;
+        case 8:check(editor->aiFocus==cart::Editor::AI_CELL,"the chance cell did not take focus");text("40");key(SDLK_RETURN);break;
+        case 9:{
+            check(file("ai/aitest.txt").find("\nweight armpw "+cart::classicChanceText(40)+"\n")!=std::string::npos,"the Peewee's 40 % chance was not written to ai/aitest.txt");
+            check(file("ai/aitest.txt").starts_with(cart::kAiProfileMagic) && file("ai/aitest.txt").find("DEFAULT AI profile for map")!=std::string::npos,
+                  "ai/aitest.txt is not in the canonical form with its header");
+            check(editor->aiFiles.size()==2 && file("ai/n.txt")==unrelated,"a cell edit wrote more than ai/aitest.txt");
+            // The shown value is the engine's: its own parser over the file.
+            const auto& view=editor->aiFileView();const auto& c=*editor->aiCatalogue;
+            ta::ai::ClassicProfile want(c.size());want.execute(file("ai/aitest.txt"),c);
+            check(view.classic.pref==want.pref && view.classic.limit==want.limit && view.classic.pref[c.byName.at("armpw")]==40,
+                  "the table does not show ClassicProfile::execute's reading of the file");
+            capture("-cell.png");
             click(editor->aiSearchBox);key(SDLK_a,KMOD_CTRL);key(SDLK_BACKSPACE);click(editor->aiPresetRects[0]);break;
-        case 13:check(editor->aiSearch.empty(),"the search field did not clear");check(editor->modal==cart::Editor::M_CONFIRM,"No flyers did not ask first");key(SDLK_RETURN);break;
-        case 14:check(file("ai/aitest.txt").find("\nlimit ")!=std::string::npos,"No flyers set no rows");
+        }
+        case 10:check(editor->aiSearch.empty(),"the search field did not clear");check(editor->modal==cart::Editor::M_CONFIRM,"No flyers did not ask first");key(SDLK_RETURN);break;
+        case 11:check(file("ai/aitest.txt").find("\nlimit ")!=std::string::npos,"No flyers set no rows");
             capture("-default.png");click(editor->aiDoneButton);break;
-        case 15:check(!editor->aiOpen && dirty,"DONE did not close the window, or the edits were lost");key(SDLK_z,KMOD_CTRL);break;
-        case 16:check(file("ai/aitest.txt").find("\nlimit ")==std::string::npos && !file("ai/aitest.txt").empty(),"undo did not take back only the preset");key(SDLK_y,KMOD_CTRL);break;
-        case 17:check(file("ai/aitest.txt").find("\nlimit ")!=std::string::npos && editor->scenario.aiProfile=="aitest","redo did not restore the preset");key(SDLK_s,KMOD_CTRL|KMOD_SHIFT);break;
-        case 18:text("AiSaved");key(SDLK_RETURN);break;
-        case 19:check(!dirty,"Save As left the map dirty");key(SDLK_RETURN);break;
-        case 20:{SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
-        default:if(frame>23) {failure="AI profile workflow did not exit";std::_Exit(3);}
+        case 12:check(!editor->aiOpen && dirty,"DONE did not close the window, or the edits were lost");key(SDLK_z,KMOD_CTRL);break;
+        case 13:check(file("ai/aitest.txt").find("\nlimit ")==std::string::npos && file("ai/aitest.txt").find("\nweight armpw ")!=std::string::npos,"undo did not take back only the preset");key(SDLK_y,KMOD_CTRL);break;
+        case 14:check(file("ai/aitest.txt").find("\nlimit ")!=std::string::npos && editor->scenario.aiProfile=="aitest","redo did not restore the preset");key(SDLK_s,KMOD_CTRL|KMOD_SHIFT);break;
+        case 15:text("AiSaved");key(SDLK_RETURN);break;
+        case 16:check(!dirty,"Save As left the map dirty");key(SDLK_RETURN);break;
+        case 17:{SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
+        default:if(frame>20) {failure="AI profile workflow did not exit";std::_Exit(3);}
         }
     },hooks);
     if(failure.empty()) {
@@ -453,22 +446,23 @@ static int aiProfileWorkflow(const char* data) {
             if(ta::hpi::MountSet::key(entry.path)=="ai/n.txt") {const auto bytes=archive.read(entry);kept.assign(bytes.begin(),bytes.end());}
         }
         check(kept==unrelated,"the saved .kmp does not carry ai/n.txt byte for byte");
-        check(entries.count("ai/taengine.txt") && entries.count("ai/aitest.txt"),"the saved .kmp lacks root ai/taengine.txt or ai/aitest.txt");
+        check(entries.count("ai/aitest.txt"),"the saved .kmp lacks root ai/aitest.txt");
         for(const auto& entry:entries)check(!(entry.starts_with("kmap/") && entry.find("/ai/")!=std::string::npos),"an AI file was written under kmap/");
         check(ota.find("aiprofile=aitest;")!=std::string::npos,"the saved .ota does not say aiprofile=aitest");
     }
     fs::remove_all(root);
-    if(result || !failure.empty() || lastFrame>23) {std::cerr<<failure<<'\n';return 1;}
-    std::cout<<"PASS: AI Profiles window: TA ENGINE AI cell and Hard preview, own DEFAULT profile, preset, undo/redo, Save As with root ai/ files and aiprofile=\n";return 0;
+    if(result || !failure.empty() || lastFrame>20) {std::cerr<<failure<<'\n';return 1;}
+    std::cout<<"PASS: AI Profiles window: own DEFAULT profile, a chance cell, preset, undo/redo, Save As with root ai/ files and aiprofile=\n";return 0;
 }
 // The AI window's game-mod half, against a SCRATCH data root (the install's entries
-// linked in, a fresh real mods/ folder): Save as game mod into an existing pack in
-// case-variant folders (its own spelling reused, the different file replaced after the
-// compare, the old copy backed up in the profile folder, never in the pack), then
-// Open from game mod: an edit that is the pack's and not the map's, SAVE TO PACK
-// creating a file without asking, an emptied draft offered for deletion unticked,
-// and the ticked delete confirmed and backed up. TA_EDITOR_TEST_CAPTURE=<prefix> also
-// writes <prefix>-modsave.png and <prefix>-pack.png.
+// linked in, a fresh real mods/ folder): the map's own profile saved as game mod into an
+// existing pack in case-variant folders (its own spelling reused, the pack's different
+// Default.TXT replaced after the compare, its header naming the pack's file, the old
+// copy backed up in the profile folder, never in the pack), then Open from game mod: an
+// edit that is the pack's and not the map's saved back after the compare, a named
+// profile (NEW NAME...) created by SAVE TO PACK without asking, its emptied draft
+// offered for deletion unticked, and the ticked delete confirmed and backed up.
+// TA_EDITOR_TEST_CAPTURE=<prefix> also writes <prefix>-modsave.png and <prefix>-pack.png.
 static int aiModWorkflow(const char* data) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-aimod-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -479,8 +473,8 @@ static int aiModWorkflow(const char* data) {
     const auto ai=install/"Mods"/"Game"/"Harder"/"AI";fs::create_directories(ai);
     auto put=[](const fs::path& p,const std::string& text) {std::ofstream(p,std::ios::binary)<<text;};
     auto slurp=[](const fs::path& p) {std::ifstream f(p,std::ios::binary);return std::string(std::istreambuf_iterator<char>(f),{});};
-    put(ai/"TaEngine.TXT","weight armpw 7\n");put(ai/"notes.txt","keep\n");
-    put(ai/"n.txt","weight armpw 9\n");   // another DEFAULT profile of the pack: never touched
+    put(ai/"Default.TXT","weight armpw 0.7\n");put(ai/"notes.txt","keep\n");
+    put(ai/"n.txt","weight armpw 9\n");   // another profile of the pack: never touched
     const auto backups=root/"TAengine"/"Cartographer"/"mod-backups"/"Harder";
     auto backedUp=[&](const std::string& name) {   // every backup copy of `name`, oldest first
         std::vector<std::string> out;std::error_code ec;std::vector<fs::path> stamps;
@@ -526,110 +520,119 @@ static int aiModWorkflow(const char* data) {
         using A=cart::ModProfileChange::Action;
         switch(frame) {
         case 0:key(SDLK_a);break;
-        case 1:check(editor->aiOpen,"A did not open the AI Profiles window");click(editor->aiTabRects[1]);break;
-        case 2:click(editor->aiSearchBox);break;
-        case 3:text("armpw");break;
-        case 4:click(cell("armpw",0));break;
-        case 5:text("0");key(SDLK_RETURN);break;
-        case 6:check(mapFile("ai/taengine.txt").find("\nweight armpw 0\n")!=std::string::npos,"the weight was not written to the map's ai/taengine.txt");
+        case 1:check(editor->aiOpen,"A did not open the AI Profiles window");click(editor->aiOwnRadio);break;
+        case 2:check(editor->aiStartOpen,"no Start from");click(editor->aiStartEmpty);break;
+        case 3:own=cart::aiProfileFileKey(editor->scenario.aiProfile);
+            check(own!="ai/default.txt" && !mapFile(own).empty() && editor->aiProfileKey()==own,"no own profile file: "+own);
+            click(editor->aiSearchBox);break;
+        case 4:text("armpw");break;
+        case 5:click(cell("armpw",0));break;
+        case 6:text("0");key(SDLK_RETURN);break;
+        case 7:ownBytes=mapFile(own);
+            check(ownBytes.find("\nweight armpw 0\n")!=std::string::npos && ownBytes.find("(ai/default.txt)")==std::string::npos,"the chance was not written to the map's "+own);
             click(editor->aiModSaveButton);break;
-        case 7:check(editor->aiModSaveOpen,"SAVE AS GAME MOD did not open its dialog");
-            check(editor->aiModRows.size()==1 && editor->aiModRows[0].target=="ai/taengine.txt" && editor->aiModRows[0].tick,"the dialog does not offer ai/taengine.txt, ticked");
-            click(editor->aiModPackBox);break;
-        case 8:key(SDLK_a,KMOD_CTRL);key(SDLK_BACKSPACE);text("harder");break;
-        case 9:{
-            const auto* n=change("ai/taengine.txt");
+        // The map's own profile saved into the pack as ai/default.txt: offered unticked (a
+        // game mod's file applies on every map); its header names that file and the pack.
+        case 8:{
+            check(editor->aiModSaveOpen,"SAVE AS GAME MOD did not open its dialog");
+            const auto& rows=editor->aiModRows;
+            check(rows.size()==1 && rows[0].isDefault && rows[0].source==own && rows[0].target=="ai/default.txt" && !rows[0].tick,
+                  "the dialog does not offer the map's profile as ai/default.txt, unticked");
+            click(rows.empty()?SDL_Rect{}:rows[0].box);break;
+        }
+        case 9:check(editor->aiModRows.size()==1 && editor->aiModRows[0].tick,"the row did not tick");click(editor->aiModPackBox);break;
+        case 10:key(SDLK_a,KMOD_CTRL);key(SDLK_BACKSPACE);text("harder");break;
+        case 11:{
+            const auto* n=change("ai/default.txt");
             check(editor->aiModPlanError.empty(),"plan error: "+editor->aiModPlanError);
             check(editor->aiModPlan.pack=="Harder" && editor->aiModPlan.folder==ai,"the existing Mods/Game/Harder/AI was not reused in its own case");
-            check(n && n->action==A::Replace && n->path==ai/"TaEngine.TXT","the pack's different TaEngine.TXT is not planned as a replace");
-            check(!change("ai/n.txt"),"the pack's ai/n.txt is planned");
+            check(n && n->action==A::Replace && n->path==ai/"Default.TXT","the pack's different Default.TXT is not planned as a replace");
+            check(!change("ai/n.txt") && !change(own),"another file is planned");
             capture("-modsave.png");click(editor->aiModWriteButton);break;
         }
-        case 10:check(editor->modal==cart::Editor::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","a different pack file was replaced without the compare");key(SDLK_RETURN);break;
-        case 11:check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","no after-save notice");
-            check(slurp(ai/"TaEngine.TXT")==mapFile("ai/taengine.txt"),"TaEngine.TXT does not hold the map's ai/taengine.txt");
-            check(listing(ai)==std::set<std::string>{"TaEngine.TXT","n.txt","notes.txt"},"the pack's ai/ gained or lost files");
+        case 12:check(editor->modal==cart::Editor::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","a different pack file was replaced without the compare");key(SDLK_RETURN);break;
+        case 13:{
+            check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","no after-save notice");
+            const auto saved=slurp(ai/"Default.TXT");
+            auto afterHeader=[](const std::string& t) {const auto a=t.find('\n');const auto b=a==std::string::npos?a:t.find('\n',a+1);return b==std::string::npos?std::string():t.substr(b+1);};
+            const auto line2=saved.substr(saved.find('\n')+1,saved.find('\n',saved.find('\n')+1)-saved.find('\n')-1);
+            check(line2=="// "+cart::aiModDefaultHeader("Harder",editor->mapName,own),"the pack's Default.TXT header does not name it: "+line2);
+            check(afterHeader(saved)==afterHeader(ownBytes) && saved.substr(0,saved.find('\n'))==ownBytes.substr(0,ownBytes.find('\n')),"more than the header changed");
+            check(mapFile(own)==ownBytes,"the map's own profile changed");
+            check(listing(ai)==std::set<std::string>{"Default.TXT","n.txt","notes.txt"},"the pack's ai/ gained or lost files");
             check(slurp(ai/"notes.txt")=="keep\n" && slurp(ai/"n.txt")=="weight armpw 9\n","another pack file was touched");
-            check(backedUp("TaEngine.TXT")==std::vector<std::string>{"weight armpw 7\n"},"the replaced file was not backed up in the profile folder");
+            check(backedUp("Default.TXT")==std::vector<std::string>{"weight armpw 0.7\n"},"the replaced file was not backed up in the profile folder");
             check(listing(install/"Mods"/"Game")==std::set<std::string>{"Harder"} && listing(install/"Mods"/"Game"/"Harder")==std::set<std::string>{"AI"},"staging or backups were left beside the pack");
             key(SDLK_RETURN);break;
-        case 12:click(editor->aiModOpenButton);break;
-        case 13:{
+        }
+        case 14:click(editor->aiModOpenButton);break;
+        case 15:{
             check(editor->aiModOpenOpen,"OPEN FROM GAME MOD did not list the packs");
             SDL_Rect row{};for(const auto& [r,pack]:editor->aiModPackRows)if(pack=="Harder")row=r;
             click(row);break;
         }
-        case 14:check(editor->aiMod && editor->aiMod->pack=="Harder" && packFile("ai/taengine.txt")==mapFile("ai/taengine.txt"),"the pack's files were not opened");
+        case 16:check(editor->aiMod && editor->aiMod->pack=="Harder" && packFile("ai/default.txt")==slurp(ai/"Default.TXT"),"the pack's files were not opened");
             check(packFile("ai/n.txt")=="weight armpw 9\n","the pack's ai/n.txt is not kept");
-            check(title.find("[AI]")!=std::string::npos,"the window closed");click(editor->aiTabRects[1]);break;
-        case 15:capture("-pack.png");click(cell("armpw",0));break;
-        case 16:text("5");key(SDLK_RETURN);break;
-        case 17:check(packFile("ai/taengine.txt").find("\nweight armpw 5\n")!=std::string::npos,"the edit did not go to the pack's set");
-            check(mapFile("ai/taengine.txt").find("\nweight armpw 0\n")!=std::string::npos,"a pack edit leaked into the map");
+            check(title.find("[AI]")!=std::string::npos && editor->aiProfileKey()=="ai/default.txt","the window closed, or does not show the pack's ai/default.txt");
+            capture("-pack.png");click(cell("armpw",0));break;
+        case 17:text("5");key(SDLK_RETURN);break;
+        case 18:check(packFile("ai/default.txt").find("\nweight armpw "+cart::classicChanceText(5)+"\n")!=std::string::npos,"the edit did not go to the pack's set");
+            check(mapFile(own)==ownBytes,"a pack edit leaked into the map");
             check(editor->aiModDirty(),"the pack set is not marked unsaved");
             click(editor->aiModSaveButton);break;
-        case 18:{
-            bool eTicked=false,nTicked=false;
-            for(const auto& row:editor->aiModRows) {if(row.target=="ai/taengine.txt")eTicked=row.tick;if(row.target=="ai/n.txt")nTicked=row.tick;}
-            check(editor->aiModSaveOpen && eTicked && !nTicked,"SAVE TO PACK should tick only the changed file");
+        case 19:{
+            bool dTicked=false,nTicked=false;
+            for(const auto& row:editor->aiModRows) {if(row.target=="ai/default.txt")dTicked=row.tick;if(row.target=="ai/n.txt")nTicked=row.tick;}
+            check(editor->aiModSaveOpen && dTicked && !nTicked,"SAVE TO PACK should tick only the changed file");
             check(editor->aiModPackBox.w==0,"the pack name is editable when saving back to the pack");
             click(editor->aiModWriteButton);break;
         }
-        case 19:check(editor->modal==cart::Editor::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","replacing the pack's file did not show the compare");
+        case 20:check(editor->modal==cart::Editor::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","replacing the pack's file did not show the compare");
             key(SDLK_RETURN);break;
-        case 20:check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","saving back to the pack failed");
-            check(slurp(ai/"TaEngine.TXT")==packFile("ai/taengine.txt") && !editor->aiModDirty(),"TaEngine.TXT was not replaced, or the set stays unsaved");
+        case 21:check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","saving back to the pack failed");
+            check(slurp(ai/"Default.TXT")==packFile("ai/default.txt") && !editor->aiModDirty(),"Default.TXT was not replaced, or the set stays unsaved");
+            check(backedUp("Default.TXT").size()==2,"the second replaced copy was not backed up");
             key(SDLK_RETURN);break;
-        case 21:press(cell("armpw",0),SDL_BUTTON_RIGHT);break;   // the file's only row: the draft is now empty
-        case 22:check(packFile("ai/taengine.txt").empty() && editor->aiModDirty(),"clearing the row did not empty ai/taengine.txt");click(editor->aiModSaveButton);break;
-        case 23:check(editor->aiModSaveOpen && editor->aiModDeleteBoxes.size()==1 && editor->aiModDeleteTicked.empty(),"the emptied draft is not offered for deletion, unticked");
-            click(editor->aiModDeleteBoxes.empty()?SDL_Rect{}:editor->aiModDeleteBoxes[0].first);break;
-        case 24:check(editor->aiModDeleteTicked.count("ai/taengine.txt")==1,"the delete box did not tick");click(editor->aiModWriteButton);break;
-        case 25:check(editor->modal==cart::Editor::M_CONFIRM,"deleting a pack file did not ask");key(SDLK_RETURN);break;
-        case 26:check(editor->modal==cart::Editor::M_MESSAGE && !fs::exists(ai/"TaEngine.TXT") && slurp(ai/"n.txt")=="weight armpw 9\n","TaEngine.TXT was not deleted, or n.txt was touched");
-            check(backedUp("TaEngine.TXT").size()==3 && backedUp("TaEngine.TXT")[2].find("weight armpw 5")!=std::string::npos,"the deleted file was not backed up");
-            check(!editor->aiModDirty(),"the set stays unsaved after the delete");
-            key(SDLK_RETURN);break;
-        case 27:click(editor->aiModOpenButton);break;   // CLOSE PACK: nothing unsaved, so no question
-        case 28:check(!editor->aiMod && editor->modal==cart::Editor::M_NONE,"CLOSE PACK did not return to the map's profiles");
-            check(mapFile("ai/taengine.txt").find("\nweight armpw 0\n")!=std::string::npos && editor->aiFiles.size()==1,"the map's files changed");
-            click(editor->aiTabRects[0]);break;
-        case 29:click(editor->aiOwnRadio);break;
-        // The map's own DEFAULT profile saved into the pack as ai/default.txt: its header
-        // names that file and the pack; the map's file is left as it was.
-        case 30:check(editor->aiStartOpen,"no Start from");click(editor->aiStartEmpty);break;
-        case 31:own=cart::aiProfileFileKey(editor->scenario.aiProfile);ownBytes=mapFile(own);
-            check(own!="ai/default.txt" && ownBytes.find("(ai/default.txt)")==std::string::npos,"no own profile file: "+own);
+        // A named profile of the pack: one row typed, so SAVE TO PACK creates the file.
+        case 22:click(editor->aiModNewNameButton);break;
+        case 23:check(editor->aiFocus==cart::Editor::AI_NAME,"NEW NAME did not open its field");text("islands");key(SDLK_RETURN);break;
+        case 24:check(editor->aiProfileKey()=="ai/islands.txt" && packFile("ai/islands.txt").empty(),"NEW NAME did not switch the window to ai/islands.txt");
+            click(cell("armpw",1));break;
+        case 25:text("3");key(SDLK_RETURN);break;
+        case 26:check(packFile("ai/islands.txt").find("\nlimit armpw 3\n")!=std::string::npos && editor->aiModDirty(),"the limit did not reach the pack's ai/islands.txt");
             click(editor->aiModSaveButton);break;
-        case 32:{
-            const cart::Editor::AiModRow* def=nullptr;for(const auto& row:editor->aiModRows)if(row.isDefault)def=&row;
-            check(editor->aiModSaveOpen && def && def->source==own && def->target=="ai/default.txt" && !def->tick,"the DEFAULT row is not offered as ai/default.txt, unticked");
-            click(def?def->box:SDL_Rect{});break;
-        }
-        case 33:{
-            const auto* d=change("ai/default.txt");
-            check(editor->aiModPlan.pack=="Harder" && d && d->action==A::Create,"ai/default.txt is not planned as a new file in Harder");
+        case 27:{
+            const auto* n=change("ai/islands.txt");
+            bool iTicked=false,others=false;
+            for(const auto& row:editor->aiModRows) {if(row.target=="ai/islands.txt")iTicked=row.tick;else others|=row.tick;}
+            check(editor->aiModSaveOpen && iTicked && !others && n && n->action==A::Create,"the new file is not the only one ticked, planned as new");
             click(editor->aiModWriteButton);break;
         }
-        case 34:{
-            check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","saving ai/default.txt failed");
-            const auto saved=slurp(ai/"default.txt");
-            auto afterHeader=[](const std::string& t) {const auto a=t.find('\n');const auto b=a==std::string::npos?a:t.find('\n',a+1);return b==std::string::npos?std::string():t.substr(b+1);};
-            const auto line2=saved.substr(saved.find('\n')+1,saved.find('\n',saved.find('\n')+1)-saved.find('\n')-1);
-            check(line2=="// "+cart::aiModDefaultHeader("Harder",editor->mapName,own),"the pack's default.txt header does not name it: "+line2);
-            check(afterHeader(saved)==afterHeader(ownBytes) && saved.substr(0,saved.find('\n'))==ownBytes.substr(0,ownBytes.find('\n')),"more than the header changed");
-            check(mapFile(own)==ownBytes,"the map's own profile changed");
+        case 28:check(editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="SAVED","creating a pack file asked, or failed");
+            check(slurp(ai/"islands.txt")==packFile("ai/islands.txt") && !editor->aiModDirty(),"islands.txt was not written, or the set stays unsaved");
             key(SDLK_RETURN);break;
-        }
-        case 35:click(editor->aiDoneButton);break;
-        case 36:{SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
-        case 37:if(editor->modal==cart::Editor::M_QUITSAVE)click(editor->mQuit);break;
-        default:if(frame>41) {failure+=" (AI game-mod workflow did not exit)";std::_Exit(3);}
+        case 29:press(cell("armpw",1),SDL_BUTTON_RIGHT);break;   // the file's only row: the draft is now empty
+        case 30:check(packFile("ai/islands.txt").empty() && editor->aiModDirty(),"clearing the row did not empty ai/islands.txt");click(editor->aiModSaveButton);break;
+        case 31:check(editor->aiModSaveOpen && editor->aiModDeleteBoxes.size()==1 && editor->aiModDeleteTicked.empty(),"the emptied draft is not offered for deletion, unticked");
+            click(editor->aiModDeleteBoxes.empty()?SDL_Rect{}:editor->aiModDeleteBoxes[0].first);break;
+        case 32:check(editor->aiModDeleteTicked.count("ai/islands.txt")==1,"the delete box did not tick");click(editor->aiModWriteButton);break;
+        case 33:check(editor->modal==cart::Editor::M_CONFIRM,"deleting a pack file did not ask");key(SDLK_RETURN);break;
+        case 34:check(editor->modal==cart::Editor::M_MESSAGE && !fs::exists(ai/"islands.txt") && slurp(ai/"n.txt")=="weight armpw 9\n","islands.txt was not deleted, or n.txt was touched");
+            check(backedUp("islands.txt").size()==1 && backedUp("islands.txt")[0].find("limit armpw 3")!=std::string::npos,"the deleted file was not backed up");
+            check(!editor->aiModDirty(),"the set stays unsaved after the delete");
+            key(SDLK_RETURN);break;
+        case 35:click(editor->aiModOpenButton);break;   // CLOSE PACK: nothing unsaved, so no question
+        case 36:check(!editor->aiMod && editor->modal==cart::Editor::M_NONE,"CLOSE PACK did not return to the map's profile");
+            check(mapFile(own)==ownBytes && editor->aiFiles.size()==1 && editor->aiProfileKey()==own,"the map's files changed");
+            click(editor->aiDoneButton);break;
+        case 37:{SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
+        case 38:if(editor->modal==cart::Editor::M_QUITSAVE)click(editor->mQuit);break;
+        default:if(frame>42) {failure+=" (AI game-mod workflow did not exit)";std::_Exit(3);}
         }
     },hooks);
     fs::remove_all(root);
-    if(result || !failure.empty() || lastFrame>41) {std::cerr<<failure<<'\n';return 1;}
-    std::cout<<"PASS: AI Profiles game mod: save into an existing case-variant pack (compare, backup outside the pack), open from the pack, save back, emptied draft deleted, DEFAULT as default.txt names its file\n";return 0;
+    if(result || !failure.empty() || lastFrame>42) {std::cerr<<failure<<'\n';return 1;}
+    std::cout<<"PASS: AI Profiles game mod: the map's profile saved as default.txt into an existing case-variant pack (header names its file, compare, backup outside the pack), open from the pack, save back, a named profile created, its emptied draft deleted\n";return 0;
 }
 // TEST IN GAME's stand-in for the game: `cartographer_ui_test --data <root> --play-map
 // <snapshot> --game-mod <pack>` (the workflow below names this executable as the client)
@@ -654,15 +657,15 @@ static int recordTestClient(int argc,char** argv) {
 // keeps the map; OK leaves no document in its place), then asks for the pack name (an existing
 // pack's is refused). The window opens with the pack as the only document: the map is not
 // drawn and map menus are off.
-// One TA ENGINE AI cell, the DEFAULT AI's ai/default.txt (Start from Empty, one chance)
-// and a named profile ai/islands.txt (NEW NAME...) are edited; SAVE TO PACK creates
-// mods/game/Harder AI/ai/ with exactly those three files. CLOSE returns to the empty editor;
+// The DEFAULT AI's ai/default.txt (Start from Empty, one chance) and a named profile
+// ai/islands.txt (NEW NAME...) are edited; SAVE TO PACK creates mods/game/Harder AI/ai/
+// with exactly those two files. CLOSE returns to the empty editor;
 // Ctrl+Shift+O lists the packs and reopens it with the same values. TEST IN GAME on
 // Ashap Plateau starts the client (this executable, see recordTestClient) with
 // --play-map <test copy> --game-mod "Harder AI"; with an unsaved edit it asks, saves (the
 // replace compare and backup) and then shows the map picker. Quitting with an unsaved
 // edit asks first and leaves the pack as saved. TA_EDITOR_TEST_CAPTURE=<prefix> also
-// writes <prefix>-aimod.png (the TA ENGINE AI tab) and <prefix>-aimod-default.png.
+// writes <prefix>-aimod.png.
 static int aiModNoMapWorkflow(const char* data,const char* self) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-aimodnomap-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -671,7 +674,7 @@ static int aiModNoMapWorkflow(const char* data,const char* self) {
     for(const auto& entry:fs::directory_iterator(data))
         if(ta::hpi::MountSet::key(entry.path().filename().string())!="mods")linkOrCopy(fs::absolute(entry.path()),install/entry.path().filename());
     fs::create_directories(install/"mods"/"game"/"Other"/"ai");   // another pack: listed, never touched
-    std::ofstream(install/"mods"/"game"/"Other"/"ai"/"taengine.txt",std::ios::binary)<<"weight armpw 2\n";
+    std::ofstream(install/"mods"/"game"/"Other"/"ai"/"default.txt",std::ios::binary)<<"weight armpw 0.2\n";
     const auto record=root/"client-args.txt";
     SDL_setenv("TA_AIMOD_TEST_RECORD",record.string().c_str(),1);
     const auto pack=install/"mods"/"game"/"Harder AI"/"ai";
@@ -688,11 +691,8 @@ static int aiModNoMapWorkflow(const char* data,const char* self) {
         const auto it=editor->aiMod->files.find(key);return it==editor->aiMod->files.end()?std::string():std::string(it->second.begin(),it->second.end());
     };
     auto chance=[&](const std::string& key) {
-        const auto& view=editor->aiTabView();const auto it=editor->aiCatalogue->byName.find(key);
+        const auto& view=editor->aiFileView();const auto it=editor->aiCatalogue->byName.find(key);
         return it==editor->aiCatalogue->byName.end()?-1:view.classic.pref[it->second];
-    };
-    auto weight=[&](const std::string& key) {
-        const auto& view=editor->aiTabView();const auto it=view.level.weight.find(key);return it==view.level.weight.end()?-1:it->second;
     };
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
         lastFrame=frame;const std::string title=SDL_GetWindowTitle(window);
@@ -735,69 +735,62 @@ static int aiModNoMapWorkflow(const char* data,const char* self) {
         case 4:
             check(editor->modal==M::M_NONE && editor->aiModOnly && editor->aiOpen && editor->aiMod && editor->aiMod->pack=="Harder AI" && editor->aiMod->files.empty(),
                   "the window did not open on the new pack alone");
-            check(title=="Cartographer -- AI mod Harder AI" && editor->aiTab==1,"the title or the first tab is not the AI mod's");
+            check(title=="Cartographer -- AI mod Harder AI","the title is not the AI mod's");
             check(!editor->menuRowEnabled(3,0) && !editor->menuRowEnabled(0,2) && !editor->menuRowEnabled(0,5) && editor->menuRowEnabled(0,6) && editor->menuRowEnabled(0,8),
                   "map menus are not disabled (or the AI mod commands are)");
             check(!fs::exists(install/"mods"/"game"/"Harder AI"),"the pack was written before SAVE");
             check(editor->scenario.starts.empty() && !editor->dirty && editor->noDocument,"the discarded map was kept, or something is left to save");
-            find("armpw");break;
-        case 5:click(cell("armpw",0));break;
-        case 6:text("0");key(SDLK_RETURN);break;
-        case 7:
-            check(packFile("ai/taengine.txt").find("\nweight armpw 0\n")!=std::string::npos && weight("armpw")==0,"the weight did not reach the pack's ai/taengine.txt");
+            check(editor->aiProfileKey()=="ai/default.txt" && editor->aiOwnRadio.w==0 && editor->aiStandardRadio.w==0,"the window shows the map's profile choice");
+            for(const auto& row:editor->aiRoster)if(row.type && row.reachable && !row.locked && !row.variant && row.key!="armpw") {unit=row.key;break;}
+            check(!unit.empty(),"no unit to set");
+            click(editor->aiStartButton);break;
+        case 5:check(editor->aiStartOpen,"no Start from");click(editor->aiStartEmpty);break;
+        case 6:check(!packFile("ai/default.txt").empty(),"Start from Empty wrote no ai/default.txt");find(unit);break;
+        case 7:click(cell(unit,0));break;
+        case 8:text("40");key(SDLK_RETURN);break;
+        case 9:check(chance(unit)==40 && packFile("ai/default.txt").find("\nweight "+unit+" "+cart::classicChanceText(40)+"\n")!=std::string::npos,
+                     "the chance did not reach the pack's ai/default.txt");
             check(editor->aiFiles.empty() && !editor->dirty,"the edit touched the map");
             check(editor->aiModDirty() && title.ends_with(" *"),"the pack is not marked unsaved");
-            capture("-aimod.png");click(editor->aiTabRects[0]);break;
-        case 8:check(editor->aiTabKey()=="ai/default.txt" && editor->aiOwnRadio.w==0 && editor->aiStandardRadio.w==0,"the DEFAULT tab shows the map's profile choice");
-            for(const auto& row:editor->aiDefaultRoster)if(row.type && row.reachable && !row.lockedForDefault && !row.variant && row.key!="armpw") {unit=row.key;break;}
-            check(!unit.empty(),"no DEFAULT unit to set");
-            click(editor->aiStartButton);break;
-        case 9:check(editor->aiStartOpen,"no Start from");click(editor->aiStartEmpty);break;
-        case 10:check(!packFile("ai/default.txt").empty(),"Start from Empty wrote no ai/default.txt");find(unit);break;
-        case 11:click(cell(unit,0));break;
-        case 12:text("40");key(SDLK_RETURN);break;
-        case 13:check(chance(unit)==40,"the DEFAULT chance was not set to 40 %");capture("-aimod-default.png");click(editor->aiModNewNameButton);break;
-        case 14:check(editor->aiFocus==cart::Editor::AI_NAME,"NEW NAME did not open its field");text("islands");key(SDLK_RETURN);break;
-        case 15:check(editor->aiTabKey()=="ai/islands.txt","NEW NAME did not switch the DEFAULT tab to ai/islands.txt");click(editor->aiStartButton);break;
-        case 16:click(editor->aiStartEmpty);break;
-        case 17:check(!packFile("ai/islands.txt").empty() && packFile("ai/islands.txt")!=packFile("ai/default.txt"),"ai/islands.txt was not started");
+            capture("-aimod.png");click(editor->aiModNewNameButton);break;
+        case 10:check(editor->aiFocus==cart::Editor::AI_NAME,"NEW NAME did not open its field");text("islands");key(SDLK_RETURN);break;
+        case 11:check(editor->aiProfileKey()=="ai/islands.txt","NEW NAME did not switch the window to ai/islands.txt");click(editor->aiStartButton);break;
+        case 12:click(editor->aiStartEmpty);break;
+        case 13:check(!packFile("ai/islands.txt").empty() && packFile("ai/islands.txt")!=packFile("ai/default.txt"),"ai/islands.txt was not started");
             click(editor->aiModSaveButton);break;
-        case 18:{
-            check(editor->aiModSaveOpen && editor->aiModRows.size()==3,"SAVE TO PACK does not offer the three files");
+        case 14:{
+            check(editor->aiModSaveOpen && editor->aiModRows.size()==2,"SAVE TO PACK does not offer the two files");
             for(const auto& row:editor->aiModRows)check(row.tick,"a new file is not ticked: "+row.target);
             check(editor->aiModPlanError.empty() && editor->aiModPlan.create.size()>=2,"the new pack's folders are not planned: "+editor->aiModPlanError);
             click(editor->aiModWriteButton);break;
         }
-        case 19:
+        case 15:
             check(editor->modal==M::M_MESSAGE && editor->mTitle=="SAVED","the new pack was not saved");
-            check(listing(pack)==std::set<std::string>{"default.txt","islands.txt","taengine.txt"},"the pack's ai/ does not hold exactly the three files");
-            check(slurp(pack/"taengine.txt")==packFile("ai/taengine.txt") && slurp(pack/"default.txt")==packFile("ai/default.txt") &&
-                  slurp(pack/"islands.txt")==packFile("ai/islands.txt"),"the files on disk differ from the window's");
-            check(!editor->aiModDirty() && slurp(install/"mods"/"game"/"Other"/"ai"/"taengine.txt")=="weight armpw 2\n","unsaved after the save, or another pack touched");
-            saved=packFile("ai/taengine.txt");
+            check(listing(pack)==std::set<std::string>{"default.txt","islands.txt"},"the pack's ai/ does not hold exactly the two files");
+            check(slurp(pack/"default.txt")==packFile("ai/default.txt") && slurp(pack/"islands.txt")==packFile("ai/islands.txt"),"the files on disk differ from the window's");
+            check(!editor->aiModDirty() && slurp(install/"mods"/"game"/"Other"/"ai"/"default.txt")=="weight armpw 0.2\n","unsaved after the save, or another pack touched");
+            saved=packFile("ai/default.txt");
             key(SDLK_RETURN);break;
-        case 20:click(editor->aiDoneButton);break;
-        case 21:check(!editor->aiModOnly && !editor->aiOpen && !editor->aiMod && editor->modal==M::M_NONE && editor->noDocument && !editor->dirty && title=="Cartographer",
+        case 16:click(editor->aiDoneButton);break;
+        case 17:check(!editor->aiModOnly && !editor->aiOpen && !editor->aiMod && editor->modal==M::M_NONE && editor->noDocument && !editor->dirty && title=="Cartographer",
                       "CLOSE did not end the AI mod (back to the empty editor)");
             key(SDLK_o,KMOD_CTRL|KMOD_SHIFT);break;
-        case 22:break;
-        case 23:{
+        case 18:break;
+        case 19:{
             check(editor->aiModOpenOpen && editor->aiModPickWorkspace && editor->modal==M::M_NONE,"Ctrl+Shift+O did not list the packs");
             SDL_Rect row{};for(const auto& [r,name]:editor->aiModPackRows)if(name=="Harder AI")row=r;
             click(row);break;
         }
-        case 24:check(editor->aiModOnly && editor->aiMod && editor->aiMod->pack=="Harder AI" && editor->aiMod->files.size()==3 && !editor->aiModDirty(),"Open AI mod did not open the saved pack");
-            check(editor->aiTab==1 && weight("armpw")==0 && packFile("ai/taengine.txt")==saved,"the reopened TA ENGINE AI value differs");
-            click(editor->aiTabRects[0]);break;
-        case 25:check(editor->aiTabKey()=="ai/default.txt" && chance(unit)==40,"the reopened DEFAULT chance differs");
+        case 20:check(editor->aiModOnly && editor->aiMod && editor->aiMod->pack=="Harder AI" && editor->aiMod->files.size()==2 && !editor->aiModDirty(),"Open AI mod did not open the saved pack");
+            check(editor->aiProfileKey()=="ai/default.txt" && chance(unit)==40 && packFile("ai/default.txt")==saved,"the reopened chance differs");
             click(editor->aiModDefaultButton);break;
-        case 26:check(editor->aiTabKey()=="ai/islands.txt","the file button does not step to the named profile");
+        case 21:check(editor->aiProfileKey()=="ai/islands.txt","the file button does not step to the named profile");
             click(editor->aiTestButton);break;
-        case 27:check(editor->modal==M::M_OPENPATH && editor->openForTest && !editor->openCatalog.empty(),"TEST IN GAME did not open the map picker");
+        case 22:check(editor->modal==M::M_OPENPATH && editor->openForTest && !editor->openCatalog.empty(),"TEST IN GAME did not open the map picker");
             text("Ashap Plateau");key(SDLK_RETURN);break;
-        case 28:check(editor->modal==M::M_MESSAGE && editor->mTitle=="TEST IN GAME","the test did not start: "+editor->mTitle+" "+(editor->mMsg.empty()?"":editor->mMsg[0]));
+        case 23:check(editor->modal==M::M_MESSAGE && editor->mTitle=="TEST IN GAME","the test did not start: "+editor->mTitle+" "+(editor->mMsg.empty()?"":editor->mMsg[0]));
             key(SDLK_RETURN);break;
-        case 29:
+        case 24:
             if(!fs::exists(record) || editor->playtest.running()) {if(++waited>300)check(false,"the client never ran");return;}
             {
                 const auto got=slurp(record);
@@ -806,33 +799,33 @@ static int aiModNoMapWorkflow(const char* data,const char* self) {
                 fs::remove(record);
             }
             // An unsaved edit: TEST IN GAME asks, saves (replacing, so the compare), then picks.
-            click(editor->aiTabRects[1]);break;
-        case 30:find("armpw");break;
-        case 31:click(cell("armpw",0));break;
-        case 32:text("3");key(SDLK_RETURN);break;
-        case 33:check(editor->aiModDirty(),"the edit is not unsaved");click(editor->aiTestButton);break;
-        case 34:check(editor->modal==M::M_CONFIRM && editor->mTitle=="TEST IN GAME","an unsaved pack was tested without asking");key(SDLK_RETURN);break;
-        case 35:check(editor->aiModSaveOpen,"the save dialog did not open");click(editor->aiModWriteButton);break;
-        case 36:check(editor->modal==M::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","replacing the pack's file did not show the compare");key(SDLK_RETURN);break;
-        case 37:check(editor->modal==M::M_OPENPATH && editor->openForTest && !editor->aiModDirty() && slurp(pack/"taengine.txt").find("\nweight armpw 3\n")!=std::string::npos,
+            find(unit);break;
+        case 25:click(cell(unit,0));break;
+        case 26:text("30");key(SDLK_RETURN);break;
+        case 27:check(editor->aiModDirty() && editor->aiProfileKey()=="ai/islands.txt","the edit is not unsaved");click(editor->aiTestButton);break;
+        case 28:check(editor->modal==M::M_CONFIRM && editor->mTitle=="TEST IN GAME","an unsaved pack was tested without asking");key(SDLK_RETURN);break;
+        case 29:check(editor->aiModSaveOpen,"the save dialog did not open");click(editor->aiModWriteButton);break;
+        case 30:check(editor->modal==M::M_CONFIRM && editor->mTitle=="REPLACE PACK FILES","replacing the pack's file did not show the compare");key(SDLK_RETURN);break;
+        case 31:check(editor->modal==M::M_OPENPATH && editor->openForTest && !editor->aiModDirty() &&
+                      slurp(pack/"islands.txt").find("\nweight "+unit+" "+cart::classicChanceText(30)+"\n")!=std::string::npos,
                       "after the save the map picker did not follow, or the pack was not saved");
             key(SDLK_ESCAPE);break;
         // Quitting with an unsaved edit asks first; the pack stays as saved.
-        case 38:saved=slurp(pack/"taengine.txt");click(cell("armpw",0));break;
-        case 39:text("8");key(SDLK_RETURN);break;
-        case 40:{check(editor->aiModDirty(),"the last edit is not unsaved");SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
-        case 41:check(editor->modal==M::M_CONFIRM && editor->mTitle=="CLOSE PACK" && editor->running,"quitting did not ask about the pack");key(SDLK_RETURN);break;
+        case 32:saved=slurp(pack/"islands.txt");click(cell(unit,0));break;
+        case 33:text("80");key(SDLK_RETURN);break;
+        case 34:{check(editor->aiModDirty(),"the last edit is not unsaved");SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);break;}
+        case 35:check(editor->modal==M::M_CONFIRM && editor->mTitle=="CLOSE PACK" && editor->running,"quitting did not ask about the pack");key(SDLK_RETURN);break;
         default:if(++waited>60)check(false,"the editor did not quit");break;
         }
         ++stage;
     },hooks);
-    const bool unchanged=slurp(pack/"taengine.txt")==saved;
+    const bool unchanged=slurp(pack/"islands.txt")==saved;
     fs::remove_all(root);
     if(result || !failure.empty() || !unchanged) {std::cerr<<failure<<(unchanged?"":" (the quit wrote the unsaved edit)")<<'\n';return 1;}
-    std::cout<<"PASS: AI mod without a map: New AI mod (no map shown, map menus off), TA ENGINE + DEFAULT + named profile saved into a new pack, reopened by Open AI mod, TEST IN GAME --game-mod (asks and saves first), quit asks\n";return 0;
+    std::cout<<"PASS: AI mod without a map: New AI mod (no map shown, map menus off), DEFAULT + named profile saved into a new pack, reopened by Open AI mod, TEST IN GAME --game-mod (asks and saves first), quit asks\n";return 0;
 }
 // OPEN FROM GAME MOD with more packs than its 14 rows, against a SCRATCH data root
-// with 22 synthetic game packs (an ai/taengine.txt each): the wheel, a track click, a thumb
+// with 22 synthetic game packs (an ai/default.txt each): the wheel, a track click, a thumb
 // drag and End all reach the last pack, the selection stays in view, Enter opens it.
 // TA_EDITOR_TEST_CAPTURE=<prefix> also writes <prefix>-packs.png (scrolled to the end).
 static int aiPackListWorkflow(const char* data) {
@@ -846,7 +839,7 @@ static int aiPackListWorkflow(const char* data) {
     for(int i=0;i<kPacks;++i) {
         char name[16];std::snprintf(name,sizeof name,"Pack%02d",i);
         const auto ai=install/"mods"/"game"/name/"ai";fs::create_directories(ai);
-        std::ofstream(ai/"taengine.txt",std::ios::binary)<<"weight armpw "<<i<<"\n";
+        std::ofstream(ai/"default.txt",std::ios::binary)<<"limit armpw "<<i<<"\n";
     }
     std::vector<std::string> args={"cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
@@ -922,8 +915,8 @@ static int aiPackListWorkflow(const char* data) {
 // rules (a word from this install's catalogue picked, a unit set individually shown
 // as skipped, the value edited; a second rule moved down and back up, one undo step
 // each, to the same bytes), Ctrl+Z / Ctrl+Y inside the window down to where it
-// opened, and a limit typed on the TA ENGINE AI tab while it previews Hard. TA_EDITOR_TEST_CAPTURE=
-// <prefix> also writes <prefix>-groups.png and <prefix>-hard.png.
+// opened, and a limit typed in the table explained by its line. TA_EDITOR_TEST_CAPTURE=
+// <prefix> also writes <prefix>-groups.png and <prefix>-limit.png.
 static int aiExtrasWorkflow(const char* data) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-aiextras-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -945,7 +938,7 @@ static int aiExtrasWorkflow(const char* data) {
         for(const auto& row:roster)if(row.key==key)return &row;
         return nullptr;
     };
-    std::string word,unit,unitId,own;   // the group word, a unit it covers (DEFAULT key, UnitType id)
+    std::string word,unit,own;   // the group word, a unit it covers
     std::string word2,ordered;std::vector<uint16_t> covered;   // the move down / up check
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window*,SDL_Renderer* renderer,int frame) {
         lastFrame=frame;
@@ -964,22 +957,22 @@ static int aiExtrasWorkflow(const char* data) {
             for(const auto& c:editor->aiCells)if(c.key==key && c.column==column)return c.rect;
             return SDL_Rect{};
         };
-        auto groups=[&]() {return editor->aiTabView().draft.groups;};
+        auto groups=[&]() {return editor->aiFileView().draft.groups;};
         switch(frame) {
         case 0:   // a map edit from before the window: Ctrl+Z inside it must not reach this
             editor->useOnly.insert("armpw");editor->dirty=editor->historyPending=true;key(SDLK_a);break;
         case 1:check(editor->aiOpen && editor->aiRosterPack.empty(),"the window did not open on the base install's units");
-            check(!listed(editor->aiLevelRoster,"zzpack"),"a pack unit is listed without the pack");
+            check(!listed(editor->aiRoster,"zzpack"),"a pack unit is listed without the pack");
             check(editor->aiPacks==std::vector<std::string>{"Extra"},"the scratch pack is not found");
             click(editor->aiPackButton);break;
         case 2:{
-            const auto* level=listed(editor->aiLevelRoster,"zzpack");const auto* def=listed(editor->aiDefaultRoster,"zzpack");
-            check(editor->aiRosterPack=="Extra" && level && level->fromPack && def && def->fromPack,"PREVIEW WITH GAME MOD does not list the pack's unit");
-            check(!listed(editor->aiLevelRoster,"armpw") || !listed(editor->aiLevelRoster,"armpw")->fromPack,"a base unit is marked as the pack's");
+            const auto* added=listed(editor->aiRoster,"zzpack");
+            check(editor->aiRosterPack=="Extra" && added && added->fromPack,"PREVIEW WITH GAME MOD does not list the pack's unit");
+            check(listed(editor->aiRoster,"armpw") && !listed(editor->aiRoster,"armpw")->fromPack,"a base unit is missing, or marked as the pack's");
             click(editor->aiPackButton);break;
         }
-        case 3:check(editor->aiRosterPack.empty() && !listed(editor->aiLevelRoster,"zzpack"),"the base roster did not come back");
-            click(editor->aiTabRects[0]);click(editor->aiOwnRadio);break;
+        case 3:check(editor->aiRosterPack.empty() && !listed(editor->aiRoster,"zzpack"),"the base roster did not come back");
+            click(editor->aiOwnRadio);break;
         case 4:check(editor->aiStartOpen,"no Start from");click(editor->aiStartEmpty);break;
         case 5:own=cart::aiProfileFileKey(editor->scenario.aiProfile);
             check(!file(own).empty(),"no own profile file");click(editor->aiGroupsButton);break;
@@ -990,11 +983,10 @@ static int aiExtrasWorkflow(const char* data) {
             for(const auto& w:cart::aiGroupWords(c)) {
                 if(w=="all")continue;
                 std::vector<std::string> reach;
-                for(const auto i:c.categories.at(w))if(const auto* row=listed(editor->aiDefaultRoster,c.names[i]);row && row->reachable && !row->lockedForDefault && row->type)reach.push_back(row->key);
+                for(const auto i:c.categories.at(w))if(const auto* row=listed(editor->aiRoster,c.names[i]);row && row->reachable && !row->locked && row->type)reach.push_back(row->key);
                 if(reach.size()>=2) {word=w;unit=reach[0];break;}
             }
             check(!word.empty(),"no category word covers two buildable units");
-            if(!word.empty())unitId=listed(editor->aiDefaultRoster,unit)->type->id;
             click(editor->aiAddGroupButton);break;
         }
         case 7:check(editor->aiWordPick==-1,"ADD GROUP RULE did not open the word picker");capture("-words.png");
@@ -1014,7 +1006,7 @@ static int aiExtrasWorkflow(const char* data) {
         case 14:check(file(own).find("\nweight "+unit+" "+cart::classicChanceText(80)+"\n")!=std::string::npos,"the unit row was not written");
             click(editor->aiGroupsButton);break;
         case 15:{
-            const auto& view=editor->aiTabView();const auto& c=*editor->aiCatalogue;
+            const auto& view=editor->aiFileView();const auto& c=*editor->aiCatalogue;
             const auto units=cart::aiGroupRuleUnits(view.draft,0,c);
             int skipped=0,halved=0;
             for(const auto& u:units) {
@@ -1053,13 +1045,13 @@ static int aiExtrasWorkflow(const char* data) {
             check(editor->aiGroupRows.size()==2 && editor->aiGroupRows[0].up.w==0 && editor->aiGroupRows[0].down.w>0 &&
                   editor->aiGroupRows[1].up.w>0 && editor->aiGroupRows[1].down.w==0,"move up / move down are not offered exactly where a rule can move");
             ordered=file(own);covered.clear();
-            for(const auto& u:cart::aiGroupRuleUnits(editor->aiTabView().draft,0,*editor->aiCatalogue))covered.push_back(u.index);
+            for(const auto& u:cart::aiGroupRuleUnits(editor->aiFileView().draft,0,*editor->aiCatalogue))covered.push_back(u.index);
             click(editor->aiGroupRows.empty()?SDL_Rect{}:editor->aiGroupRows[0].down);break;
         case 25:{
             check(groups().size()==2 && groups()[0].word==word2 && groups()[1].word==word && file(own)!=ordered,"MOVE DOWN did not swap the rules in the file");
             check(editor->aiGroupSelected==1 && editor->aiGroupUnitScroll==0,"the moved rule is not still selected");
             std::vector<uint16_t> now;
-            for(const auto& u:cart::aiGroupRuleUnits(editor->aiTabView().draft,size_t(std::max(0,editor->aiGroupSelected)),*editor->aiCatalogue))now.push_back(u.index);
+            for(const auto& u:cart::aiGroupRuleUnits(editor->aiFileView().draft,size_t(std::max(0,editor->aiGroupSelected)),*editor->aiCatalogue))now.push_back(u.index);
             check(now==covered,"the covered-units list does not follow the moved rule");
             key(SDLK_z,KMOD_CTRL);break;
         }
@@ -1067,28 +1059,28 @@ static int aiExtrasWorkflow(const char* data) {
         case 27:check(groups().size()==2 && groups()[0].word==word2,"Ctrl+Y did not redo MOVE DOWN");
             click(editor->aiGroupRows.size()<2?SDL_Rect{}:editor->aiGroupRows[1].up);break;
         case 28:check(file(own)==ordered && editor->aiGroupSelected==0,"MOVE DOWN then MOVE UP did not give back the same bytes");
-            click(editor->aiTabRects[1]);click(editor->aiPreviewBox);break;   // TA ENGINE AI, previewing Hard
-        case 29:check(editor->aiTab==1 && editor->aiTabLevel()==ta::ai::Difficulty::Hard,"the TA ENGINE AI tab is not previewing Hard");
-            click(editor->aiSearchBox);key(SDLK_a,KMOD_CTRL);key(SDLK_BACKSPACE);text(unitId);break;
-        case 30:click(cell(unitId,1));break;
+            click(editor->aiGroupsButton);break;   // back to the table
+        case 29:check(editor->aiView==cart::Editor::AiView::Table,"GROUP RULES did not go back to the table");
+            click(editor->aiSearchBox);key(SDLK_a,KMOD_CTRL);key(SDLK_BACKSPACE);text(unit);break;
+        case 30:click(cell(unit,1));break;
         case 31:text("3");key(SDLK_RETURN);break;
         case 32:{
-            check(file("ai/taengine.txt").find("\nlimit "+unitId+" 3\n")!=std::string::npos,"the limit was not written to ai/taengine.txt");
-            const auto* row=listed(editor->aiLevelRoster,unitId);
+            check(file(own).find("\nlimit "+unit+" 3\n")!=std::string::npos,"the limit was not written to "+own);
+            const auto* row=listed(editor->aiRoster,unit);
             const auto why=row?editor->aiRowExplanation(*row):std::string();
             check(why.find("; limit 3 (line ")!=std::string::npos && why.find("In play")==std::string::npos,
                   "the row does not explain the limit as the file's line and nothing more: "+why);
-            capture("-hard.png");click(editor->aiModOpenButton);break;
+            capture("-limit.png");click(editor->aiModOpenButton);break;
         }
         case 33:{
             SDL_Rect row{};for(const auto& [r,p]:editor->aiModPackRows)if(p=="Extra")row=r;
             click(row);break;
         }
-        case 34:check(editor->aiMod && editor->aiRosterPack=="Extra" && listed(editor->aiLevelRoster,"zzpack"),"OPEN FROM GAME MOD does not list the pack's units");
+        case 34:check(editor->aiMod && editor->aiRosterPack=="Extra" && listed(editor->aiRoster,"zzpack"),"OPEN FROM GAME MOD does not list the pack's units");
             key(SDLK_z,KMOD_CTRL);break;
         case 35:check(editor->aiNote.find("no undo")!=std::string::npos,"Ctrl+Z on a pack's files did not say they have no undo");
             click(editor->aiModOpenButton);break;   // CLOSE PACK
-        case 36:check(!editor->aiMod && editor->aiRosterPack.empty() && !listed(editor->aiLevelRoster,"zzpack"),"closing the pack did not go back to the base units");
+        case 36:check(!editor->aiMod && editor->aiRosterPack.empty() && !listed(editor->aiRoster,"zzpack"),"closing the pack did not go back to the base units");
             click(editor->aiPackButton);break;   // preview Extra, then save the map's files into it
         case 37:click(editor->aiModSaveButton);break;
         case 38:check(editor->aiModSaveOpen,"SAVE AS GAME MOD did not open");click(editor->aiModPackBox);break;
@@ -1103,7 +1095,7 @@ static int aiExtrasWorkflow(const char* data) {
     },hooks);
     fs::remove_all(root);
     if(result || !failure.empty() || lastFrame>48) {std::cerr<<failure<<'\n';return 1;}
-    std::cout<<"PASS: AI Profiles extras: pack roster, group rules with the lock shown and move down / up, undo inside the window, a limit typed while previewing Hard\n";return 0;
+    std::cout<<"PASS: AI Profiles extras: pack roster, group rules with the lock shown and move down / up, undo inside the window, a limit explained by its line\n";return 0;
 }
 static int resizeSaveWorkflow(const char* data) {
     namespace fs=std::filesystem;

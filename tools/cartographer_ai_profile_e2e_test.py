@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""A map's AI profiles, made into a .kmp by the Cartographer, play in a real game.
+"""A map's AI profile, made into a .kmp by the Cartographer, plays in a real game.
 
 Headless Cartographer --bundle writes two maps from Ashap Plateau's terrain, each with
-the DEFAULT AI profile named by its .ota (aiprofile=e2e, so ai/e2e.txt) and the
-Cartographer's TA ENGINE AI file, ai/taengine.txt, both in the editor's canonical form
-and kept at the .kmp root. Every AI level plays the DEFAULT profile; no game reads
-ai/taengine.txt (ai/builtinprofile.h), so only its place in the .kmp is checked. The
+the DEFAULT AI profile named by its .ota (aiprofile=e2e, so ai/e2e.txt) in the editor's
+canonical form, kept at the .kmp root. Every AI level plays that profile. The
 profiles put a limit on every side's factories (TA's category PLANT): 0 in the first map,
 2 in the second. Both maps sit in one scratch Maps/ folder, so their ai/e2e.txt files
 collide. Headless --mpai games (seed 1, the AI seat on DEFAULT, 60 s):
@@ -17,8 +15,8 @@ collide. Headless --mpai games (seed 1, the AI seat on DEFAULT, 60 s):
   alpha    the first map: the server log names ai/e2e.txt from the map package, and the
            dump shows every factory at limit 0
   beta     the second map: its own file, not the first map's (limit 2)
-  mod      the first map with a ticked game pack carrying ai/e2e.txt (limit 1) and
-           ai/taengine.txt: the log names ai/e2e.txt from the game mods, and the dump shows 1
+  mod      the first map with a ticked game pack carrying ai/e2e.txt (limit 1): the log
+           names ai/e2e.txt from the game mods, and the dump shows 1
 """
 import argparse
 import os
@@ -75,9 +73,8 @@ def install(root, data, name):
     return target
 
 
-def profile(kind, units, limit):
-    note = ('// Units not listed are built at full chance with no limit.\n' if kind == 'default'
-            else '// Units not listed keep the built-in values.\n')
+def profile(units, limit):
+    note = '// Units not listed are built at full chance with no limit.\n'
     return (MAGIC + note + ''.join('limit %s %d\n' % (u, limit) for u in units)).encode()
 
 
@@ -92,8 +89,7 @@ def bundle(a, data, root, name, units, limit):
     assert n == 1, ota
     (kit / 'kmap' / 'E2E Source.ota').write_bytes(ota.encode('latin-1'))
     (kit / 'kmap' / 'E2E Source.tnt').write_bytes(hpi_read(a.hpitool, data, 'maps/Ashap Plateau.tnt'))
-    (kit / 'ai' / (PROFILE + '.txt')).write_bytes(profile('default', units, limit))
-    (kit / 'ai' / 'taengine.txt').write_bytes(profile('level', units, limit))
+    (kit / 'ai' / (PROFILE + '.txt')).write_bytes(profile(units, limit))
     subprocess.run([str(a.hpitool), 'pack', str(kit), str(author / 'Maps' / 'E2E Source.kmp')],
                    check=True, capture_output=True)
     home = root / ('home-' + name.replace(' ', '-'))
@@ -107,13 +103,13 @@ def bundle(a, data, root, name, units, limit):
     assert result.returncode == 0, result.stdout + result.stderr
     listing = subprocess.run([str(a.hpitool), 'list', str(out)], capture_output=True, text=True, check=True).stdout
     entries = {e.lower() for e in re.findall(r'^\s*\d+\s+(\S.*?)\s*$', listing, re.M)}
-    for want in ('ai/%s.txt' % PROFILE, 'ai/taengine.txt', 'kmap/%s/%s.tnt' % (name.lower(), name.lower()),
+    for want in ('ai/%s.txt' % PROFILE, 'kmap/%s/%s.tnt' % (name.lower(), name.lower()),
                  'kmap/%s/%s.ota' % (name.lower(), name.lower())):
         assert want in entries, '%s not in %s: %s' % (want, out, sorted(entries))
     assert not any(e.startswith('kmap/') and '/ai/' in e for e in entries), sorted(entries)
-    for path, want in (('ai/%s.txt' % PROFILE, profile('default', units, limit)), ('ai/taengine.txt', profile('level', units, limit))):
-        got = subprocess.run([str(a.hpitool), 'cat', str(out), path], capture_output=True, check=True).stdout
-        assert got == want, '%s in %s changed: %r' % (path, out, got)
+    path = 'ai/%s.txt' % PROFILE
+    got = subprocess.run([str(a.hpitool), 'cat', str(out), path], capture_output=True, check=True).stdout
+    assert got == profile(units, limit), '%s in %s changed: %r' % (path, out, got)
     ota = subprocess.run([str(a.hpitool), 'cat', str(out), 'kmap/%s/%s.ota' % (name, name)],
                          capture_output=True, check=True).stdout.decode('latin-1')
     assert re.search(r'aiprofile\s*=\s*%s\s*;' % PROFILE, ota, re.I), ota
@@ -181,8 +177,7 @@ def main():
         shutil.copy(beta, data / 'Maps' / beta.name)
         pack = data / 'mods' / 'game' / PACK / 'ai'
         pack.mkdir(parents=True)
-        (pack / (PROFILE + '.txt')).write_bytes(profile('default', units, 1))
-        (pack / 'taengine.txt').write_bytes(profile('level', units, 1))
+        (pack / (PROFILE + '.txt')).write_bytes(profile(units, 1))
 
         stock_hash, limits, log = play(a, data, root / 'stock', 'Ashap Plateau')
         assert stock_hash == plain_hash, 'Ashap Plateau hash %s with the AI maps installed, %s without' % (
@@ -203,9 +198,9 @@ def main():
         assert re.search(r'DEFAULT AI profile ai/%s\.txt from the game mods' % PROFILE, log, re.I), log
         expect_limits(limits, units, '1', 'E2E Alpha with the ticked pack')
 
-        print('PASS: Cartographer --bundle carries ai/%s.txt and ai/taengine.txt at the .kmp root; each of two '
-              'colliding maps plays its own files (limit 0 / 2 on %d factories), a ticked game pack\'s files '
-              'win (limit 1), and the stock map hash %s is unchanged' % (PROFILE, len(units), stock_hash))
+        print('PASS: Cartographer --bundle carries ai/%s.txt at the .kmp root; each of two '
+              'colliding maps plays its own file (limit 0 / 2 on %d factories), a ticked game pack\'s file '
+              'wins (limit 1), and the stock map hash %s is unchanged' % (PROFILE, len(units), stock_hash))
 
 
 if __name__ == '__main__':

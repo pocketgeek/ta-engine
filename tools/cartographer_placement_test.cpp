@@ -1803,11 +1803,11 @@ bool smokeSession(const std::string& data,const std::string& label,std::vector<s
         // The AI Profiles window's controls (confirmations and Start from close again).
         s.then([](Editor&,const Input& in) {in.key(SDLK_a);return true;});
         // The game-mod dialogs and the group-rule word picker open and close with Escape: nothing is written into the install.
-        for(int b=0;b<25;++b) {
+        for(int b=0;b<23;++b) {
             s.then([=,&actions](Editor& e,const Input& in) {
                 if(!e.aiOpen) {in.key(SDLK_a);return true;}
-                const SDL_Rect buttons[]={e.aiTabRects[1],e.aiSideBox,e.aiGroupBox,e.aiSetOnlyBox,e.aiUnbuildableBox,e.aiPresetRects[0],e.aiPresetRects[1],
-                    e.aiViewButton,e.aiViewButton,e.aiCheckButton,e.aiCheckButton,e.aiPackButton,e.aiModSaveButton,e.aiModOpenButton,e.aiTabRects[0],e.aiOwnRadio,
+                const SDL_Rect buttons[]={e.aiSideBox,e.aiGroupBox,e.aiSetOnlyBox,e.aiUnbuildableBox,e.aiPresetRects[0],e.aiPresetRects[1],
+                    e.aiViewButton,e.aiViewButton,e.aiCheckButton,e.aiCheckButton,e.aiPackButton,e.aiModSaveButton,e.aiModOpenButton,e.aiOwnRadio,
                     e.aiStartButton,e.aiGroupsButton,e.aiAddGroupButton,e.aiGroupsButton,e.aiPresetRects[2],e.aiSearchBox,e.aiStandardRadio,e.aiList,e.aiDoneButton};
                 const auto p=rect(buttons[b]);if(buttons[b].w>0)in.click(p.x,p.y);++actions;return true;
             });

@@ -1,17 +1,15 @@
 // The AI Profiles window (SCENARIO > AI Profiles, A): the map's DEFAULT AI profile
-// (ai/<aiprofile>.txt, which every AI level plays) and the TA ENGINE AI file
-// (ai/taengine.txt, previewed for one level at a time; no game reads it, and the
-// window says so), shown as a unit table or as text. Built from the editor's own widgets (the Scripting-sized
-// panel, the Placed Units search list, the Use Only checklist). The model and
-// every rule about the two grammars live in aiprofiles.h; this file only draws,
-// routes input and writes the bytes back (one undo step per committed edit).
+// (ai/<aiprofile>.txt, which every AI level plays), shown as a unit table or as
+// text. Built from the editor's own widgets (the Scripting-sized panel, the Placed
+// Units search list, the Use Only checklist). The model and every rule about the
+// grammar live in aiprofiles.h; this file only draws, routes input and writes the
+// bytes back (one undo step per committed edit).
 // Opened from a game mod, the same window edits that pack's files instead (no undo;
 // SAVE TO PACK writes them back), and SAVE AS GAME MOD writes into a pack. File > New
 // AI mod / Open AI mod opens it with a pack as the only document: no map (aiModOnly).
 
 #include "cartographer/editorstate.h"
 #include "cartographer/dialog.h"
-#include "ai/builtinprofile.h"
 #include "sim/matchsetup.h"
 #include "sim/sim.h"
 
@@ -22,7 +20,6 @@
 #include "util/u8path.h"
 
 namespace {
-using ta::ai::Difficulty;
 constexpr const char* kSideCodes[]={"","ARM","CORE"};
 constexpr const char* kSideNames[]={"ALL SIDES","ARM","CORE"};
 constexpr const char* kGroups[]={"ALL GROUPS","AIR","BUILDERS","BUILDINGS","GROUND","NAVAL","OTHER"};
@@ -63,48 +60,31 @@ SDL_Rect inlineField(SDL_Renderer* ren,int x,int y,int w,const std::string& text
 }
 bool doesNothing(cart::AiLine::What what) {
     using W=cart::AiLine::What;
-    return what==W::Unknown || what==W::Other || what==W::Skipped;
+    return what==W::Unknown || what==W::Other;
 }
 } // namespace
 
-std::optional<ta::ai::Difficulty> cart::Editor::aiTabLevel() const {
-    if(aiTab<=0)return std::nullopt;
-    return aiPreviewLevel;
-}
-
-void cart::Editor::aiStepPreview(int by) {
-    // The lobby's order, less Passive (it plays Easy's table) and Retail (its own tab).
-    static constexpr Difficulty order[]={Difficulty::Easy,Difficulty::Normal,Difficulty::Hard,Difficulty::Absurd,
-                                         Difficulty::Defensive,Difficulty::AbsurdlyDefensive};
-    constexpr int n=int(std::size(order));
-    const int at=int(std::find(std::begin(order),std::end(order),aiPreviewLevel)-std::begin(order));
-    aiPreviewLevel=order[(at+n+by)%n];
-    if(aiTab!=1)aiSelectTab(1);
-}
-
-std::string cart::Editor::aiKeyFor(int tab) const {
-    if(tab>0)return ta::ai::kEngineProfileFile;
-    if(aiMod)return aiMod->defaultKey;   // a pack's DEFAULT file: ai/default.txt or a profile name
+std::string cart::Editor::aiProfileKey() const {
+    if(aiMod)return aiMod->defaultKey;   // a pack's file: ai/default.txt or a profile name
     if(!cart::standardAiProfile(scenario.aiProfile))return cart::aiProfileFileKey(scenario.aiProfile);
     if(aiFiles.count("ai/default.txt"))return "ai/default.txt";   // kept from the map; never written new
     return {};
 }
 
-const cart::Editor::AiTabView& cart::Editor::aiTabView() {
-    const auto key=aiTabKey();const AiKind kind=aiTab?AiKind::Level:AiKind::Default;
+const cart::Editor::AiFileView& cart::Editor::aiFileView() {
+    const auto key=aiProfileKey();
     std::string bytes;bool readOnly=false;
     if(key.empty()) {bytes=ta::ai::classicProfileScript(vfs,"").text;readOnly=true;}   // the installed standard profile
     else if(aiView==AiView::Text && aiTextKey==key)bytes=aiText;
     else if(const auto it=aiSet().find(key);it!=aiSet().end())bytes=bytesText(it->second);
     auto& v=aiViewCache;
-    if(v.key==key && v.bytes==bytes && v.readOnly==readOnly && v.draft.kind==kind && v.built && (!aiTab || v.preview==aiPreviewLevel))return v;
-    v=AiTabView{};v.built=true;v.key=key;v.bytes=std::move(bytes);v.readOnly=readOnly;v.preview=aiPreviewLevel;
+    if(v.key==key && v.bytes==bytes && v.readOnly==readOnly && v.built)return v;
+    v=AiFileView{};v.built=true;v.key=key;v.bytes=std::move(bytes);v.readOnly=readOnly;
     const auto& catalogue=*aiCatalogue;
-    v.draft=cart::parseAiDraft(v.bytes,kind,catalogue);
-    v.lines=cart::attributeAiLines(v.bytes,kind,catalogue);   // views into v.bytes
+    v.draft=cart::parseAiDraft(v.bytes,catalogue);
+    v.lines=cart::attributeAiLines(v.bytes,catalogue);   // views into v.bytes
     if(!key.empty())v.issues=cart::checkAiFile(key,v.bytes,{&catalogue,&aiRegistry()});
-    if(kind==AiKind::Default) {v.classic.reset(catalogue.size());v.classic.execute(v.bytes,catalogue);}
-    else {v.builtin=ta::ai::builtinProfile(*aiTabLevel());v.level=v.builtin;ta::ai::applyProfileText(v.bytes,v.level);}
+    v.classic.reset(catalogue.size());v.classic.execute(v.bytes,catalogue);
     return v;
 }
 
@@ -121,12 +101,12 @@ void cart::Editor::aiSetFile(const std::string& key,std::string_view bytes) {
 // canonical form, verified by the engine's own parser and stored. False (with
 // aiNote saying why) when the file cannot be edited as rows or the write fails.
 bool cart::Editor::aiEdit(const std::function<bool(AiDraft&)>& change,const std::string& header) {
-    const auto key=aiTabKey();
+    const auto key=aiProfileKey();
     if(key.empty()) {aiNote="Choose \"This map's own profile\" first: the standard profile is the installed file, which this map does not carry.";return false;}
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     if(view.draft.asWritten) {aiNote="This file was written by hand. Press MAKE EDITABLE first, or edit it in the Text view.";return false;}
     AiDraft draft=view.draft;
-    if(draft.header.empty())draft.header=!header.empty()?header:aiHeaderFor(aiTab);
+    if(draft.header.empty())draft.header=!header.empty()?header:aiHeader();
     if(!change(draft))return false;
     std::erase_if(draft.units,[](const auto& unit){return unit.second.empty();});
     std::string bytes,error;
@@ -134,9 +114,9 @@ bool cart::Editor::aiEdit(const std::function<bool(AiDraft&)>& change,const std:
     aiSetFile(key,bytes);aiNote.clear();return true;
 }
 
-std::string cart::Editor::aiHeaderFor(int tab) const {
-    return std::string(tab?"TA ENGINE AI (all six levels)":"DEFAULT AI")+" profile for "+(aiMod?"game mod \""+aiMod->pack:"map \""+mapName)+
-        "\" ("+aiKeyFor(tab)+"). Edit in Cartographer: SCENARIO > AI Profiles.";
+std::string cart::Editor::aiHeader() const {
+    return "DEFAULT AI profile for "+(aiMod?"game mod \""+aiMod->pack:"map \""+mapName)+
+        "\" ("+aiProfileKey()+"). Edit in Cartographer: SCENARIO > AI Profiles.";
 }
 
 // The window's catalogue and unit rows, from the base install's registry or, while a
@@ -154,21 +134,19 @@ void cart::Editor::aiBuildRoster() {
         r.fromPack=type && added && added->count(type->id);
         return r;
     };
-    aiDefaultRoster.clear();aiLevelRoster.clear();
+    aiRoster.clear();
     for(size_t i=1;i<aiCatalogue->size();++i) {
         const auto* type=aiCatalogue->types[i];
         if(type && type->commander)continue;   // the AI never builds a Monarch
         auto r=row(aiCatalogue->names[i],type);
         r.variant=type && lowerText(type->classicFbi.unitName.empty()?type->id:type->classicFbi.unitName)!=r.key;
-        r.lockedForDefault=!cart::classicCanSingleOut(*aiCatalogue,r.key);
-        aiDefaultRoster.push_back(std::move(r));
+        r.locked=!cart::classicCanSingleOut(*aiCatalogue,r.key);
+        aiRoster.push_back(std::move(r));
     }
-    for(const auto& [id,type]:registry.types())if(!type.commander)aiLevelRoster.push_back(row(id,&type));
-    for(auto* roster:{&aiDefaultRoster,&aiLevelRoster})
-        std::sort(roster->begin(),roster->end(),[](const AiRosterRow& a,const AiRosterRow& b) {
-            return std::tie(a.group,a.label,a.key)<std::tie(b.group,b.label,b.key);
-        });
-    aiViewCache=AiTabView{};aiWrittenCache.clear();aiIssues.clear();   // catalogue indices changed
+    std::sort(aiRoster.begin(),aiRoster.end(),[](const AiRosterRow& a,const AiRosterRow& b) {
+        return std::tie(a.group,a.label,a.key)<std::tie(b.group,b.label,b.key);
+    });
+    aiViewCache=AiFileView{};aiWrittenCache.clear();aiIssues.clear();   // catalogue indices changed
     if(aiView==AiView::Issues)aiView=AiView::Table;
 }
 
@@ -206,7 +184,7 @@ void cart::Editor::openAiProfiles() {
     aiOpened=aiFiles;aiOpen=true;aiStartOpen=false;aiFocus=AI_NONE;aiWordPick=-2;aiGroupSelected=-1;aiGroupCell=-1;
     if(aiNote.find("Could not read the units")!=0)aiNote.clear();
     aiName=scenario.aiProfile;aiPendingName.clear();aiScroll=0;aiGroupScroll=aiGroupUnitScroll=0;aiIssues.clear();
-    aiViewCache=AiTabView{};menuOpen=-1;
+    aiViewCache=AiFileView{};menuOpen=-1;
     SDL_StartTextInput();
 }
 
@@ -226,14 +204,13 @@ void cart::Editor::aiCommitText() {
     aiSetFile(aiTextKey,aiText);
 }
 
-void cart::Editor::aiSelectTab(int tab) {
+// The shown file changed, or the Text view opened: the text box follows the file.
+void cart::Editor::aiShowFile() {
     aiCommitText();
-    if(aiFocus==AI_CELL || aiFocus==AI_TEXT)aiFocus=AI_NONE;
-    aiTab=std::clamp(tab,0,1);aiScroll=0;aiNote.clear();
-    if(aiTab && aiView==AiView::Groups)aiView=AiView::Table;   // group rules are the DEFAULT AI's only
-    if(aiFocus==AI_GROUP)aiFocus=AI_NONE;
+    if(aiFocus==AI_CELL || aiFocus==AI_TEXT || aiFocus==AI_GROUP)aiFocus=AI_NONE;
+    aiScroll=0;aiNote.clear();
     if(aiView==AiView::Text) {
-        aiTextKey=aiTabKey();
+        aiTextKey=aiProfileKey();
         if(aiTextKey.empty())aiText=ta::ai::classicProfileScript(vfs,"").text;
         else if(const auto it=aiSet().find(aiTextKey);it!=aiSet().end())aiText=bytesText(it->second);
         else aiText.clear();
@@ -243,14 +220,13 @@ void cart::Editor::aiSelectTab(int tab) {
 }
 
 std::vector<const cart::Editor::AiRosterRow*> cart::Editor::aiVisibleRows() {
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     std::set<std::string> set;
     for(const auto& line:view.lines)
-        if(line.what==AiLine::What::Exact || line.what==AiLine::What::Overridden)
-            set.insert(aiTab?line.word:aiCatalogue->names[line.unit]);
+        if(line.what==AiLine::What::Exact)set.insert(aiCatalogue->names[line.unit]);
     const auto query=lowerText(aiSearch);
     std::vector<const AiRosterRow*> out;
-    for(const auto& row:aiRoster()) {
+    for(const auto& row:aiRoster) {
         const bool named=set.count(row.key)>0;
         if(aiSetOnly && !named)continue;
         if(!aiShowUnbuildable && !row.reachable && !named)continue;   // a row the file sets is never hidden
@@ -269,81 +245,63 @@ void cart::Editor::aiCommitCell() {
     if(t.empty()) {aiClearCell(key,column);return;}
     int v=0;
     if(column==0) {
-        if(!aiTab) {
-            if(t.ends_with('%'))t=trimmed(t.substr(0,t.size()-1));
-            if(!whole(t,v) || v<0 || v>100) {aiNote="Type a whole percentage from 0 to 100 (100 % is normal).";aiFocus=AI_CELL;return;}
-        } else {
-            if(t.find_first_of(".,")!=std::string::npos) {aiNote="Levels use whole numbers (0.5 would read as 0).";aiFocus=AI_CELL;return;}
-            if(!whole(t,v) || v<0 || v>999) {aiNote="Type a whole weight from 0 to 999 (0 never builds it).";aiFocus=AI_CELL;return;}
-        }
+        if(t.ends_with('%'))t=trimmed(t.substr(0,t.size()-1));
+        if(!whole(t,v) || v<0 || v>100) {aiNote="Type a whole percentage from 0 to 100 (100 % is normal).";aiFocus=AI_CELL;return;}
     } else {
-        if(t=="no limit" || t=="none" || t=="unlimited" || t=="-1") {
-            if(aiTab) {aiNote="Leave the limit blank for the built-in value; 0 means never built.";aiFocus=AI_CELL;return;}
-            v=-1;
-        } else if(t.find_first_of(".,")!=std::string::npos || !whole(t,v) || v<0 || v>9999) {
-            aiNote=aiTab?"Type a whole limit from 0 to 9999 (0 = never built), or leave it blank.":"Type a whole limit from 0 to 9999, \"no limit\", or leave it blank.";aiFocus=AI_CELL;return;
+        if(t=="no limit" || t=="none" || t=="unlimited" || t=="-1")v=-1;
+        else if(t.find_first_of(".,")!=std::string::npos || !whole(t,v) || v<0 || v>9999) {
+            aiNote="Type a whole limit from 0 to 9999, \"no limit\", or leave it blank.";aiFocus=AI_CELL;return;
         }
     }
     aiEdit([&](AiDraft& d) {
         auto& rule=d.units[key];
-        if(column==1)rule.limit=v;else if(aiTab)rule.weight=v;else rule.chance=v;
+        if(column==1)rule.limit=v;else rule.chance=v;
         return true;
     });
 }
 
 void cart::Editor::aiClearCell(const std::string& key,int column) {
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     const auto it=view.draft.units.find(key);
     if(!view.draft.asWritten && !view.key.empty() && it==view.draft.units.end())return;   // nothing set
     aiEdit([&](AiDraft& d) {
         auto& rule=d.units[key];
-        if(column!=1) {rule.chance.reset();rule.weight.reset();}
+        if(column!=1)rule.chance.reset();
         if(column!=0)rule.limit.reset();
         return true;
     });
 }
 
-// BUILD off = limit 0 (both grammars). BUILD on undoes this file's zeros, then
-// asks the engine whether the unit is still off and, for the DEFAULT AI, names it
-// at full chance with no limit (an exact row overrides any group rule).
+// BUILD off = limit 0. BUILD on undoes this file's zeros, then asks the engine
+// whether the unit is still off and, if so, names it at full chance with no limit
+// (an exact row overrides any group rule).
 void cart::Editor::aiToggleBuild(const std::string& key) {
     const auto& catalogue=*aiCatalogue;
+    if(!catalogue.byName.count(key))return;
+    const auto i=catalogue.byName.at(key);
     auto builds=[&](const std::string& bytes) {
-        if(!aiTab) {
-            ta::ai::ClassicProfile p(catalogue.size());p.execute(bytes,catalogue);
-            const auto i=catalogue.byName.at(key);return p.pref[i]>0 && p.limit[i]!=0;
-        }
-        auto p=ta::ai::builtinProfile(*aiTabLevel());ta::ai::applyProfileText(bytes,p);
-        const auto w=p.weight.find(key);const auto l=p.limit.find(key);
-        return w!=p.weight.end() && w->second>0 && !(l!=p.limit.end() && l->second==0);
+        ta::ai::ClassicProfile p(catalogue.size());p.execute(bytes,catalogue);
+        return p.pref[i]>0 && p.limit[i]!=0;
     };
-    if(!aiTab && !catalogue.byName.count(key))return;
-    const bool on=builds(aiTabView().bytes);
-    bool stillOff=false;
+    const bool on=builds(aiFileView().bytes);
     aiEdit([&](AiDraft& d) {
         auto& rule=d.units[key];
         if(on) {rule.limit=0;return true;}
         if(rule.limit==0)rule.limit.reset();
         if(rule.chance==0)rule.chance.reset();
-        if(rule.weight && *rule.weight<=0)rule.weight.reset();
         if(!builds(cart::writeAiDraft(d))) {
-            if(aiTab)stillOff=true;
-            else {
-                ta::ai::ClassicProfile p(catalogue.size());p.execute(cart::writeAiDraft(d),catalogue);
-                const auto i=catalogue.byName.at(key);
-                if(p.pref[i]==0)rule.chance=100;
-                if(p.limit[i]==0)rule.limit=-1;
-            }
+            ta::ai::ClassicProfile p(catalogue.size());p.execute(cart::writeAiDraft(d),catalogue);
+            if(p.pref[i]==0)rule.chance=100;
+            if(p.limit[i]==0)rule.limit=-1;
         }
         return true;
     });
-    if(stillOff)aiNote=std::string(cart::aiLevelName(*aiTabLevel()))+" still never builds it: type a weight above 0 (units its built-in table does not name need one).";
 }
 
 void cart::Editor::aiPreset(int which) {
-    const auto key=aiTabKey();
+    const auto key=aiProfileKey();
     if(key.empty()) {aiNote="Choose \"This map's own profile\" first.";return;}
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     if(view.draft.asWritten) {aiNote="This file was written by hand. Press MAKE EDITABLE first.";return;}
     if(which==2) {
         size_t rows=0;for(const auto& [unit,rule]:view.draft.units)rows+=!rule.empty();
@@ -355,8 +313,8 @@ void cart::Editor::aiPreset(int which) {
     }
     // Keep my own settings: units this file already sets are left as they are.
     std::vector<std::string> targets;
-    for(const auto& row:aiRoster()) {
-        if(!row.type || (!aiTab && row.lockedForDefault))continue;
+    for(const auto& row:aiRoster) {
+        if(!row.type || row.locked)continue;
         const bool match=which==0?row.type->canFly:row.type->domain==ta::sim::UnitType::Domain::Water && !row.type->isStructure();
         if(!match)continue;
         if(const auto it=view.draft.units.find(row.key);it!=view.draft.units.end() && !it->second.empty())continue;
@@ -383,7 +341,7 @@ void cart::Editor::aiStartFrom(bool standard) {
         const auto script=ta::ai::classicProfileScript(vfs,"");
         if(script.text.empty()) {aiNote="This install has no ai/default.txt, so the profile starts empty.";standard=false;}
         else {
-            auto draft=cart::parseAiDraft(script.text,AiKind::Default,catalogue);
+            auto draft=cart::parseAiDraft(script.text,catalogue);
             std::string why;
             if(cart::makeEditable(draft,catalogue,&why)) {
                 draft.header="Started from the installed "+ta::hpi::MountSet::key(script.path)+". "+header;
@@ -392,13 +350,13 @@ void cart::Editor::aiStartFrom(bool standard) {
         }
     }
     if(!standard) {
-        AiDraft draft;draft.kind=AiKind::Default;draft.header=header;
+        AiDraft draft;draft.header=header;
         draft.kept={"// Started empty."};   // a file, so this map's units are all at full chance
         if(!cart::saveAiDraft(draft,catalogue,bytes,error)) {aiNote=error;aiPendingName.clear();return;}
     }
     if(!aiMod && !aiPendingName.empty() && scenario.aiProfile!=aiPendingName) {scenario.aiProfile=aiPendingName;dirty=historyPending=true;}
     aiName=scenario.aiProfile;aiPendingName.clear();
-    aiSetFile(key,bytes);aiTab=0;aiScroll=0;
+    aiSetFile(key,bytes);aiScroll=0;
 }
 
 void cart::Editor::aiChooseStandard() {
@@ -443,7 +401,7 @@ void cart::Editor::aiCommitName() {
 }
 
 void cart::Editor::aiMakeEditable() {
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     if(view.key.empty() || !view.draft.asWritten)return;
     AiDraft draft=view.draft;std::string why;
     if(!cart::makeEditable(draft,*aiCatalogue,&why)) {aiNote="Not converted: "+why+". The file stays as written.";return;}
@@ -484,22 +442,22 @@ void cart::Editor::aiUndo(bool redo) {
     aiRedoAt=history.revision();
     // The window follows the restored files and name.
     aiName=scenario.aiProfile;aiPendingName.clear();aiStartOpen=false;aiWordPick=-2;
-    aiViewCache=AiTabView{};aiIssues.clear();if(aiView==AiView::Issues)aiView=AiView::Table;
-    if(aiView==AiView::Text) {aiTextKey.clear();aiSelectTab(aiTab);}
+    aiViewCache=AiFileView{};aiIssues.clear();if(aiView==AiView::Issues)aiView=AiView::Table;
+    if(aiView==AiView::Text) {aiTextKey.clear();aiShowFile();}
     aiNote=redo?"Redone.":"Undone.";
 }
 
 // ---- group rules (design 4: DEFAULT AI, Advanced) -------------------------------------------
 
 bool cart::Editor::aiGroupsEditable() {
-    const auto& view=aiTabView();
-    return !aiTab && !view.key.empty() && !view.draft.asWritten;
+    const auto& view=aiFileView();
+    return !view.key.empty() && !view.draft.asWritten;
 }
 
 void cart::Editor::aiPickWord(const std::string& word) {
     const int rule=aiWordPick;aiWordPick=-2;if(aiFocus==AI_WORD)aiFocus=AI_NONE;
     if(!aiCatalogue->categories.count(word) || cart::classicCanSingleOut(*aiCatalogue,word))return;   // never a unit name
-    const int count=int(aiTabView().draft.groups.size());
+    const int count=int(aiFileView().draft.groups.size());
     if(aiEdit([&](AiDraft& d) {
         if(rule<0) {d.groups.push_back({true,word,cart::classicChanceText(50)});return true;}
         if(rule>=int(d.groups.size()))return false;
@@ -512,7 +470,7 @@ void cart::Editor::aiPickWord(const std::string& word) {
 
 void cart::Editor::aiCommitGroupCell() {
     const int rule=aiGroupCell;aiFocus=AI_NONE;aiGroupCell=-1;
-    const auto& groups=aiTabView().draft.groups;
+    const auto& groups=aiFileView().draft.groups;
     if(rule<0 || rule>=int(groups.size()))return;
     const bool weight=groups[size_t(rule)].weight;
     std::string t=lowerText(trimmed(aiCellText)),value;int v=0;
@@ -527,9 +485,9 @@ void cart::Editor::aiCommitGroupCell() {
 }
 
 void cart::Editor::aiGroupAction(int rule,int what) {
-    if(rule<0 || rule>=int(aiTabView().draft.groups.size()))return;
+    if(rule<0 || rule>=int(aiFileView().draft.groups.size()))return;
     if(what==1 && rule==0)return;
-    if(what==3 && rule+1==int(aiTabView().draft.groups.size()))return;
+    if(what==3 && rule+1==int(aiFileView().draft.groups.size()))return;
     aiEdit([&](AiDraft& d) {
         auto& g=d.groups[size_t(rule)];
         if(what==0) {g.weight=!g.weight;g.value=g.weight?cart::classicChanceText(50):"2";}
@@ -538,54 +496,40 @@ void cart::Editor::aiGroupAction(int rule,int what) {
         else d.groups.erase(d.groups.begin()+rule);
         return true;
     });
-    if(what==0)aiNote=aiTabView().draft.groups[size_t(rule)].weight?"Now a weight rule, at 50 %.":"Now a limit rule, at 2.";
-    aiGroupSelected=what==1?rule-1:what==3?rule+1:what==2?std::min(rule,int(aiTabView().draft.groups.size())-1):rule;aiGroupUnitScroll=0;
+    if(what==0)aiNote=aiFileView().draft.groups[size_t(rule)].weight?"Now a weight rule, at 50 %.":"Now a limit rule, at 2.";
+    aiGroupSelected=what==1?rule-1:what==3?rule+1:what==2?std::min(rule,int(aiFileView().draft.groups.size())-1):rule;aiGroupUnitScroll=0;
 }
 
 std::string cart::Editor::aiRowExplanation(const AiRosterRow& row) {
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     std::string out=row.label+" ("+row.key+")";
-    if(!aiTab) {
-        if(row.lockedForDefault)return out+": the DEFAULT AI cannot single out this unit (an original-game rule). Only group rules change it.";
-        const auto& catalogue=*aiCatalogue;const auto i=catalogue.byName.at(row.key);
-        const AiLine *weight=nullptr,*limit=nullptr,*groupWeight=nullptr,*groupLimit=nullptr;
-        for(const auto& line:view.lines) {
-            if(line.what==AiLine::What::Exact && line.unit==i)(line.weight?weight:limit)=&line;
-            if(line.what==AiLine::What::Group) {
-                const auto it=catalogue.categories.find(line.word);
-                if(it!=catalogue.categories.end() && std::find(it->second.begin(),it->second.end(),i)!=it->second.end())
-                    (line.weight?groupWeight:groupLimit)=&line;
-            }
+    if(row.locked)return out+": the DEFAULT AI cannot single out this unit (an original-game rule). Only group rules change it.";
+    const auto& catalogue=*aiCatalogue;const auto i=catalogue.byName.at(row.key);
+    const AiLine *weight=nullptr,*limit=nullptr,*groupWeight=nullptr,*groupLimit=nullptr;
+    for(const auto& line:view.lines) {
+        if(line.what==AiLine::What::Exact && line.unit==i)(line.weight?weight:limit)=&line;
+        if(line.what==AiLine::What::Group) {
+            const auto it=catalogue.categories.find(line.word);
+            if(it!=catalogue.categories.end() && std::find(it->second.begin(),it->second.end(),i)!=it->second.end())
+                (line.weight?groupWeight:groupLimit)=&line;
         }
-        const int pref=view.classic.pref[i],lim=view.classic.limit[i];
-        const std::string chance=std::to_string(pref)+" %";
-        if(weight) {
-            out+=": chance "+chance+" (line "+std::to_string(weight->number)+")";
-            if(weight->value!=cart::classicChanceText(pref) || !weight->combines.empty()) {
-                out+=", file says "+(weight->value.empty()?std::string("nothing"):weight->value)+" = "+chance;
-                if(!weight->combines.empty())out+=" (after '"+lineText(view.lines[size_t(weight->combines.back()-1)].text)+"')";
-            }
-        } else if(groupWeight)
-            out+=": chance "+chance+" from line "+std::to_string(groupWeight->number)+" ('"+lineText(groupWeight->text)+"')";
-        else out+=": chance "+chance+" (not named)";
-        const std::string limitText=lim<0?"no limit":"limit "+std::to_string(lim);
-        if(limit)out+="; "+limitText+" (line "+std::to_string(limit->number)+").";
-        else if(groupLimit)out+="; "+limitText+" from line "+std::to_string(groupLimit->number)+" ('"+lineText(groupLimit->text)+"').";
-        else out+="; "+limitText+(weight?".":" (not named).");
-        if(row.variant)out+=" A variant: only the DEFAULT AI lists it.";
-    } else {
-        const AiLine *weight=nullptr,*limit=nullptr;
-        for(const auto& line:view.lines)if(line.what==AiLine::What::Exact && line.word==row.key)(line.weight?weight:limit)=&line;
-        const auto w=view.level.weight.find(row.key);const auto l=view.level.limit.find(row.key);
-        const bool builtinWeight=view.builtin.weight.count(row.key)>0;
-        if(weight)out+=": weight "+std::to_string(weight->levelValue)+" (line "+std::to_string(weight->number)+")";
-        else if(w!=view.level.weight.end())out+=": weight "+std::to_string(w->second)+" (built-in)";
-        else out+=": never built by this level (not named)";
-        if(limit)out+="; limit "+std::to_string(limit->levelValue)+" (line "+std::to_string(limit->number)+").";
-        else if(l!=view.level.limit.end())out+="; limit "+std::to_string(l->second)+" (built-in).";
-        else out+="; no cap"+std::string(builtinWeight || weight?".":" ");
-        out+=" (Previewing "+std::string(cart::aiLevelName(*aiTabLevel()))+"'s built-in table.)";
     }
+    const int pref=view.classic.pref[i],lim=view.classic.limit[i];
+    const std::string chance=std::to_string(pref)+" %";
+    if(weight) {
+        out+=": chance "+chance+" (line "+std::to_string(weight->number)+")";
+        if(weight->value!=cart::classicChanceText(pref) || !weight->combines.empty()) {
+            out+=", file says "+(weight->value.empty()?std::string("nothing"):weight->value)+" = "+chance;
+            if(!weight->combines.empty())out+=" (after '"+lineText(view.lines[size_t(weight->combines.back()-1)].text)+"')";
+        }
+    } else if(groupWeight)
+        out+=": chance "+chance+" from line "+std::to_string(groupWeight->number)+" ('"+lineText(groupWeight->text)+"')";
+    else out+=": chance "+chance+" (not named)";
+    const std::string limitText=lim<0?"no limit":"limit "+std::to_string(lim);
+    if(limit)out+="; "+limitText+" (line "+std::to_string(limit->number)+").";
+    else if(groupLimit)out+="; "+limitText+" from line "+std::to_string(groupLimit->number)+" ('"+lineText(groupLimit->text)+"').";
+    else out+="; "+limitText+(weight?".":" (not named).");
+    if(row.variant)out+=" A variant: an FBI the game lists under its own unit name.";
     for(const auto& issue:view.issues)if(issue.unit==row.key && issue.severity!=AiIssue::Severity::Info) {out+=" "+issue.message;break;}
     if(!row.reachable)out+=" No builder of its side can make it.";
     if(row.fromPack)out+=" Added by game mod "+aiRosterPack+".";
@@ -661,8 +605,7 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     }
     if(e.type!=SDL_MOUSEBUTTONDOWN)return;
     const int mx=e.button.x,my=e.button.y;
-    if(e.button.button==SDL_BUTTON_RIGHT) {   // a cell back to "not set"; the preview level steps back
-        if(cart::pointIn(mx,my,aiPreviewBox)) {aiStepPreview(-1);return;}
+    if(e.button.button==SDL_BUTTON_RIGHT) {   // a cell back to "not set"
         if(aiView==AiView::Table)for(const auto& cell:aiCells)if(cell.column<2 && cart::pointIn(mx,my,cell.rect)) {aiFocus=AI_NONE;aiClearCell(cell.key,cell.column);return;}
         return;
     }
@@ -672,15 +615,12 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     if(aiFocus==AI_CELL)aiFocus=AI_NONE;
     if(aiFocus==AI_GROUP) {aiFocus=AI_NONE;aiGroupCell=-1;}
     if(aiFocus==AI_SEARCH && !cart::pointIn(mx,my,aiSearchBox))aiFocus=AI_NONE;
-    for(int t=0;t<2;++t)if(cart::pointIn(mx,my,aiTabRects[t])) {if(t!=aiTab)aiSelectTab(t);return;}
-    if(cart::pointIn(mx,my,aiPreviewBox)) {aiStepPreview(1);return;}
     for(int p=0;p<3;++p)if(cart::pointIn(mx,my,aiPresetRects[p])) {aiPreset(p);return;}
     if(cart::pointIn(mx,my,aiDoneButton)) {closeAiProfiles();return;}
     if(cart::pointIn(mx,my,aiModSaveButton)) {aiCommitText();aiOpenModSave();return;}
     if(aiModOnly && cart::pointIn(mx,my,aiTestButton)) {aiTestInGame();return;}
     if(aiMod && cart::pointIn(mx,my,aiModNewNameButton)) {
         aiCommitText();
-        if(aiTab)aiSelectTab(0);
         aiFocus=AI_NAME;aiName.clear();aiNameEdit.focus(aiName);aiNote.clear();return;
     }
     if(cart::pointIn(mx,my,aiModOpenButton)) {
@@ -704,7 +644,7 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     }
     if(cart::pointIn(mx,my,aiViewButton)) {
         if(aiView==AiView::Text) {aiCommitText();aiView=AiView::Table;aiFocus=AI_NONE;}
-        else {aiView=AiView::Text;aiTextKey.clear();aiSelectTab(aiTab);}
+        else {aiView=AiView::Text;aiTextKey.clear();aiShowFile();}
         return;
     }
     if(cart::pointIn(mx,my,aiCheckButton)) {if(aiView==AiView::Issues)aiView=AiView::Table;else aiCheck();return;}
@@ -712,20 +652,20 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
         aiCommitText();
         if(aiView==AiView::Groups)aiView=AiView::Table;
         else {aiView=AiView::Groups;aiGroupScroll=aiGroupUnitScroll=0;if(aiFocus==AI_TEXT)aiFocus=AI_NONE;
-              if(aiGroupSelected<0 && !aiTabView().draft.groups.empty())aiGroupSelected=0;}
+              if(aiGroupSelected<0 && !aiFileView().draft.groups.empty())aiGroupSelected=0;}
         return;
     }
     if(cart::pointIn(mx,my,aiEditableButton)) {aiCommitText();aiMakeEditable();return;}
-    if(cart::pointIn(mx,my,aiStartButton)) {aiCommitText();if(!aiTab && (aiMod || !cart::standardAiProfile(scenario.aiProfile)))aiStartOpen=true;return;}
+    if(cart::pointIn(mx,my,aiStartButton)) {aiCommitText();if(aiMod || !cart::standardAiProfile(scenario.aiProfile))aiStartOpen=true;return;}
     if(cart::pointIn(mx,my,aiInsertButton)) {
-        if(aiSelected.empty()) {aiNote="Select a unit in the table first; INSERT UNIT adds its "+std::string(aiTab?"UnitType id":"unit name")+".";return;}
+        if(aiSelected.empty()) {aiNote="Select a unit in the table first; INSERT UNIT adds its unit name.";return;}
         if(aiFocus!=AI_TEXT)return;
         SDL_Event word{};word.type=SDL_TEXTINPUT;SDL_strlcpy(word.text.text,aiSelected.c_str(),sizeof word.text.text);
         aiTextEdit.input(word,aiText,false,true,textColumns);aiTextFollow=true;return;
     }
-    if(!aiTab && !aiMod && cart::pointIn(mx,my,aiStandardRadio)) {aiChooseStandard();return;}
-    if(!aiTab && !aiMod && cart::pointIn(mx,my,aiOwnRadio)) {aiChooseOwn();return;}
-    if(!aiTab && !aiMod && cart::pointIn(mx,my,aiNameBox) && !cart::standardAiProfile(scenario.aiProfile)) {
+    if(!aiMod && cart::pointIn(mx,my,aiStandardRadio)) {aiChooseStandard();return;}
+    if(!aiMod && cart::pointIn(mx,my,aiOwnRadio)) {aiChooseOwn();return;}
+    if(!aiMod && cart::pointIn(mx,my,aiNameBox) && !cart::standardAiProfile(scenario.aiProfile)) {
         if(aiFocus!=AI_NAME) {aiFocus=AI_NAME;aiName=scenario.aiProfile;aiNameEdit.focus(aiName);}
         return;
     }
@@ -738,7 +678,7 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     if(aiView==AiView::Groups) {
         const bool editable=aiGroupsEditable();
         if(cart::pointIn(mx,my,aiAddGroupButton)) {
-            if(!editable) {aiNote=aiTabKey().empty()?"Choose \"This map's own profile\" first: the standard profile is the installed file.":"This file was written by hand. Press MAKE EDITABLE first, or edit it in the Text view.";return;}
+            if(!editable) {aiNote=aiProfileKey().empty()?"Choose \"This map's own profile\" first: the standard profile is the installed file.":"This file was written by hand. Press MAKE EDITABLE first, or edit it in the Text view.";return;}
             aiWordPick=-1;aiWordSearch.clear();aiWordScroll=0;aiFocus=AI_WORD;aiWordSearchEdit.focus(aiWordSearch);return;
         }
         if(!cart::pointIn(mx,my,aiGroupList))return;
@@ -753,7 +693,7 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
             else if(cart::pointIn(mx,my,row.remove))aiGroupAction(i,2);
             else if(cart::pointIn(mx,my,row.word)) {aiWordPick=i;aiWordSearch.clear();aiWordScroll=0;aiFocus=AI_WORD;aiWordSearchEdit.focus(aiWordSearch);}
             else if(cart::pointIn(mx,my,row.value)) {
-                const auto& g=aiTabView().draft.groups[size_t(i)];
+                const auto& g=aiFileView().draft.groups[size_t(i)];
                 const int v=g.weight?cart::aiGroupRuleChance(g):cart::aiGroupRuleLimit(g);
                 aiCellText=!g.weight && v<0?"no limit":std::to_string(v);
                 aiGroupCell=i;aiFocus=AI_GROUP;aiCellEdit.focus(aiCellText);aiNote.clear();
@@ -765,11 +705,8 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     if(aiView==AiView::Issues) {
         for(const auto& [rect,index]:aiIssueRows)if(cart::pointIn(mx,my,rect) && index<aiIssues.size()) {
             const auto issue=aiIssues[index];
-            int tab=-1;
-            if(cart::aiEngineFile(issue.file))tab=1;
-            else if(issue.file.empty() || issue.file==aiKeyFor(0))tab=0;
-            if(tab<0) {aiNote=issue.file+" is not one of the profiles shown here.";return;}
-            aiView=AiView::Text;aiTextKey.clear();aiSelectTab(tab);
+            if(!issue.file.empty() && issue.file!=aiProfileKey()) {aiNote=issue.file+" is not the profile shown here.";return;}
+            aiView=AiView::Text;aiTextKey.clear();aiShowFile();
             size_t at=0;for(int n=1;n<issue.line && at!=std::string::npos;++n) {at=aiText.find('\n',at);if(at!=std::string::npos)++at;}
             aiTextEdit.caret=aiTextEdit.anchor=at==std::string::npos?aiText.size():at;aiTextFollow=true;
             return;
@@ -783,14 +720,14 @@ void cart::Editor::handleAiProfiles(SDL_Event& e) {
     if(cart::pointIn(mx,my,aiUnbuildableBox)) {aiShowUnbuildable=!aiShowUnbuildable;aiScroll=0;return;}
     for(const auto& cell:aiCells)if(cart::pointIn(mx,my,cell.rect)) {
         aiSelected=cell.key;
-        const AiRosterRow* row=nullptr;for(const auto& r:aiRoster())if(r.key==cell.key) {row=&r;break;}
-        if(!aiTab && row && row->lockedForDefault)return;   // disabled on the DEFAULT tab only
+        const AiRosterRow* row=nullptr;for(const auto& r:aiRoster)if(r.key==cell.key) {row=&r;break;}
+        if(row && row->locked)return;   // only group rules change it
         if(cell.column==2) {aiToggleBuild(cell.key);return;}
-        if(aiTabKey().empty()) {aiNote="Choose \"This map's own profile\" first: the standard profile is the installed file, which this map does not carry.";return;}
-        if(aiTabView().draft.asWritten) {aiNote="This file was written by hand. Press MAKE EDITABLE first, or edit it in the Text view.";return;}
-        const auto& rules=aiTabView().draft.units;const auto it=rules.find(cell.key);
+        if(aiProfileKey().empty()) {aiNote="Choose \"This map's own profile\" first: the standard profile is the installed file, which this map does not carry.";return;}
+        if(aiFileView().draft.asWritten) {aiNote="This file was written by hand. Press MAKE EDITABLE first, or edit it in the Text view.";return;}
+        const auto& rules=aiFileView().draft.units;const auto it=rules.find(cell.key);
         std::optional<int> value;
-        if(it!=rules.end())value=cell.column==1?it->second.limit:aiTab?it->second.weight:it->second.chance;
+        if(it!=rules.end())value=cell.column==1?it->second.limit:it->second.chance;
         aiCellText=!value?"":cell.column==1 && *value<0?"no limit":std::to_string(*value);
         aiCellKey=cell.key;aiCellColumn=cell.column;aiFocus=AI_CELL;aiCellEdit.focus(aiCellText);aiNote.clear();
         return;
@@ -804,18 +741,17 @@ void cart::Editor::drawAiProfiles() {
     aiHint.clear();
     const auto ct=cart::drawPanel(ren,w,h,780,520,aiModOnly && aiMod?"AI MOD (NO MAP) - GAME MOD PACK: "+upperText(aiMod->pack):
         aiMod?"AI PROFILES - GAME MOD PACK: "+upperText(aiMod->pack):"AI PROFILES - "+upperText(mapName));
-    const auto& view=aiTabView();
+    const auto& view=aiFileView();
     const auto& catalogue=*aiCatalogue;
     const bool standard=cart::standardAiProfile(scenario.aiProfile);
     const AiFiles& files=aiMod?aiMod->files:aiFiles;
     const AiFiles& openedFiles=aiMod?aiMod->opened:aiOpened;
 
-    // ---- left column: the profiles, the preview level, presets, game-mod preview ----
-    for(int t=0;t<2;++t) {
-        const auto key=aiKeyFor(t);
-        const SDL_Rect r{ct.x,ct.y+t*28,kLeftW,26};
-        aiTabRects[t]=r;
-        fillRect(ren,r.x,r.y,r.w,r.h,t==aiTab?58:30,t==aiTab?68:33,t==aiTab?95:42);
+    // ---- left column: the profile's file, presets, game-mod preview ----
+    {
+        const auto key=aiProfileKey();
+        const SDL_Rect r{ct.x,ct.y,kLeftW,26};
+        fillRect(ren,r.x,r.y,r.w,r.h,58,68,95);
         const auto file=key.empty()?files.end():files.find(key);
         const bool inMap=file!=files.end();
         const auto opened=openedFiles.find(key);
@@ -823,20 +759,15 @@ void cart::Editor::drawAiProfiles() {
         bool written=false;
         if(inMap) {
             auto& cached=aiWrittenCache[key];const auto bytes=bytesText(file->second);
-            if(cached.first!=bytes)cached={bytes,cart::parseAiDraft(bytes,t?AiKind::Level:AiKind::Default,catalogue).asWritten};
+            if(cached.first!=bytes)cached={bytes,cart::parseAiDraft(bytes,catalogue).asWritten};
             written=cached.second;
         }
-        const std::string label=t?"TA ENGINE AI":"DEFAULT AI";
-        cart::drawText(ren,(t==aiTab?">":" ")+label,r.x+3,r.y+3,1,t==aiTab?255:215,t==aiTab?235:220,t==aiTab?200:230);
+        cart::drawText(ren,"DEFAULT AI",r.x+3,r.y+3,1,255,235,200);
         const std::string tag=std::string(written?"as written ":"")+(inMap?aiMod?"pack":"map":"")+(edited?" *":"");
         cart::drawText(ren,tag,r.x+r.w-4-cart::textWidth(tag,1),r.y+3,1,written?235:160,written?190:200,written?120:170);
-        cart::drawText(ren,key.empty()?"   standard profile":"   "+key,r.x+3,r.y+15,1,150,165,185);
+        cart::drawText(ren,key.empty()?"standard profile":key,r.x+3,r.y+15,1,150,165,185);
     }
-    int ly=ct.y+60;
-    cart::drawText(ren,"PREVIEW LEVEL",ct.x,ly,1,150,200,150);
-    aiPreviewBox=cart::drawButton(ren,ct.x,ly+12,kLeftW,18,std::string("< ")+upperText(cart::aiLevelName(aiPreviewLevel))+" >",aiTab==1);
-    ly+=36;
-    ly+=4;
+    int ly=ct.y+36;
     cart::drawText(ren,"PRESETS",ct.x,ly,1,150,200,150);
     for(int p=0;p<3;++p)aiPresetRects[p]=cart::drawButton(ren,ct.x,ly+12+p*22,kLeftW,18,kPresetNames[p],false);
     ly+=12+3*22+10;
@@ -863,9 +794,9 @@ void cart::Editor::drawAiProfiles() {
 
     // ---- right side ----
     const int x0=ct.x+kLeftW+10,W=ct.x+ct.w-x0,y0=ct.y;
-    cart::drawText(ren,aiTab?"TA ENGINE RULES: WHOLE NUMBERS; UNITS BY NAME ONLY; LATER LINES WIN.":"ORIGINAL-GAME RULES: THE FIRST LINE NAMING A UNIT WINS; GROUP RULES COMBINE.",x0,y0,1,235,220,160);
+    cart::drawText(ren,"ORIGINAL-GAME RULES: THE FIRST LINE NAMING A UNIT WINS; GROUP RULES COMBINE.",x0,y0,1,235,220,160);
     aiStandardRadio=aiOwnRadio=aiNameBox=aiModDefaultButton=aiModNewNameButton={};
-    if(!aiTab && aiMod) {
+    if(aiMod) {
         cart::drawText(ren,"This pack's DEFAULT AI file:",x0,y0+17,1,220,225,235);
         aiModDefaultButton=cart::drawButton(ren,x0+174,y0+13,180,16,aiMod->defaultKey,false);
         // NEW NAME...: a named profile ai/<name>.txt, for maps that ask for it by name.
@@ -875,7 +806,7 @@ void cart::Editor::drawAiProfiles() {
             (aiMod->defaultKey=="ai/default.txt"?std::string("Read by every map using the standard profile."):
              "Read only by maps whose profile name is \""+aiMod->defaultKey.substr(3,aiMod->defaultKey.size()-7)+"\".")+" Click the file name to switch.",
             x0,y0+31,1,150,160,175);
-    } else if(!aiTab) {
+    } else {
         aiStandardRadio={x0,y0+13,300,12};
         cart::drawText(ren,std::string(standard?"(o)":"( )")+" The standard profile (aiprofile=DEFAULT)",x0,y0+15,1,220,225,235);
         aiOwnRadio={x0,y0+28,206,14};
@@ -884,9 +815,6 @@ void cart::Editor::drawAiProfiles() {
             aiNameBox=inlineField(ren,x0+210,y0+27,150,aiName,aiFocus==AI_NAME,aiFocus==AI_NAME?&aiNameEdit:nullptr);
             cart::drawText(ren,"-> "+cart::aiProfileFileKey(scenario.aiProfile)+" in the map",x0+366,y0+31,1,160,175,195);
         } else cart::drawText(ren,"(proposed: "+cart::proposeAiProfileName(mapName)+")",x0+210,y0+31,1,140,150,165);
-    } else {
-        cart::drawText(ren,"File: "+aiTabKey()+". NOT PLAYED: every AI level plays the DEFAULT AI profile.",x0,y0+15,1,200,205,215);
-        cart::drawText(ren,"Showing "+upperText(cart::aiLevelName(aiPreviewLevel))+": rows not set keep its built-in value (grey). Unit ids only.",x0,y0+31,1,150,160,175);
     }
     const int listTop=y0+90,listBottom=ct.y+ct.h-112;
     aiCells.clear();aiRows.clear();aiIssueRows.clear();
@@ -900,25 +828,22 @@ void cart::Editor::drawAiProfiles() {
         aiUnbuildableBox=cart::drawButton(ren,x0+454,y0+56,W-454,16,std::string(aiShowUnbuildable?"[X]":"[ ]")+" UNBUILDABLE",aiShowUnbuildable);
         cart::drawText(ren,"UNIT",x0+46,y0+80,1,150,200,150);
         cart::drawText(ren,"BUILD",x0+234,y0+80,1,150,200,150);
-        cart::drawText(ren,aiTab?"WEIGHT":"CHANCE",x0+280,y0+80,1,150,200,150);
-        cart::drawText(ren,aiTab?"BUILT-IN":"SET BY",x0+378,y0+80,1,150,200,150);
+        cart::drawText(ren,"CHANCE",x0+280,y0+80,1,150,200,150);
+        cart::drawText(ren,"SET BY",x0+378,y0+80,1,150,200,150);
         cart::drawText(ren,"LIMIT",x0+462,y0+80,1,150,200,150);
         aiList={x0,listTop,W,listBottom-listTop};
         fillRect(ren,aiList.x,aiList.y,aiList.w,aiList.h,22,24,32);
         const auto rows=aiVisibleRows();
         aiScroll=std::clamp(aiScroll,0,std::max(0,int(rows.size())*kRowH-aiList.h));
         std::map<std::string,const AiLine*> setWeight,setLimit;
-        for(const auto& line:view.lines)if(line.what==AiLine::What::Exact) {
-            const auto unit=aiTab?line.word:catalogue.names[line.unit];
-            (line.weight?setWeight:setLimit)[unit]=&line;
-        }
+        for(const auto& line:view.lines)if(line.what==AiLine::What::Exact)(line.weight?setWeight:setLimit)[catalogue.names[line.unit]]=&line;
         std::set<std::string> flagged;
         for(const auto& issue:view.issues)if(issue.severity!=AiIssue::Severity::Info && !issue.unit.empty())flagged.insert(issue.unit);
         SDL_RenderSetClipRect(ren,&aiList);
         const bool editable=!view.key.empty() && !view.draft.asWritten;
         for(int i=aiScroll/kRowH;i<int(rows.size()) && i*kRowH<aiScroll+aiList.h;++i) {
             const auto& row=*rows[size_t(i)];const int y=aiList.y+i*kRowH-aiScroll;
-            const bool selected=row.key==aiSelected,locked=!aiTab && row.lockedForDefault;
+            const bool selected=row.key==aiSelected,locked=row.locked;
             if(selected)fillRect(ren,aiList.x,y,aiList.w,kRowH-1,50,60,82);
             aiRows.push_back({{aiList.x,y,aiList.w,kRowH-1},row.key});
             if(flagged.count(row.key))cart::drawText(ren,"!",x0+2,y+9,1,255,170,90);
@@ -944,26 +869,14 @@ void cart::Editor::drawAiProfiles() {
                 continue;
             }
             // Effective values, from the engine's reading of the file.
-            bool builds=true;std::string value,limit,middle;
-            bool valueSet=setWeight.count(row.key)>0,limitSet=setLimit.count(row.key)>0;
-            Uint8 vr=235,vg=235,vb=240;
-            if(!aiTab) {
-                const auto index=catalogue.byName.at(row.key);
-                const int pref=view.classic.pref[index],lim=view.classic.limit[index];
-                builds=pref>0 && lim!=0;
-                value=std::to_string(pref)+" %";limit=lim<0?"no limit":std::to_string(lim);
-                if(valueSet || limitSet)middle="line "+std::to_string((valueSet?setWeight:setLimit)[row.key]->number);
-                else if(pref!=100 || lim!=-1)middle="group rule";
-            } else {
-                const auto wv=view.level.weight.find(row.key);const auto lv=view.level.limit.find(row.key);
-                const auto bw=view.builtin.weight.find(row.key);const auto bl=view.builtin.limit.find(row.key);
-                builds=wv!=view.level.weight.end() && wv->second>0 && !(lv!=view.level.limit.end() && lv->second==0);
-                if(wv!=view.level.weight.end())value=std::to_string(wv->second);
-                else {value="never";vr=255;vg=120;vb=110;}
-                limit=lv!=view.level.limit.end()?std::to_string(lv->second):"no cap";
-                middle=bw==view.builtin.weight.end()?"-":std::to_string(bw->second);
-                middle+=bl==view.builtin.limit.end()?"":" / "+std::to_string(bl->second);
-            }
+            std::string middle;
+            const bool valueSet=setWeight.count(row.key)>0,limitSet=setLimit.count(row.key)>0;
+            const auto index=catalogue.byName.at(row.key);
+            const int pref=view.classic.pref[index],lim=view.classic.limit[index];
+            const bool builds=pref>0 && lim!=0;
+            const std::string value=std::to_string(pref)+" %",limit=lim<0?"no limit":std::to_string(lim);
+            if(valueSet || limitSet)middle="line "+std::to_string((valueSet?setWeight:setLimit)[row.key]->number);
+            else if(pref!=100 || lim!=-1)middle="group rule";
             const SDL_Rect buildCell{x0+232,y+5,40,16},valueCell{x0+278,y+5,92,16},limitCell{x0+460,y+5,W-462,16};
             aiCells.push_back({buildCell,row.key,2});aiCells.push_back({valueCell,row.key,0});aiCells.push_back({limitCell,row.key,1});
             fillRect(ren,buildCell.x,buildCell.y,buildCell.w,buildCell.h,builds?40:70,builds?70:36,builds?46:36);
@@ -974,7 +887,7 @@ void cart::Editor::drawAiProfiles() {
                 if(!set) {cr=std::min<Uint8>(cr,150);cg=std::min<Uint8>(cg,150);cb=std::min<Uint8>(cb,160);}
                 cart::drawText(ren,text+(set?" *":""),r.x+4,r.y+5,1,cr,cg,cb);
             };
-            cell(valueCell,0,value,valueSet,vr,vg,vb);
+            cell(valueCell,0,value,valueSet,235,235,240);
             cart::drawText(ren,middle,x0+378,y+10,1,140,150,165);
             cell(limitCell,1,limit,limitSet,235,235,240);
         }
@@ -995,7 +908,7 @@ void cart::Editor::drawAiProfiles() {
             if(i>0 && first)++number;
             if(!first || i<aiTextScroll || i>=aiTextScroll+visible || number>int(view.lines.size()))continue;
             const auto& line=view.lines[size_t(number-1)];
-            const char* mark=doesNothing(line.what)?"!":line.what==AiLine::What::Shadowed || line.what==AiLine::What::Overridden?"~":nullptr;
+            const char* mark=doesNothing(line.what)?"!":line.what==AiLine::What::Shadowed?"~":nullptr;
             if(!mark)continue;
             const int my=aiTextBox.y+4+(i-aiTextScroll)*12;
             cart::drawText(ren,mark,x0+4,my,1,255,170,90);
@@ -1039,23 +952,22 @@ void cart::Editor::drawAiProfiles() {
         int nothing=0,skipped=0;std::string first,shadow;
         for(const auto& line:view.lines) {
             if(doesNothing(line.what)) {if(!nothing++)first=lineText(line.text);}
-            if(line.what==AiLine::What::Shadowed || line.what==AiLine::What::Overridden) {if(!skipped++)shadow=lineText(line.text)+"\" (line "+std::to_string(line.by)+(aiTab?" wins)":" already set this unit)");}
+            if(line.what==AiLine::What::Shadowed) {if(!skipped++)shadow=lineText(line.text)+"\" (line "+std::to_string(line.by)+" already set this unit)";}
         }
         help="This profile was written by hand. Showing what it does; it is saved unchanged.";
         if(nothing)help+=" "+std::to_string(nothing)+(nothing==1?" line does":" lines do")+" nothing: \""+first+"\".";
         if(skipped)help+=" "+std::to_string(skipped)+(skipped==1?" line is":" lines are")+" skipped: \""+shadow+".";
         help+=" MAKE EDITABLE converts it if every unit plays the same.";hr=235;hg=215;hb=150;
     } else if(!aiSelected.empty() && aiView==AiView::Table) {
-        for(const auto& row:aiRoster())if(row.key==aiSelected) {help=aiRowExplanation(row);break;}
+        for(const auto& row:aiRoster)if(row.key==aiSelected) {help=aiRowExplanation(row);break;}
     }
     if(help.empty() && aiView==AiView::Groups)
         help="A group rule changes every unit of a category word (FBI category=) or ALL. Weight rules multiply a unit's chance (50 % halves it) and combine; "
              "the last limit rule wins. Neither touches a unit set individually: its own row comes first and locks it.";
     if(help.empty() && aiView==AiView::Table) {
-        if(!aiTab && view.key.empty())help="The standard profile is shown read-only: the installed ai/default.txt (or every unit at 100 % when there is none). Choose this map's own profile to edit.";
-        else if(!aiTab && !aiMod && view.key=="ai/default.txt")help="This map carries ai/default.txt: every map without its own profile name also reads ai/default.txt, and an installed one may be used instead. Choose this map's own profile to move it.";
-        else help=aiTab?"No game plays this file: every AI level plays the DEFAULT AI profile. In the file's own grammar a row replaces that unit's value in every level and blank keeps each level's built-in. WEIGHT: 0 never builds it. LIMIT: 0 means never.":
-            "CHANCE: 100 % is normal; lower numbers make the AI pick this unit less often against others it wants equally; 0 % never builds it. The real odds also depend on what the AI needs during play. LIMIT: a number, or no limit.";
+        if(view.key.empty())help="The standard profile is shown read-only: the installed ai/default.txt (or every unit at 100 % when there is none). Choose this map's own profile to edit.";
+        else if(!aiMod && view.key=="ai/default.txt")help="This map carries ai/default.txt: every map without its own profile name also reads ai/default.txt, and an installed one may be used instead. Choose this map's own profile to move it.";
+        else help="CHANCE: 100 % is normal; lower numbers make the AI pick this unit less often against others it wants equally; 0 % never builds it. The real odds also depend on what the AI needs during play. LIMIT: a number, or no limit.";
     }
     drawWrapped(ren,help,x0,helpY,W,3,hr,hg,hb);
 
@@ -1064,34 +976,30 @@ void cart::Editor::drawAiProfiles() {
     fillRect(ren,ct.x,footY-3,ct.w,1,70,74,90);
     std::string plays;
     if(aiModOnly && aiMod) {   // no map: what the pack's file does wherever the pack is ticked
-        const auto key=aiTabKey();const bool has=aiMod->files.count(key)>0;
+        const auto key=aiProfileKey();const bool has=aiMod->files.count(key)>0;
         const std::string pack=aiMod->pack;
-        if(aiTab)plays=has?"Not played: no AI level reads "+key+", with "+pack+" ticked or without. Every level plays the DEFAULT AI profile (the DEFAULT AI tab).":
-            "Not played: this pack has no "+key+" yet, and no AI level would read it. Every level plays the DEFAULT AI profile (the DEFAULT AI tab).";
-        else if(key=="ai/default.txt")plays=has?"Plays: with "+pack+" ticked, every AI level reads this pack's ai/default.txt on every map using the standard profile, "
+        if(key=="ai/default.txt")plays=has?"Plays: with "+pack+" ticked, every AI level reads this pack's ai/default.txt on every map using the standard profile, "
             "over the map's and the install's. A map with its own profile name reads ai/<name>.txt instead.":
             "Plays: this pack has no ai/default.txt yet, so with "+pack+" ticked every AI level reads the map's or the install's.";
         else plays="Plays: with "+pack+" ticked, every AI level reads this pack's "+key+" on maps whose profile name asks for it, over the map's own copy"+
             (has?".":" (the pack has no such file yet).");
     } else {
         const auto* modFiles=aiMod?&aiMod->files:aiPackFiles?&*aiPackFiles:nullptr;
-        const auto choice=cart::whichFile(aiTab?*aiTabLevel():Difficulty::Classic,vfs,aiFiles,scenario.aiProfile,modFiles);
-        plays=(aiTab?"":"Plays: ")+choice.message;   // a level's message starts "Not played"
+        const auto choice=cart::whichFile(vfs,aiFiles,scenario.aiProfile,modFiles);
+        plays="Plays: "+choice.message;
         if(aiMod)plays+=" (on this map, with pack "+aiMod->pack+" ticked)";
         else if(aiPack)plays+=" (with pack "+aiPacks[size_t(aiPack-1)]+" ticked)";
     }
     drawWrapped(ren,plays,ct.x,footY+2,ct.w,2,180,220,190);
-    cart::drawText(ren,aiModOnly?"TEST IN GAME: pick a map; its room ticks this pack. Every AI level plays the DEFAULT AI; none reads ai/taengine.txt.":
-        aiTab?"Test Map: no AI level in the room reads ai/taengine.txt; every level plays the DEFAULT AI tab's profile.":
+    cart::drawText(ren,aiModOnly?"TEST IN GAME: pick a map; its room ticks this pack. Every AI level plays the DEFAULT AI profile.":
         "Test Map: every AI level in the room plays this profile. Game-mod files are tested by ticking that pack.",ct.x,footY+28,1,150,160,175);
     const int by=ct.y+ct.h-18;
     aiStartButton=aiEditableButton=aiInsertButton={};
     int bx=ct.x;
-    if(!aiTab && (aiMod || !standard)) {aiStartButton=cart::drawButton(ren,bx,by,96,16,"START FROM...",false);bx+=102;}
+    if(aiMod || !standard) {aiStartButton=cart::drawButton(ren,bx,by,96,16,"START FROM...",false);bx+=102;}
     aiViewButton=cart::drawButton(ren,bx,by,96,16,aiView==AiView::Text?"TABLE VIEW":"TEXT VIEW",aiView==AiView::Text);bx+=102;
     aiCheckButton=cart::drawButton(ren,bx,by,64,16,aiView==AiView::Issues?"TABLE":"CHECK",aiView==AiView::Issues);bx+=70;
-    aiGroupsButton={};
-    if(!aiTab) {aiGroupsButton=cart::drawButton(ren,bx,by,96,16,aiView==AiView::Groups?"TABLE":"GROUP RULES",aiView==AiView::Groups);bx+=102;}
+    aiGroupsButton=cart::drawButton(ren,bx,by,96,16,aiView==AiView::Groups?"TABLE":"GROUP RULES",aiView==AiView::Groups);bx+=102;
     if(view.draft.asWritten && !view.key.empty()) {aiEditableButton=cart::drawButton(ren,bx,by,104,16,"MAKE EDITABLE",true);bx+=110;}
     if(aiView==AiView::Text && !aiTextKey.empty()) {aiInsertButton=cart::drawButton(ren,bx,by,96,16,"INSERT UNIT",false);bx+=102;}
     cart::drawText(ren,aiMod?"Pack files: no undo.":"Ctrl+Z undoes.",bx+6,by+5,1,140,150,165);
@@ -1120,25 +1028,21 @@ void cart::Editor::aiOpenModSave() {
     aiModRows.clear();aiModDeletes.clear();aiModDeleteTicked.clear();aiModNote.clear();aiModDeleteBoxes.clear();
     const auto& files=aiSet();
     auto has=[&](const std::string& key) {const auto it=files.find(key);return it!=files.end() && !it->second.empty();};
-    auto label=[](const std::string& key) {return std::string(cart::aiEngineFile(key)?"TA ENGINE AI":"DEFAULT AI");};
     if(aiMod) {   // back to the pack it came from: what changed since it was opened
         aiModPack=aiMod->pack;
         for(const auto& [key,bytes]:files)if(!bytes.empty()) {
             const auto opened=aiMod->opened.find(key);
-            aiModRows.push_back({label(key),key,key,opened==aiMod->opened.end() || opened->second!=bytes,false,{}});
+            aiModRows.push_back({"DEFAULT AI",key,key,opened==aiMod->opened.end() || opened->second!=bytes,false,{}});
         }
         for(const auto& [key,bytes]:aiMod->opened)if(!has(key))aiModDeletes.push_back(key);
     } else {
         if(aiModPack.empty())aiModPack=aiPacks.empty()?cart::proposeAiProfileName(mapName)+"-ai":aiPacks.front();
         // DEFAULT unticked: a game mod's file applies on every map (design 3.5).
-        const auto def=aiKeyFor(0);
+        const auto def=aiProfileKey();
         if(!def.empty() && has(def))aiModRows.push_back({"DEFAULT AI",def,def,false,true,{}});
-        const auto key=aiKeyFor(1);   // ai/taengine.txt
-        if(has(key))aiModRows.push_back({label(key),key,key,true,false,{}});
-        else if(aiOpened.count(key))aiModDeletes.push_back(key);   // emptied in this window
     }
     if(aiModRows.empty() && aiModDeletes.empty()) {
-        aiNote=aiMod?"This pack has no AI files to save.":"This map has no AI profiles to save yet: edit TA ENGINE AI, or choose the DEFAULT AI's own profile first.";
+        aiNote=aiMod?"This pack has no AI files to save.":"This map has no AI profile to save yet: choose the DEFAULT AI's own profile first.";
         return;
     }
     aiModSaveOpen=true;if(aiFocus!=AI_NONE)aiFocus=AI_NONE;
@@ -1157,7 +1061,7 @@ void cart::Editor::aiModReplan() {
             // A map's DEFAULT profile written as the pack's ai/default.txt names that file in
             // its header, not the map's; a hand-written file keeps its bytes.
             if(row.isDefault && !aiMod && row.target=="ai/default.txt")
-                write[row.target]=bytesOf(cart::aiFileWithHeader(bytesText(it->second),AiKind::Default,
+                write[row.target]=bytesOf(cart::aiFileWithHeader(bytesText(it->second),
                     cart::aiModDefaultHeader(pack,mapName,row.source),*aiCatalogue));
             else write[row.target]=it->second;
         }
@@ -1221,15 +1125,15 @@ void cart::Editor::aiOpenPack(const std::string& pack) {
     try {
         auto files=cart::readModProfiles(ta::u8path(dataRoot),pack);
         AiModSet set;set.pack=pack;set.files=files;set.opened=std::move(files);
-        // The DEFAULT tab shows ai/default.txt, or the pack's file for this map's profile name.
+        // The window shows ai/default.txt, or the pack's file for this map's profile name.
         if(!set.files.count("ai/default.txt")) {
             if(const auto own=cart::aiProfileFileKey(scenario.aiProfile);!aiModOnly && !cart::standardAiProfile(scenario.aiProfile) && set.files.count(own))set.defaultKey=own;
-            else for(const auto& [key,bytes]:set.files)if(cart::aiKindOf(key)==AiKind::Default) {set.defaultKey=key;break;}
+            else if(!set.files.empty())set.defaultKey=set.files.begin()->first;
         }
         const auto count=set.files.size();
         aiMod=std::move(set);
         aiUseRoster(pack);   // this pack's units are listed (its additions too)
-        aiViewCache=AiTabView{};aiIssues.clear();aiView=AiView::Table;aiFocus=AI_NONE;aiScroll=0;
+        aiViewCache=AiFileView{};aiIssues.clear();aiView=AiView::Table;aiFocus=AI_NONE;aiScroll=0;
         aiNote="Opened game mod "+pack+" ("+std::to_string(count)+" AI file"+(count==1?"":"s")+")."+
             (aiModOnly?" No map is open; edits have no undo.":" Edits here are the pack's, not the map's, and have no undo.");
     } catch(const std::exception& error) {aiNote="Could not open game mod "+pack+": "+error.what();}
@@ -1239,7 +1143,7 @@ void cart::Editor::aiClosePack(std::function<void()> then) {
     if(!aiMod) {if(then)then();return;}
     auto close=[this,then] {
         if(aiModOnly) {finishAiModWorkspace();if(then)then();return;}   // no map to return to inside the window
-        aiMod.reset();aiModSaveOpen=false;aiViewCache=AiTabView{};aiIssues.clear();aiView=AiView::Table;aiFocus=AI_NONE;aiNote.clear();
+        aiMod.reset();aiModSaveOpen=false;aiViewCache=AiFileView{};aiIssues.clear();aiView=AiView::Table;aiFocus=AI_NONE;aiNote.clear();
         if(aiOpen)aiUseRoster(aiPack?aiPacks[size_t(aiPack-1)]:"");
         if(then)then();
     };
@@ -1252,13 +1156,13 @@ void cart::Editor::aiStepModDefault() {
     if(!aiMod)return;
     std::vector<std::string> keys{"ai/default.txt"};
     if(!aiModOnly && !cart::standardAiProfile(scenario.aiProfile))keys.push_back(cart::aiProfileFileKey(scenario.aiProfile));
-    for(const auto& [key,bytes]:aiMod->files)if(cart::aiKindOf(key)==AiKind::Default)keys.push_back(key);
+    for(const auto& [key,bytes]:aiMod->files)keys.push_back(key);
     keys.push_back(aiMod->defaultKey);   // a name given with NEW NAME... stays until the file switches
     std::vector<std::string> unique;for(const auto& key:keys)if(std::find(unique.begin(),unique.end(),key)==unique.end())unique.push_back(key);
     const auto at=std::find(unique.begin(),unique.end(),aiMod->defaultKey);
     aiMod->defaultKey=at==unique.end() || at+1==unique.end()?unique.front():*(at+1);
-    aiViewCache=AiTabView{};aiScroll=0;aiNote.clear();
-    if(aiView==AiView::Text) {aiTextKey.clear();aiSelectTab(aiTab);}
+    aiViewCache=AiFileView{};aiScroll=0;aiNote.clear();
+    if(aiView==AiView::Text) {aiTextKey.clear();aiShowFile();}
 }
 
 void cart::Editor::aiOpenPackList() {
@@ -1266,7 +1170,7 @@ void cart::Editor::aiOpenPackList() {
     aiModPickWorkspace=!aiOpen;   // from File > Open AI mod (the window is not up)
 }
 
-// NEW NAME...: the DEFAULT tab edits a named profile ai/<name>.txt of the pack, which a
+// NEW NAME...: the window edits a named profile ai/<name>.txt of the pack, which a
 // map reads when its aiprofile= names it (the map's own-profile name rules).
 void cart::Editor::aiCommitModName() {
     if(!aiMod)return;
@@ -1274,10 +1178,10 @@ void cart::Editor::aiCommitModName() {
     if(name.empty())return;
     if(const auto why=cart::aiProfileNameError(name);!why.empty()) {aiNote=why;return;}
     const auto key=cart::aiProfileFileKey(name);
-    aiMod->defaultKey=key;aiViewCache=AiTabView{};aiScroll=0;
-    if(aiView==AiView::Text) {aiTextKey.clear();aiSelectTab(0);}
-    aiNote=aiMod->files.count(key)?"The DEFAULT tab shows the pack's "+key+".":
-        "The DEFAULT tab now edits "+key+": maps whose profile name is \""+name+"\" read it when the pack is ticked. "
+    aiMod->defaultKey=key;aiViewCache=AiFileView{};aiScroll=0;
+    if(aiView==AiView::Text) {aiTextKey.clear();aiShowFile();}
+    aiNote=aiMod->files.count(key)?"The table shows the pack's "+key+".":
+        "The table now edits "+key+": maps whose profile name is \""+name+"\" read it when the pack is ticked. "
         "START FROM... fills it, or set units in the table.";
 }
 
@@ -1323,10 +1227,10 @@ void cart::Editor::startAiModWorkspace(const std::string& pack,bool fresh) {
     }
     aiPack=0;aiPackFiles.reset();
     openAiProfiles();
-    aiModOnly=true;aiModPickWorkspace=false;aiTab=1;aiPreviewLevel=Difficulty::Normal;
+    aiModOnly=true;aiModPickWorkspace=false;
     if(fresh) {
         AiModSet set;set.pack=pack;aiMod=std::move(set);
-        aiNote="New AI mod "+pack+": edit DEFAULT AI (every AI level plays it) and TA ENGINE AI (not played), then SAVE TO PACK makes mods/game/"+pack+"/ai/.";
+        aiNote="New AI mod "+pack+": START FROM... fills the DEFAULT AI profile (every AI level plays it), or set units in the table; SAVE TO PACK makes mods/game/"+pack+"/ai/.";
     } else {
         aiOpenPack(pack);
         if(!aiMod) {const auto why=aiNote;finishAiModWorkspace();openMessage("OPEN AI MOD FAILED",why);return;}
@@ -1337,7 +1241,7 @@ void cart::Editor::startAiModWorkspace(const std::string& pack,bool fresh) {
 void cart::Editor::finishAiModWorkspace() {
     aiMod.reset();aiModSaveOpen=aiModOpenOpen=aiModPickWorkspace=false;aiAfterSave=nullptr;
     aiOpen=aiStartOpen=false;aiFocus=AI_NONE;aiView=AiView::Table;aiPendingName.clear();aiWordPick=-2;aiGroupCell=-1;
-    aiViewCache=AiTabView{};aiIssues.clear();aiNote.clear();
+    aiViewCache=AiFileView{};aiIssues.clear();aiNote.clear();
     aiModOnly=false;   // back to the map put aside, or to no document (noDocument)
     SDL_StopTextInput();
 }
@@ -1594,11 +1498,11 @@ void cart::Editor::drawAiModDialogs() {
     aiModCancelButton=cart::drawButton(ren,pc.x+pc.w-74,pc.y+pc.h-20,70,18,"CANCEL",false);
 }
 
-// ---- group rules: the DEFAULT tab's Advanced view (design 4) ------------------------------
+// ---- group rules: the Advanced view (design 4) --------------------------------------------
 
 void cart::Editor::drawAiGroups(int x0,int y0,int W,int listBottom) {
     using cart::AiGroupUnit;
-    const auto& view=aiTabView();const auto& catalogue=*aiCatalogue;
+    const auto& view=aiFileView();const auto& catalogue=*aiCatalogue;
     const bool editable=aiGroupsEditable();
     struct Shown {bool weight;std::string word,value;std::vector<AiGroupUnit> units;};
     std::vector<Shown> rules;

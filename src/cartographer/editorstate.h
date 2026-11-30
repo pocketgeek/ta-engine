@@ -529,50 +529,44 @@ struct Editor : Session {
     // bytes back, one undo step each. Ctrl+Z / Ctrl+Y inside the window step through
     // the steps made since it opened (aiUndo); older map steps undo after DONE.
     struct AiRosterRow {
-        std::string key;                         // DEFAULT: FBI unitname; levels: UnitType::id
+        std::string key;                         // the FBI unitname
         const ta::sim::UnitType* type=nullptr;
         std::string label,group,side;
-        bool variant=false,reachable=true,lockedForDefault=false,fromPack=false;
+        bool variant=false,reachable=true,fromPack=false;
+        bool locked=false;                       // the AI cannot single it out: only group rules change it
     };
-    struct AiTabView {                           // the shown file and what it does
+    struct AiFileView {                          // the shown file and what it does
         bool built=false;std::string key,bytes;bool readOnly=false;
         AiDraft draft;std::vector<AiLine> lines;std::vector<AiIssue> issues;
-        ta::ai::ClassicProfile classic;ta::ai::Profile level,builtin;
-        ta::ai::Difficulty preview=ta::ai::Difficulty::Normal;   // the level `level` and `builtin` are for
+        ta::ai::ClassicProfile classic;
     };
-    enum class AiView {Table,Text,Issues,Groups};   // Groups: the DEFAULT tab's group rules (Advanced)
+    enum class AiView {Table,Text,Issues,Groups};   // Groups: the group rules (Advanced)
     enum AiFocus {AI_NONE,AI_SEARCH,AI_NAME,AI_CELL,AI_TEXT,AI_PACK,AI_GROUP,AI_WORD};
     bool aiOpen=false,aiStartOpen=false,aiSetOnly=false,aiShowUnbuildable=false,aiTextFollow=true;
     std::string aiPendingName;                   // own profile chosen, waiting for Start from (one undo step with its file)
     std::map<std::string,std::pair<std::string,bool>> aiWrittenCache;   // key -> (bytes, opens as written)
-    int aiTab=0;                                 // 0 = DEFAULT AI (every AI level plays it), 1 = TA ENGINE AI (ai/taengine.txt; not played)
-    ta::ai::Difficulty aiPreviewLevel=ta::ai::Difficulty::Normal;   // the level whose built-in table and limits the TA ENGINE tab shows
     AiView aiView=AiView::Table;
     AiFocus aiFocus=AI_NONE;
     int aiSide=0,aiGroup=0,aiScroll=0,aiTextScroll=0,aiIssueScroll=0,aiPack=0;
     std::string aiSearch,aiName,aiCellText,aiText,aiTextKey,aiSelected,aiCellKey,aiNote,aiHint;
-    int aiCellColumn=-1;                         // 0 = chance/weight, 1 = limit
+    int aiCellColumn=-1;                         // 0 = chance, 1 = limit
     TextEdit aiSearchEdit,aiNameEdit,aiCellEdit,aiTextEdit;
     std::optional<ta::ai::ClassicCatalogue> aiCatalogue;
-    std::vector<AiRosterRow> aiDefaultRoster,aiLevelRoster;
+    std::vector<AiRosterRow> aiRoster;           // every unit the profile may name, by group and label
     std::vector<std::string> aiPacks;
     std::optional<ta::hpi::Vfs::Files> aiPackFiles;
     AiFiles aiOpened;                            // the files as the window opened ('*' = edited since)
-    AiTabView aiViewCache;
+    AiFileView aiViewCache;
     std::vector<AiIssue> aiIssues;
     std::vector<std::pair<SDL_Rect,size_t>> aiIssueRows;
     struct AiCell {SDL_Rect rect;std::string key;int column;};   // column 0/1 = value/limit, 2 = BUILD
     std::vector<AiCell> aiCells;
     std::vector<std::pair<SDL_Rect,std::string>> aiRows;
-    SDL_Rect aiTabRects[2]{},aiPreviewBox{},aiPresetRects[3]{},aiSearchBox{},aiSideBox{},aiGroupBox{},aiSetOnlyBox{},aiUnbuildableBox{},
+    SDL_Rect aiPresetRects[3]{},aiSearchBox{},aiSideBox{},aiGroupBox{},aiSetOnlyBox{},aiUnbuildableBox{},
              aiList{},aiStandardRadio{},aiOwnRadio{},aiNameBox{},aiStartButton{},aiViewButton{},aiCheckButton{},
              aiEditableButton{},aiInsertButton{},aiPackButton{},aiDoneButton{},aiTextBox{},aiStartStandard{},aiStartEmpty{},aiStartCancel{};
-    std::optional<ta::ai::Difficulty> aiTabLevel() const;   // the preview level on the TA ENGINE tab
-    void aiStepPreview(int by);
-    std::string aiKeyFor(int tab) const;
-    std::string aiTabKey() const {return aiKeyFor(aiTab);}   // the file this tab edits ("" = DEFAULT on the standard profile, no map file)
-    const AiTabView& aiTabView();
-    const std::vector<AiRosterRow>& aiRoster() const {return aiTab?aiLevelRoster:aiDefaultRoster;}
+    std::string aiProfileKey() const;            // the file the window edits ("" = the standard profile: no map file)
+    const AiFileView& aiFileView();
     std::vector<const AiRosterRow*> aiVisibleRows();
     bool aiEdit(const std::function<bool(AiDraft&)>& change,const std::string& header={});
     void aiSetFile(const std::string& key,std::string_view bytes);
@@ -589,12 +583,12 @@ struct Editor : Session {
     void aiChooseOwn();
     void aiMakeEditable();
     void aiCheck();
-    void aiSelectTab(int tab);
+    void aiShowFile();
     std::string aiRowExplanation(const AiRosterRow&);
-    std::string aiHeaderFor(int tab) const;      // the header line a new file of this tab gets
+    std::string aiHeader() const;                // the header line a new file gets
     void handleAiProfiles(SDL_Event& e);
     void drawAiProfiles();
-    // Group rules (design 4, DEFAULT only): rows of the draft's category-word lines,
+    // Group rules (design 4): rows of the draft's category-word lines,
     // each listing the units it covers, words only from this install's catalogue.
     struct AiGroupRow {SDL_Rect row{},keyword{},word{},value{},up{},down{},remove{};};
     std::vector<AiGroupRow> aiGroupRows;

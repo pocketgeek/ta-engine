@@ -70,7 +70,7 @@ std::string modPackReservedError(const std::filesystem::path& dataRoot, const st
 std::string alwaysEnabledGameNote(const std::filesystem::path& dataRoot);
 struct ModProfileChange {
     enum class Action { Create, Same, Replace, Delete };
-    std::string key;                    // ai/taengine.txt
+    std::string key;                    // ai/default.txt
     Action action = Action::Create;
     std::filesystem::path path;         // the file on disk (an existing file's own spelling)
     std::vector<uint8_t> data;          // the new bytes (Create/Replace/Same)
