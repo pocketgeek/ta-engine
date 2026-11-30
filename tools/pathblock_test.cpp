@@ -353,7 +353,7 @@ int main() {
     // A plane's first build takes box minima instead of rating every cell's
     // footprint and ring one by one. It must give the per-cell reference's
     // cells and checksum exactly: slopes, water, features, edges, structures,
-    // gates and mobile bodies, for square and long footprints.
+    // yards and mobile bodies, for square and long footprints.
     for (auto [fx,fz] : {std::pair{1,1},{2,2},{3,3},{2,6},{6,2},{4,4}}) {
         World w;w.setPathService(true);
         std::vector<uint8_t> heights(size_t(64)*64,100);
@@ -368,16 +368,16 @@ int main() {
                                        {8,8,1,true},{1000,1000,3,true},{200,700,2,false}})
             w.addFeature(feature++,float(x),float(z),0,size,size,blocks);
         w.blockCells(30,10,2,12,true);
-        UnitType body=soldier(),big=soldier(),house=soldier(),gate=soldier(),mover=soldier();
+        UnitType body=soldier(),big=soldier(),house=soldier(),door=soldier(),mover=soldier();
         body.footX=body.footZ=1;big.footX=3;big.footZ=2;
         house.footX=house.footZ=2;house.maxVel=Fixed();
-        gate.footX=3;gate.footZ=1;gate.maxVel=Fixed();gate.gate=true;gate.yardMap="oco";
+        door.footX=3;door.footZ=1;door.maxVel=Fixed();door.yardMap="oco";
         mover.footX=fx;mover.footZ=fz;
         for (auto [x,z] : {std::pair{200,200},{216,200},{24,500},{1010,300},{600,1010},{8,1016}})
             w.spawn(&body,float(x),float(z),0,0);
         w.spawn(&big,420.f,260.f,0,1);
         w.spawn(&house,520.f,520.f,0,0);
-        w.spawn(&gate,328.f,600.f,0,0);
+        w.spawn(&door,328.f,600.f,0,0);
         // A yard with open cells, and bodies stacked on structures in both
         // orders: the cell keeps the body stamped first, whatever its grade.
         UnitType yard=house;yard.yardMap="o..o";

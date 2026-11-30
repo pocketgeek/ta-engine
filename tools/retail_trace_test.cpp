@@ -72,50 +72,6 @@ struct RetailReplayProbe {
                 !(u.orders.back().mission.pending&0x200)
             : !handoff && u.orders.empty() && u.standbyActive && u.routeStamp==199;
     }
-    static int gateOwnerGrade(int fx,int fz,int retry,bool capable,int owner,bool opened,bool frame,int dx,int dz) {
-        ta::cob::File script;
-        World world;world.setTerrain(std::vector<uint8_t>(32*32,0),32,32,0);
-        world.setPlayerCount(2);world.player(0).automaticGates=capable;
-        world.editNavigationExploration().assign(16*16,0xffff);
-        UnitType mover;mover.footX=fx;mover.footZ=fz;
-        UnitType gate;gate.maxVel=Fixed();gate.gate=true;gate.footX=gate.footZ=1;
-        gate.yardMap=frame?"o":"c";
-        const int id=world.spawn(&mover,400,400);
-        const int blocker=world.spawn(&gate,float((10+dx)*16+8),float((10+dz)*16+8),{},owner);
-        world.unitScripts_.try_emplace(blocker,script).first->second.yardOpen=opened;
-        World::SearchGradePlane plane;plane.nav=&world.nav_;plane.footX=fx;plane.footZ=fz;
-        plane.cells.assign(32*32,3);world.searchGrades_.push_back(std::move(plane));world.activeSearchGrade_=0;
-        return world.searchGrade(id,10+fx/2,10+fz/2,retry,{0,0});
-    }
-    static int automaticGate(bool active,bool sameOwner,bool hasMover,bool moving,bool allocated,int size,int dx,int dz) {
-        World world;world.setTerrain(std::vector<uint8_t>(16*16,0),16,16,0);
-        world.setPlayerCount(2);
-        UnitType gate;gate.maxVel=Fixed();gate.gate=true;gate.onOffable=true;
-        gate.footX=gate.footZ=2;gate.yardMap="cccc";
-        UnitType body;body.maxVel=hasMover ? Fixed::fromInt(1) : Fixed();body.footX=body.footZ=size;
-        // The body came while the passage was open and a gate cannot close
-        // on a held cell (507ae0), so the body holds the ground word where
-        // they overlap (5066f0): place it first.
-        const int other=world.spawn(&body,float((6+dx)*16+(size-1)*8),float((6+dz)*16+(size-1)*8),{},sameOwner?0:1);
-        const int id=world.spawn(&gate,104,104);
-        world.unit(other)->speed=Fixed::raw(moving?1:0);
-        if (!allocated) world.unit(other)->deadFor=0;
-        world.unit(id)->active=active;
-        world.player(0).automaticGates=true;
-        world.tickAutomaticGates();
-        return world.unit(id)->active==active ? -1 : int(world.unit(id)->active);
-    }
-    static int gateGrade(bool gate,bool open,bool flooded,int x,int z,int width,int height) {
-        ta::cob::File script;
-        World world;world.setTerrain(std::vector<uint8_t>(8*8,0),8,8,flooded?32:0);
-        world.setMapPlacementFeatures(std::vector<uint16_t>(8*8,0xffff),{});
-        UnitType type;type.footX=type.footZ=3;type.gate=gate;type.maxVel=Fixed();
-        type.yardMap="ocCo..cCo";
-        const int id=world.spawn(&type,56,56);
-        world.unitScripts_.try_emplace(id,script).first->second.yardOpen=open;
-        World::SearchGradePlane plane;plane.nav=&world.nav_;
-        return world.rawSearchGrade(plane,x,z,width,height);
-    }
     static bool constructionSearchOccupancy(bool unfinished,int flight=0) {
         World world;world.setTerrain(std::vector<uint8_t>(32*32,0),32,32,0);
         UnitType mover;mover.footX=mover.footZ=4;mover.maxVel=Fixed::fromInt(1);
@@ -694,19 +650,6 @@ static int selfTest() {
         check(RetailReplayProbe::budgetClass(PathfindingMode::Retail,false,player),"retail player in 5x budget class");
     check(RetailReplayProbe::budgetClass(PathfindingMode::Retail,true,0),"campaign human keeps 5x budget class");
     check(!RetailReplayProbe::budgetClass(PathfindingMode::Retail,true,3),"non-strategic campaign player has 1x budget class");
-    check(RetailReplayProbe::gateGrade(true,false,false,3,2,1,1)==3,"closed gate c passage has special grade");
-    check(RetailReplayProbe::gateGrade(true,false,false,4,2,1,1)==3,"closed gate C passage has special grade");
-    check(RetailReplayProbe::gateGrade(true,false,false,2,2,1,1)==0,"gate frame remains blocked");
-    check(RetailReplayProbe::gateGrade(false,false,false,3,2,1,1)==0,"ordinary closed yard is not a gate");
-    check(RetailReplayProbe::gateGrade(true,true,false,3,2,1,1)==6,"open gate passage is ordinary terrain");
-    check(RetailReplayProbe::gateGrade(true,false,true,3,2,1,1)==0,"gate passage does not bypass forbidden water depth");
-    check(RetailReplayProbe::automaticGate(false,true,true,true,true,1,-1,0)==1,"moving owner opens adjacent gate");
-    check(RetailReplayProbe::automaticGate(false,false,true,true,true,1,-1,0)==-1,"enemy cannot open gate");
-    check(RetailReplayProbe::automaticGate(true,true,true,false,true,1,0,0)==-1,"stopped passage occupant holds gate");
-    check(RetailReplayProbe::automaticGate(true,true,true,false,true,1,-1,0)==0,"stopped outside body permits closing");
-    check(RetailReplayProbe::gateOwnerGrade(1,1,0,true,0,false,false,0,0)==3,"TA has no special-blocker probe: a capable owner keeps the cached gate grade");
-    check(RetailReplayProbe::gateOwnerGrade(1,1,0,true,1,false,false,0,0)==3,"other owner retains special gate grade");
-    check(RetailReplayProbe::gateOwnerGrade(1,1,0,false,0,false,false,0,0)==3,"manual gate capability does not bypass passage");
     check(RetailReplayProbe::completedPointDetaches(false),"arrival detaches controller but advances stored points without re-requesting");
     check(RetailReplayProbe::completedPointDetaches(true),"arrival preserves a very recent admission timestamp");
     check(RetailReplayProbe::productionPoolSlots(),
@@ -784,28 +727,25 @@ static int selfTest() {
     check(RetailReplayProbe::grade(2,6,7,8,25,2,-1,5,11,128)==0,
           "World search rejects out-of-map cells even when explored");
     {
-        RetailGradeContext c{64,64,2,2,20,20,3,0,true};
-        int liveCalls=0, cacheCalls=0, ownerCalls=0;
+        RetailGradeContext c{64,64,2,2,20,20,3,0};
+        int cacheCalls=0;
         auto unseen=[](int,int) { return 0; };
         auto cached=[&](int,int) { ++cacheCalls; return 10; };
-        auto live=[&](int,int) { ++liveCalls; return 6; };
-        auto owner=[&](int,int) { ++ownerCalls; return 3; };
-        check(retailSearchGrade(c,40,40,unseen,cached,live,owner)==6 && cacheCalls==0,
+        check(retailSearchGrade(c,40,40,unseen,cached)==6 && cacheCalls==0,
               "unexplored cell is clear and skips the cached grade");
-        check(retailSearchGrade(c,20,21,unseen,cached,live,owner)==6,
+        check(retailSearchGrade(c,20,21,unseen,cached)==6,
               "no near-start exemption: unexplored is clear next to the start too");
         auto seen=[](int,int) { return 1; };
-        check(retailSearchGrade(c,40,40,seen,cached,live,owner)==2 && liveCalls==0,
-              "explored cell returns cached&7 without a live query");
-        check(retailSearchGrade(c,40,40,seen,[](int,int) { return 3; },live,owner)==3 && ownerCalls==0,
-              "no special-blocker probe on grade 3");
+        check(retailSearchGrade(c,40,40,seen,cached)==2,
+              "explored cell returns cached&7");
+        check(retailSearchGrade(c,40,40,seen,[](int,int) { return 3; })==3,
+              "grade 3 is returned as cached");
         auto outside=[](int,int) { return -1; };
-        check(retailSearchGrade(c,40,40,outside,cached,live,owner)==0,
+        check(retailSearchGrade(c,40,40,outside,cached)==0,
               "a cell outside the 32px plane is blocked");
-        check(retailSearchGrade(c,64,40,seen,cached,live,owner)==0 &&
-              retailSearchGrade(c,-1,40,seen,cached,live,owner)==0,
+        check(retailSearchGrade(c,64,40,seen,cached)==0 &&
+              retailSearchGrade(c,-1,40,seen,cached)==0,
               "a cell outside the class plane is blocked");
-        check(liveCalls==0 && ownerCalls==0, "TA grade never queries live grades or owners");
         c.footX=c.footZ=4;
         std::pair<int,int> queried{-1,-1};
         check(retailSearchVisible(c,64,64,7,9,[&](int x,int z) {
@@ -994,24 +934,6 @@ static int selfTest() {
 }
 
 int main(int argc, char** argv) {
-    if (argc==2 && std::string(argv[1])=="--gate-owner") {
-        int fx,fz,retry,capable,owner,opened,frame,dx,dz;
-        while (std::cin>>fx>>fz>>retry>>capable>>owner>>opened>>frame>>dx>>dz)
-            std::cout<<ta::sim::RetailReplayProbe::gateOwnerGrade(fx,fz,retry,capable,owner,opened,frame,dx,dz)<<'\n';
-        return 0;
-    }
-    if (argc==2 && std::string(argv[1])=="--automatic-gate") {
-        int active,owner,mover,moving,allocated,size,dx,dz;
-        while (std::cin>>active>>owner>>mover>>moving>>allocated>>size>>dx>>dz)
-            std::cout<<ta::sim::RetailReplayProbe::automaticGate(active,owner,mover,moving,allocated,size,dx,dz)<<'\n';
-        return 0;
-    }
-    if (argc==2 && std::string(argv[1])=="--gate-grade") {
-        int gate,open,flooded,x,z,width,height;
-        while (std::cin>>gate>>open>>flooded>>x>>z>>width>>height)
-            std::cout<<ta::sim::RetailReplayProbe::gateGrade(gate,open,flooded,x,z,width,height)<<'\n';
-        return 0;
-    }
     if (argc==2 && std::string(argv[1])=="--world-reset") {
         int fx,fz,boat,active,count;uint32_t flags;int32_t ux,uz,gx,gz;
         while (std::cin>>fx>>fz>>boat>>flags>>active>>ux>>uz>>gx>>gz>>count) {
@@ -1179,17 +1101,11 @@ int main(int argc, char** argv) {
         int probe,x,z,visible,grade,live,bx,bz,owner;
         while (std::cin >> c.width >> c.height >> c.footX >> c.footZ >> c.startX >> c.startZ
                >> c.player >> c.retry >> probe >> x >> z >> visible >> grade >> live >> bx >> bz >> owner) {
-            c.specialBlockerProbe=probe!=0;
-            std::vector<int> queries;
-            const int value=retailSearchGrade(c,x,z,[&](int,int) { return visible; },
-                [&](int,int) { return grade; },[&](int qx,int qz) {
-                    queries.insert(queries.end(),{1,qx,qz}); return live;
-                },[&](int qx,int qz) {
-                    queries.insert(queries.end(),{2,qx,qz}); return qx==bx && qz==bz ? owner : -1;
-                });
-            std::cout << value;
-            for (int v : queries) std::cout << ' ' << v;
-            std::cout << '\n';
+            // probe, live and the blocker's cell/owner are columns of the record
+            // format; the TA grade reads none of them.
+            (void)probe;(void)live;(void)bx;(void)bz;(void)owner;
+            std::cout << retailSearchGrade(c,x,z,[&](int,int) { return visible; },
+                                           [&](int,int) { return grade; }) << '\n';
         }
         return 0;
     }

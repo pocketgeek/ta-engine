@@ -261,7 +261,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.workerTime = float(info->numberOr("workertime", 1));
             t.footX = int(info->numberOr("footprintx", 1));
             t.footZ = int(info->numberOr("footprintz", 1));
-            t.gate = (int(info->numberOr("gate",0))&1)!=0;
             // YardMap (TotalA.exe 0x42cf3e): only for bmcode 0; characters outside
             // ". C G O Y c f o w y" are skipped without using a cell; a short map
             // repeats its last valid character; extra characters are ignored.
@@ -10557,54 +10556,6 @@ World::SearchBodyRect World::searchBodyRect(int x,int z,int w,int h,int ignoreId
     return result;
 }
 
-bool World::gatePassageAt(int x,int z,const std::vector<int>* gates) const {
-    auto passage=[&](const Unit& gate) {
-        if (!gate.alive() || gate.embarked() || !gate.type || !gate.type->gate) return false;
-        const auto& type=*gate.type;
-        const int dx=x-footprintOrigin(gate.x,type.footX),dz=z-footprintOrigin(gate.z,type.footZ);
-        if (dx<0 || dz<0 || dx>=type.footX || dz>=type.footZ || type.yardMap.empty()) return false;
-        const char yard=type.yardMap.at(size_t(dz)*type.footX+dx);
-        return yard=='c' || yard=='C';
-    };
-    // A synced gate list (tickAutomaticGates) holds every unit the walk would
-    // accept. Other callers (path searches, which may run on workers) walk.
-    if (gates) {
-        for (const int id:*gates) if (passage(*unit(id))) return true;
-        return false;
-    }
-    TA_PASS();
-    for (const auto& gate:units_) if (passage(gate)) return true;
-    return false;
-}
-
-bool World::gateWantsOpen(const Unit& gate,const std::vector<int>& gates) const {
-    const int x=footprintOrigin(gate.x,gate.type->footX),z=footprintOrigin(gate.z,gate.type->footZ);
-    const auto bodies=searchBodyRect(x-1,z-1,gate.type->footX+2,gate.type->footZ+2);
-    for (const auto* body:bodies.cells) {
-        if (!body || body==&gate || body->player!=gate.player || body->type->isStructure()) continue;
-        if (body->speed.v) return true;
-        const int bx=footprintOrigin(body->x,body->type->footX),bz=footprintOrigin(body->z,body->type->footZ);
-        for (int dz=0;dz<body->type->footZ;++dz)
-            for (int dx=0;dx<body->type->footX;++dx)
-                if (gatePassageAt(bx+dx,bz+dz,&gates)) return true;
-    }
-    return false;
-}
-
-void World::tickAutomaticGates() {
-    // Gate policy runs at simulation cadence. The skirmish AI scheduler is
-    // intentionally independent of retail's planner; the proximity rule is not.
-    // The gates alone, in unit order (UnitClassLists). Indexed: the scripts
-    // setActive runs could in principle lengthen the list (they never spawn).
-    syncUnitLists();
-    for (size_t k=0;k<unitLists_.gates.size();++k) {
-        auto& gate=*unit(unitLists_.gates[k]);
-        if (!gate.alive() || gate.underConstruction ||
-            !players_[size_t(gate.player)].automaticGates) continue;
-        setActive(gate.id,gateWantsOpen(gate,unitLists_.gates));
-    }
-}
-
 int World::rawSearchGrade(const SearchGradePlane& plane,int x,int z,int w,int h,
                           const SearchBodyRect* bodies) const {
     const auto& nav=*plane.nav;
@@ -10627,15 +10578,6 @@ int World::rawSearchGrade(const SearchGradePlane& plane,int x,int z,int w,int h,
         grade=std::min(grade,terrain);
         const Unit* body=bodies->cells[size_t(cz-bodies->z)*bodies->width+cx-bodies->x];
         if (body) {
-            if (body->type->gate && !body->type->yardMap.empty()) {
-                const int bx=cx-footprintOrigin(body->x,body->type->footX);
-                const int bz=cz-footprintOrigin(body->z,body->type->footZ);
-                const char yard=body->type->yardMap.at(size_t(bz)*body->type->footX+bx);
-                // 506416 marks only c/C gate passages; 508b54 grades them
-                // specially before the ordinary stationary-body rejection.
-                if (yard=='y' || yard=='Y') continue;   // never blocks (docs/retail-data.md 2.4)
-                if (yard=='c' || yard=='C') { grade=std::min(grade,3);continue; }
-            }
             grade=std::min(grade,retailCachedBodyGrade(!body->type->isStructure(),
                 body->id==plane.preparation.requestSlot,body->groundGradeTick,
                 plane.preparation.recent,plane.preparation.stale));
@@ -10766,22 +10708,10 @@ void World::refreshSearchRect(SearchGradePlane& plane,int x,int z,int w,int h) {
     for (int cz=gz0;cz<gz1;++cz) for (int cx=gx0;cx<gx1;++cx) {
         int grade=searchCellGrade(*plane.nav,cx,cz,hasMapCells);
         const Unit* body=bodies.cells[size_t(cz-bodies.z)*bodies.width+cx-bodies.x];
-        if (grade && body) {
-            int value=-1;
-            if (body->type->gate && !body->type->yardMap.empty()) {
-                const int bx=cx-footprintOrigin(body->x,body->type->footX);
-                const int bz=cz-footprintOrigin(body->z,body->type->footZ);
-                const char yard=body->type->yardMap.at(size_t(bz)*body->type->footX+bx);
-                // 506416 marks only c/C gate passages; 508b54 grades them
-                // specially before the ordinary stationary-body rejection.
-                if (yard=='c' || yard=='C') value=3;
-                if (yard=='y' || yard=='Y') value=7;   // never blocks
-            }
-            if (value<0) value=retailCachedBodyGrade(!body->type->isStructure(),
+        if (grade && body)
+            grade=std::min(grade,retailCachedBodyGrade(!body->type->isStructure(),
                 body->id==plane.preparation.requestSlot,body->groundGradeTick,
-                plane.preparation.recent,plane.preparation.stale);
-            grade=std::min(grade,value);
-        }
+                plane.preparation.recent,plane.preparation.stale));
         cell[size_t(cz-gz0)*gw+cx-gx0]=uint8_t(grade);
     }
     searchBoxMin(cell,gw,gh,footX,footZ,rows,foot);
@@ -10849,20 +10779,16 @@ void World::buildSearchPlane(SearchGradePlane& plane) {
         const uint8_t grade=uint8_t(retailCachedBodyGrade(!type.isStructure(),u.id==plane.preparation.requestSlot,
             u.groundGradeTick,plane.preparation.recent,plane.preparation.stale));
         const bool yards=type.isStructure() && !type.yardMap.empty();
-        const bool gate=type.gate && !type.yardMap.empty();
         bool yardOpen=false;
         if (yards) {
             const auto script=unitScripts_.find(u.id);
             yardOpen=script!=unitScripts_.end() && script->second.yardOpen;
         }
         for (int cz=z0;cz<z1;++cz) for (int cx=x0;cx<x1;++cx) {
-            uint8_t value=grade;
-            if (yards || gate) {
+            const uint8_t value=grade;
+            if (yards) {
                 const char yard=type.yardMap.at(size_t(cz-uz)*type.footX+cx-ux);
-                if (yards && (retailYardOpen(yard) || ((yard=='c' || yard=='C') && yardOpen))) continue;
-                // 506416 marks only c/C gate passages; 508b54 grades them
-                // specially before the ordinary stationary-body rejection.
-                if (gate && (yard=='c' || yard=='C')) value=3;
+                if (retailYardOpen(yard) || ((yard=='c' || yard=='C') && yardOpen)) continue;
             }
             const size_t index=size_t(cz)*width+cx;
             if (!held.empty()) {
@@ -10988,20 +10914,13 @@ int World::searchGrade(int id,int cx,int cz,int retry,PathCell start) const {
     c.footX=plane.footX; c.footZ=plane.footZ;
     c.startX=start.x-plane.footX/2; c.startZ=start.z-plane.footZ/2;
     c.player=u->player; c.retry=retry;
-    c.specialBlockerProbe=players_[size_t(u->player)].automaticGates;
     return retailSearchGrade(c,cx-plane.footX/2,cz-plane.footZ/2,
         [&](int x,int z) {
             return retailSearchVisible(c,hW_,hH_,x,z,[&](int vx,int vz) {
                 return navigationExplored_[size_t(vz)*(hW_/2)+vx];
             });
         },
-        [&](int x,int z) { return plane.cells[size_t(z)*c.width+x]; },
-        [&](int x,int z) { return cellScore(u->type,x+plane.footX/2,z+plane.footZ/2,id); },
-        [&](int x,int z) {
-            const auto bodies=searchBodyRect(x,z,1,1);
-            const auto* body=bodies.cells[0];
-            return body && body->type->gate && gatePassageAt(x,z) ? body->player : -1;
-        });
+        [&](int x,int z) { return plane.cells[size_t(z)*c.width+x]; });
 }
 
 void World::refreshMovingSearchBody(Unit& u) {
@@ -20341,7 +20260,6 @@ void World::tick(float dt) {
     // The spatial hash for this tick (the scans + separation), and who is
     // parked where: units are solid (see sim.h).
     rebuildGridAndOccupancy();
-    tickAutomaticGates();
 
     // The periodic re-anchor sweep that lived here (every unit with a route,
     // every 120 ticks, staggered by id) is gone: it predates the cadence ladder

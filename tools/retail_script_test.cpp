@@ -51,38 +51,6 @@ struct RetailReplayProbe {
         world.notifyUnitScript(*world.unit(id),"ReadMovement");
         return world.unitScripts_.at(id).peek().vm.statics;
     }
-    static void cacheYard(World& world) {
-        World::SearchGradePlane plane;plane.nav=&world.nav_;
-        plane.footX=plane.footZ=1;plane.navVersion=plane.nav->version();
-        plane.cells.assign(32*32,6);world.searchGrades_.push_back(std::move(plane));
-        world.refreshSearchRect(world.searchGrades_.back(),0,0,32,32);
-    }
-    static int cachedYard(const World& world,int x,int z) {
-        return world.searchGrades_.back().cells[size_t(z)*32+x]&7;
-    }
-    static bool tickYard(World& world,int id) {
-        world.rebuildOccupancy();world.tickUnitScript(*world.unit(id));
-        return world.unitScripts_.at(id).yardOpen;
-    }
-    static void gateSeed(World& world) { world.gameRng_=1; }
-    static void gateState(const World& world,int id) {
-        const auto& unit=*world.unit(id);const auto& script=world.unitScripts_.at(id);
-        // The printed thread words include sleep counts: pay any skipped ticks first.
-        const auto& state=const_cast<World::UnitScript&>(script).state();
-        std::cout<<unit.active<<' '<<script.yardOpen<<' '<<state.vm.active<<' '<<world.gameRng_;
-        for (auto v:state.vm.statics) std::cout<<' '<<v;
-        for (const auto& thread:state.vm.threads) for (auto v:thread.words) std::cout<<' '<<v;
-        for (const auto& piece:state.pieces) {
-            std::cout<<' '<<piece.active;
-            for (auto* values:{&piece.moveTarget,&piece.moveSpeed,&piece.turnTarget,&piece.turnSpeed,
-                              &piece.spinTarget,&piece.spinAcceleration,&piece.move,&piece.turn})
-                for (auto value:*values) std::cout<<' '<<uint32_t(value);
-        }
-        const auto bodies=world.searchBodyRect(footprintOrigin(unit.x,unit.type->footX),
-            footprintOrigin(unit.z,unit.type->footZ),unit.type->footX,unit.type->footZ);
-        for (const auto* body:bodies.cells) std::cout<<' '<<(body ? body->id : 0);
-        std::cout<<'\n';
-    }
     static bool yard(World& world,int id,const char* request) {
         world.rebuildOccupancy();
         world.notifyUnitScript(*world.unit(id),request);
@@ -191,27 +159,6 @@ int main(int argc,char** argv) {
         std::cout<<"PASS: "<<destructible<<" authored destructible scenery types ("<<damageOnly
                  <<" damage-only, "<<dying<<" with a death playback), "<<protectedCount
                  <<" indestructible types; outer-footprint hits and destruction stages\n";
-        return 0;
-    }
-    if (argc==5 && std::string(argv[1])=="--gate-timeline") {
-        using namespace ta::sim;
-        auto vfs=ta::hpi::mountRetailRoot(argv[2]);
-        if (std::stoi(argv[4])!=0) return 2;   // argv[4]: the retired Kingdoms balance selector, 0 only
-        TypeRegistry registry;setupRegistry(registry,vfs);
-        const auto* type=registry.find(argv[3]);
-        if (!type || !type->gate || !type->script()) return 2;
-        World world;
-        world.setTerrain(std::vector<uint8_t>(64*64,0),64,64,0);
-        world.setMapPlacementFeatures(std::vector<uint16_t>(64*64,0xffff),{});
-        const int id=world.spawn(type,512,512);
-        RetailReplayProbe::gateSeed(world);
-        int active;
-        while (std::cin>>active) {
-            if (active< -1 || active>1) return 2;
-            if (active>=0) world.setActive(id,active!=0);
-            RetailReplayProbe::tickYard(world,id);
-            RetailReplayProbe::gateState(world,id);
-        }
         return 0;
     }
     if (argc==3 && (std::string(argv[1])=="--factories" || std::string(argv[1])=="--units")) {
@@ -1831,58 +1778,6 @@ int main(int argc,char** argv) {
             if (replacement!=id || world.scriptYardOpen(replacement)) return 1;
             if (!RetailReplayProbe::yard(world,replacement,"Open")) return 1;
             std::cout<<"PASS: indexed yard reads survive script retirement and replay ID reuse\n";
-        }
-        {
-            World world;
-            world.setTerrain(std::vector<uint8_t>(32*32,0),32,32,0);
-            world.setMapPlacementFeatures(std::vector<uint16_t>(32*32,0xffff),{});
-            UnitType gate;gate.id="gate";gate.maxVel=Fixed();gate.gate=true;
-            gate.footX=gate.footZ=1;gate.yardMap="c";gate.simulationScript=script;
-            UnitType body;body.footX=body.footZ=1;
-            const int id=world.spawn(&gate,128,128),occupant=world.spawn(&body,256,256);
-            RetailReplayProbe::cacheYard(world);
-            auto grades=[&](int passage,int border) {
-                return RetailReplayProbe::cachedYard(world,8,8)==passage &&
-                       RetailReplayProbe::cachedYard(world,7,8)==border;
-            };
-            if (!grades(3,4)) return 1;
-            if (!RetailReplayProbe::yard(world,id,"Open") || !grades(6,6)) return 1;
-            world.unit(occupant)->x=world.unit(occupant)->z=Fixed::fromInt(128);
-            if (!RetailReplayProbe::yard(world,id,"Close") || !grades(6,6)) return 1;
-            world.unit(occupant)->x=Fixed::fromInt(256);
-            if (RetailReplayProbe::yard(world,id,"Close") || !grades(3,4)) return 1;
-            // Retail refreshes even an accepted assignment of the same state.
-            world.unit(id)->x=Fixed::fromInt(144);
-            if (RetailReplayProbe::yard(world,id,"Close") ||
-                RetailReplayProbe::cachedYard(world,9,8)!=3) return 1;
-            std::cout<<"PASS: gate yard changes refresh cached passages and clearance borders\n";
-        }
-        {
-            World world;
-            world.setTerrain(std::vector<uint8_t>(32*32,0),32,32,0);
-            world.setMapPlacementFeatures(std::vector<uint16_t>(32*32,0xffff),{});
-            auto gateScript=std::make_shared<ta::cob::File>(*script);
-            gateScript->scripts={{"Activate",0},{"Deactivate",6}};
-            UnitType gate;gate.id="command-gate";gate.maxVel=Fixed();gate.gate=true;
-            gate.onOffable=true;gate.activateWhenBuilt=false;
-            gate.footX=gate.footZ=1;gate.yardMap="c";gate.simulationScript=gateScript;
-            const int id=world.spawn(&gate,128,128);
-            RetailReplayProbe::tickYard(world,id);
-            RetailReplayProbe::cacheYard(world);
-            TypeRegistry registry;
-            ta::net::Command command;command.kind=ta::net::Cmd::SetActive;
-            command.unitId=id;command.targetId=1;command.player=1;
-            applyCommand(world,registry,command);
-            if (world.unit(id)->active || RetailReplayProbe::cachedYard(world,8,8)!=3) return 1;
-            command.player=0;applyCommand(world,registry,command);
-            if (!world.unit(id)->active || RetailReplayProbe::cachedYard(world,8,8)!=6) return 1;
-            world.unit(id)->missionEvents=0;applyCommand(world,registry,command);
-            if (world.unit(id)->missionEvents) return 1; // unchanged state sends no callback
-            command.targetId=0;applyCommand(world,registry,command);
-            if (world.unit(id)->active || RetailReplayProbe::cachedYard(world,8,8)!=3) return 1;
-            world.unit(id)->missionEvents=0;applyCommand(world,registry,command);
-            if (world.unit(id)->missionEvents) return 1;
-            std::cout<<"PASS: owned gate activation commands drive scripts and path grades immediately\n";
         }
     }
     {

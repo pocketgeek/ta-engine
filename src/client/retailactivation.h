@@ -5,7 +5,7 @@ namespace ta {
 // The display VM's Activate / Deactivate mirror (GameView's per-tick pass).
 // The simulation owns activation; the display VM replays its edges.
 //  - on/off units and activatewhenbuilt units follow the unit's flag
-//    (manual gate commands, the AI's gate checks, 512301 / 429a8d);
+//    (the on/off command, 512301 / 429a8d);
 //  - a flyer has neither key, yet every TA aircraft script opens its wings in
 //    Activate and folds them in Deactivate (armfig: RequestState -> activatescr
 //    / deactivatescr). TotalA.exe sets the activation bit at each take-off

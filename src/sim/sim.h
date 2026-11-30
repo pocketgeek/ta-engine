@@ -281,7 +281,6 @@ struct UnitType {
     bool isStructure() const { return maxVel <= Fixed(); }
     int32_t buildDist = 0;  // FBI builddistance (readInt): how far a builder reaches to build
 
-    bool gate = false; // FBI gate low bit: closed passage cells use search grade 3
     // Total Annihilation economy (FBI; TotalA.exe 0x42bf40, docs/retail-data.md 2.2).
     // buildcost* are read as INTEGERS then stored as float (12.9 -> 12).
     float buildCostMetal = 0, buildCostEnergy = 0;
@@ -1782,24 +1781,23 @@ TA_UNIT_LINES(legionLiftUntil, 9, 11); TA_UNIT_LINES(legionLiftEnded, 9, 11);
 // units_ was reordered. They keep dead units until then: every walk tests
 // alive() as before. Never hashed.
 struct UnitClassLists {
-    std::vector<int> flyers, structures, gates, emitters;   // canFly, isStructure, gate, auras
+    std::vector<int> flyers, structures, emitters;   // canFly, isStructure, auras
     size_t listed = 0; int tail = 0;
     void sync(const std::vector<Unit>& units, bool reordered = false) {
         size_t from = listed;
         if (reordered || from > units.size() || (from && units[from-1].id != tail)) {
-            from = 0; flyers.clear(); structures.clear(); gates.clear(); emitters.clear();
+            from = 0; flyers.clear(); structures.clear(); emitters.clear();
         }
         for (size_t i = from; i < units.size(); ++i) {
             const Unit& u = units[i];
             if (!u.type) continue;
             if (u.type->canFly) flyers.push_back(u.id);
             if (u.type->isStructure()) structures.push_back(u.id);
-            if (u.type->gate) gates.push_back(u.id);
         }
         listed = units.size(); tail = units.empty() ? 0 : units.back().id;
     }
     bool operator==(const UnitClassLists& o) const {
-        return flyers == o.flyers && structures == o.structures && gates == o.gates && emitters == o.emitters;
+        return flyers == o.flyers && structures == o.structures && emitters == o.emitters;
     }
 };
 #if defined(__GNUC__) || defined(__clang__)
@@ -4254,9 +4252,6 @@ private:
     void groundMove(Unit& u) { groundUnstamp(u); groundStamp(u); if (u.type && u.type->canFly) stampAirOccupant(u); }
     void groundRebuild();
     int cellScoreWithBodies(const UnitType*,int,int,int,const SearchBodyRect*) const;
-    bool gatePassageAt(int,int,const std::vector<int>* gates=nullptr) const;
-    bool gateWantsOpen(const Unit&,const std::vector<int>& gates) const;
-    void tickAutomaticGates();
     int rawSearchGrade(const SearchGradePlane&,int,int,int,int,const SearchBodyRect* = nullptr) const;
     static void setSearchCell(SearchGradePlane&,size_t,uint8_t);
     void refreshSearchRect(SearchGradePlane&,int,int,int,int);
@@ -5185,7 +5180,7 @@ private:
     // Indices into units_ of this tick's construction sites, ascending, as the
     // economy walk found them (World::tick's decay pass).
     std::vector<uint32_t> sitesIdx_;
-    // Flyers, gates and aura emitters for the passes that want only those.
+    // Flyers, structures and aura emitters for the passes that want only those.
     UnitClassLists unitLists_;
     void syncUnitLists();
     NavGrid nav_, navWater_, navHover_;

@@ -35,8 +35,7 @@ int retailCachedFootprintGrade(int x,int z,int footX,int footZ,RateRect rate) {
 }
 
 // 508b74..508bbe: ordinary allocated bodies in the cached raw rectangle
-// query. Seven leaves the accumulated grade unchanged. Special blockers are
-// handled by the preceding branch and must not be passed to this helper.
+// query. Seven leaves the accumulated grade unchanged.
 constexpr int retailCachedBodyGrade(bool hasMover,bool requester,uint32_t stamp,
                                     uint32_t recent,uint32_t stale) {
     if (!hasMover) return 0;
@@ -48,7 +47,6 @@ constexpr int retailCachedBodyGrade(bool hasMover,bool requester,uint32_t stamp,
 struct RetailGradeContext {
     int width=0, height=0, footX=1, footZ=1;
     int startX=0, startZ=0, player=0, retry=0;
-    bool specialBlockerProbe=false;
 };
 
 struct RetailGradeBody {
@@ -106,10 +104,9 @@ int retailSearchVisible(const RetailGradeContext& c, int mapWidth, int mapHeight
 
 // TotalA.exe search grade (docs/retail-pathfinding.md D7): out of the map or
 // the 32px plane, blocked; unexplored, clear at no cost (6); otherwise the
-// cached plane's grade. No live query, no gate probe, no start exemption.
-template<class Visible,class Cached,class Live,class SpecialOwner>
-int retailSearchGrade(const RetailGradeContext& c,int x,int z,Visible visible,
-                      Cached cached,Live /*live*/,SpecialOwner /*specialOwner*/) {
+// cached plane's grade. No live query, no start exemption.
+template<class Visible,class Cached>
+int retailSearchGrade(const RetailGradeContext& c,int x,int z,Visible visible,Cached cached) {
     if (uint32_t(x)>=uint32_t(c.width) || uint32_t(z)>=uint32_t(c.height)) return 0;
     const int seen=int(visible(x,z));
     if (seen<0) return 0;
