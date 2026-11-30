@@ -2256,9 +2256,7 @@
                     //     arm gesture; else eases back to rest.
                     // Both freeze if static 6 goes clear -- so the flyer must stay ACTIVE
                     // through hovering builder work, as reported by flightGroundMode. Traced
-                    // with tools/re/emuphase.py + the cob VM; pinned by conjure_test,
-                    // which drives this exact sequence through the real Vm. No reset()
-                    // -- the loops must keep running.
+                    // with the cob VM. No reset() -- the loops must keep running.
                     const auto startFlightCallback=[&](auto call) {
                         switch (call) {
                             case ta::RetailFlightAnimationCall::BeginFlight:

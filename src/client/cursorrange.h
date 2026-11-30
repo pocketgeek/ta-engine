@@ -90,7 +90,6 @@ inline CursorWeaponRange cursorWeaponRange(const sim::Weapon& weapon,
 // An IMMOBILE attacker (no mover) applies the same immunity gates, then the
 // minrange check 0x52adf0 and damage+inRange 0x52ad60. Anything else is TooFar
 // (slot 3). Returns true for Attack, false for TooFar.
-// tools/re/probe_cursor_enemy_hover.py runs those branches natively.
 inline bool cursorCanAttackEnemy(const sim::UnitType& attacker, int weaponSlot,
         const std::array<int32_t, 3>& attackerPosition, const sim::UnitType& target,
         const std::array<int32_t, 3>& targetPosition, uint8_t targetFlightGroundMode,

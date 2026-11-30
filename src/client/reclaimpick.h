@@ -13,7 +13,7 @@ namespace ta::client {
 //
 // One radius rule for features AND corpses, from the FEATURE footprint. Retail
 // installs a corpse as an ordinary map feature of its corpse/statue feature type
-// (512ee0, verified cell for cell by tools/re/check_corpse_features.py), and the
+// (512ee0, verified cell for cell by emulation), and the
 // sim mirrors that in corpseFootprints_ with the feature type's fx/fz. Sizing a
 // corpse from the dead UNIT's footX/footZ, as the click paths once did, made the
 // cursor and the click disagree around every wreck whose feature is a different size.

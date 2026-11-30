@@ -3321,7 +3321,7 @@ private:
     // a cell record -- the terrain height -- and its caller at 0x426820 forms
     //     screenY = (z << 4) - cameraY - (height >> 1)
     //     screenX = (x << 4) - cameraX              <- no height term at all
-    // Confirmed by driving both under emulation (tools/re/emulift.py). We used
+    // Confirmed by driving both under emulation. We used
     // 1.1 here, which is 2.2x too much: at height 120 that is 132px of lift
     // against retail's 60, so a unit on raised ground was drawn most of four
     // tiles too far up-screen and appeared to stand on terrain beside it.

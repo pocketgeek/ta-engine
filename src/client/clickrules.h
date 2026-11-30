@@ -14,7 +14,7 @@
 // 0x525ce0, isOrderCursor), and the parity test in click_rules_test proves the
 // two agree.
 //
-// S = read in the code, I = inferred, as in PLAN.md / docs/retail-engine.md.
+// S = read in the code, I = inferred.
 
 #include "client/cursorrules.h"
 #include "client/friendlyorder.h"

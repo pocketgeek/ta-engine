@@ -6930,9 +6930,8 @@
     }
 
     // ---- world effects in the painter list --------------------------------------
-    // Retail draws every shot and effect after all the ground units and features
-    // (docs/retail-engine.md, "The world draw order"), so a spear thrown behind a
-    // tree flew over its crown. At the owner's request (2026-11) each shot and
+    // Retail draws every shot and effect after all the ground units and features,
+    // so a shot fired behind a tree flew over its crown. At the owner's request (2026-11) each shot and
     // effect is a painter item of its own instead, keyed by the ground z under it,
     // so it sorts with the units and the tall features (PaintItem::fx). The late
     // pass after the ground replay is kept for the items left out of the painter

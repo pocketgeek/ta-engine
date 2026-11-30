@@ -6,7 +6,7 @@
 //
 //   Off        nothing smoothed -- retail's default look.
 //   Units      retail's BiLinearFilter: unit model textures and unit shadows sample
-//              LINEAR, everything else nearest (docs/retail-engine.md §BiLinearFilter).
+//              LINEAR, everything else nearest.
 //   Everything Units, plus terrain, feature sprites (trees, rocks, ...) and effect,
 //              projectile and ground-shadow sprites -- a non-retail extension, since
 //              retail had no camera zoom to magnify them with.
