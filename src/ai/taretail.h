@@ -76,6 +76,7 @@ private:
     void taskAir(const ta::sim::World& world, const CommandSink& sink);
     size_t typeIndex(const ta::sim::UnitType* t) const;
     bool centroid(const ta::sim::World& world, int squad, float& x, float& z) const;
+    bool rallyPoint(const ta::sim::World& world, float& x, float& z) const;
     int nearestEnemy(const ta::sim::World& world, float x, float z) const;
     // Smart strikes (engine levels): the squad split into bands by position, each
     // band's units on the enemy nearest its centre, a unit's live target kept while

@@ -1078,7 +1078,10 @@ void GameView::speedProbe() {
     if (!speedLogMs_) speedLogMs_ = now;
     if (speedAtNext_ < speedAt_.size() && netTick_ >= speedAt_[speedAtNext_].first) {
         auto o = mp_->room().opts;
-        o.speed = uint8_t(std::clamp(speedAt_[speedAtNext_].second, 1, ta::net::kMaxDevGameSpeed));
+        {   // 111 is MAX (net::kUncappedGameSpeed), otherwise up to the dev ceiling
+            const int v = speedAt_[speedAtNext_].second;
+            o.speed = uint8_t(v == ta::net::kUncappedGameSpeed ? v : std::clamp(v, 1, ta::net::kMaxDevGameSpeed));
+        }
         mp_->setGameOptions(o);
         std::fprintf(stderr, "SPEEDLOG set %llu tick %u speed %d\n", (unsigned long long)now, netTick_, int(o.speed));
         ++speedAtNext_;

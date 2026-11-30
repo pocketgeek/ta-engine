@@ -755,6 +755,35 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
         });
 }
 
+// Where the army gathers. Retail: the centre of the defences (else the economy, else
+// the builders). The defensive levels (smart) keep their whole army there for good,
+// and in the middle of the base 500 idle units walled the builders in ("I can't reach
+// the construction site", 40 times in one game): theirs is just outside the base,
+// 320 px past its farthest building toward the nearest enemy.
+bool TaRetailBrain::rallyPoint(const sim::World& world, float& x, float& z) const {
+    if (!(smart_ && !aggressive_))
+        return centroid(world, 5, x, z) || centroid(world, 1, x, z) || centroid(world, 4, x, z);
+    double sx = 0, sz = 0; int n = 0;
+    for (const auto& u : world.units())
+        if (u.alive() && u.type && u.player == player_ && u.type->isStructure()) { sx += u.x.toFloat(); sz += u.z.toFloat(); ++n; }
+    if (!n) return centroid(world, 4, x, z);
+    const float cx = float(sx / n), cz = float(sz / n);
+    float radius = 0;
+    for (const auto& u : world.units())
+        if (u.alive() && u.type && u.player == player_ && u.type->isStructure())
+            radius = std::max(radius, std::hypot(u.x.toFloat() - cx, u.z.toFloat() - cz));
+    const sim::Unit* e = world.unit(nearestEnemy(world, cx, cz));
+    float dx = 0, dz = 0;
+    if (e) { dx = e->x.toFloat() - cx; dz = e->z.toFloat() - cz; }
+    const float d = std::hypot(dx, dz);
+    if (d < 1.0f) { x = cx; z = cz; return true; }
+    const float out = std::min(radius + 320.0f, d * 0.5f);   // never past halfway to the enemy
+    const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
+    x = std::clamp(cx + dx / d * out, 32.0f, W - 64.0f);
+    z = std::clamp(cz + dz / d * out, 32.0f, H - 160.0f);
+    return true;
+}
+
 bool TaRetailBrain::centroid(const sim::World& world, int squad, float& x, float& z) const {
     double sx = 0, sz = 0;
     int n = 0;
@@ -1021,7 +1050,7 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
     const size_t size = S.units.size();
     if (size <= 3 || (S.state == 0 && size < 6)) {   // rally at the defences
         float rx, rz;
-        if (centroid(world, 5, rx, rz) || centroid(world, 1, rx, rz) || centroid(world, 4, rx, rz)) {
+        if (rallyPoint(world, rx, rz)) {
             S.state = 0;
             for (int id : S.units) {
                 if (defending_.count(id)) continue;   // out meeting an intruder (taskDefend)
@@ -1071,7 +1100,7 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
         if (nearBase(e)) intruders.push_back(&e);
     }
     float rx = 0, rz = 0;
-    const bool rally = centroid(world, 5, rx, rz) || centroid(world, 1, rx, rz) || centroid(world, 4, rx, rz);
+    const bool rally = rallyPoint(world, rx, rz);
     // Recall: the target is gone or out of the zone.
     for (auto it = defending_.begin(); it != defending_.end();) {
         const sim::Unit* d = world.unit(it->first);
@@ -1084,6 +1113,26 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
             sink(c);
         }
         it = defending_.erase(it);
+    }
+    // Idle land army inside the base goes out to the rally point (spread over 320 px):
+    // the strike task gathers only a squad of five or fewer, so a defensive level's army
+    // stood where its factories put it, and 500 parked units walled its builders in.
+    if (rally) {
+        double sx = 0, sz = 0;
+        for (const sim::Unit* m : mine) { sx += m->x.toFloat(); sz += m->z.toFloat(); }
+        const float bx = float(sx / double(mine.size())), bz = float(sz / double(mine.size()));
+        float radius = 0;
+        for (const sim::Unit* m : mine) radius = std::max(radius, std::hypot(m->x.toFloat() - bx, m->z.toFloat() - bz));
+        for (int sq : {2, 3})
+            for (int id : squads_[size_t(sq)].units) {
+                if (defending_.count(id)) continue;
+                const sim::Unit* u = world.unit(id);
+                if (!u || !u->alive() || !u->orders.empty() || u->type->canFly) continue;
+                if (std::hypot(u->x.toFloat() - bx, u->z.toFloat() - bz) > radius) continue;
+                net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id;
+                c.x = rx + float(int(random(321)) - 160); c.z = rz + float(int(random(321)) - 160);
+                sink(c);
+            }
     }
     if (intruders.empty()) return;
     std::unordered_map<int, int> assigned;
