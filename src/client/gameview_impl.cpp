@@ -4329,7 +4329,6 @@
                 return true;
             case ta::Act::ToggleCounts: showCounts_ = !showCounts_; return true;
             case ta::Act::MakePoster: if (powerCodesOn()) startPoster(); return true;   // +MakePoster
-            case ta::Act::UnitInfo: toggleUnitInfo(); return true;
             case ta::Act::RetailZoom: retailZoom(winW_, winH_, true); return true;
             case ta::Act::FullScreenRadar:
                 // A VIEW action, so it belongs here and not in the order switch

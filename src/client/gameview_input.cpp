@@ -183,7 +183,6 @@
             }
             return;
         }
-        if (inputUnitInfo(e, winW, winH)) return;
         // The replay bar sits in the world view: its rectangles are view coordinates.
         if (replayMode_ && replayBarInput(toView(e))) return;
         // In-game chat capture. While composing, keyboard goes to the draft;
@@ -226,7 +225,6 @@
             // pending placement/order first, then a stray selection, else the in-game
             // menu. Once the game is over it returns to the front-end menu directly.
             if (SDL_GetModState() & KMOD_CTRL) clearSquad();
-            else if (unitInfoType_) unitInfoType_ = nullptr;   // close Unit Info first
             else if (outcome_ != 0 || watchOver_) { menuRequested_ = true; }
             else if (placing_ || pendingCmd_) {
                 placing_ = nullptr; pendingCmd_ = 0;buildDrag_=false;mexDrag_=false;

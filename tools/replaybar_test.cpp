@@ -422,7 +422,7 @@ static void rules() {
                           Act::MakePoster})
         check(!watchAllows(act), "an order or an order's input is blocked: " + std::to_string(int(act)));
     for (const Act act : {Act::NextUnit, Act::TrackSelection, Act::SelectAll, Act::SelectCommander, Act::SelectFlying,
-                          Act::ToggleCounts, Act::UnitInfo, Act::FullScreenRadar, Act::RetailZoom, Act::Count})
+                          Act::ToggleCounts, Act::FullScreenRadar, Act::RetailZoom, Act::Count})
         check(watchAllows(act), "a look is allowed: " + std::to_string(int(act)));
     const auto owner = [](std::vector<int> v) { return ta::client::boxOwner(v); };
     check(owner({}) == -1, "an empty box has no owner");

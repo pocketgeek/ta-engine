@@ -57,9 +57,6 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         // alias "fsr" (handler 0x427f40) and as "FullScreenRadar" (0x48e8c0);
         // both flip one bool and nothing else.
         {Act::FullScreenRadar,"view.fullradar",     "FULL-SCREEN MAP", "VIEW",      {SDLK_TAB, 0}},
-        // Retail ships "UnitInfo" unbound (it's only in translate/customkeys.tdf as a
-        // rebindable function), so the default key is ours to pick.
-        {Act::UnitInfo,       "view.unitinfo",      "UNIT INFO",       "VIEW",      {SDLK_F1, 0}},
         // Read by the streaming panel itself, at the title screen too (streamingPanelPress).
         {Act::StreamingPanel,"view.streaming",     "STREAMING PANEL", "VIEW",      {SDLK_F9, 0}},
         // Read by every screen's event loop, the title screen's too (fullscreenPress).

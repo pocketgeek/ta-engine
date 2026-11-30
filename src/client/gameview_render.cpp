@@ -3051,7 +3051,6 @@
             if (canReturnToMenu_ && !canSurrender) btn("MAIN MENU", [this] { menuRequested_ = true; });
             if (!canReturnToMenu_) btn("QUIT", [this] { quitRequested_ = true; });
         }
-        drawUnitInfo(winW, winH);   // retail Unit Info dialog, above the HUD
         if (benchStatsShown_) renderBenchmarkStats(winW, winH);   // benchmark results, above the frozen game
         if (options_) options_->render(winW, winH);   // topmost of all
         if (hotkeysScreen_) hotkeysScreen_->render(winW, winH);   // above Options
@@ -4461,11 +4460,6 @@
         for (auto& [n, t] : modelIcons_) if (t) gpuvram::destroy(t);
         modelIcons_.clear();
 
-        kill(unitInfoBg_);
-        for (auto& tex : unitInfoOk_) kill(tex);
-        unitInfoLabelFont_.destroyGlyphs(); unitInfoValueFont_.destroyGlyphs();
-        kill(unitInfoIcon_);
-        unitInfoIconFor_.clear();
         for (auto& [n, s] : shadowTex_) if (s.tex) gpuvram::destroy(s.tex);
         shadowTex_.clear();
         // FeatArt: .tex ALIASES frames[0] (see featureArtFor) -- destroy the

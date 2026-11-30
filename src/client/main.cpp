@@ -3171,7 +3171,7 @@ int main(int argc, char** argv) {
                     if (gameView && ta::devFlag("TA_SHOT_OPTIONS")) gameView->openOptions();
 #endif
                     // TA_SHOT_PRESS=<SDL key name> taps one key before the capture, so
-                    // a harness run can shoot an overlay (Unit Info, the F4 scoreboard)
+                    // a harness run can shoot an overlay (the F4 scoreboard, the stats panel)
                     // instead of only the plain game view.
                     // TA_SHOT_CLICKS="x,y;x,y" taps those points, one per armed pass,
                     // before the capture -- enough to walk a menu into the state worth

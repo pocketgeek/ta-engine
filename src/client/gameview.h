@@ -4338,21 +4338,6 @@ private:
     // Issue a per-unit toggle command (targetId = value) to every selected own unit.
     void issuePerUnit(ta::net::Cmd kind, int value, int queue = 0);
 
-    // Retail's Unit Info dialog (guis/unitinfo.gui): portrait + the three mobility
-    // stats for the hovered conjure icon, else the first selected unit. Does not
-    // pause -- retail's didn't either. See client/gameview_unitinfo.cpp.
-    const ta::sim::UnitType* unitInfoSubject() const;
-    void toggleUnitInfo();
-    void drawUnitInfo(int winW, int winH);
-    bool inputUnitInfo(const SDL_Event& e, int winW, int winH);
-    const ta::sim::UnitType* unitInfoType_ = nullptr;   // null = dialog closed
-    SDL_Texture* unitInfoBg_ = nullptr;
-    SDL_Texture* unitInfoOk_[2] = {};
-    Font unitInfoLabelFont_, unitInfoValueFont_;
-    SDL_Texture* unitInfoIcon_ = nullptr;
-    std::string unitInfoIconFor_;      // which type unitInfoIcon_ was baked for
-    SDL_FRect unitInfoOkRect_{0, 0, 0, 0};
-
     // A multi-selection's per-type portraits, ALL of them: `primary` is the single-unit
     // portrait's full-size spot, where slot 0 (the front unit's type) anchors the strip
     // at the same size as the rest, which extend left into `room` px; a count badge on

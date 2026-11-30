@@ -21,7 +21,7 @@ inline bool watchAllows(Act act) {
         case Act::SelectBuilders: case Act::SelectFactory:
         case Act::SelectBoats: case Act::SelectArmed:
         case Act::SelectOnScreenType: case Act::SelectFlying:
-        case Act::ToggleCounts: case Act::UnitInfo: case Act::FullScreenRadar: case Act::RetailZoom:
+        case Act::ToggleCounts: case Act::FullScreenRadar: case Act::RetailZoom:
         case Act::PushToTalk:
         case Act::Count:   // no action bound to the key: camera keys and the like
             return true;

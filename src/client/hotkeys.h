@@ -40,7 +40,7 @@ enum class Act {
     SelectBuilders, SelectFactory, SelectBoats,
     SelectArmed, SelectOnScreenType, SelectFlying,
     SelfDestruct,
-    GiveUnits, ToggleCounts, UnitInfo, FullScreenRadar, RetailZoom,
+    GiveUnits, ToggleCounts, FullScreenRadar, RetailZoom,
     PushToTalk,
     MakePoster,
     StreamingPanel,

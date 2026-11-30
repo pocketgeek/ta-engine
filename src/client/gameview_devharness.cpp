@@ -69,7 +69,7 @@
         constexpr int W = 1024, H = 768;
         for (const auto& def : ta::hotkeyDefs()) {
             const auto chord = hotkeys_.chord(def.act);
-            if (!chord.bound() || def.act == ta::Act::UnitInfo) continue;
+            if (!chord.bound()) continue;
             uint16_t mod = 0;
             if (chord.mod & ta::HK_CTRL) mod |= KMOD_CTRL;
             if (chord.mod & ta::HK_SHIFT) mod |= KMOD_SHIFT;

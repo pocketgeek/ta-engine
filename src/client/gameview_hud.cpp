@@ -788,11 +788,6 @@
         icons_.clear();   // build portraits reload smoothed (or not) on next use
         for (auto& [name, texture] : scoreboardLogos_) gpuvram::destroy(texture);
         scoreboardLogos_.clear();
-        auto kill = [](SDL_Texture*& t) { gpuvram::destroy(t); t = nullptr; };
-        kill(unitInfoBg_); kill(unitInfoIcon_);
-        unitInfoIconFor_.clear();
-        for (auto& texture : unitInfoOk_) kill(texture);
-        unitInfoLabelFont_.destroyGlyphs(); unitInfoValueFont_.destroyGlyphs();
         if (cursorsInit_) cursors_.load(ren_, vfs_, &s);
         cursorMode_ = -1;
         hwCursorFailed_ = false;

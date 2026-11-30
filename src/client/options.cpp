@@ -903,8 +903,7 @@ void OptionsScreen::build(int channels) {
     // MODERN UI FONT: the face of every plain interface text -- menus, rooms, Options,
     // HUD readouts, briefings, the scoreboard. ON is Noto Sans Bold (the chat box's
     // face; uiFont 0); OFF is the block font and retail text faces the game always had
-    // (uiFont 1). The retail art lettering (big messages, Unit Info labels, the doors)
-    // stays either way.
+    // (uiFont 1). Retail art lettering (TA's .GUI button labels) stays either way.
     toggle("MODERN UI FONT", [&] { return s_.uiFont == 0 ? 1.0f : 0.0f; },
            [&](float v) { s_.uiFont = v > 0.5f ? 0 : 1; });
     slider("SCORE TABLE SCALE", 0.5f, 2.0f, [&] { return s_.scorecardScale; },
