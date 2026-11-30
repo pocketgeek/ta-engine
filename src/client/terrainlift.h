@@ -2,7 +2,7 @@
 // The terrain-height lift: where retail draws a thing standing on the heightmap.
 //
 // Terrain is a flat mosaic of 32px tiles with the relief painted in; nothing about
-// the tiles moves. Retail draws every object at (KINGDOMS.icd)
+// the tiles moves. Retail draws every object at (KINGDOMS.icd, unverified for TA)
 //     screenX = x - cameraX
 //     screenY = z - (y >> 1) - cameraY        (units 0x4fcd1f, features 0x421dad)
 // with y the object's own ABSOLUTE height. For an upright ground unit y is the

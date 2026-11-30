@@ -6,7 +6,7 @@
 // and draws the context-sensitive pointer (point / attack / move / reclaim / guard /
 // ...). The cursor set, the per-context selection, the hotspot (each GAF frame's anchor)
 // and the wall-clock ~15fps animation are reverse-engineered from KINGDOMS.icd by static
-// analysis. Viewer-only -- never touches the deterministic sim or its state hash.
+// analysis (unverified for TA). Viewer-only -- never touches the deterministic sim or its state hash.
 
 #include <SDL.h>
 

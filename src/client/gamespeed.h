@@ -7,7 +7,7 @@
 namespace ta {
 
 // Retail shows game speed as a level, never a multiplier: level d runs at
-// (d+10)/10 x normal (-9 = 0.1x, NORMAL, +10 = 2x; KINGDOMS.icd 0x4999b0 prints
+// (d+10)/10 x normal (-9 = 0.1x, NORMAL, +10 = 2x; KINGDOMS.icd 0x4999b0, unverified for TA, prints
 // "Game Speed Normal" or "Game Speed +5"). Levels past +10 (the Benchmark's +100,
 // debug TA_FAST_SPEED) show the same way.
 inline std::string speedLevelText(int d) {

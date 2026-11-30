@@ -12,7 +12,7 @@ enum class RetailDeathSfxFamily : uint8_t {
     Detached
 };
 
-// KINGDOMS.icd's extended EMIT_SFX dispatcher: these codes all have distinct
+// KINGDOMS.icd's extended EMIT_SFX dispatcher (unverified for TA): these codes all have distinct
 // creation paths. Code 259 is deliberately absent; its native handler is a no-op.
 constexpr std::optional<RetailDeathSfxFamily> retailDeathSfxFamily(int32_t code) {
     if(code==257 || code==258 || code==265)return RetailDeathSfxFamily::Smoke;

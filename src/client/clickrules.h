@@ -4,7 +4,7 @@
 // selected unit (GameView::clickUnit). Viewer-only: the commands these choose are
 // ordinary ones the sim already takes, so nothing here touches its hash.
 //
-// Retail (KINGDOMS.icd, right-click interface) issues every order through
+// Retail (KINGDOMS.icd, unverified for TA; right-click interface) issues every order through
 // 0x5214b0, which runs the per-unit resolver 0x4de530 for each selected unit
 // except the hovered one (0x521562, 0x521625) in the current action mode. The
 // cursor (cursorrules.h) comes from the per-unit selector 0x4dd780 over the same

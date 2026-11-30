@@ -1521,7 +1521,7 @@ private:
     // COB EXPLODE: the piece flies off as a debris chunk (retail icd 0x50dd20)
     // plus the TA-flag extras (SMOKE/FIRE bits, BITMAPn explosion classes).
     bool explodePiece(const UnitR& u, Anim& a, int piece, int32_t flags);
-    // Map a packed COB sfx code to the retail effect GAF sequence. (KINGDOMS.icd
+    // Map a packed COB sfx code to the retail effect GAF sequence. (KINGDOMS.icd, unverified for TA:
     // emitSfx @0x50da20: the 0x100 bit flags the extended emitter family, low bits
     // pick the effect -- 4/5/6 = damage-flame small/med/large from anims/flames.gaf,
     // 1/2 = smoke; code 259 is a native no-op.)
@@ -3341,7 +3341,7 @@ private:
     // move. NOTE: the FBI `canmove` flag is unreliable -- some buildings (the Keep,
     // arakeep) set canmove=1 with NO velocity -- so key off maxVel, not type->canMove.
     static bool isStructure(const ta::sim::UnitType* t) { return !t || t->maxVel <= ta::sim::Fixed(); }
-    // Retail Glide skips both `noshadow` and `floater` types (KINGDOMS.icd
+    // Retail Glide skips both `noshadow` and `floater` types (KINGDOMS.icd, unverified for TA:
     // 0x4ec8d8 / 0x4ecac6). We deliberately allow floating units to cast the
     // same animated silhouettes as land units. The global Shadows option still applies.
     static bool castsShadow(const ta::sim::UnitType* t) {
@@ -4585,7 +4585,7 @@ private:
     static std::string otaField(const std::string& ota, const char* keyLower);
 
 
-    // Build the selected map's preview texture. Retail (KINGDOMS.icd, MapView gadget
+    // Build the selected map's preview texture. Retail (KINGDOMS.icd, unverified for TA; MapView gadget
     // at 0x4ae4f0) draws the .tnt's embedded RADARPIC through the map's KINGDOM palette
     // (palettes/<kingdom>.pcx named by the .ota [GlobalHeader] kingdom=) -- that's the
     // pale-parchment/pink-path look, not the terrain palette.pal. We colour the higher-

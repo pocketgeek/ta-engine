@@ -2737,7 +2737,7 @@
         // thousands of times a frame). A unit being built or conjured gets its bar
         // like any other (its HP grows with the work), and it is the ONLY progress
         // shown in the world: retail draws no bar over a factory or a builder (the
-        // KINGDOMS.icd unit-overlay loop draws only the damage bar and the squad
+        // KINGDOMS.icd (unverified for TA) unit-overlay loop draws only the damage bar and the squad
         // number), so the producer's progress lives in the info panel instead.
         overlayBatch_.clear();
 #ifndef NDEBUG
@@ -4488,7 +4488,7 @@
 
     // Retail's BiLinearFilter (VisualOptions +0x13, default off) is read only by the
     // 3D-hardware unit pass: it bilinearly stretches the unit and unit-shadow images
-    // that pass rendered at reduced resolution (KINGDOMS.icd 0x4ebdcc). Terrain,
+    // that pass rendered at reduced resolution (KINGDOMS.icd 0x4ebdcc, unverified for TA). Terrain,
     // scenery, effects and the interface stay point-sampled whatever it says. This
     // engine draws units at full resolution, so the same switch samples what makes
     // up a unit and its shadow -- the model-texture pages and the shadow silhouette

@@ -46,7 +46,7 @@ inline int parse(std::string_view value) {
 }
 
 // ---- Painter layers ---------------------------------------------------------
-// Retail's world pass (KINGDOMS.icd 0x4fc648..0x4fcc46) scans the map cells and
+// Retail's world pass (KINGDOMS.icd 0x4fc648..0x4fcc46, unverified for TA) scans the map cells and
 // draws every feature whose definition height (feature TDF `height`, def +0x138,
 // parsed at 0x4939ef/0x493a0e) is below 10 at once, before any unit; taller
 // features are drawn with the ground units in depth order, and units that are not

@@ -6,7 +6,7 @@
 // exactly the ground the player pressed on, and projecting it back with the current
 // camera puts the box corner on that same ground after any pan (edge scroll, keys,
 // minimap, middle drag) or zoom during the drag. Retail does the same: its drag box
-// corners are world points re-projected every frame (KINGDOMS.icd 0x5202c0).
+// corners are world points re-projected every frame (KINGDOMS.icd 0x5202c0, unverified for TA).
 //
 // Click or area. An area command needs BOTH: the pointer really dragged (moved at
 // least kAreaCommandMinPx on the screen since the press, on either axis) AND the box

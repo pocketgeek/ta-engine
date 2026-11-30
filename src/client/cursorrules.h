@@ -4,7 +4,7 @@
 // view gathers (GameView::desiredCursor). Viewer-only: nothing here touches the
 // simulation or its hash.
 //
-// Retail (KINGDOMS.icd) picks the cursor once a frame in 0x525d30: build
+// Retail (KINGDOMS.icd, unverified for TA) picks the cursor once a frame in 0x525d30: build
 // placement and the interface first, then the hovered unit (0x521260, one unit:
 // the nearest drawn one in the main view, the nearest dot within 2 px on the
 // minimap), then the aggregator 0x521cd0, which runs the per-unit selector
