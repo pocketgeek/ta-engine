@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "sim/pathmode.h"
@@ -334,6 +335,24 @@ enum class Msg : uint8_t {
 // Room editing (323). MoveSeat to kWatchSeat: the host leaves its seat and watches.
 constexpr uint8_t kWatchSeat = 0xFF;
 constexpr size_t kRoomNameMax = 32;           // bytes, printable ASCII (0x20..0x7e)
+// A player's name on a server without accounts, where it is whatever the Hello says
+// (an account server uses the validated account name, net/auth.h): the server keeps
+// its printable ASCII, without leading or trailing spaces, up to kPlayerNameMax bytes
+// -- "" when nothing is left, and the server then names the player itself. Filtered
+// rather than refused, so a client sending an OS or typed name still connects. The
+// name goes into every room table, chat line, voice frame and the server's log, so it
+// may not be 4 KiB (Reader::str's limit) nor carry control bytes.
+constexpr size_t kPlayerNameMax = 32;
+inline std::string cleanPlayerName(std::string_view name) {
+    std::string out;
+    for (const unsigned char ch : name) {
+        if (ch < 0x20 || ch > 0x7e || (ch == ' ' && out.empty())) continue;
+        if (out.size() == kPlayerNameMax) break;
+        out += char(ch);
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
 constexpr size_t kRoomPasswordMax = 128;      // bytes, printable ASCII (as the CONNECT box allows)
 constexpr uint8_t kRoomInfoName = 1, kRoomInfoPassword = 2;   // SetRoomInfo flags
 enum class RoomRequest : uint8_t { Map = 1, Info = 2 };       // RoomError

@@ -63,6 +63,13 @@ int main() {
         Reader r(w.b.data(),w.b.size());uint32_t tick=0;Bundle out;
         check(getBundle(r,tick,out,true),"a target id is not a production count");
     }
+    // A --no-auth server's player names (cleanPlayerName).
+    check(cleanPlayerName("Alice")=="Alice" && cleanPlayerName("  Bob the Builder  ")=="Bob the Builder","an ordinary name is kept, trimmed");
+    check(cleanPlayerName("")=="" && cleanPlayerName("   ")=="" && cleanPlayerName(std::string(40,'\0'))=="" &&
+          cleanPlayerName("\x1b[2J\r\n\t")=="[2J","nothing printable left is no name; control bytes go");
+    check(cleanPlayerName(std::string("A\0B",3))=="AB" && cleanPlayerName("J\xc3\xb6rg\x7f")=="Jrg","only printable ASCII stays");
+    check(cleanPlayerName(std::string(4096,'x')).size()==kPlayerNameMax,"a name is at most kPlayerNameMax bytes");
+    check(cleanPlayerName(std::string(kPlayerNameMax-1,'x')+"  yy")==std::string(kPlayerNameMax-1,'x'),"the cut leaves no trailing space");
     std::vector<Command> parsed;
     c=Command{};
     Writer large;large.u32(512);

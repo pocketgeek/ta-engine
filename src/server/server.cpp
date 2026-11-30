@@ -988,7 +988,9 @@ void Server::handshake(Client& c, const Frame& f) {
         c.conn.send(Msg::AuthRequired);
         return;
     }
-    c.name = name.empty() ? ("player" + std::to_string(c.id)) : name;
+    // No accounts: the name is the Hello's, cleaned (net/protocol.h cleanPlayerName).
+    c.name = ta::net::cleanPlayerName(name);
+    if (c.name.empty()) c.name = "player" + std::to_string(c.id);
     sendWelcome(c);
 }
 
