@@ -440,6 +440,28 @@ uint64_t mix(uint64_t h,uint64_t v) {
     return h^(h>>27);
 }
 int64_t isqrtFloor(uint64_t n) {return int64_t(isqrt64(n));}
+// The origins x of one row of a box [x0, x1] whose centre offset dx = x*16 - off can lie in the annulus
+// lo*lo <= dx*dx + dz*dz < hi*hi (dz the row's own offset; 0 <= lo < hi): none, one run, or one either side of the
+// hole. A superset by a cell each end -- the caller keeps its exact test -- and no origin is in both runs. Returns
+// the number of runs written to run[][0..1] (first and last origin).
+int annulusRowRuns(int64_t dz,int64_t lo,int64_t hi,int64_t off,int x0,int x1,int run[2][2]) {
+    if(dz*dz>=hi*hi)return 0;
+    const int64_t xo=isqrtFloor(uint64_t(hi*hi-1-dz*dz));                            // |dx| <= xo
+    const int64_t xi=lo*lo>dz*dz?isqrtFloor(uint64_t(lo*lo-dz*dz-1))+1:0;          // |dx| >= xi
+    if(xi>xo)return 0;
+    // dx in [a, b] is x in [ceil((a+off)/16), floor((b+off)/16)]; >> floors (C++20).
+    const int64_t l0=std::max<int64_t>(x0,((off-xo+15)>>4)-1),l1=std::min<int64_t>(x1,((off-xi)>>4)+1);
+    const int64_t r0=std::max<int64_t>(x0,((off+xi+15)>>4)-1),r1=std::min<int64_t>(x1,((off+xo)>>4)+1);
+    if(xi==0||r0<=l1+1) {   // no hole in this row (or one the padding closes)
+        if(l0>r1)return 0;
+        run[0][0]=int(l0);run[0][1]=int(r1);
+        return 1;
+    }
+    int n=0;
+    if(l0<=l1) {run[n][0]=int(l0);run[n][1]=int(l1);++n;}
+    if(r0<=r1) {run[n][0]=int(r0);run[n][1]=int(r1);++n;}
+    return n;
+}
 }
 
 // The World an Impl belongs to. Impl copies its members by default, so that a member
@@ -12744,8 +12766,17 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                     const bool phased=uint64_t(x1-x0+1)*uint64_t(z1-z0+1)>kPhaseCells;
                     for(int phase=phased?0:-1;phase<(phased?3:0)&&cells.size()<kRingCells;++phase) {
                     std::vector<std::pair<int64_t,int>> order;
-                    for(int z=z0;z<=z1;++z)for(int x=x0;x<=x1;++x) {
-                        const int64_t dx=int64_t(x)*16+fx*8-tx,dz=int64_t(z)*16+fz*8-tz,d2=dx*dx+dz*dz;
+                    // Row by row, only the origins that can lie in the band
+                    // (annulusRowRuns): a thin band round an artillery reach is a
+                    // few thousand origins of a box of millions, and every origin of
+                    // the box was visited (per phase) to find them. The order they
+                    // are gathered in does not matter: `order` is sorted below.
+                    for(int z=z0;z<=z1;++z) {
+                    const int64_t dz=int64_t(z)*16+fz*8-tz;
+                    int run[2][2];
+                    const int runs=annulusRowRuns(dz,lo,hi,tx-fx*8,x0,x1,run);
+                    for(int ri=0;ri<runs;++ri)for(int x=run[ri][0];x<=run[ri][1];++x) {
+                        const int64_t dx=int64_t(x)*16+fx*8-tx,d2=dx*dx+dz*dz;
                         if(phase>=0) {
                             const int64_t along=dx*ax+dz*az,across=dx*az-dz*ax;
                             const int in=along<0&&across<=0?0:across<0&&along>=0?1:2;
@@ -12764,6 +12795,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                         // band-0 spots there.
                         if(b>=2&&std::abs(angle)>kQuarterTurn)continue;
                         order.push_back({angle,z*W+x});
+                    }
                     }
                     // Taken in angle order until kRingCells: sorted a slice at a time
                     // (partial_sort leaves the rest no smaller), as far as the
