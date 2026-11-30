@@ -3444,6 +3444,9 @@ add_executable(replay_file_test tools/replay_file_test.cpp src/client/replayfile
 target_link_libraries(replay_file_test PRIVATE ta-formats)
 add_test(NAME replay_file COMMAND replay_file_test)
 # The streamed replay writer and the recovery of a recording a crash left unfinished.
+add_executable(replay_writer_test tools/replay_writer_test.cpp src/client/replayfile.cpp)
+target_link_libraries(replay_writer_test PRIVATE ta-formats)
+add_test(NAME replay_writer COMMAND replay_writer_test)
 # A room's seats when its capacity changes (net/roomseats.h, protocol 323).
 add_executable(room_seats_test tools/room_seats_test.cpp)
 target_link_libraries(room_seats_test PRIVATE ta-formats)

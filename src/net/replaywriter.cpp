@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string_view>
 #include "util/u8path.h"
 
 #ifdef _WIN32
@@ -221,9 +222,10 @@ void syncDirOf(const std::string& path) {
 std::string finalNameFor(const std::string& part) {
     const std::string base = part.substr(0, part.size() - std::char_traits<char>::length(kPartSuffix));
     if (!exists(base)) return base;
-    const std::string stem = base.substr(0, base.size() - 7);   // drop ".tarep"
+    constexpr std::string_view ext = ".tarep";
+    const std::string stem = base.substr(0, base.size() - ext.size());
     for (int i = 1; i < 1000; ++i) {
-        std::string alt = stem + "-" + std::to_string(i) + ".tarep";
+        std::string alt = stem + "-" + std::to_string(i) + std::string(ext);
         if (!exists(alt)) return alt;
     }
     return {};
