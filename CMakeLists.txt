@@ -1063,13 +1063,6 @@ if(Python3_Interpreter_FOUND)
   # ten stood for good. Nobody gets through now either (Retail walks the pair through), but every order ends and no
   # body gives way more than kMaxGiveWays times on its leg (80 in all at offset 0).
   # Asset-free.
-        # crowdlock: the audited game's standing crowd rebuilt on its real ground (246 bodies among the wrecks of a base,
-  # 147 attack-move orders). Stock Legion ended 53 of the orders in 9,000 ticks and left 85 bodies standing with
-  # theirs; every order now ends and nobody stands (Retail ends 143).
-    # crowdlock-churn: the same crowd while a 1x1 feature in its area is placed and lifted every 300 ticks (a real game
-  # changes its map all the time). Each change restarted the dead age of a knot that had a body one step back from
-  # its best place (legion_churnknot): the doorway pair and two bodies queued on it held their orders for good, 143
-  # of 147 ended, at tick 20,000 as at 9,000. Every order ends now, the last at tick 7,528.
       # Corner lanes (protocol 313): a column turning from one corridor into another keeps its files (at least 3.0 past
   # the corner at offsets 0, +-1..3 and a median t90 of at most 1,400; main 2.22..2.62 files, t90 1,507;
   # tools/legion_corner_test.py). Asset-free.

@@ -6,12 +6,12 @@
 # candidate alternating on ONE timing core (taskset -c C inside /home/pocket_geek/ta-tmp/tools/timing.sh),
 # REPS runs each. Prints per scenario and build the median and range of the run times and of ms per tick,
 # and (base - cand) / ticks: the per-tick saving, resolved far below SIMPHASE's 0.01 ms step.
-#   --sits LIST (default the four explore-idle-*)  --ticks N (default 3000)
+#   --sits LIST (default the three explore-idle-*)  --ticks N (default 3000)
 #   --reps N (default 5)  --core C (default 2)  --data DIR (default $TA_DATA or ~/ta_install)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TIMING=${TA_TIMING_SH:-/home/pocket_geek/ta-tmp/tools/timing.sh}
-BASE= CAND= SITS=explore-idle-256,explore-idle-ulasem,explore-idle-1024,explore-idle-2048 TICKS=3000 REPS=5 CORE=2
+BASE= CAND= SITS=explore-idle-256,explore-idle-1024,explore-idle-2048 TICKS=3000 REPS=5 CORE=2
 DATA=${TA_DATA:-$HOME/ta_install} OUT= INNER=
 while [ $# -gt 0 ]; do case $1 in
   --base) BASE=$2; shift 2;; --cand) CAND=$2; shift 2;; --sits) SITS=$2; shift 2;; --ticks) TICKS=$2; shift 2;;
