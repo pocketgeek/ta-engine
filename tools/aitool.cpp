@@ -60,10 +60,8 @@ int main(int argc, char** argv) {
     if (std::getenv("TA_2AI")) { cfg.slots[0].incomeMult=mm;cfg.slots[0].automaticGates=true;
         cfg.slots[0].defensiveAi=ai::defensiveLevel(diff); }
     auto spots = sim::setupMatch(w, reg, cfg);
-    std::vector<std::pair<float, float>> enemyStarts;
-    if (!spots.empty()) enemyStarts.push_back(spots[0]);   // the human's start
-    float ex = enemyStarts.empty() ? 0 : enemyStarts[0].first;
-    float ez = enemyStarts.empty() ? 0 : enemyStarts[0].second;
+    const float ex = spots.empty() ? 0 : spots[0].first;   // the human's start
+    const float ez = spots.empty() ? 0 : spots[0].second;
 
     // How many metal patches exist, and how many are near the AI's start (a rough
     // proxy for how much economy it can build).
