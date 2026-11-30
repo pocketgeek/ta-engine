@@ -526,6 +526,13 @@ public:
         // check + every game without game mods); a game-mod set is built lazily
         // per room the first time such a game starts.
         buildDataSet(retail_);
+        // A folder that is no install mounts as an empty data set, which "loads": the
+        // server then listened and refused every client for a "retail game data
+        // mismatch", blaming the client's files. main() ends the run on this instead.
+        if (retail_.reg.types().empty() || !retail_.vfs.has("gamedata/sidedata.tdf")) {
+            dataProblem_ = retail_.reg.types().empty() ? "it holds no unit types" : "it has no gamedata/sidedata.tdf";
+            return;
+        }
         aiNames_ = loadAiNames(retail_.vfs);
         std::fprintf(stderr, "taserver: loaded game data from %s (referee sim + AI), "
                      "retail gameplay hash %016llx\n",
@@ -533,10 +540,12 @@ public:
                      (unsigned long long)retail_.hash);
     }
     int run();
+    // Why --data is no game data ("" when it is): see the constructor.
+    const std::string& dataProblem() const { return dataProblem_; }
 
 private:
     uint16_t port_;
-    std::string dataRoot_,mapRoot_;
+    std::string dataRoot_,mapRoot_,dataProblem_;
     // Accounts. requireAuth_ is the default; --no-auth turns it off for a private
     // or LAN server (single-player launches one of those).
     bool requireAuth_ = true;
@@ -4395,7 +4404,18 @@ static int serverMain(int argc, char** argv) {
     // --data is only read: uploads and saved generated maps go here, and every
     // mount lists them (hpi::userMapRoot).
     ta::hpi::setUserMapRoot(ta::u8path(mapRoot));
+    const char* const dataHelp =
+        "  --data must be a Total Annihilation install (the folder holding totala1.hpi,\n"
+        "  the other root archives and Maps/): the referee sim and the AI players read it.\n";
+    if (std::error_code ec; !std::filesystem::is_directory(ta::u8path(dataRoot), ec)) {
+        std::fprintf(stderr, "taserver: --data %s is not a folder.\n%s", dataRoot.c_str(), dataHelp);
+        return 1;
+    }
     Server s(port, dataRoot,mapRoot);
+    if (!s.dataProblem().empty()) {
+        std::fprintf(stderr, "taserver: no game data in %s: %s.\n%s", dataRoot.c_str(), s.dataProblem().c_str(), dataHelp);
+        return 1;
+    }
 #ifndef NDEBUG
     if(allowTestWork)s.allowBenchmarks();
 #else

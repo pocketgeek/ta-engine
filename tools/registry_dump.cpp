@@ -22,6 +22,9 @@ int main(int argc, char** argv) {
     }
     std::printf("units %zu (armed %zu, builders %zu), sides %d\n", reg.types().size(), armed, builders,
                 ta::sides::count());
+    // No install there (a folder that does not exist, or holds no game archives): the
+    // counts above say so, and so does the exit code.
+    if (reg.types().empty()) { std::fprintf(stderr, "error: no unit types in %s\n", argv[1]); return 1; }
     for (int i = 0; i < ta::sides::count(); ++i)
         std::printf("side %d %s prefix %s commander %s -> %s\n", i, ta::sides::at(i).name.c_str(),
                     ta::sides::at(i).prefix.c_str(), ta::sides::commander(i).c_str(),

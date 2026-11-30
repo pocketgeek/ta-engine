@@ -77,6 +77,15 @@ def cli_checks(binary, root):
     assert r.returncode == 1 and said in r.stderr and b'--data <retail-install-dir> is required' in r.stderr, r
     r = cli(binary, root, '--sim-cpus')   # no value
     assert r.returncode == 1 and b'unknown option or missing value: --sim-cpus' in r.stderr, r
+    # --data that is no install ends the run and says why. The server used to "load" it,
+    # listen, and refuse every client for a data mismatch that blamed the client's files.
+    empty = root / 'empty-data'
+    empty.mkdir()
+    for folder, said in ((root / 'no-such-folder', b' is not a folder.'), (empty, b': it holds no unit types.')):
+        r = cli(binary, root, '--data', str(folder), '--no-auth', '--map-cache-dir', str(root / 'maps'))
+        assert r.returncode == 1 and said in r.stderr and b'--data must be a Total Annihilation install' in r.stderr \
+            and b'listening' not in r.stderr, (folder, r)
+    empty.rmdir()
     r = cli(binary, root, '--help')
     assert r.returncode == 0 and b'[--sim-threads <auto|N>]' in r.stdout and b'--sim-threads is how many CPU threads' in r.stdout, r
     assert b'[--sim-cpus <list|auto|none>]' in r.stdout and b'--sim-cpus pins those simulation threads to CPUs' in r.stdout, r
