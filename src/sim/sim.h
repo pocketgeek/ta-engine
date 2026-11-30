@@ -493,8 +493,6 @@ struct UnitType {
     // bits 21..23), so 0..7. Defaults to 2, which is what the parser leaves when
     // a type omits the key (0x4c0a1f) -- and no shipped type declares it.
     int   selfDestructCountdown = 2;
-    uint8_t blood[3] = {150, 30, 10};   // bloodcolor1 (r,g,b) for hit/death spray
-    std::array<uint32_t,3> bloodColors={0xff961e0a,0xff961e0a,0xff961e0a}; // display ARGB
     Weapon weapon;            // primary (WEAPON1); damage 0 = unarmed
     std::vector<Weapon> weapons;   // all slots (WEAPON1..3)
     int32_t maxWeaponReloadMs=0; // SetMaxReloadTime: max of all native weapon-slot reload ticks

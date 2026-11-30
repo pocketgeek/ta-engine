@@ -421,24 +421,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
 
             t.immuneToParalyzer = info->numberOr("immunetoparalyzer", 0) != 0;
             t.cantBeTransported = info->numberOr("cantbetransported", 0) != 0;
-            {   // bloodcolor1 = "r g b"
-                std::string bc = info->valueOr("bloodcolor1", "");
-                int r = 150, g = 30, b = 10;
-                if (std::sscanf(bc.c_str(), "%d %d %d", &r, &g, &b) >= 1) {
-                    t.blood[0] = uint8_t(std::clamp(r, 0, 255));
-                    t.blood[1] = uint8_t(std::clamp(g, 0, 255));
-                    t.blood[2] = uint8_t(std::clamp(b, 0, 255));
-                }
-                for(unsigned color=0;color<3;++color) {
-                    const auto text=info->valueOr("bloodcolor"+std::to_string(color+1),"");
-                    int red=t.blood[0],green=t.blood[1],blue=t.blood[2];
-                    std::sscanf(text.c_str(),"%d %d %d",&red,&green,&blue);
-                    t.bloodColors[color]=0xff000000u |
-                        (uint32_t(std::clamp(red,0,255))<<16) |
-                        (uint32_t(std::clamp(green,0,255))<<8) |
-                        uint32_t(std::clamp(blue,0,255));
-                }
-            }
             t.canFly = info->numberOr("canfly", 0) != 0;
             // Native 4bfe91-4bfed5 sets UnitDef+260 bit31 from either key;
             // 4d453c tests that bit before delivering the WindChange callback.

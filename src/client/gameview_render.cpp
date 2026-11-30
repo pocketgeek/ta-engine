@@ -2477,7 +2477,7 @@
 
         // The late fx pass: only the world effects collectWorldFx left out of the
         // painter list (far outside the view), in the old family order -- shots,
-        // particles, rings, blood, debris, glows, explosions, unit smoke.
+        // rings, debris, glows, explosions, unit smoke.
         // Everything near the view drew in its depth place in the replay above.
         float zm = mapView_.zoom();
         {
@@ -6815,11 +6815,6 @@
 
     void GameView::updateEffects(float dt) {
         const auto& terrain=mapView_.map();
-#ifndef NDEBUG
-        size_t bloodBefore=0;
-        if(ta::devEnv("TA_BLOOD_TEST"))
-            for(const auto& debris:detachedPieces_)bloodBefore+=debris.blood.size();
-#endif
         const int32_t gravity=world_.ballisticGravityRaw();
         std::erase_if(detachedPieces_,[&](DetachedPiece& debris) {
             while(int32_t(front().gameTick-debris.tick)>0) {
@@ -6841,33 +6836,9 @@
                         explosionGlows_.push_back({0,0,0,debris.tick,unsigned(result.light),debris.motion.position});
                     return true;
                 }
-                std::erase_if(debris.blood,[&](auto& particle) {
-                    const auto contact=particle.tick(8155,uint8_t(terrain.seaLevel),[&](const auto& p) {
-                        return terrain.heights.empty() ? -1 : ta::sim::retailTerrainHeight(
-                            p[0],p[2],terrain.width,terrain.height,[&](int x,int z) {
-                                return terrain.heights[size_t(z)*size_t(terrain.width)+size_t(x)];
-                            });
-                    });
-                    if(contact.stain) {
-                        if(bloodStains_.size()==2048)bloodStains_.pop_front();
-                        bloodStains_.push_back(particle);
-                    }
-                    return !contact.alive;
-                });
             }
             return false;
         });
-#ifndef NDEBUG
-        if(bloodBefore && ta::devEnv("TA_BLOOD_TEST")) {
-            size_t bloodAfter=0;
-            for(const auto& debris:detachedPieces_)bloodAfter+=debris.blood.size();
-            if(!bloodAfter) {
-                if(bloodStains_.size()!=100)
-                    throw std::runtime_error("live blood fixture lost particles before ground contact");
-                std::fprintf(stderr,"PASS: live blood fixture reached 100 persistent stains, no airborne particles\n");
-            }
-        }
-#endif
         for (auto& b : beams_) b.age += dt;
         std::erase_if(beams_, [](const BeamFx& b) { return b.age > b.life; });
         std::erase_if(explosionGlows_,[this](const ExplosionGlow& glow) {
@@ -7030,13 +7001,6 @@
             if(native3d ? !projectedVisibleR(x,z-float(int(whole(p.position[1]))>>1)) : !cellVisibleR(x,z))continue;
             add(FxKind::Projectile,&p,0,x,z);
         }
-        // Impact sparks, smoke puffs and blood spray (the screen cull the particle draw always had).
-        for(const auto& p:particles_) {
-            const float sx=(p.x-offX)*zm,sy=(p.z-offY)*zm-p.alt*zm;
-            if(sx<-40 || sx>float(winW_)+40 || sy<-80 || sy>float(winH_)+40)continue;
-            if(!cellVisibleR(p.x,p.z))continue;
-            add(FxKind::Particle,&p,0,p.x,p.z);
-        }
         // Nanolathe dots (client/retailnano.h): each shown by the line of sight
         // of its own projected cell (0x473a7c..0x473b05), and list 6 is drawn
         // after the whole ground pass (0x469b18): the last ground items, under
@@ -7069,13 +7033,6 @@
         // unexplored and greys the rest out of view (docs/retail-fog.md 3.4). So
         // they are drawn here unfiltered and drawFog covers them. (A unit script's
         // effects are gated at their emission, emitSfx, as 0x480eb0 is.)
-        // Blood: a stain lies on the ground, so it is flat scenery (under every
-        // unit, kLayerLowFeature); a drop still in flight sorts by depth.
-        for(const auto& stain:bloodStains_)
-            add(FxKind::BloodStain,&stain,0,float(stain.position[0]>>16),float(stain.position[2]>>16),hu::kLayerLowFeature);
-        for(const auto& debris:detachedPieces_)
-            for(const auto& drop:debris.blood)
-                add(FxKind::DebrisBlood,&drop,0,float(drop.position[0]>>16),float(drop.position[2]>>16));
         // Detached debris (its model and its shadow), at the ground under it.
         for(const auto& debris:detachedPieces_)
             add(FxKind::Debris,&debris,0,float(debris.motion.position[0]>>16),float(debris.motion.position[2]>>16));
@@ -7148,7 +7105,7 @@
         };
         for (size_t i = 0; i < count; ++i) {
             const FxItem& item = fxItems_[order[i]];
-            if (item.kind != FxKind::Particle && item.kind != FxKind::Nano) flush();
+            if (item.kind != FxKind::Nano) flush();
             drawFxItem(item);
         }
         flush();
@@ -7176,19 +7133,7 @@
             drawFxProjectile(*static_cast<const ta::sim::Projectile*>(item.p));
             SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
             return;
-        case FxKind::Particle: {   // into partBatch_, which drawFxSpan draws
-            const auto& p = *static_cast<const Particle*>(item.p);
-            float sx = (p.x - mapView_.offX()) * zm;
-            float sy = (p.z - mapView_.offY()) * zm - p.alt * zm;
-            float t = std::clamp(p.life / std::max(p.maxLife, 1e-3f), 0.0f, 1.0f);
-            sx -= terrainLiftX(p.x, p.z) * zm;
-            sy -= terrainLift(p.x, p.z) * zm;
-            float r = p.size * zm * (p.kind == 1 ? (1.4f - t) : t);
-            Uint8 a = Uint8(std::clamp(t * 255.0f, 0.0f, 255.0f));
-            pushQuad(partBatch_, sx - r, sy - r, 2 * r, 2 * r, SDL_Color{p.r, p.g, p.b, a});
-            return;
-        }
-        case FxKind::Nano: {   // one world pixel (0x473b1d: a 1x1 fill), opaque, palette colour
+        case FxKind::Nano: {   // into partBatch_, which drawFxSpan draws: one world pixel (0x473b1d: a 1x1 fill), opaque, palette colour
             const auto& d = *static_cast<const ta::client::nano::Dot*>(item.p);
             const uint32_t now = front().gameTick;
             float x, y, z; d.at(now, x, y, z);
@@ -7213,19 +7158,6 @@
             float sy = (wz - mapView_.offY()) * zm - f.ay * zm - terrainLift(r.x, r.z) * zm;
             SDL_FRect dst{sx, sy, f.w * zm, f.h * zm};
             SDL_RenderCopyF(ren_, f.tex, nullptr, &dst);
-            return;
-        }
-        case FxKind::BloodStain:
-        case FxKind::DebrisBlood: {
-            const auto& particle = *static_cast<const ta::RetailBloodParticle*>(item.p);
-            const int x=particle.position[0]>>16,y=particle.position[1]>>16,z=particle.position[2]>>16;
-            const float sx=(float(x)-mapView_.offX())*zm;
-            const float sy=(float(z-(y>>1))-mapView_.offY())*zm;
-            SDL_SetRenderDrawBlendMode(ren_,SDL_BLENDMODE_NONE);
-            SDL_SetRenderDrawColor(ren_,uint8_t(particle.color>>16),uint8_t(particle.color>>8),
-                uint8_t(particle.color),uint8_t(particle.color>>24));
-            SDL_RenderDrawPointF(ren_,sx,sy);
-            SDL_SetRenderDrawBlendMode(ren_,SDL_BLENDMODE_BLEND);
             return;
         }
         case FxKind::Debris: {
@@ -7815,33 +7747,6 @@
         }
     }
 
-
-    void GameView::updateParticles(float dt) {
-        static const bool kLog = ta::devEnv("TA_FXLOG") != nullptr;
-        if (kLog && !particles_.empty()) {
-            static size_t peak = 0;
-            if (particles_.size() > peak) {
-                peak = particles_.size();
-                std::fprintf(stderr, "particles: %zu live (peak)\n", peak);
-            }
-        }
-        // Wind pushes SMOKE only (retail's standard smoke/steam effects add the wind
-        // vector to the position each tick; sparks and debris are ballistic). It goes
-        // into the POSITION, not the velocity -- the damping two lines down would
-        // otherwise eat it within a second.
-        float windPx = windSpeed_ * (8.0f * 30.0f / 65536.0f) * dt;
-        float windDX = std::sin(windHeading_) * windPx;
-        float windDZ = std::cos(windHeading_) * windPx;
-        for (auto& p : particles_) {
-            p.life -= dt;
-            p.x += p.vx * dt; p.z += p.vz * dt;
-            if (p.kind == 1) { p.x += windDX; p.z += windDZ; }
-            p.alt += p.valt * dt;
-            p.valt -= (p.kind == 1 ? 6.0f : 90.0f) * dt;   // smoke floats, sparks fall
-            p.vx *= 0.92f; p.vz *= 0.92f;
-        }
-        std::erase_if(particles_, [](const Particle& p) { return p.life <= 0; });
-    }
 
     // ---- the order line ------------------------------------------------------
     // Retail (icd 0x4d5700) strings `pathicon` beads along each leg of a selected

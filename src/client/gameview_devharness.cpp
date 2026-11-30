@@ -1031,22 +1031,26 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(unitType_.registered(keeper),"and the landing has them");
                 // Silent, and no effects, up to and including the frame that shows the landing.
                 {
-                    ta::sim::UnitType fleshy=*registry_.find("armpw");
-                    fleshy.bodyType="flesh";
+                    // A hit whose weapon has explosion art: its impact is an effect.
+                    const ta::sim::Weapon* bang=nullptr;
+                    for (const auto& w:registry_.find("armpw")->weapons)
+                        if (!w.explosionGaf.empty() && !w.explosionArt.empty()) {bang=&w;break;}
+                    check(bang!=nullptr,"fixture: the Peewee has a weapon with explosion art");
                     const auto queueEffects=[&] {
                         std::lock_guard<std::mutex> lock(hitQueueMutex_);
                         ta::sim::World::SoundReq sound;sound.name="warning1";sound.tick=world_.tickCount();
                         missionSoundQueue_.push_back(sound);
                         ta::sim::World::HitFx hit;hit.x=cx;hit.z=cz;
-                        hit.target=&fleshy;
+                        hit.weapon=bang;hit.sound=false;hit.victimId=1;   // a struck unit: the land art
                         hitQueue_.push_back({world_.tickCount(),hit});
                     };
                     const auto shown=[&] { beginFrame();replayStep(1.f/60);endFrame(); };
                     shown();
                     sounded=0;
+                    effects_.clear();
                     queueEffects();
                     shown();
-                    check(sounded>0 && !particles_.empty(),"fixture: outside a jump these play");
+                    check(sounded>0 && !effects_.empty(),"fixture: outside a jump these play");
                     sounded=0;
                     replayJumpTo(1000);
                     for (int i=0;i<400 && replaySeekTo_;++i) replayStep(1.f/60);
@@ -1059,7 +1063,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     shown();
                     check(!replayInTransit_,"the landing is on show");
                     check(sounded==0,"a jump's last chunk makes no sound on the landing");
-                    check(particles_.empty() && rings_.empty() && beams_.empty(),"effects from before and during a jump are gone");
+                    check(effects_.empty() && rings_.empty() && beams_.empty(),"effects from before and during a jump are gone");
                     check(shakeSeqSeen_==front().shakeReq.seq && shakeTime_==0,"an undone shake does not fire");
                     screenShake_=false;
                     shown();
@@ -1068,7 +1072,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     shown();
                     check(sounded>0,"the sound is back after the landing");
                     sounded=0;
-                    particles_.clear();
+                    effects_.clear();
                 }
                 // A takeover in a future that is gone: the name goes back, and a jump posts nothing.
                 playerAi_[1]=true;
@@ -1514,7 +1518,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             };
             const char* capture=ta::devEnv("TA_DEPTH_FX_CAPTURE");
             const auto shot=[&](const char* name) {return capture ? std::string(capture)+"-"+name+".png" : std::string();};
-            explosionGlows_.clear();beams_.clear();effects_.clear();particles_.clear();rings_.clear();
+            explosionGlows_.clear();beams_.clear();effects_.clear();rings_.clear();
             // Frames are compared pixel for pixel: draw until the terrain chunks under
             // the view have all baked and two frames in a row are the same.
             {
@@ -5076,9 +5080,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             writableWorld().unit(passengerId)->inTransport=carrierId;
             writableWorld().unit(passengerId)->deadFor=0;
             captureFrame();beginFrame();endFrame();
-            const auto effectsBefore=effects_.size(),particlesBefore=particles_.size();
+            const auto effectsBefore=effects_.size();
             cosmeticStep(0);
-            if(effects_.size()!=effectsBefore || particles_.size()!=particlesBefore)
+            if(effects_.size()!=effectsBefore)
                 throw std::runtime_error("hidden destroyed cargo spawned ordinary death effects");
             // Control: an ordinary unembarked Peewee also gets no fabricated
             // body blast before its authored Killed/Dying scripts are advanced.
@@ -5087,9 +5091,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             writableWorld().unit(ordinary)->deadFor=0;
             writableWorld().unit(ordinary)->deathType=1;
             captureFrame();beginFrame();endFrame();
-            const auto ordinaryEffects=effects_.size(),ordinaryParticles=particles_.size();
+            const auto ordinaryEffects=effects_.size();
             cosmeticStep(0);
-            if(effects_.size()!=ordinaryEffects || particles_.size()!=ordinaryParticles)
+            if(effects_.size()!=ordinaryEffects)
                 throw std::runtime_error("ordinary death fabricated effects outside its authored script");
             std::fprintf(stderr,"PASS: transport effects, cargo hide/release and authored deaths\n");
             return;
@@ -5150,7 +5154,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             std::fprintf(stderr,"PASS: feature smoke cap10, delayed tick motion, single consumption and unit/feature retirement isolation\n");
             return;
         }
-        if(ta::devEnv("TA_DEBRIS_TEST") || ta::devEnv("TA_BLOOD_TEST")) {
+        if(ta::devEnv("TA_DEBRIS_TEST")) {
             edgeScrollOn_=false;follow_=false;initialCamera_.reset();
             Visual visual;auto& root=visual.model.root;root.name="piece";
             root.vertices={-30,0,0,30,0,0,0,50,0};
@@ -5162,16 +5166,11 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const std::vector<std::string> names={"piece"};
             std::vector<ta::cob::PieceState> poses(1);
             Anim snapshot;snapshot.pieceNames=&names;snapshot.capturedPose=poses;
-            ta::cob::File bloodScript;bloodScript.scripts={{"QueryBlood",0}};
-            bloodScript.code={0x10021001,0,0x10023002,0,0x10021001,0,0x10065000};
-            ta::cob::Vm bloodVm(std::move(bloodScript),true);bloodVm.enableRetailAnimation();
-            ta::sim::UnitType bloodType;unit.type=&bloodType;snapshot.effectQueryVm=&bloodVm;
+            ta::sim::UnitType fixtureType;unit.type=&fixtureType;
             if(!explodePiece(unit,snapshot,0,0))
                 throw std::runtime_error("detached model admission rejected an empty pool");
-            if(detachedPieces_.size()!=1 || detachedPieces_[0].model.vertices.size()!=9 ||
-               !particles_.empty())throw std::runtime_error("detached model creation failed");
-            if(detachedPieces_[0].blood.size()!=100)
-                throw std::runtime_error("QueryBlood did not attach 100 particles");
+            if(detachedPieces_.size()!=1 || detachedPieces_[0].model.vertices.size()!=9)
+                throw std::runtime_error("detached model creation failed");
             (void)heightAbove(cx,cz);
             const bool savedShadowFrame=shadowsOnFrame_;
             shadowsOnFrame_=true;
@@ -5190,13 +5189,6 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             visuals_.erase("__debris_fixture");unitType_.erase(-123);
             if(detachedPieces_[0].model.vertices[0]!=-30)
                 throw std::runtime_error("detached geometry depended on source lifetime");
-            if(ta::devEnv("TA_BLOOD_TEST")) {
-                mapView_.setZoom(2);
-                int width,height;SDL_GetRendererOutputSize(ren_,&width,&height);
-                mapView_.setOffset(cx-float(mapViewW(width))/4,cz-float(height-barH())/4);
-                std::fprintf(stderr,"PASS: live blood fixture created 100 script-enabled particles\n");
-                return;
-            }
             auto impact=detachedPieces_[0];
             impact.tick=front().gameTick-1;impact.motion.flags=16;
             // TotalA.exe 0x421450: a contact bounces at half speed and ends only
@@ -5214,12 +5206,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             detachedPieces_.push_back(std::move(impact));
             const auto glows=explosionGlows_.size();
             detachedPieces_[0].tick=front().gameTick-1;
-            for(auto& particle:detachedPieces_[0].blood)particle.velocity[1]=-150*65536;
             updateEffects(0);
-            // First contact below sea leaves no stain; use a separate above-sea
-            // contact case for persistent marks in the particle oracle.
-            if(!detachedPieces_[0].blood.empty())
-                throw std::runtime_error("blood particles failed ground removal");
             if(detachedPieces_.size()!=1 || explosionGlows_.size()!=glows+1 ||
                explosionGlows_.back().worldPosition!=position ||
                explosionGlows_.back().started!=front().gameTick ||
@@ -5228,7 +5215,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const bool savedLava=debrisLavaWorld_,savedNoSea=debrisNoSeaTrigger_;
             for(bool lava:{false,true})for(bool suppressed:{false,true}) {
                 debrisLavaWorld_=lava;debrisNoSeaTrigger_=suppressed;
-                auto splash=detachedPieces_[0];splash.blood.clear();
+                auto splash=detachedPieces_[0];
                 splash.tick=front().gameTick-1;splash.motion.flags=16;
                 splash.motion.position[1]=int32_t(uint8_t(mapView_.map().seaLevel))*65536;
                 const auto splashPosition=splash.motion.position;
@@ -5380,9 +5367,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 throw std::runtime_error("missing fx.gaf explosion sequences");
             UnitR unit{};unit.x=cx;unit.z=cz;
             Anim snapshot;
-            const auto particleCount=particles_.size(),effectCount=effects_.size();
+            const auto effectCount=effects_.size();
             for(int flags:{0x28,0x30,0x38})explodePiece(unit,snapshot,-1,flags);
-            if(particles_.size()!=particleCount || effects_.size()!=effectCount)
+            if(effects_.size()!=effectCount)
                 throw std::runtime_error("bitmap-only debris flags spawned immediate effects");
             for(unsigned cls=0;cls<6;++cls) {
                 const auto before=effects_.size();

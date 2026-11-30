@@ -858,8 +858,8 @@
         replayDropQueued();
         shakeTime_ = 0;
         anims_.clear();unitType_.clear();birthFx_.clear();
-        beams_.clear();effects_.clear();explosionGlows_.clear();rings_.clear();particles_.clear();
-        detachedPieces_.clear();bloodStains_.clear();
+        beams_.clear();effects_.clear();explosionGlows_.clear();rings_.clear();
+        detachedPieces_.clear();
         pointParticles_.clear();damageFlames_.clear();smokeSprites_.clear();featureSmokeSprites_.clear();
         smokeOwners_.clear();featureSmokeOwners_.clear();
         effectVisibility_.reset();
@@ -2044,37 +2044,6 @@
                 if (h.weapon->shakeMag > 0 && cellVisibleR(h.x, h.z))
                     triggerShake(h.weapon->shakeMag, h.weapon->shakeDur);
             }
-            if (h.target && h.target->bodyType == "flesh") {
-                // Spray blood from the victim's SweetSpot (its body centre) rather
-                // than the ground hit point -- retail asks the COB for that piece
-                // (SweetSpot -> out-param local 0) and homes hit effects to it:
-                // 4dd2a0's centre of the piece's drawn bounds, as the sim aims.
-                float bx = h.x, bz = h.z;
-                float ba = h.position ? float((*h.position)[1] >> 16) * 0.5f -
-                    terrainLift(bx,bz) : 0.f;
-                if (h.victimId && (noFog_ || cellVisibleR(h.x, h.z)))
-                    if (auto vi = anims_.find(h.victimId); vi != anims_.end() &&
-                        vi->second.vm && vi->second.pieceNames)
-                        if (const UnitR* v = frameUnitP(h.victimId); v && v->type) {
-                            vi->second.vm->call("SweetSpot", {0});
-                            const auto& ll = vi->second.vm->lastLocals();
-                            int pc = ll.empty() ? -1 : ll[0];
-                            const auto cache = cobCache_.find(v->type->id);
-                            if (pc >= 0 && cache != cobCache_.end() &&
-                                size_t(pc) < cache->second.pieceVertices.size()) {
-                                const auto offset = ta::sim::retailPieceDrawnCenter(
-                                    cache->second.modelPieces, vi->second.vm->retailPieces(), pc,
-                                    cache->second.pieceVertices[size_t(pc)],
-                                    uint16_t(v->headingWord + 32768), v->bodyPitch, v->bodyRoll);
-                                // A world offset: X/Z on the ground, Y as scriptEffectOrigin lifts it.
-                                bx = v->x + float(offset[0]) / 65536.f;
-                                bz = v->z + float(offset[2]) / 65536.f;
-                                ba = (float(offset[1]) / 65536.f + unitAltById(v->id)) * kProjY;
-                            }
-                        }
-                spawnBurst(bx, bz, 5, h.target->blood[0], h.target->blood[1],
-                           h.target->blood[2], 26, 1.8f, 0, ba);
-            }
             // (mission ScreenShake is handled once per tick, below the hit loop)
         }
         // Sim-driven feature fire: burn-anim playback, smoke, burnt-art swaps.
@@ -2088,7 +2057,6 @@
         //  next tick, so the viewer-side clear was redundant -- and dropping it keeps the
         //  render path from mutating sim state, a prerequisite for the sim-thread decouple.)
         if (!jumpPass) nanoStep();
-        updateParticles(dt);
         updateEffects(dt);
         updateRings(dt);
         if (ta::devEnv("TA_STUCKSTAT")) {   // crowd-jam diagnostic
@@ -3078,15 +3046,6 @@
                     debris.motion.rotation[axis]=uint16_t(int32_t(std::lround(
                         debris.poses[size_t(piece)].rot[axis]*65536.f/6.28318530717959f)));
                 debris.tick=front().gameTick;debris.player=u.player;
-                if(a.effectQueryVm && u.type) {
-                    a.effectQueryVm->call("QueryBlood",{-1});
-                    const auto& output=a.effectQueryVm->lastLocals();
-                    if(!output.empty() && output[0]!=-1)
-                        for(unsigned i=0;i<100;++i)
-                            debris.blood.push_back(ta::RetailBloodParticle::emit(
-                                u.worldPosition,u.type->bloodColors,
-                                [&]{return ta::sim::retailCrtRandom(smokeRandom_);}));
-                }
                 detachedPieces_.push_back(std::move(debris));
                 accepted=true;
             }
@@ -4968,23 +4927,5 @@
         for (int c = 0; c < calls; ++c) {
             if (reverse) nanoSprayer_.call(now, box, nozzle, rand, sink, drop);
             else nanoSprayer_.call(now, nozzle, box, rand, sink, drop);
-        }
-    }
-
-    void GameView::spawnBurst(float x, float z, int n, Uint8 r, Uint8 g, Uint8 b,
-                    float spread, float sizeMax, int kind, float baseAlt) {
-        for (int i = 0; i < n; ++i) {
-            Particle p;
-            p.x = x; p.z = z;
-            float ang = float(salt_++ % 628) / 100.0f;
-            float sp = spread * (0.3f + float(salt_++ % 100) / 100.0f);
-            p.vx = std::sin(ang) * sp;
-            p.vz = std::cos(ang) * sp;
-            p.alt = 4 + baseAlt;
-            p.valt = kind == 1 ? 18.0f : (30.0f + float(salt_++ % 40));
-            p.maxLife = p.life = 0.35f + float(salt_++ % 50) / 100.0f;
-            p.size = 1.5f + float(salt_++ % 100) / 100.0f * sizeMax;
-            p.r = r; p.g = g; p.b = b; p.kind = kind;
-            particles_.push_back(p);
         }
     }

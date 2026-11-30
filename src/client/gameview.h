@@ -26,7 +26,6 @@
 #include "client/retailglow.h"
 #include "client/retaildebris.h"
 #include "client/retaildebrismodel.h"
-#include "client/retailblood.h"
 #include "sim/retaileffectclock.h"
 #include "sim/retailrng.h"
 
@@ -1825,13 +1824,13 @@ private:
     std::vector<PaintItem> paintItems_;   // per-frame painter list (capacity reused)
     // World effects in the painter list (collectWorldFx). One entry per drawable:
     // a projectile, a beam, a ring sprite, an explosion, a
-    // glow, a debris piece (with its shadow), a blood point, a particle,
+    // glow, a debris piece (with its shadow), a nanolathe dot,
     // or one of a unit's attached smoke / damage-flame / point sprites. `p`, `a` and
     // `b` locate it in its family's container (valid for this frame only: nothing
     // mutates them between collection and the draw). `queued`: it went into the
     // painter list; the rest (far outside the view) draw in the late pass, in the
     // old family order, so nothing is ever dropped.
-    enum class FxKind : uint8_t { Beam, Projectile, Particle, Ring, BloodStain, DebrisBlood,
+    enum class FxKind : uint8_t { Beam, Projectile, Ring,
                                   Debris, Glow, Effect, Point, Smoke, DamageFlame, UnitFx, Nano };
     struct FxItem { const void* p; uint32_t a, b; FxKind kind; bool queued; };
     std::vector<FxItem> fxItems_;
@@ -5077,20 +5076,11 @@ private:
     void drawFxBeam(const BeamFx& b);
     void drawFxProjectile(const ta::sim::Projectile& p);
 
-    // Procedural particle for impact explosions, flame, and blood spray.
-    struct Particle {
-        float x = 0, z = 0, vx = 0, vz = 0, alt = 0, valt = 0;
-        float life = 0, maxLife = 1, size = 3;
-        Uint8 r = 255, g = 200, b = 80;
-        int kind = 0;   // 0 spark/blood (gravity), 1 smoke (rises, fades)
-    };
-    std::vector<Particle> particles_;
     struct DetachedPiece {
         ta::tdo::Object model;
         std::vector<std::string> names;
         std::vector<ta::cob::PieceState> poses;
         ta::RetailDebrisMotion motion;
-        std::vector<ta::RetailBloodParticle> blood;
         uint32_t tick=0;
         int player=0;
     };
@@ -5100,12 +5090,7 @@ private:
     std::vector<Tri> detachedMaskedShadows_;
     std::vector<DetachedPiece> detachedPieces_;
     bool debrisLavaWorld_=false,debrisNoSeaTrigger_=false;
-    std::deque<ta::RetailBloodParticle> bloodStains_;
-    // Spawn a burst of `n` particles at (x,z) with a colour and speed spread.
-    void spawnBurst(float x, float z, int n, Uint8 r, Uint8 g, Uint8 b,
-                    float spread, float sizeMax, int kind, float baseAlt = 0);
-    void updateParticles(float dt);
-    std::vector<SDL_Vertex> partBatch_;   // reused particle-quad batch (drawFxSpan)
+    std::vector<SDL_Vertex> partBatch_;   // reused nanolathe-dot quad batch (drawFxSpan)
 
     SoundBank sounds_;
     // Worker pool for the per-unit VM ticks and the renderer's parallel passes:
