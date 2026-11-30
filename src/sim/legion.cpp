@@ -383,6 +383,9 @@ constexpr int kRingDetour=3;
 constexpr int64_t kRingDeepMaxR=640;
 // Ring upkeep (ringScan) floods and sight-tests the box round a ring only up to this
 // reach; a wider one is treated as a reach wider than the map (no flood).
+// A ring past it is also planned (buildRing) with neither the shadow band (band 1: the
+// whole reach disc, a sight test an origin) nor a deep firing band (one more whole plan
+// per body of depth): it keeps band 0 on the reach edge and the waiting bands.
 constexpr int64_t kRingScanMaxR=2048;
 // ... and lets the owner of an unspent band-1 spot look for a better one by
 // walk every this many scans (ringScan; round 6 review).
@@ -12723,7 +12726,12 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                     los=false;blind=true;used.clear();
                 }
                 for(int b=0;b<8&&cells.size()<want;++b) {
-                    if(b==1&&!los)continue;
+                    // Band 1 is the whole reach disc, sight-tested origin by origin:
+                    // none past kRingScanMaxR (a 27000 px reach on a 2048-cell map: up
+                    // to millions of rays of over a thousand cells each, in the one
+                    // tick). The shadow it lists is the ground behind a walled target's
+                    // walls, a short-range ring's; ringScan has no flood for it either.
+                    if(b==1&&(!los||int64_t(R)>kRingScanMaxR))continue;
                     const int64_t edge=int64_t(R)+1;
                     const int64_t lo=std::max<int64_t>(touch,b>=2?edge+int64_t(b-2)*body:b==1||pass?0:inner);
                     const int64_t hi=b>=2?edge+int64_t(b-1)*body:edge;
@@ -12851,11 +12859,19 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         // behind the walls, and a band thick in name only (no spot more, but
         // its spots read as inner) cost attackring-wall-mixed-56 five bodies
         // in reach at offset 1 (38 -> 33).
+        // Not past kRingScanMaxR either: every depth is another whole plan, a
+        // body at a time down to the touch distance (R/body of them: 1686 for
+        // 1x1 bodies at 27000 px), each over a deeper band of sight tests, all
+        // in the tick that starts the field -- 94 s for 300 members and 6.9 s
+        // for 60 round a target seen down a tunnel (scratch fixtures on a
+        // 2048-cell flat map, debug build). And never once band 0 holds
+        // kRingCells spots: a ring holds no more, so a group of more members
+        // than that went on to the floor for nothing (at any reach).
         int thick=0;
-        if(!blind&&t->speed<=Fixed()) {
+        if(!blind&&t->speed<=Fixed()&&int64_t(R)<=kRingScanMaxR) {
             auto count=[&] {int n=0;for(const uint8_t b:band)n+=b==0;return n;};
             int most=count(),planned=0;
-            for(int d=kRingThick;most>0&&size_t(most)<g.reachIds.size();++d) {
+            for(int d=kRingThick;most>0&&size_t(most)<g.reachIds.size()&&size_t(most)<kRingCells;++d) {
                 const int64_t inner=std::max<int64_t>(touch,int64_t(R)-int64_t(d)*body);
                 if(inner>=thin||inner==planned)break;
                 plan(inner);planned=int(inner);
