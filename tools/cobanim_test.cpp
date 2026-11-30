@@ -278,6 +278,26 @@ int main(int argc, char** argv) {
                 try { vm.start("Bad");vm.start("Good");for(int i=0;i<3;++i)vm.tick(1.0f/30.0f);vm.call("Bad"); } catch(...) { threw=true; }
                 check(!threw && vm.getStatic(0)==7,std::string("display VM contained: ")+f.what);
             }
+            {   // Only the interpreter's own faults are script faults. What a host
+                // callback throws (an engine invariant, a TA_VERIFY_* check) leaves
+                // the tick as it is, is not counted, and ends no thread.
+                struct ThrowingHost : QuietHost {
+                    uint32_t get(int,const std::array<uint32_t,4>&) { throw std::runtime_error("host invariant"); }
+                } thrower;
+                cob::File file;file.pieces={"base"};file.origin="fault-test";
+                file.code={PUSH,4,0x10042000,RET};file.scripts={{"Asks",0}};
+                cob::RetailScriptState state(file);
+                state.vm.start(file,0);
+                const uint64_t before=cob::scriptFaults();
+                std::string what;
+                try { state.tick(file,1,thrower); } catch(const std::runtime_error& e) { what=e.what(); }
+                check(what=="host invariant" && cob::scriptFaults()==before && state.vm.active==1,
+                      "a host callback's exception is not a script fault");
+                std::array<uint32_t,4> args{};
+                what.clear();
+                try { state.query(file,0,args,thrower); } catch(const std::runtime_error& e) { what=e.what(); }
+                check(what=="host invariant" && cob::scriptFaults()==before,"nor is it one under a query");
+            }
             // EMIT_SFX / EXPLODE as the last code word, their piece operand cut off by
             // the end of the code, with a word on the stack: the value is popped, then
             // the operand read faults. The ended thread's record is hashed, so the

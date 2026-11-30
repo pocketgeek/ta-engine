@@ -61,9 +61,15 @@ struct RetailScriptState {
 
     template<class Host> struct Adapter {
         RetailScriptState& state; Host& host;
+        // A piece or an axis the script names and the unit does not have is the
+        // script's fault (cob::ScriptFault), raised before anything changes.
+        RetailPiece& pieceAt(int piece) {
+            if (piece<0 || size_t(piece)>=state.pieces.size()) throw ScriptFault("COB piece out of range");
+            return state.pieces[size_t(piece)];
+        }
         bool waiting(bool turn,int piece,int axis) {
-            if (axis<0 || axis>2) throw std::runtime_error("invalid COB wait axis");
-            const auto& p=state.pieces.at(size_t(piece));
+            if (axis<0 || axis>2) throw ScriptFault("invalid COB wait axis");
+            const auto& p=pieceAt(piece);
             return (turn ? p.turnSpeed : p.moveSpeed)[size_t(axis)]!=0;
         }
         uint32_t random(int32_t bound) { return host.random(bound); }
@@ -85,7 +91,8 @@ struct RetailScriptState {
             if constexpr(requires { host.pieceChanged(piece); }) host.pieceChanged(piece);
         }
         void piece(uint32_t op,int piece,int axis,int32_t target,int32_t speed) {
-            auto& p=state.pieces.at(size_t(piece));
+            auto& p=pieceAt(piece);
+            if (axis<0 || axis>2) throw ScriptFault("invalid COB piece axis");
             p.command(op,axis,target,speed,state.vm.ticksPerSecond);
             if constexpr(requires { host.pieceCommanded(size_t(piece)); }) host.pieceCommanded(size_t(piece));
             if (unsigned(piece)<64) {
@@ -96,7 +103,7 @@ struct RetailScriptState {
             changed(size_t(piece));
         }
         void effect(uint32_t op,int piece,int32_t arg) {
-            auto& p=state.pieces.at(size_t(piece));
+            auto& p=pieceAt(piece);
             switch (op) {
             case 0x10005000: p.visible=true; break;
             case 0x10006000: p.visible=false; break;

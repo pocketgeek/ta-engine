@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,14 @@ File load(const std::vector<uint8_t>& d, const std::string& origin = "<memory>")
 // so for it the hold ends where its build-wait does: the exit of the first
 // JUMP_IF_FALSE after a BUILD_PERCENT_LEFT read (no build-wait: no hold).
 CreateHold createHold(const File& f);
+
+// What the interpreter throws for something a script may not do (cob/retailvm.h,
+// SCRIPT FAULTS). RetailVm::run catches this type and nothing else: any other
+// exception under a tick -- an engine invariant, a debug verifier reached from
+// a host callback -- is the engine's own error and leaves the tick.
+struct ScriptFault : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 // A script thread faulted and was ended (cob/retailvm.h, SCRIPT FAULTS). Writes
 // one line to stderr for the first fault of each kind in each script file and

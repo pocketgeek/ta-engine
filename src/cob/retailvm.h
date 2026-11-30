@@ -4,7 +4,6 @@
 #include <array>
 #include <bit>
 #include <cstdlib>
-#include <new>
 #include <span>
 #include <stdexcept>
 
@@ -21,19 +20,21 @@ namespace ta::cob {
 //
 // SCRIPT FAULTS (ours: retail has no rule, a bad script takes TotalA.exe
 // down). The interpreter is bounds-checked and reports what a script may not
-// do by throwing: a stack index outside the 32 words, a pc or operand past
-// the code, a static or piece that does not exist, a zero divisor or
-// INT_MIN / -1, an opcode it does not have, 100000 instructions without a
-// yield. run() catches every such fault at the one place all bytecode goes
-// through and ENDS THAT THREAD, as a SIGNAL kill does (finish(): no return
-// callback, a caller waiting on it resumes). What the thread did up to the
+// do by throwing cob::ScriptFault: a stack index outside the 32 words, a pc or
+// operand past the code, a static or piece that does not exist, a fourth
+// axis, a zero divisor or INT_MIN / -1, an opcode it does not have, 100000
+// instructions without a yield. run() catches every such fault at the one
+// place all bytecode goes through and ENDS THAT THREAD, as a SIGNAL kill does
+// (finish(): no return callback, a caller waiting on it resumes). What the thread did up to the
 // faulting instruction stays done -- statics, piece commands, host effects --
 // and nothing is rolled back. The rule depends only on the script and the
 // unit's state, so every peer and the server apply it alike, and it adds no
 // state of its own: the ended thread is in the thread records the hash folds.
 // One mod unit that divides by a runtime zero thus loses that thread instead
-// of ending the match for everyone. std::bad_alloc is not a script fault and
-// is passed on.
+// of ending the match for everyone. Only ScriptFault is a script fault:
+// whatever else is thrown under run() -- by the host's callbacks (an engine
+// invariant, a TA_VERIFY_* check), std::bad_alloc -- is passed on, as it was
+// before there was a rule, to whoever runs the tick.
 class RetailVm {
 public:
     struct Thread {
@@ -42,7 +43,7 @@ public:
         uint32_t& pc() { return words[1]; }
         int32_t top() const { return std::bit_cast<int32_t>(words[2]); }
         uint32_t& local(int index) {
-            if (index<0 || index>=32) throw std::runtime_error("COB stack index out of range");
+            if (index<0 || index>=32) throw ScriptFault("COB stack index out of range");
             return words[size_t(index)+9];
         }
         void push(uint32_t value) { const int index=top()+1; local(index)=value; words[2]=uint32_t(index); }
@@ -106,12 +107,8 @@ public:
         try {
             execute(file,slot,elapsed,host);
             return true;
-        } catch (const std::bad_alloc&) {
-            throw;
-        } catch (const std::exception& e) {
+        } catch (const ScriptFault& e) {
             fault(file,slot,e.what());
-        } catch (...) {
-            fault(file,slot,"unknown error");
         }
         return false;
     }
@@ -165,23 +162,33 @@ private:
         auto signedWord=[](uint32_t x) { return std::bit_cast<int32_t>(x); };
         for (unsigned steps=0;steps<100000;++steps) {
             const auto pc=t.pc();
-            const auto op=file.code.at(pc);
-            auto arg=[&](unsigned n) { return file.code.at(size_t(pc)+1+n); };
+            // A pc or an operand past the end of the code, a static the file
+            // does not declare: the script's fault, not std::out_of_range.
+            auto word=[&](size_t at) {
+                if (at>=file.code.size()) throw ScriptFault("COB code word out of range");
+                return file.code[at];
+            };
+            auto global=[&](uint32_t index) -> uint32_t& {
+                if (index>=statics.size()) throw ScriptFault("COB static out of range");
+                return statics[index];
+            };
+            const auto op=word(pc);
+            auto arg=[&](unsigned n) { return word(size_t(pc)+1+n); };
             auto binary=[&](auto fn) { auto b=t.pop(),a=t.pop(); t.push(uint32_t(fn(a,b))); };
             switch (op) {
             case 0x10021001: t.push(arg(0)); t.pc()+=2; break;
             case 0x10021002: t.push(t.local(int(arg(0)))); t.pc()+=2; break;
-            case 0x10021004: t.push(statics.at(arg(0))); t.pc()+=2; break;
+            case 0x10021004: t.push(global(arg(0))); t.pc()+=2; break;
             case 0x10022000: t.local(t.top()+1); ++t.words[2]; ++t.pc(); break;
             case 0x10023002: { auto v=t.pop(); t.local(int(arg(0)))=v; t.pc()+=2; break; }
-            case 0x10023004: statics.at(arg(0))=t.pop(); t.pc()+=2; break;
+            case 0x10023004: { auto v=t.pop(); global(arg(0))=v; t.pc()+=2; break; }
             case 0x10024000: t.pop(); ++t.pc(); break;
             case 0x10031000: binary([](auto a,auto b){return a+b;}); ++t.pc(); break;
             case 0x10032000: binary([](auto a,auto b){return a-b;}); ++t.pc(); break;
             case 0x10033000: binary([](auto a,auto b){return a*b;}); ++t.pc(); break;
             case 0x10034000: case 0x1003b000: {
                 const int64_t b=signedWord(t.pop()),a=signedWord(t.pop());
-                if (!b || (a==INT32_MIN && b==-1)) throw std::runtime_error("COB division fault");
+                if (!b || (a==INT32_MIN && b==-1)) throw ScriptFault("COB division fault");
                 t.push(uint32_t(op==0x10034000 ? a/b : a%b)); ++t.pc(); break;
             }
             case 0x10035000: binary([](auto a,auto b){return a&b;}); ++t.pc(); break;
@@ -280,10 +287,10 @@ private:
                 const auto priority=signedWord(t.pop());
                 t.push(host.sound(int(arg(0)),priority)); t.pc()+=2; break;
             }
-            default: throw std::runtime_error("unsupported simulation COB opcode "+std::to_string(op));
+            default: throw ScriptFault("unsupported simulation COB opcode "+std::to_string(op));
             }
         }
-        throw std::runtime_error("simulation COB instruction budget exceeded");
+        throw ScriptFault("simulation COB instruction budget exceeded");
     }
 };
 
