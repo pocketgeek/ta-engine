@@ -6567,6 +6567,11 @@ void World::stop(int unitId) {
     // Stop also halts a conjurer: cancel the infinite loop and drain the queue.
     u->repeatType = nullptr;
     killProductionOutput(*u,true);   // a factory's cancelled output dies at once
+    // The output's death reaches the mission script (scenarioDestroy ->
+    // MissionScript::unitDied), and a script's UnitDestroyed may spawn in that
+    // same slice: units_ can move, so the unit is looked up again.
+    u = unit(unitId);
+    if (!u) return;
     u->buildQueue.clear();
     u->buildProgress = 0; u->buildFraction = 0;
     u->productionSiteId = 0;
@@ -9836,12 +9841,12 @@ void World::captureUnit(Unit& t, int newPlayer) {
 // mission's next sweep fires UnitCreated for the new owner and its regions
 // again. The body's place in the world (ground, sight, air occupancy, mover)
 // is kept.
-bool World::changeOwner(Unit& u, int newPlayer, MissionScript* notify) {
-    if (!u.type || u.player == newPlayer || !u.alive() || u.hp <= Fixed() || !validUnitOwner(newPlayer))
+bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
+    if (!given.type || given.player == newPlayer || !given.alive() || given.hp <= Fixed() || !validUnitOwner(newPlayer))
         return false;
-    if (notify) notify->unitCaptured(*this, u.id);
+    if (notify) notify->unitCaptured(*this, given.id);
     if (atUnitCap(newPlayer)) return false;
-    const int unitId = u.id, oldPlayer = u.player;
+    const int unitId = given.id, oldPlayer = given.player;
     // The old object's death: its builders lose their target, a factory's
     // BuildingBuild aborts and its unfinished output dies.
     for (auto& builder:units_) if (builder.id!=unitId &&
@@ -9849,7 +9854,13 @@ bool World::changeOwner(Unit& u, int newPlayer, MissionScript* notify) {
         if (builder.buildSiteId==unitId) builder.buildSiteId=0;
         cancelBuilds(builder.id);builder.productionSiteId=0;
     }
-    killProductionOutput(u,true);
+    killProductionOutput(given,true);
+    // As in stop(): the output's death can run a mission script that spawns, so
+    // `given` may no longer point into units_. Everything below goes through `u`.
+    // (A caller's own reference is as stale on return: none reads it afterwards.)
+    Unit* live = unit(unitId);
+    if (!live) return false;
+    Unit& u = *live;
     retireReferences(unitId);
     // The old object dies (51a140 kind 6, then its 512610): its death packet
     // takes its passengers with it (512860, killPassengers), with its hitter
@@ -15667,6 +15678,8 @@ void World::dequeue(int builderId, const UnitType* type, int count) {
         if (idx < 0) break;
         if (idx == 0) {   // canceling the in-progress front: a factory's output dies at once
             killProductionOutput(*b,true);
+            b = unit(builderId);   // units_ may have moved (see stop())
+            if (!b) return;
             b->buildProgress = 0; b->buildFraction = 0; b->productionSiteId = 0;
         }
         retireProductionItem(*b,size_t(idx));
@@ -15694,6 +15707,8 @@ void World::setRepeat(int builderId, const UnitType* type) {
         // ctrl+click the +++ icon again: stop now and clear what's pending.
         b->repeatType = nullptr;
         killProductionOutput(*b,true);
+        b = unit(builderId);   // units_ may have moved (see stop())
+        if (!b) return;
         b->buildQueue.clear();
         if (b->type && !b->type->isStructure()) b->rally.clear();   // as in dequeue()
         for(auto& order:b->orders)order.transportProductionAhead=0;
