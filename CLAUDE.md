@@ -40,8 +40,11 @@ cmake -B build-dbg -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build-dbg
   ~/ta_install --server 127.0.0.1 --serverport 7677 --mpai --time 60` (prints `hash=`).
   `TA_AI_LEVEL=9` (RETAIL HARD) etc., `TA_ECONLOG=1` economy, `TA_AILOG=1` AI decisions,
   `--shot out.png` + `TA_SHOT_SELECT=1` for a screenshot with a unit selected.
-- Front end scripted (debug): `TA_FRONT_SCRIPT=SINGLE,Skirmish,Start ./build-dbg/taclient
-  --data ~/ta_install` with `SDL_VIDEODRIVER=dummy`.
+- Front end scripted (debug): `TA_FRONT_SCRIPT=SINGLE TA_ROOM_SCRIPT='ai:1;start'
+  TA_QUIT_TICK=300 ./build-dbg/taclient --data ~/ta_install` with `SDL_VIDEODRIVER=dummy`
+  (SINGLE opens the PLAY THE MACHINE room; `TA_ROOM_SCRIPT` drives it, docs/development.md).
+- Stalls: a running game that stops advancing for 5 s appends a report to `stall.log`
+  next to the replays (every build).
 - Data checks: `registry_dump <install> armcom ...`, `guitool <install> <screen> out.png
   [bitmaps/<backdrop>.pcx]`, `tnttool roundtrip`, `hpitool list`.
 
