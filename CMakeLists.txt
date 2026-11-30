@@ -3546,9 +3546,9 @@ if(TA_TEST_DATA)
         --server "$<TARGET_FILE:taserver>" --client "$<TARGET_FILE:taclient>" --hpitool "$<TARGET_FILE:hpitool>"
         --data "${TA_TEST_DATA}")
       set_tests_properties(classic_ai_map_profile PROPERTIES TIMEOUT 900)
-      # Cartographer --bundle maps carrying a DEFAULT profile and ai/n.txt: the server
-      # plays each map's own files (two colliding maps), a ticked pack's files win, and
-      # the stock map's hash is unchanged.
+      # Cartographer --bundle maps carrying a DEFAULT profile and ai/taengine.txt: the
+      # server plays each map's own DEFAULT profile (two colliding maps), a ticked pack's
+      # file wins, and the stock map's hash is unchanged.
       if(TARGET cartographer)
         add_test(NAME cartographer_ai_profile_e2e COMMAND "${Python3_EXECUTABLE}"
           "${CMAKE_SOURCE_DIR}/tools/cartographer_ai_profile_e2e_test.py"

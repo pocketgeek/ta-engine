@@ -2,22 +2,23 @@
 """A map's AI profiles, made into a .kmp by the Cartographer, play in a real game.
 
 Headless Cartographer --bundle writes two maps from Ashap Plateau's terrain, each with
-the DEFAULT AI profile named by its .ota (aiprofile=e2e, so ai/e2e.txt) and the file
-all our levels read, ai/taengine.txt, both in the editor's canonical form and kept at
-the .kmp root. The
+the DEFAULT AI profile named by its .ota (aiprofile=e2e, so ai/e2e.txt) and the
+Cartographer's TA ENGINE AI file, ai/taengine.txt, both in the editor's canonical form
+and kept at the .kmp root. Every AI level plays the DEFAULT profile; no game reads
+ai/taengine.txt (ai/builtinprofile.h), so only its place in the .kmp is checked. The
 profiles put a limit on every side's factories (TA's category PLANT): 0 in the first map,
-2 in the second. Both maps sit in one scratch Maps/ folder, so their ai/e2e.txt and
-ai/taengine.txt collide. Headless --mpai games (seed 1, the AI seat on DEFAULT, 60 s):
+2 in the second. Both maps sit in one scratch Maps/ folder, so their ai/e2e.txt files
+collide. Headless --mpai games (seed 1, the AI seat on DEFAULT, 60 s):
 
   stock    Ashap Plateau, with the two maps installed and an unticked game pack: the
            same state hash as in a plain install, and the base ai/default.txt limits (not
            every factory at 0) in the AI's profile dump (TA_RETAIL_WEIGHTS: the server's TA
            retail brains, docs/retail-ai.md section 1)
-  alpha    the first map: the server log names ai/e2e.txt and ai/taengine.txt from the map
-           package, and the dump shows every factory at limit 0
-  beta     the second map: its own files, not the first map's (limit 2)
+  alpha    the first map: the server log names ai/e2e.txt from the map package, and the
+           dump shows every factory at limit 0
+  beta     the second map: its own file, not the first map's (limit 2)
   mod      the first map with a ticked game pack carrying ai/e2e.txt (limit 1) and
-           ai/taengine.txt: the log names both from the game mods, and the dump shows 1
+           ai/taengine.txt: the log names ai/e2e.txt from the game mods, and the dump shows 1
 """
 import argparse
 import os
@@ -187,7 +188,6 @@ def main():
         assert stock_hash == plain_hash, 'Ashap Plateau hash %s with the AI maps installed, %s without' % (
             stock_hash, plain_hash)
         assert re.search(r'DEFAULT AI profile ai/default\.txt from the base data', log, re.I), log
-        assert not re.search(r'our AI levels play their built-in profiles adjusted', log), log
         # TA's own ai/default.txt limits some factories (even to 0 on a plan); the stock map must
         # play it, not a map's profile that holds every factory at 0.
         assert all(u in limits for u in units), 'stock map: factories missing from the profile dump'
@@ -196,15 +196,11 @@ def main():
         for name, limit in (('E2E Alpha', 0), ('E2E Beta', 2)):
             _, limits, log = play(a, data, root / name.replace(' ', '-'), name)
             assert re.search(r'DEFAULT AI profile ai/%s\.txt from the map package' % PROFILE, log, re.I), log
-            assert re.search(r"our AI levels play their built-in profiles adjusted by the map package's ai/taengine\.txt",
-                             log, re.I), log
             expect_limits(limits, units, str(limit), name)
 
         _, limits, log = play(a, data, root / 'mod', 'E2E Alpha',
                               settings='mpRoom.gamePack = ' + PACK.encode().hex() + '\n')
         assert re.search(r'DEFAULT AI profile ai/%s\.txt from the game mods' % PROFILE, log, re.I), log
-        assert re.search(r"our AI levels play their built-in profiles adjusted by the game mods' ai/taengine\.txt",
-                         log, re.I), log
         expect_limits(limits, units, '1', 'E2E Alpha with the ticked pack')
 
         print('PASS: Cartographer --bundle carries ai/%s.txt and ai/taengine.txt at the .kmp root; each of two '
