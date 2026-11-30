@@ -103,6 +103,12 @@ inline RetailVisMasks retailDefaultVisMasks() {
 // (-a, b), (-b, -a) for q = 0..3.
 using RetailLosRay=std::vector<std::array<int8_t,2>>;
 using RetailLosTable=std::vector<RetailLosRay>;
+// The farthest a ray table reaches from the centre cell on either axis.
+inline int retailLosReach(const RetailLosTable& table) {
+    int reach=0;
+    for (const auto& ray:table) for (const auto& c:ray) reach=std::max({reach,std::abs(int(c[0])),std::abs(int(c[1]))});
+    return reach;
+}
 
 // One match's sight tables: Circular's masks and True sight's rays, read from
 // that match's game data at setup and never written again. A World holds its
@@ -115,6 +121,14 @@ using RetailLosTable=std::vector<RetailLosRay>;
 struct RetailSightTables {
     RetailVisMasks masks=retailDefaultVisMasks();
     std::vector<RetailLosTable> los;   // TABLE1.. (element r - 1 is TABLE r); empty: no True sight rays
+    // Each table's retailLosReach, for retailSightRadius: filled by setLos. A set
+    // whose `los` was written directly has none, and its rays are scanned per call.
+    std::vector<int> losReach;
+    void setLos(std::vector<RetailLosTable> tables) {
+        los=std::move(tables);
+        losReach.clear();
+        for (const RetailLosTable& table:los) losReach.push_back(retailLosReach(table));
+    }
 };
 // The set of a World that never went through match setup (tests, tools): the
 // built-in discs and no rays. Immutable, so one serves every such World.
@@ -265,11 +279,13 @@ inline const RetailVisMask& retailSightMask(const RetailSightTables& set,const R
 // The farthest a footprint reaches from its centre cell, for dirty rectangles.
 inline int retailSightRadius(const RetailSightTables& set,const RetailSightFootprint& sight) {
     if (sight.trueLos) {
-        int reach=0;
-        if (sight.scale>1) return retailLosTable(set,sight) ? 2*retailLosTableRadius(set,sight) : 0;
-        if (const RetailLosTable* t=retailLosTable(set,sight))
-            for (const auto& ray:*t) for (const auto& c:ray) reach=std::max({reach,std::abs(int(c[0])),std::abs(int(c[1]))});
-        return reach;
+        // The table's own reach (a los.tdf need not reach as far as its index),
+        // cached with the set: scanning every ray here, on each dirty rectangle,
+        // cost about as much as the ray walk the rectangle was for.
+        const int r=retailLosTableRadius(set,sight);   // retailLosTable: element r - 1, none below 1
+        if (r<1) return 0;
+        if (sight.scale>1) return 2*r;
+        return set.losReach.size()==set.los.size() ? set.losReach[size_t(r-1)] : retailLosReach(set.los[size_t(r-1)]);
     }
     const RetailVisMask& m=retailSightMask(set,sight);
     return std::max({int(m.xoff),int(m.width)-1-m.xoff,int(m.yoff),int(m.height)-1-m.yoff});
@@ -378,6 +394,19 @@ void retailUpdateExploration(const RetailSightTables& set,RetailSightFootprint& 
     if (uint32_t(cx)>=uint32_t(width) || uint32_t(cz)>=uint32_t(height)) return;
     sight.active=true;
     if (sight.trueLos) {
+        // Every ray cell lies within the footprint's reach of the centre: when
+        // each block that square overlaps is covered, every cell of the walk
+        // would be skipped below, so the walk (a height read and two multiplies
+        // a cell) is not made. A covered block stays covered (bits only gain).
+        {
+            const int reach=retailSightRadius(set,sight);
+            const int bx0=std::max(0,cx-reach)>>blockShift,bx1=std::min(width-1,cx+reach)>>blockShift;
+            const int bz0=std::max(0,cz-reach)>>blockShift,bz1=std::min(height-1,cz+reach)>>blockShift;
+            bool all=true;
+            for (int bz=bz0;bz<=bz1 && all;++bz)
+                for (int bx=bx0;bx<=bx1 && all;++bx) all=covered(bx,bz);
+            if (all) return;
+        }
         // 0x481930 walks the same rays: hills hide what lies behind them from
         // the map too. Every block a reveal touched is reported once.
         std::vector<std::pair<int,int>> touched;

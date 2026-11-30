@@ -960,7 +960,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         // server runs other rooms' ticks on their own threads while this one sets up.
         auto sight = std::make_shared<RetailSightTables>();
         sight->masks = loadVisMasks(*cfg.vfs);
-        sight->los = loadLosTables(*cfg.vfs);
+        sight->setLos(loadLosTables(*cfg.vfs));
         world.setSightTables(std::move(sight));
     }
     // A "~gen1~" mapPath is a random-map recipe: generate it in memory (identically
