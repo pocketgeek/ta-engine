@@ -3,7 +3,7 @@
 // The client's TrueType interface face: Noto Sans Bold, embedded in taclient
 // (res/chat-font, SIL OFL 1.1 -- CHAT-FONT-LICENSE.txt) and rasterized by stb_truetype
 // (src/vendor/stb) at the exact pixel size drawn. The in-game chat box always uses it;
-// with UI FONT = MODERN (client/uitext.h) every plain interface text does too. It
+// with UI FONT = MODERN (client/uitext.h) every plain interface text does too.
 //
 // Its interface is what text drawing uses -- width(), vbounds() and drawSolid() --
 // with `scale` 1 the face set 16 px tall, ascent to descent, and `y` the top of the

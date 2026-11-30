@@ -1393,14 +1393,11 @@ MainMenu::Choice MainMenu::run(const std::string& shotPath, std::string* serverO
         d_->renderNotice(w, h);
         // Debug: TA_SHOT_CAMPAIGN captures the campaign picker overlay for tests.
         if (const char* sc = settings ? ta::devEnv("TA_SHOT_CAMPAIGN") : nullptr) {
-            int tab = std::atoi(sc);   // TA_SHOT_CAMPAIGN=1 -> Iron Plague tab
+            int tab = std::atoi(sc);   // the side's tab: 0 = Arm, 1 = Core
             Settings tmp = *settings;
-            // Mark a mix of Iron Plague missions completed so the shot shows DONE + PLAY
-            // rows and the next-up highlight (nothing is locked either way).
-            if (tab == 1)
-                for (int i = 0; i < 12; ++i) tmp.campaignCompleted["the iron plague"].insert(i);
-            // TA data (the any-mission screen, tab = side): Arm Campaign's first six
-            // missions done (0), Core Campaign's first three (1).
+            // Mark some missions completed so the shot shows done and open rows and
+            // the next-up highlight (nothing is locked either way): Arm Campaign's
+            // first six missions (tab 0), Core Campaign's first three (tab 1).
             if (tab == 0)
                 for (int i = 0; i < 6; ++i) tmp.campaignCompleted["arm campaign"].insert(i);
             if (tab == 1)

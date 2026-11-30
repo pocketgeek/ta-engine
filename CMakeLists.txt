@@ -2184,7 +2184,7 @@ if(TA_BUILD_CLIENT)
     else()
       set(_ta_sdl2 SDL2::SDL2)
     endif()
-    # The interface's text (client/uitext.h, client/font.h) and its TrueType face
+    # The interface's text (client/uitext.h) and its TrueType face
     # (client/uifont.h): Noto Sans Bold, subset to Latin-1 (res/chat-font,
     # CHAT-FONT-LICENSE.txt), embedded as a byte array so nothing new ships beside the
     # binary, and rasterized by stb_truetype (src/vendor/stb). The chat box always uses
