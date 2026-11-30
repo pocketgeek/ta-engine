@@ -7918,42 +7918,42 @@
    "key": "work.arrivals.max",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 2, exit 3)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "factor": 2.0,
    "key": "work.completion_dist_2.max",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 1, exit 2)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "factor": 1.34,
    "key": "work.completion_dist_3.total",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 6, exit 8)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "factor": 1.43,
    "key": "work.completion_dist_sum.max",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 7, exit 10)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "factor": 1.11,
    "key": "work.completion_dist_sum.total",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 58, exit 64)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "factor": 1.5,
    "key": "work.mission_arrivals_1.max",
    "mode": "legion",
    "reason": "W3 exit (task-w3-b2 final head): A2 (one point and formation per click) and B (one settle rule; crowdSettle, sameDestination and the every-20-held re-choice deleted) move work between classes; this scenario's total Legion work (total, per-tick max and p99) stays within 1.10x of its W3 step-0 base, the W3 B declared tolerance (PLAN 3.0) (base 2, exit 3)",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "key": "wall_touch_near_permille",
@@ -9373,7 +9373,7 @@
    "max": 1,
    "mode": "legion",
    "reason": "B2 stripe phase (lead ruling W4 (k), 2026-10-09; W4 exit with B1+B2, task-w4-exit 7be70dab): the striped scanStill (id % 30 == tick % 30) moves the moment each still body turns into a soft obstacle, which re-rolls the battle/crowd outcome at every offset. On a 10-phase sweep of the scan residue (base: the whole scan on tick % 30 == k; B2: the stripe shifted by k; Windows, gate offsets) this key's B2 phase median is within the base's own phase range; the base's value is its phase-0 draw. Base 0, reference 0; W4 exit 1.",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "key": "g.F.relifts_max",
@@ -32566,15 +32566,15 @@
    "key": "work.sched_group_visits.max",
    "max": 5,
    "mode": "legion",
-   "reason": "stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). work.sched_group_visits.max 5 at the stage-4 gate (entry 1): higher than allowed (per-step vs head base 1 x1.10; cumulative vs reference 1 x1.10), got 5",
-   "scenario": "structsquad-keep"
+   "reason": "stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). work.sched_group_visits.max 5 at the stage-4 gate (entry 1): higher than allowed (per-step vs head base 1 x1.10; cumulative vs reference 1 x1.10), got 5",
+   "scenario": "structsquad-still"
   },
   {
    "key": "work.sched_group_visits.total",
    "max": 5,
    "mode": "legion",
-   "reason": "stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). work.sched_group_visits.total 5 at the stage-4 gate (entry 1): higher than allowed (per-step vs head base 1 x1.10; cumulative vs reference 1 x1.10), got 5",
-   "scenario": "structsquad-keep"
+   "reason": "stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). work.sched_group_visits.total 5 at the stage-4 gate (entry 1): higher than allowed (per-step vs head base 1 x1.10; cumulative vs reference 1 x1.10), got 5",
+   "scenario": "structsquad-still"
   },
   {
    "key": "g.A.complete_outside_radius",
@@ -382326,7 +382326,7 @@
     }
    }
   },
-  "structsquad-keep": {
+  "structsquad-still": {
    "legion": {
     "aim_reversals": {
      "band": 1.1,
@@ -382743,77 +382743,77 @@
     },
     "hash@-1": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was c8888688678246e8). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 73bc57d5355c9997). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9620dae7c23cb1a4). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 228ab4123b1528ff). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was a6f9b16e463b00c9). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 88f2437535a8e8a4). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was c8888688678246e8). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 73bc57d5355c9997). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9620dae7c23cb1a4). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 228ab4123b1528ff). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was a6f9b16e463b00c9). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 88f2437535a8e8a4). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "1efb4007a71caa21"
     },
     "hash@-2": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was bd1d6c66f9b62e58). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d970fdb9ff0fccdd). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was dca9f24fa0b9a5ca). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 51d125034a92bb43). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 43e27978f8ea9fa2). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 2c4c37ff3dd4eb0e). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was bd1d6c66f9b62e58). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d970fdb9ff0fccdd). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was dca9f24fa0b9a5ca). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 51d125034a92bb43). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 43e27978f8ea9fa2). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 2c4c37ff3dd4eb0e). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "842f7e013ea49cee"
     },
     "hash@-3": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 056707c3ebe56423). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d7017e705868096a). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 496afcd87ad8d8c8). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 1bf6b9bc55618ccd). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 428464e91365fd3d). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 64882d986b3c3f22). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 056707c3ebe56423). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d7017e705868096a). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 496afcd87ad8d8c8). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 1bf6b9bc55618ccd). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 428464e91365fd3d). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 64882d986b3c3f22). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "04df693ef06d138b"
     },
     "hash@-4": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 119df0327c07d3c7). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was a71a3c7e849f1d3e). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 510ae09d76e93f11). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 58143552d47ba4c4). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 1ba95eb195d8997c). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 19e0c7aac6d213ff). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 119df0327c07d3c7). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was a71a3c7e849f1d3e). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 510ae09d76e93f11). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 58143552d47ba4c4). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 1ba95eb195d8997c). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 19e0c7aac6d213ff). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "3b04604ed9d44f81"
     },
     "hash@-5": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 34e5b9f4f61ef455). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 44dc7208da029fa7). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 11e2fa489aa8a4e7). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 38d2cd993af3864f). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 58e157ddf99c1365). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 9dacb98ae0720f12). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 34e5b9f4f61ef455). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 44dc7208da029fa7). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 11e2fa489aa8a4e7). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 38d2cd993af3864f). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 58e157ddf99c1365). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 9dacb98ae0720f12). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "fe09db2db663e706"
     },
     "hash@0": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 5ad7d219ad7022e4). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was a135d0d3ebe1ea34). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9b64c42ed7552415). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 96ce73b3cde1940f). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 2253274b9116b528). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was ef1dccf5f0a49260). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 5ad7d219ad7022e4). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was a135d0d3ebe1ea34). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9b64c42ed7552415). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 96ce73b3cde1940f). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 2253274b9116b528). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was ef1dccf5f0a49260). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "e9a1d01a33616ecc"
     },
     "hash@1": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was f4598c8b645cdd17). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 32414192e1ad6999). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was f36c65b93ddbdc6b). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was d027e0032a8a1936). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 31e145fb863853c3). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 54732b682a73ac7d). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was f4598c8b645cdd17). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 32414192e1ad6999). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was f36c65b93ddbdc6b). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was d027e0032a8a1936). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 31e145fb863853c3). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 54732b682a73ac7d). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "1895c584618ec5e7"
     },
     "hash@2": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was d0374fcdb4e92865). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 225e4055441e007b). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 51e74235a291d1d1). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 95015cb2b5e12a22). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 82bc3671f0de00ab). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was ffe071384ff4b83f). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was d0374fcdb4e92865). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 225e4055441e007b). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 51e74235a291d1d1). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 95015cb2b5e12a22). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 82bc3671f0de00ab). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was ffe071384ff4b83f). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "bee5a2ea3ad7f61c"
     },
     "hash@3": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was b7a78c295ac4c45f). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was ee17bd1fed43dec2). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 8e67ccb6c2f29206). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was cb1acb4ea5714f78). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 84cb2c95f8992ee2). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 6e3de1f188c5141d). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was b7a78c295ac4c45f). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was ee17bd1fed43dec2). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 8e67ccb6c2f29206). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was cb1acb4ea5714f78). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 84cb2c95f8992ee2). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 6e3de1f188c5141d). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "e4045700d99c4d82"
     },
     "hash@4": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was a7de0fb0daca904c). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d9b0603fa063d0e1). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 35abe521849f7fa2). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 927e6fd5e4c216b6). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 5b5d9570719b00ed). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 962ec2ac099fc819). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was a7de0fb0daca904c). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was d9b0603fa063d0e1). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 35abe521849f7fa2). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was 927e6fd5e4c216b6). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was 5b5d9570719b00ed). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 962ec2ac099fc819). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "cc58cc9d72f47c66"
     },
     "hash@5": {
      "dir": "lower",
-     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 5fa68200233dfd1b). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 719dc356b6fd5589). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9b64b02fa35d030e). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-keep moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was e88372e320004729). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-keep moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was a91a9b1e6d451a15). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-keep's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 50a3513a89f58a96). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
+     "reason": "An abandoned site decays at retail's pace and refunds, in every game (fx-sitedecay, protocol 312, 2026-11-05; docs/retail-engine.md \"The pace of that decay, ported for every game\"): Unit::conjureRate is gone from the hash and an unfinished site's GetBuilt timer (Unit::siteTimer, siteWorkLate) is hashed; every non-hash key of this fixture is identical to the base b6316fee (full gate-offset run of all 161 fixtures, both modes) (was 5fa68200233dfd1b). Before: A type without standingunitorder carries the composite standing order 2, as retail's parser stores it (4c00a7), not 3 (gap hunt 11, protocol 312, 2026-11-05; docs/retail-engine.md \"A type without standingunitorder is Offensive\"): the hashed Unit::standingOrder of such units changed; every non-hash key of this fixture is identical to the base 03238e41 (full gate-offset run of all 161 fixtures, both modes) (was 719dc356b6fd5589). Before: Retail target search (fx-tsearch, protocol 312, 2026-11-03; docs/retail-engine.md \"Mission target scan\"): new hashed state in both modes (Unit::viewPlanes, RetailDeathSight::planes, the Attack_Melee retarget wake tick, Legion's Unit::aimWait) and the mission scan's RNG draws; every non-hash key of this fixture is identical to the branch base 2f04e112 (full gate-offset run of both modes) (was 9b64b02fa35d030e). Before: stage 8 (protocol 272, 2026-10-17, Legion chokepoints, subgroups and arrivals): no behaviour or work key of structsquad-still moved; new hashed state: a formation member's slot record, the label flag of routes of 8 or more members, groups' own entrants. Hash retaken (was e88372e320004729). Before: stage 4 (protocol 268, 2026-10-16, Legion fair scheduling and budgets): no outcome key of structsquad-still moved; the work counters moved because field work is now served by job (a field, however many groups share it) in four classes -- Waiting, FirstRoute, AwareRepair, StaleRefresh -- each by deficit round robin over a window of its oldest jobs (kWindow 12, kRefreshWindow 3, kSlice 32768) with age promotion, instead of whole quotas to the lowest group id first; a start is admitted oldest first with a bounded fit scan, charges its initialisation (cells/16) to the quota, and the field cap is a fixed byte allowance (128 MiB) instead of 48 whole maps of cells (legion.cpp serveFields, sim/navbudget.h). Hash retaken (was a91a9b1e6d451a15). Before: protocol 267 (Legion 10,000 stage 3, explicit selection orders, 2026-10-15): structsquad-still's clicks are under one uplink tick, so they land on the same tick as before and no behaviour key moved; the state hash folds the explicit order's serial and area key. Hash retaken (was 50a3513a89f58a96). Before: fire-at-will sweep (protocol 252/253) changes hashed state: per-slot targets, vision, retaliation; work/metric keys unchanged",
      "rule": "eq",
      "since": "SD312",
      "value": "a75acf0132f6841c"
@@ -413744,7 +413744,7 @@
    "median5": true,
    "mode": "legion",
    "reason": "3-offset spread 269..385 exceeds the band at W2s1; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "AR-03",
@@ -413752,7 +413752,7 @@
    "median5": true,
    "mode": "legion",
    "reason": "3-offset spread 10..12 exceeds the band at W2s1; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "AR-11",
@@ -421137,7 +421137,7 @@
    "median5": true,
    "mode": "legion",
    "reason": "offset spread 1280..1442 exceeds the band at the W3 exit (task-w3-b2 final head); gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "offset-spread",
@@ -463063,7 +463063,7 @@
    "median5": true,
    "mode": "legion",
    "reason": "3-offset spread 16..20 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463071,7 +463071,7 @@
    "median5": true,
    "mode": "legion",
    "reason": "3-offset spread 521..604 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463079,7 +463079,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 15..20 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463087,7 +463087,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 1390..never exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463095,7 +463095,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 1392..never exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463103,7 +463103,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 0..1 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463111,7 +463111,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 0..5 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463119,7 +463119,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 18..20 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463127,7 +463127,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 6..7 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463135,7 +463135,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 28..79 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463143,7 +463143,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 1..6 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463151,7 +463151,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 238..266 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463159,7 +463159,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 82..141 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463167,7 +463167,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 1..17 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463175,7 +463175,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 343..821 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463183,7 +463183,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 0..2 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463191,7 +463191,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 19..31 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463199,7 +463199,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 443..1004 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463207,7 +463207,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 487..565 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463215,7 +463215,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 6..17 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463223,7 +463223,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 19..54 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463231,7 +463231,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 23..61 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463239,7 +463239,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 22..43 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463247,7 +463247,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 7..12 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463255,7 +463255,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 1..2 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463263,7 +463263,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 27..51 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -463271,7 +463271,7 @@
    "median5": true,
    "mode": "retail",
    "reason": "3-offset spread 44..103 exceeds the band at W0; gated on median-of-5 offsets",
-   "scenario": "structsquad-keep"
+   "scenario": "structsquad-still"
   },
   {
    "cluster": "ta-retail-rules",
@@ -466287,7 +466287,7 @@
     "strait-3x80/contact_settled_permille",
     "strait-4x24/contact_settled_permille",
     "strait/contact_settled_permille",
-    "structsquad-keep/contact_settled_permille",
+    "structsquad-still/contact_settled_permille",
     "structsquad/contact_settled_permille",
     "tail-corner380/contact_settled_permille",
     "tail-open304/contact_settled_permille",
@@ -483033,82 +483033,82 @@
      "old": 170
     },
     {
-     "key": "structsquad-keep/legion/g.A.complete_dist_max",
+     "key": "structsquad-still/legion/g.A.complete_dist_max",
      "new": 5,
      "old": 6
     },
     {
-     "key": "structsquad-keep/legion/stopped_permille",
+     "key": "structsquad-still/legion/stopped_permille",
      "new": 0,
      "old": 11
     },
     {
-     "key": "structsquad-keep/legion/work.arrivals.p99",
+     "key": "structsquad-still/legion/work.arrivals.p99",
      "new": 0,
      "old": 1
     },
     {
-     "key": "structsquad-keep/legion/work.completion_dist_1.max",
+     "key": "structsquad-still/legion/work.completion_dist_1.max",
      "new": 1,
      "old": 2
     },
     {
-     "key": "structsquad-keep/legion/work.completion_dist_1.total",
+     "key": "structsquad-still/legion/work.completion_dist_1.total",
      "new": 4,
      "old": 6
     },
     {
-     "key": "structsquad-keep/legion/work.completion_dist_sum.p99",
+     "key": "structsquad-still/legion/work.completion_dist_sum.p99",
      "new": 0,
      "old": 1
     },
     {
-     "key": "structsquad-keep/legion/work.contact_arrivals.max",
+     "key": "structsquad-still/legion/work.contact_arrivals.max",
      "new": 0,
      "old": 2
     },
     {
-     "key": "structsquad-keep/legion/work.contact_arrivals.total",
+     "key": "structsquad-still/legion/work.contact_arrivals.total",
      "new": 0,
      "old": 19
     },
     {
-     "key": "structsquad-keep/legion/work.detour_cells.max",
+     "key": "structsquad-still/legion/work.detour_cells.max",
      "new": 0,
      "old": 1164
     },
     {
-     "key": "structsquad-keep/legion/work.detour_cells.total",
+     "key": "structsquad-still/legion/work.detour_cells.total",
      "new": 0,
      "old": 8360
     },
     {
-     "key": "structsquad-keep/legion/work.holds.max",
+     "key": "structsquad-still/legion/work.holds.max",
      "new": 0,
      "old": 2
     },
     {
-     "key": "structsquad-keep/legion/work.holds.total",
+     "key": "structsquad-still/legion/work.holds.total",
      "new": 0,
      "old": 15
     },
     {
-     "key": "structsquad-keep/legion/work.mission_arrivals_1.p99",
+     "key": "structsquad-still/legion/work.mission_arrivals_1.p99",
      "new": 0,
      "old": 1
     },
     {
-     "key": "structsquad-keep/legion/work.move_calls_by_state_2.max",
+     "key": "structsquad-still/legion/work.move_calls_by_state_2.max",
      "new": 0,
      "old": 7
     },
     {
-     "key": "structsquad-keep/legion/work.move_calls_by_state_2.p99",
+     "key": "structsquad-still/legion/work.move_calls_by_state_2.p99",
      "new": 0,
      "old": 4
     },
     {
-     "key": "structsquad-keep/legion/work.move_calls_by_state_2.total",
+     "key": "structsquad-still/legion/work.move_calls_by_state_2.total",
      "new": 0,
      "old": 170
     },
@@ -497233,7 +497233,7 @@
     "work.move_calls_by_state_2.total": 0
    }
   },
-  "structsquad-keep": {
+  "structsquad-still": {
    "legion": {
     "contact_settled_permille": 0,
     "g.A.complete_dist_max": 5,

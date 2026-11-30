@@ -287,12 +287,12 @@ void legionGoalOffTheMap() {
 }
 
 // ---- Thunder bombers on attack runs at the east and south edges (shipped units) -----------
-int gryphons(const char* data) {
+int bombers(const char* data) {
     auto vfs=ta::hpi::mountRetailRoot(data);
     TypeRegistry registry;setupRegistry(registry,vfs);
-    const UnitType* gryphon=registry.find("armthund");
+    const UnitType* bomber=registry.find("armthund");
     const UnitType* soldier=registry.find("corak");
-    if(!gryphon || !soldier) { std::printf("FAIL: the Thunder (armthund) or the A.K. (corak) is missing from %s\n",data);return 1; }
+    if(!bomber || !soldier) { std::printf("FAIL: the Thunder (armthund) or the A.K. (corak) is missing from %s\n",data);return 1; }
     uint64_t hashes[2]={0,0};
     for(int run=0;run<2;++run) {
         World w;flat(w);w.buildNavClasses(registry);
@@ -301,12 +301,12 @@ int gryphons(const char* data) {
         std::vector<int> flyers,targets;
         for(int i=0;i<4;++i) {
             targets.push_back(w.spawn(&victim,kMapPx-24,16000+float(i)*200,std::nullopt,1));
-            flyers.push_back(w.spawn(gryphon,kMapPx-900,16030+float(i)*200,std::nullopt,0));
+            flyers.push_back(w.spawn(bomber,kMapPx-900,16030+float(i)*200,std::nullopt,0));
             w.attack(flyers.back(),targets.back(),false);
         }
         for(int i=0;i<4;++i) {
             targets.push_back(w.spawn(&victim,16000+float(i)*200,kMapPx-24,std::nullopt,1));
-            flyers.push_back(w.spawn(gryphon,16030+float(i)*200,kMapPx-900,std::nullopt,0));
+            flyers.push_back(w.spawn(bomber,16030+float(i)*200,kMapPx-900,std::nullopt,0));
             w.attack(flyers.back(),targets.back(),false);
         }
         std::vector<Track> tracks(flyers.size());
@@ -331,8 +331,8 @@ int gryphons(const char* data) {
         double step=0,low=1e9;
         for(const auto& t:tracks) {step=std::max(step,t.step);low=std::min(low,t.low);}
         std::printf("  Thunders: largest step %.2f px (speed %.2f), lowest coordinate %.1f, grid at most %d x %d\n",
-                    step,px(gryphon->maxVel),low,gridW,gridH);
-        check(step<=px(gryphon->maxVel)+1.0,"a Thunder on attack runs at the edge never moves more than its speed in a tick");
+                    step,px(bomber->maxVel),low,gridW,gridH);
+        check(step<=px(bomber->maxVel)+1.0,"a Thunder on attack runs at the edge never moves more than its speed in a tick");
         check(low>-double(kMarginPx),"a Thunder on attack runs at the edge never appears on the far side of the map");
         check(gridW<=kGridMax && gridH<=kGridMax,"the spatial grid stays within the map plus its margin");
         int hurtEarly=0,hurtLate=0;
@@ -354,7 +354,7 @@ int gryphons(const char* data) {
 int main(int argc,char** argv) {
     if(argc>2) { std::fprintf(stderr,"usage: map_edge_test [data dir]\n");return 2; }
     if(argc==2) {
-        if(gryphons(argv[1]))return 1;
+        if(bombers(argv[1]))return 1;
     } else {
         arithmetic();
         flightPorts();

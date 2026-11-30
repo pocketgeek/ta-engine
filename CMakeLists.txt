@@ -649,7 +649,7 @@ endforeach()
 # also checks every key against baseline.json over the gate's eleven offsets (tools/legion_check.py:
 # small-count keys on all eleven, the rest on the core five), so a later W2 step that makes one worse
 # fails here and one that improves it prints RATCHET (nightly: past the per-commit CI budget).
-foreach(legion_scn structsquad structsquad-keep unreach-200 mazeapproach)
+foreach(legion_scn structsquad structsquad-still unreach-200 mazeapproach)
   add_test(NAME legion_scenario_${legion_scn}
            COMMAND legion_scenario ${CMAKE_SOURCE_DIR}/tools/scenarios/${legion_scn}.scn --mode both)
   set_tests_properties(legion_scenario_${legion_scn} PROPERTIES LABELS "legion;w2" TIMEOUT 600)
@@ -1704,7 +1704,7 @@ if(TA_TEST_DATA)
     # Factory output on a spinning pad, wheels, aircraft wings (TotalA.exe 0x402948, 0x43da70, 0x43d210).
     add_test(NAME unit_animation COMMAND unit_animation_test "${TA_TEST_DATA}")
     add_test(NAME sweetspot_gate COMMAND sweetspot_gate_test "${TA_TEST_DATA}")
-    add_test(NAME map_edge_gryphons COMMAND map_edge_test "${TA_TEST_DATA}")
+    add_test(NAME map_edge_bombers COMMAND map_edge_test "${TA_TEST_DATA}")
     add_test(NAME owner_orders_roster COMMAND owner_orders_test "${TA_TEST_DATA}")
     add_test(NAME air_traffic COMMAND air_traffic_test "${TA_TEST_DATA}" "${CMAKE_SOURCE_DIR}/tools/scenarios")
     add_test(NAME scenery_damage COMMAND retail_script_test --features "${TA_TEST_DATA}")

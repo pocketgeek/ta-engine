@@ -887,7 +887,7 @@
    "ticks": 1500,
    "units": 21
   },
-  "structsquad-keep": {
+  "structsquad-still": {
    "churn.bin0": 291240,
    "gauge.quota_peg_run_max": 0,
    "gauge.still_per_residue_max": 1,
