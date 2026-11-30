@@ -1272,7 +1272,6 @@ Left as they are:
   `kingdom`): maps saved so far carry them.
 - `hpi::Vfs::read`'s `skipMapResources` (stock data under a map's own files) is a
   separate mechanism and stays.
-- `mapgen::Params`' unused recipe bytes: the generator options are being redesigned.
 - The Cartographer still has a "bare key plane" path for a map or section without
   tile graphics (`stampSection`, `copyTerrain`, `SectionMatcher::attribute`,
   `mirrorTerrain`). No TA section lacks tiles, so only `cartographer_document_test`
@@ -1291,3 +1290,59 @@ Found on the way, not Kingdoms leftovers:
   (`gaf::FeatureBurnTiming::body` decodes every feature GAF in full to add up frame
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
+
+## Resolved (random map generator, 2026-11-30)
+
+`src/tnt/mapgen*`, the CHANGE MAP panel's RANDOM MAP tab, the room's recipe lines and
+the Cartographer's RANDOM MAP SETTINGS. `kNetVersion` 377 -> 378.
+
+- **Recipe version 11.** An id is `~gen1~` + 23 fixed bytes (version, seed, world,
+  size, players, trees, rocks, metal, water, hills, shoreline, islands) + the name.
+  The five bytes of version 10 that no TA generator read (Kingdoms' layout, scatter
+  and plateau / mountain / town densities) are gone from it; `manaDensity` is
+  `metalDensity`.
+- **Version 10 still builds.** Saved rooms, settings, `.ota` recipes, scenarios and
+  the test scripts hold version-10 ids. `parseMapId` reads both versions, a
+  version-10 id encodes back to itself, and `generateTa` keeps that version's code
+  as it stood (doubles and libm included) behind `formatVer == 10`. Checked on 65
+  version-10 ids over the six worlds (map hash before and after, at -O0 and -O2)
+  and on a headless game on a 64 x 64 Metal id (same state hash at tick 3600).
+  Version 9 stays refused. The one order the language left open in it -- a tree's
+  and a rock's three draws were arguments of one call -- is now stated, as GCC made
+  it (last argument first).
+- **Version 11 is integer only**: the start circle and the deposit clusters use a
+  table sine, the sea field is 16-bit integers, the counts are integer divisions.
+- **SHORELINE** biases the sea field by the corner's distance from the map edge
+  (0 lakes, 128 anywhere, 255 round the edge) under a rank cut that keeps WATER's
+  share. **ISLANDS** sets islets of one or four land corners in open sea and lays
+  the world's island sections (sea on every edge) over it. A sea edge may carry
+  shoals up to 40 under the sea level, which admits Archipelago's north-west corner
+  pieces (version 10 could lay no closed island there) and Green's island sections.
+  On a map too small to give every start sixteen land corners and still have a sea,
+  a start keeps nine.
+- **Sliders by world** (`mapgen::worldHas`, `sliderLabel`, `sliderLevel`): Green all
+  seven; Mars no TREES; Archipelago no ROCKS; Metal WATER, SHORELINE, ISLANDS and
+  SCRAP (its metal features), no HILLS; the Moon HILLS, METAL, ROCKS (no coast
+  sections, so no sea); Lava as Mars with LAVA for WATER. Version 11 reads a slider
+  only on a world that has it. SHORELINE and ISLANDS are off while WATER is 0.
+  METAL never reads NONE (deposits are always placed). `mapgen_test` holds the
+  table to the data: every shown slider changes the map its way, every hidden one
+  changes nothing.
+- **Every editor of a recipe uses the table**: the RANDOM MAP tab (sliders shown,
+  named and dimmed by world; the TYPE cycle brings a world's own sea -- Archipelago
+  starts mostly water with islands -- unless the player set one), the room's recipe
+  lines, and the Cartographer's settings (a field per slider, shown and named by the
+  WORLD chosen in the dialog). A version-10 recipe opened in either becomes version
+  11 with its first change; the Cartographer regenerates an unchanged one as it was.
+- `tagen` builds a map from an id or from recipe fields and prints its hash and the
+  sea / land-mass / relief / feature numbers; `TA_ROOM_SCRIPT` has `panel:<id>` (the
+  CHANGE MAP panel opened on a map, for a picture).
+
+Left as they are:
+
+- Lava's sea is ordinary water to the sim (`mapgen::lavaWorld` is read only by the
+  client's debris). Blocking it needs a TotalA.exe check and a land route between
+  the starts first.
+- WATER can put starts on separate land masses (it always could); nothing joins them.
+- Metal's walls sections (`walls/center*`, a 139 / 255 two-level set) could give
+  Metal a WALLS slider through the same corner-pattern routine; not done.
