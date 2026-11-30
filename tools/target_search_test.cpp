@@ -249,6 +249,11 @@ void idleCoverage(const sim::TypeRegistry& reg) {
         const auto gap = knownGaps.find(id);
         if (gap != knownGaps.end())
             check(!ok, "known gap " + id + " (" + gap->second + ") still has no engagement");
+        else if (std::all_of(t.weapons.begin(), t.weapons.end(), [](const sim::Weapon& wp) { return wp.waterWeapon; }))
+            // Torpedoes only (every slot a waterweapon) fire at nothing out of the water:
+            // TotalA.exe 0x49abb0's water rule refuses the land foe, so the type holds
+            // fire. (A seaplane's missiles, its third slot, still engage it.)
+            check(!ok, id + " (torpedoes only) holds fire at a land foe (0x49abb0)");
         else
             check(ok, id + " engages a seen enemy in reach within 60 ticks");
     }
