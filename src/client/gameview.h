@@ -2681,7 +2681,11 @@ private:
     std::vector<int> geomIndex_;
     int geomSlot(int id) const;
     std::vector<int> selection_;
-    std::unordered_set<int> selSet_;   // rebuilt each draw for O(1) membership
+    // The selection as a set, for O(1) membership in the draw passes. Refilled by draw()
+    // when the selection is not the one it was filled from (selSetFrom_): a held
+    // selection of hundreds was that many node frees and allocations every frame.
+    std::unordered_set<int> selSet_;
+    std::vector<int> selSetFrom_;
     bool dragging_ = false;
     int dragClicks_ = 0;        // SDL click count of the press that began the drag
     int lastClickHit_ = -1;     // unit the previous plain click selected (double-click needs the same)
@@ -4377,7 +4381,10 @@ private:
     // each (badge sized by `px`). Fills selPortraitRects_ and returns the width used
     // left of the primary's spot. Single selection: draws nothing (the caller draws
     // that portrait), returns 0.
-    float drawSelPortraits(SDL_FRect primary, float room, float gap, float px);
+    // `known`: the selection's type groups when the caller has just built them
+    // (selTypeGroups), so a frame groups the selection once.
+    float drawSelPortraits(SDL_FRect primary, float room, float gap, float px,
+                           const std::vector<ta::selportraits::Group>* known = nullptr);
     std::vector<ta::selportraits::Group> selTypeGroups() const;   // live selection, by type
     // A multi-selection's bar stats: HP totals over the live selected units, and
     // the name-slot label when the selection is exactly one control squad ("GROUP 3").

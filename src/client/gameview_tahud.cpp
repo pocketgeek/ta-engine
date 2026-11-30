@@ -52,7 +52,13 @@ std::string upperStr(std::string s) {
     // (0x41b853..0x41b883 -> 0x41b0f0). The build pages are not used: the build row
     // (drawPanel) shows the builder's menu. Nothing selected shows nothing.
     std::string GameView::taSidebarPage() {
-        if (taOrderUnits().empty()) return {};
+        // "Is there one?" -- asked twice a frame; the list itself is applyTaOrderPage's.
+        const int owner = hudPlayer();
+        const bool any = std::any_of(selection_.begin(), selection_.end(), [&](int id) {
+            const UnitR* u = frameUnitP(id);
+            return u && u->type && u->alive() && u->player == owner;
+        });
+        if (!any) return {};
         const int side = std::max(0, ta::sides::find(side_));
         return ta::sides::at(side).prefix + "GEN";
     }
@@ -71,11 +77,13 @@ std::string upperStr(std::string s) {
     void GameView::applyTaOrderPage(ta::TaGuiView& page, const std::string& prefix) {
         const auto units = taOrderUnits();
         std::vector<ta::client::OrderPageUnit> sel;
+        sel.reserve(units.size());
         for (const UnitR* u : units)
             sel.push_back({u->type->orderFlags, u->moveState, u->fireState, u->active, u->cloakOn});
+        const auto summary = ta::client::orderSummary(sel);   // once: the page and the AUTO REPAIR slot
         if (taStatePendingSel_ != selection_) { taStatePending_.clear(); taStatePendingSel_ = selection_; }
         const uint32_t now = SDL_GetTicks();
-        for (const auto& b : ta::client::orderPage(ta::client::orderSummary(sel), false)) {
+        for (const auto& b : ta::client::orderPage(summary, false)) {
             const std::string name = prefix + std::string(b.name);
             page.setVisible(name, b.shown);
             page.setGrayed(name, b.grayed);
@@ -98,7 +106,6 @@ std::string upperStr(std::string s) {
         // Engine features for aircraft: REPAIR sends them to a repair pad (Cmd::AirRepair),
         // and the first free state button under MOVEORD -- ONOFF, else CLOAK -- becomes
         // AUTO REPAIR (Cmd::AutoRepair): off, on, or mixed as ONOFF's lights show.
-        const auto summary = ta::client::orderSummary(sel);
         int flyers = 0, autoOn = 0;
         for (const UnitR* u : units)
             if (u->type->canFly && !u->type->isStructure()) { ++flyers; autoOn += u->autoRepair ? 1 : 0; }
@@ -364,7 +371,7 @@ std::string upperStr(std::string s) {
                     SDL_SetRenderDrawColor(ren_, 0, 0, 0, 205);
                     SDL_RenderFillRectF(ren_, &nb);
                     blockText(num, nb.x + 2, nb.y + 2, bpx, {255, 235, 140, 255});
-                } else drawSelPortraits(primary, room, gap, 2.2f * uiScale_);
+                } else drawSelPortraits(primary, room, gap, 2.2f * uiScale_, &groups);
                 return;
             }
         }

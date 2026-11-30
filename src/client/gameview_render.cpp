@@ -429,8 +429,11 @@
         // worker asks the cache whether its unit's image will be shown without a
         // repaint, and if so leaves the body (not the shadow) for later. The cache
         // is only read during the pass; prepare() below uses the same clock.
-        selSet_.clear();
-        selSet_.insert(selection_.begin(),selection_.end());
+        if (selSetFrom_ != selection_) {
+            selSet_.clear();
+            selSet_.insert(selection_.begin(),selection_.end());
+            selSetFrom_ = selection_;
+        }
         distantNow_=ta::devFlag("TA_RENDER_STUDY") ? uint64_t(animClock_*1000) : SDL_GetTicks64();
         SDL_RenderGetScale(ren_,&distantScaleX_,&distantScaleY_);
         distantEarly_=!ta::devFlag("TA_DISTANT_LOOKUP_LATE");

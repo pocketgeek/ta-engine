@@ -986,10 +986,13 @@
         return ta::selportraits::squadLabel(ta::selportraits::selectionSquad(squads, rest));
     }
 
-    float GameView::drawSelPortraits(SDL_FRect primary, float room, float gap, float px) {
+    float GameView::drawSelPortraits(SDL_FRect primary, float room, float gap, float px,
+                                     const std::vector<ta::selportraits::Group>* known) {
         namespace sp = ta::selportraits;
         if (selection_.size() < 2) return 0;
-        const auto groups = selTypeGroups();
+        std::vector<sp::Group> own;
+        if (!known) own = selTypeGroups();
+        const auto& groups = known ? *known : own;
         if (groups.empty()) return 0;
         const sp::Layout L = sp::layout(int(groups.size()), primary.w, primary.h, gap, room,
                                         kSelPortraitMinScale);
