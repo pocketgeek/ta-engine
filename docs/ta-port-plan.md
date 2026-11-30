@@ -1216,13 +1216,14 @@ Removed with them, all unreachable on TA data:
 Still Kingdoms, left for a decision or a port rather than a delete:
 
 - The summon fade (`birthFx_`, the "conjuring" material): every unit leaving a
-  factory fades in for 0.9 s. Retail TA has no such effect.
+  factory fades in for 0.9 s. It is the Kingdoms summon effect; no TotalA.exe
+  counterpart is cited for it.
 - Unit smoke, steam and fire (EMIT_SFX 257 / 258 / 265 and `sfxAnimFor`), feature
   smoke, the weapon `weaponart` sprite, `radiusart` rings, `shadowart` and the
   firestarter flame all name Kingdoms banks (`bigsmoke`, `smoke`, `steam`, `flames`,
-  `flame`, `shadows`) that TA does not have, so they draw nothing. TA's own are
-  `fx.gaf` sequences drawn by TotalA.exe 0x472810 (smoke) and 0x472ab0 (fire); they
-  need porting, not renaming.
+  `flame`, `shadows`) that TA does not have, so they draw nothing. TotalA.exe's own
+  smoke and fire (0x472810 / 0x472ab0, as cited in `gameview_impl.cpp`) are not
+  drawn; they need porting, not renaming.
 - `skipLiveModelPiece`'s helper-piece name rule: it hides a flat plate on armah,
   corckfus and cormine1 (see `client/modelpiece.h`).
 - The sim still records `World::transportEffects()`; no client code reads them.
