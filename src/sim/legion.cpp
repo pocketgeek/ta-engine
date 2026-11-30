@@ -12867,18 +12867,93 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         // 2048-cell flat map, debug build). And never once band 0 holds
         // kRingCells spots: a ring holds no more, so a group of more members
         // than that went on to the floor for nothing (at any reach).
+        // Past the first, a depth is tried by counting, not by planning (PROBE
+        // below): every depth was a whole plan() -- band 0 gathered and sorted
+        // again from the box, then the shadow band (the reach disc) and the
+        // waiting bands, all thrown away but for band 0's count -- so a ring
+        // short of spots at every depth cost a plan per body down to the touch
+        // distance (126 plans, about 140 ms of one tick in a release build, for
+        // 200 1x1 bodies of 2048 px reach round a target seen down a tunnel;
+        // scratch fixture).
+        // The first depth is still planned: it is the one most rings stop at,
+        // and the plan is then the ring.
         int thick=0;
         if(!blind&&t->speed<=Fixed()&&int64_t(R)<=kRingScanMaxR) {
             auto count=[&] {int n=0;for(const uint8_t b:band)n+=b==0;return n;};
             int most=count(),planned=0;
+            int64_t held=thin;   // the depth `cells` is planned to
+            // Band 0's candidates from `gathered` out to the reach edge: the
+            // origins plan() would gather for it -- in the band, legal, in the
+            // members' component, seeing the target if the ring is sight-tested
+            // (the same memo) -- in the (angle, cell) order its walk takes them.
+            // Each deeper try adds its own sliver to the list.
+            std::vector<std::pair<int64_t,int>> cand;
+            const int64_t edge=int64_t(R)+1;
+            int64_t gathered=edge;
+            auto gather=[&](int64_t lo) {
+                const int span=int(edge/16)+foot+1,cx=int(tx/16),cz=int(tz/16);
+                const int x0=std::max(0,cx-span),x1=std::min(W-1,cx+span),z0=std::max(0,cz-span),z1=std::min(H-1,cz+span);
+                if(lo>=gathered||x0>x1||z0>z1)return;
+                const int64_t hi=gathered;
+                gathered=lo;
+                LosMemo* lm=los?&losMemo(*t,fx,fz,naval,x0,z0,x1,z1):nullptr;
+                const size_t had=cand.size();
+                for(int z=z0;z<=z1;++z) {
+                    const int64_t dz=int64_t(z)*16+fz*8-tz;
+                    int run[2][2];
+                    const int runs=annulusRowRuns(dz,lo,hi,tx-fx*8,x0,x1,run);
+                    for(int ri=0;ri<runs;++ri) {
+                        scanned+=uint64_t(run[ri][1]-run[ri][0]+1);   // charged what it visits
+                        for(int x=run[ri][0];x<=run[ri][1];++x) {
+                            const int64_t dx=int64_t(x)*16+fx*8-tx,d2=dx*dx+dz*dz;
+                            if(d2<lo*lo||d2>=hi*hi||!legal(p,x,z)||compAt(p,z*W+x)!=comp)continue;
+                            if(lm) {
+                                uint8_t& s=lm->v[size_t(z-lm->z0)*size_t(lm->w)+size_t(x-lm->x0)];
+                                if(!s)s=sight.losBetween(float(x*16+fx*8),float(z*16+fz*8),t->x.toFloat(),t->z.toFloat(),foot/2,
+                                                         std::max(t->type->footX,t->type->footZ)/2)?2:1;
+                                if(s!=2)continue;
+                            }
+                            cand.push_back({pseudoAngle(dx*ax+dz*az,dx*az-dz*ax),z*W+x});
+                        }
+                    }
+                }
+                std::sort(cand.begin()+std::ptrdiff_t(had),cand.end());
+                std::inplace_merge(cand.begin(),cand.begin()+std::ptrdiff_t(had),cand.end());
+            };
+            // PROBE: the spots band 0 holds from `inner` out, as plan(inner) fills
+            // it -- its walk over the candidates, a footprint apart, up to
+            // kRingCells. (A deeper band 0 holds every candidate of the default
+            // one, so it is never empty and the plan never blind.)
+            std::set<int> taken;
+            auto probe=[&](int64_t inner) {
+                gather(inner);
+                taken.clear();
+                int n=0;
+                for(const auto& [angle,cell]:cand) {
+                    if(size_t(n)>=kRingCells)break;
+                    const int x=cell%W,z=cell/W;
+                    bool clear=true;
+                    for(int j=0;j<fz&&clear;++j)for(int i=0;i<fx&&clear;++i)clear=!taken.count((z+j)*W+x+i);
+                    if(!clear)continue;
+                    for(int j=0;j<fz;++j)for(int i=0;i<fx;++i)taken.insert((z+j)*W+x+i);
+                    ++n;
+                }
+                scanned+=cand.size();
+                return n;
+            };
             for(int d=kRingThick;most>0&&size_t(most)<g.reachIds.size()&&size_t(most)<kRingCells;++d) {
                 const int64_t inner=std::max<int64_t>(touch,int64_t(R)-int64_t(d)*body);
                 if(inner>=thin||inner==planned)break;
-                plan(inner);planned=int(inner);
-                if(blind)break;
-                if(const int n=count();n>most) {most=n;thick=int(inner);}
+                planned=int(inner);
+                int n;
+                if(d==kRingThick) {
+                    plan(inner);held=inner;
+                    if(blind)break;
+                    n=count();
+                } else n=probe(inner);
+                if(n>most) {most=n;thick=int(inner);}
             }
-            if(planned!=thick)plan(thick?thick:thin);
+            if(const int64_t to=thick?int64_t(thick):thin;held!=to)plan(to);
         }
         int band0=0;
         auto commit=[&] {
