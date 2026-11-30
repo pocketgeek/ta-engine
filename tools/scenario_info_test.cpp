@@ -80,25 +80,23 @@ crt::RuleGroup group(std::vector<crt::Rule> conditions, std::vector<crt::Rule> a
 int main() {
     std::printf("scenario_info_test\n");
     auto base = std::make_shared<Files>();
-    for (const char* name : {"soldier", "builder", "araking", "tarnecro"}) {
+    for (const char* name : {"soldier", "builder", "armcom", "corcom"}) {
         const auto text = std::string("[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=") + name + ";\nobjectname=" + name +
             ";\nname=Display " + name + ";\nmaxdamage=100;\nfootprintx=1;\nfootprintz=1;\ncanmove=1;\nmaxvelocity=1;\n}";
         (*base)[std::string("units/") + name + ".fbi"] = bytes(text);
     }
-    // What a seat cannot command: wildlife (side LIF, mobile) and an unarmed kingdom
-    // building that builds nothing (a lodestone).
-    (*base)["units/cow.fbi"] = bytes("[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=cow;\nobjectname=cow;\nside=LIF;\nmaxdamage=50;\n"
-                                     "footprintx=1;\nfootprintz=1;\ncanmove=1;\nmaxvelocity=1;\n}");
-    (*base)["units/lodestone.fbi"] = bytes("[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=lodestone;\nobjectname=lodestone;\nside=ARA;\n"
-                                           "maxdamage=500;\nfootprintx=2;\nfootprintz=2;\nmaxvelocity=0;\n}");
+    // What a seat cannot command: an unarmed building that builds nothing (a solar
+    // collector).
+    (*base)["units/solar.fbi"] = bytes("[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=solar;\nobjectname=solar;\nside=ARM;\n"
+                                       "maxdamage=500;\nfootprintx=2;\nfootprintz=2;\nmaxvelocity=0;\n}");
     tnt::Map map; map.width = map.height = 64; map.blocksX = map.blocksY = 32;
     map.heights.assign(4096, 40); map.features.assign(4096, 0xffff);
     map.tileIndex.assign(1024, 0);
     (*base)[kMap] = map.save();
     sim::TypeRegistry registry;
     { hpi::Vfs units; units.setMapFiles(base); registry.loadDir(units, "units"); }
-    check(registry.find("soldier") && registry.find("araking") && registry.find("cow") && registry.find("lodestone") &&
-          registry.find("lodestone")->isStructure() && registry.find("cow")->side == "LIF", "synthetic unit types load");
+    check(registry.find("soldier") && registry.find("armcom") && registry.find("solar") && registry.find("solar")->isStructure(),
+          "synthetic unit types load");
 
     auto filesOf = [&](const Case& c) {
         auto files = std::make_shared<Files>(*base);
@@ -221,19 +219,17 @@ int main() {
 
     std::printf("player 1's army:\n");
     {
-        // Placements replace every Monarch, so player 1 -- the room's creator -- must get
-        // something to command. 39 downloaded maps place only wildlife or decoration for it.
-        Case c = good; c.name = "wildlife for player 1"; c.scenario = emptyScenario();
-        c.scenario.units = {unit("cow", 0), unit("soldier", 1, 30, 30)};
+        // Placements replace every Commander, so player 1 -- the room's creator -- must get
+        // something to command, not only a building that neither fights nor builds.
+        Case c = good; c.name = "a solar collector for player 1"; c.scenario = emptyScenario();
+        c.scenario.units = {unit("solar", 0), unit("soldier", 1, 30, 30)};
         auto info = expect(c, ScenarioStatus::Ok);
         check(info.armySeats == 0b10 && !info.seatOneArmy() && !info.offerable() && info.requiredSeats() == 0b11,
-              "wildlife is not an army", std::to_string(info.armySeats));
+              "an unarmed building that builds nothing is not an army", std::to_string(info.armySeats));
         std::string why;
         for (const auto& line : sim::scenarioReason(info)) why += (why.empty() ? "" : "|") + line;
         check(why == "PLAYER 1 GETS NO ARMY|(NO FIGHTER OR BUILDER)", "no-army reason", why);
         check(inspect(c, false).offerable() && inspect(c, false).armySeats == sim::kAllSeats, "the army is a registry check");
-        c.name = "a lodestone for player 1"; c.scenario.units[0] = unit("lodestone", 0);
-        check(!expect(c, ScenarioStatus::Ok).offerable(), "an unarmed building that builds nothing is not an army");
         c.name = "nothing for player 1"; c.scenario.units = {unit("soldier", 1, 30, 30)};
         info = expect(c, ScenarioStatus::Ok);
         why.clear();
@@ -249,8 +245,8 @@ int main() {
         check(info.armySeats == sim::kAllSeats && info.offerable(), "an All Players Create rule arms every seat");
         c = good; c.name = "rules only"; c.scenario.units.clear();
         info = expect(c, ScenarioStatus::Ok);
-        check(info.seatOneArmy() && info.offerable(), "a rules-only map keeps its Monarchs");
-        c = good; c.name = "player 1's army is a type this install lacks"; c.scenario.units[0].objectName = "npckrell";
+        check(info.seatOneArmy() && info.offerable(), "a rules-only map keeps its Commanders");
+        c = good; c.name = "player 1's army is a type this install lacks"; c.scenario.units[0].objectName = "armzeus";
         info = expect(c, ScenarioStatus::MissingType);
         check(info.seatOneArmy(), "an unknown type may come from a game mod pack");
     }
@@ -282,7 +278,7 @@ int main() {
         expect(c, ScenarioStatus::UseOnlyBroken);
         // MAP SCENARIO leaves out a name no unit answers to (NeverGlory names 44 such);
         // a Test Map copy refuses it as the author's typo.
-        c.name = "Use Only names an unknown unit"; c.extra = {{kTdf, "[SOLDIER]{}\n[NPCKRELL]{}\n"}};
+        c.name = "Use Only names an unknown unit"; c.extra = {{kTdf, "[SOLDIER]{}\n[ARMZEUS]{}\n"}};
         info = expect(c, ScenarioStatus::Ok);
         check(info.useOnlyTypes == 1 && info.offerable(), "an unknown Use Only name is left out of the count",
               std::to_string(info.useOnlyTypes));
@@ -290,7 +286,7 @@ int main() {
         check(info.status == ScenarioStatus::Ok && info.useOnlyTypes == 2, "without a registry every entry counts");
         c.name = "Test Map copy's Use Only names an unknown unit"; c.marker = true;
         info = expect(c, ScenarioStatus::MissingType);
-        check(info.detail == "npckrell" && info.useOnlyTypes == 2, "unknown Use Only unit detail (Test Map copy)");
+        check(info.detail == "armzeus" && info.useOnlyTypes == 2, "unknown Use Only unit detail (Test Map copy)");
         c.marker = false;
         c.name = "empty Use Only file"; c.extra = {{kTdf, ""}};
         info = expect(c, ScenarioStatus::Ok);
@@ -316,12 +312,12 @@ int main() {
         check(!inspect(good).useOnlyMissing, "no list, no flag");
     }
     {
-        Case c = good; c.name = "placed unit type unknown"; c.scenario.units[1].objectName = "npckrell";
+        Case c = good; c.name = "placed unit type unknown"; c.scenario.units[1].objectName = "armzeus";
         auto info = expect(c, ScenarioStatus::MissingType);
-        check(info.detail == "npckrell", "unknown placed unit detail");
+        check(info.detail == "armzeus", "unknown placed unit detail");
         check(inspect(c, false).status == ScenarioStatus::Ok, "placed types are checked only with a registry");
         // setupMatch skips a custom type no unit answers to (as retail does), so it is offered.
-        c = good; c.name = "custom type unknown"; c.scenario.customTypes.push_back({"npckrell", {200, 100, 100, 0}});
+        c = good; c.name = "custom type unknown"; c.scenario.customTypes.push_back({"armzeus", {200, 100, 100, 0}});
         expect(c, ScenarioStatus::Ok);
     }
     {

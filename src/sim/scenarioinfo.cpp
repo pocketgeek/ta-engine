@@ -101,7 +101,7 @@ ScenarioInfo inspectScenario(const hpi::Vfs& vfs, const std::string& mapPath, co
             if (reg && missingType.empty())
                 for (const auto& unit : scenario.units)
                     if (!reg->find(lower(unit.objectName))) { missingType = unit.objectName; break; }
-            // Who has something to command once the placements replace the Monarchs. A
+            // Who has something to command once the placements replace the Commanders. A
             // Create action (7) makes units for its bank's owner, or for every player
             // from All Players (bank 0).
             if (reg) {
@@ -122,8 +122,6 @@ ScenarioInfo inspectScenario(const hpi::Vfs& vfs, const std::string& mapPath, co
                     // already refuses or warns): it is not held against the seat.
                     const auto* type = reg->find(lower(unit.objectName));
                     if (!type) { info.armySeats |= SeatMask(1u << unit.player); continue; }
-                    const auto side = lower(type->side);
-                    if (side == "lif" || side == "npc" || side == "mon") continue;
                     bool armed = false;
                     for (const auto& weapon : type->weapons) armed = armed || weapon.damage > 0;
                     if (armed || type->isBuilder || !type->isStructure()) info.armySeats |= SeatMask(1u << unit.player);

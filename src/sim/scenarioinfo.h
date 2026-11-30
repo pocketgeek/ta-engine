@@ -58,7 +58,6 @@ struct ScenarioInfo {
     // setupMatch would then read each machine's own copy, which no package digest covers.
     bool useOnlyMissing = false;
     // (registry check) bit p: owner p starts with something to command -- a placed unit
-    // (not one of the sides LIF/NPC/MON, Kingdoms' wildlife, villagers and monsters)
     // that can fight, build or move -- or its rule bank or All Players' creates units.
     // Placements replace every Commander, so a seat outside this mask starts with
     // nothing to play.
