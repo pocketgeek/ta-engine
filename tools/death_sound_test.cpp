@@ -175,11 +175,11 @@ int main(int argc,char** argv) {
     check(ta::retailUnitSoundAudible(7,false,false),"global authored sound bypasses visibility");
     check(!ta::retailUnitSoundAudible(1,true,false),"unselected chatter is suppressed");
     check(ta::retailUnitSoundAudible(1,true,true),"selected chatter is eligible");
-    for(bool retail:{false,true}) {
+    {
         ta::cob::File file;file.names={"cry"};file.scripts={{"Dying",0}};
         file.numStatics=1;
         file.code={0x10021001,4,0x10072000,0,0x10023004,0,0x10021001,0,0x10065000};
-        ta::cob::Vm vm(std::move(file));if(retail)vm.enableRetailAnimation();
+        ta::cob::Vm vm(std::move(file));
         int calls=0;
         vm.onPlaySound=[&](int32_t index,int32_t flags) {
             ++calls;check(index==0 && flags==4,"VM preserves death sound name and authored priority");

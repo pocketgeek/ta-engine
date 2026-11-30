@@ -1148,6 +1148,13 @@ what they were before. No `kNetVersion` bump.
 - `cob`: START_CALL_V, GET_Q1 / GET_Q0, ENGINE_CMD1 / ENGINE_CMD2 and MAP_COMMAND
   left the op table and the display VM (none occurs in the install's 841 cobs).
   The 0x10035000..0x1003B000 numbering is marked unverified for TotalA.exe.
+- `cob::Vm` (the display VM) is the retail interpreter alone
+  (`cob/retailstate.h`, the one the sim runs): its own float interpreter
+  (`Vm::run`, with its threads, statics and `std::mt19937`) is gone, and with it
+  `enableRetailAnimation()` and the constructor's `deterministicRand`. The game's
+  units, the model viewer and the Cartographer preview were on the retail
+  interpreter already; only tests still ran the float loop, and those keep
+  their retail side.
 - `ai`: `Controller` takes no `Profile`; `loadProfile`, `paramsFor`, `DiffParams`
   and the server's `ai/taengine.txt` load are gone. `sim/retailai.h` (Kingdoms'
   planner templates) is gone, and `classicUnitSpelling` (araseige).

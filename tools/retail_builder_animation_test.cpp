@@ -20,7 +20,6 @@ bool run(bool exerciseDisplayVm,const char* scriptPath) {
     if(exerciseDisplayVm) {
         auto file=std::make_shared<ta::cob::File>(ta::cob::load(scriptPath));
         vm=std::make_unique<ta::cob::Vm>(std::move(file));
-        vm->enableRetailAnimation();
         vm->onSetUnitValue=[&](int id,int value) { unitValueWrites.emplace_back(id,value); };
     }
     const auto update=[&](bool productionQueued,int productionSiteId,bool siteActive,

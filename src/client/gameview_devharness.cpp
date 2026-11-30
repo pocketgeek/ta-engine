@@ -5206,7 +5206,6 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 script.scripts={{"Test",0}};
                 script.code={0x10021001,64,0x10071000,1,0x10021001,0,0x10065000};
                 Anim test;test.vm=std::make_unique<ta::cob::Vm>(std::move(script));
-                test.vm->enableRetailAnimation();
                 ta::tdo::Object model;model.name="ROOT";model.children.resize(1);
                 model.children[0].name="arm";model.children[0].children.resize(1);
                 model.children[0].children[0].name="hand";

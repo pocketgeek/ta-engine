@@ -43,7 +43,7 @@ int main(int argc,char**argv) {
         auto file=ta::cob::load(std::filesystem::path(argv[2]));
         const int severity=argc==5 ? std::stoi(argv[3]) : 100;
         const int damageType=argc==5 ? std::stoi(argv[4]) : 1;
-        ta::cob::Vm dying(file);dying.enableRetailAnimation();
+        ta::cob::Vm dying(file);
         int tick=0;
         bool ownerVmStopRequested=false;
         dying.onEmitSfx=[&](int piece,int32_t code) {
@@ -110,7 +110,7 @@ int main(int argc,char**argv) {
         std::map<int32_t,int> deathLatestTick;
         int deathTick=0;
         bool captureDeathSfx=false;
-        ta::cob::Vm display(*file);display.enableRetailAnimation();
+        ta::cob::Vm display(*file);
         display.onEmitSfx=[&](int,int32_t code){++emissions[code];};
         const auto reachability=ta::cob::explosionReachability(*file);
         bool serial=true;
@@ -162,7 +162,7 @@ int main(int argc,char**argv) {
         // Death sequences include branches and delayed child scripts that are
         // dormant during the normal callback timeline above.
         for(int severity:{1,100,1000})for(int damageType:{0,1}) {
-            ta::cob::Vm dying(*file);dying.enableRetailAnimation();
+            ta::cob::Vm dying(*file);
             dying.onEmitSfx=[&](int,int32_t code){
                 ++emissions[code];
                 if(captureDeathSfx) {++deathEmissions[code];deathLatestTick[code]=deathTick;}

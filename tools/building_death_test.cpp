@@ -29,7 +29,7 @@ int main(int argc,char** argv) {
             check(found && found->script(),"shipped wreck unit loads");if (!found || !found->script()) continue;
             const auto& type=*found;
             ++restored;
-            cob::Vm vm(*type.script());vm.enableRetailAnimation();
+            cob::Vm vm(*type.script());
             vm.call("Killed",{20,0,3});
             check(vm.lastLocals().size()>1 && (vm.lastLocals()[1]&15)==1,
                   "Killed at severity 20 requests wreck 1");

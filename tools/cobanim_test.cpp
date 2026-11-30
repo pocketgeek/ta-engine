@@ -51,8 +51,7 @@ static void check(bool ok, const std::string& what, const std::string& detail = 
 // the "get out of my yard" retry, and it is issued ONLY by the refused branch
 // of the OpenYard loop, once every 1.5s, for ever.
 static int buggerOffs(const std::shared_ptr<const cob::File>& file, int32_t yardGrant) {
-    cob::Vm vm(file, true);
-    vm.enableRetailAnimation();
+    cob::Vm vm(file);
     int count = 0;
     vm.onGet = [&](int32_t id, const std::vector<int32_t>&) -> int32_t {
         return id == 18 ? (yardGrant > 0 ? 1 : 0) : 0;
@@ -78,7 +77,7 @@ int main(int argc, char** argv) {
             std::vector<std::unique_ptr<cob::Vm>> units;
             units.reserve(16000);
             for(int i=0;i<16000;++i) {
-                auto vm=std::make_unique<cob::Vm>(file,true);vm->enableRetailAnimation();
+                auto vm=std::make_unique<cob::Vm>(file);
                 vm->onGet=[](int32_t id,const std::vector<int32_t>&) {
                     return id==4 || id==29 || id==33 ? 100 : (id==34 ? 1 : 0);
                 };
@@ -127,7 +126,7 @@ int main(int argc, char** argv) {
         return fails?1:0;
     }
     if(argc==3 && std::string(argv[1])=="--blood-query") {
-        cob::Vm vm(cob::load(argv[2]),true);vm.enableRetailAnimation();
+        cob::Vm vm(cob::load(argv[2]));
         for(int i=0;i<64;++i) {
             vm.call("QueryBlood",{-1});
             const auto& locals=vm.lastLocals();
@@ -190,34 +189,6 @@ int main(int argc, char** argv) {
             const auto hold=cob::createHold(f);
             check(hold.begin==0 && hold.end==0,"a truncated build-wait jump gives no Create hold");
         }
-        {   // The float display interpreter survives what a malformed script asks of it.
-            constexpr uint32_t PUSH=0x10021001,POPS=0x10023004,RET=0x10065000;
-            const auto run=[](std::vector<uint32_t> code,size_t pieces=0) {
-                cob::File file;file.scripts={{"Test",0}};file.code=std::move(code);file.numStatics=2;
-                file.pieces.assign(pieces,"p");
-                auto vm=std::make_unique<cob::Vm>(std::move(file),true);
-                vm->start("Test");
-                for(int i=0;i<4;++i)vm->tick(1.0f/30.0f);
-                return vm;
-            };
-            check(run({PUSH})->threadPcs().empty(),"an operand cut off by the end of the code stops the thread");
-            check(run({0x10011000,5,0,PUSH,0,RET})->threadPcs().empty(),"a wait on a piece the model lacks stops the thread");
-            check(run({0x10012000,0,7,PUSH,0,RET},1)->threadPcs().empty(),"a wait on a fourth axis stops the thread");
-            auto vm=run({PUSH,0x80000000u,PUSH,0xffffffffu,0x10034000,POPS,0,
-                         PUSH,0x80000000u,PUSH,0xffffffffu,0x1003b000,POPS,1,PUSH,0,RET});
-            check(vm->threadPcs().empty() && vm->getStatic(0)==0 && vm->getStatic(1)==0,"INT_MIN / -1 and INT_MIN % -1 give 0");
-            vm=run({PUSH,0x80000000u,PUSH,0x7fffffffu,0x10041000,POPS,0,PUSH,1,POPS,1,PUSH,0,RET});
-            check(vm->threadPcs().empty() && vm->getStatic(1)==1,"RAND over the whole int range draws");
-            vm=run({PUSH,1,PUSH,33,0x10039000,POPS,0,PUSH,0x7fffffffu,PUSH,1,0x10031000,POPS,1,PUSH,0,RET});
-            check(vm->getStatic(0)==2 && vm->getStatic(1)==INT32_MIN,"shift counts are taken mod 32 and sums wrap");
-            vm=run({PUSH,7,POPS,0x7fffffffu,PUSH,0,RET});
-            check(vm->threadPcs().empty() && vm->getStatic(0x7fffffffu)==0,"a static index past the ceiling stops the thread");
-            check(run({PUSH,7,0x10023002,0xffffffffu,PUSH,0,RET})->threadPcs().empty(),"a negative local index stops the thread");
-            check(run({0x10061000,0,0x7fffffffu,PUSH,0,RET})->threadPcs().empty(),"START_SCRIPT with 2^31 parameters stops the thread");
-            check(run({0x10062000,0,0xffffffffu,PUSH,0,RET})->threadPcs().empty(),"CALL_SCRIPT with a negative parameter count stops the thread");
-            check(run({PUSH,1,0x10064000,0})->threadPcs().empty(),"a push loop stops at the stack ceiling");
-            check(run({0x10061000,0,0,0x10064000,0})->threadPcs().size()<=4096,"a START_SCRIPT loop stops at the thread ceiling");
-        }
         {   // SCRIPT FAULTS (cob/retailvm.h): a fault ends its thread, nothing is thrown
             // out of the tick, and the unit's other threads run on.
             constexpr uint32_t PUSH=0x10021001,POPS=0x10023004,RET=0x10065000;
@@ -273,7 +244,7 @@ int main(int argc, char** argv) {
                 if(f.asked)check(!asked.query(file,0,args,host) && asked.vm.active==0,std::string("a query has no answer after ")+f.what);
                 check(asked.query(file,1,args,host),"a sound query still answers");
                 // The display VM (pool workers: nothing may be thrown there either).
-                cob::Vm vm(file,true);vm.enableRetailAnimation();
+                cob::Vm vm(file);
                 threw=false;
                 try { vm.start("Bad");vm.start("Good");for(int i=0;i<3;++i)vm.tick(1.0f/30.0f);vm.call("Bad"); } catch(...) { threw=true; }
                 check(!threw && vm.getStatic(0)==7,std::string("display VM contained: ")+f.what);
@@ -316,7 +287,7 @@ int main(int argc, char** argv) {
         }
         // Flags must survive the integer VM's sparse pose export. RENDER_OFF
         // gates shadows only; DONT_CACHE moves body rendering to the other pass.
-        for(bool retail:{false,true})for(unsigned flags=0;flags<16;++flags) {
+        for(unsigned flags=0;flags<16;++flags) {
             cob::File file;file.pieces={"body"};file.scripts={{"Flags",0},{"Reset",11}};
             file.code={flags&1?0x10005000u:0x10006000u,0,
                        flags&2?0x10007000u:0x10008000u,0,
@@ -325,7 +296,7 @@ int main(int argc, char** argv) {
                        0x10021001,0,0x10065000,
                        0x10005000,0,0x10007000,0,0x1000d000,0,0x10009000,0,
                        0x10021001,0,0x10065000};
-            cob::Vm vm(std::move(file),true);if(retail)vm.enableRetailAnimation();
+            cob::Vm vm(std::move(file));
             vm.start("Flags");vm.tick(1.0f/30.0f);
             const auto& piece=vm.pieces()[0];
             check(piece.visible==bool(flags&1) && piece.cached==bool(flags&2) &&
@@ -336,21 +307,20 @@ int main(int argc, char** argv) {
             check(piece.visible && piece.cached && piece.shaded && piece.rendered,
                   "piece flags can be restored after sparse export");
         }
-        for(bool retail:{false,true})for(bool accepted:{false,true})
+        for(bool accepted:{false,true})
         for(unsigned later:{0u,0x10005000u,0x10006000u})
         for(unsigned flags:{0u,0x20u,0x40u,0x60u}) {
             cob::File file;file.pieces={"body","child","sibling"};file.scripts={{"Test",0}};
             file.code={0x10021001,flags,0x10071000,0};
             if(later)file.code.insert(file.code.end(),{later,0});
             file.code.insert(file.code.end(),{0x10021001,0,0x10065000});
-            cob::Vm vm(std::move(file),true);
-            if(retail)vm.enableRetailAnimation();
+            cob::Vm vm(std::move(file));
             vm.setExplosionDescendants({{1},{},{}});
             int calls=0;
             vm.onExplode=[&](int piece,int32_t value) {
                 ++calls;
                 check(piece==0 && unsigned(value)==flags,"EXPLODE callback arguments");
-                check(retail?vm.retailPieces()[0].visible:vm.pieces()[0].visible,
+                check(vm.retailPieces()[0].visible,
                       "detached snapshot sees source visibility before hiding");
                 return accepted;
             };
@@ -362,14 +332,14 @@ int main(int argc, char** argv) {
                   "subtree detachment hides descendants only when debris is requested");
             check(vm.pieces()[2].visible,"subtree detachment leaves root siblings attached");
         }
-        for(bool retail:{false,true}) {
+        {
             cob::File file;file.pieces={"body"};
             file.scripts={{"Idle",0},{"Killed",5}};
             file.code={0x10021001,100,0x10013000,0x10064000,0,
                        0x10021001,100,0x10013000,0x10021001,0,
                        0x10071000,0,0x10021001,0,0x10065000};
             const auto reachability=cob::explosionReachability(file);
-            cob::Vm vm(std::move(file),true);if(retail)vm.enableRetailAnimation();
+            cob::Vm vm(std::move(file));
             vm.start("Idle");vm.tick(1.f/30);
             check(!vm.mayReachExplosion(reachability),"active idle loop retains parallel scheduling");
             vm.start("Killed");
@@ -385,7 +355,7 @@ int main(int argc, char** argv) {
             check(explosions==1 && !vm.mayReachExplosion(reachability),
                   "completed death thread restores parallel scheduling for remaining idle loop");
         }
-        for(bool retail:{false,true}) {
+        {
             cob::File file;file.pieces={"body"};file.scripts={{"Test",0}};
             file.code={0x10021001,0,0x10071000,0, // accepted explosion
                        0x10005000,0,             // SHOW before the next attempt
@@ -394,12 +364,11 @@ int main(int argc, char** argv) {
             file.scripts.push_back({"QueryBlood",uint32_t(file.code.size())});
             file.code.insert(file.code.end(),{0x10021001,7,0x10023002,0,
                                              0x10021001,0,0x10065000});
-            cob::Vm vm(std::move(file),true);
-            if(retail)vm.enableRetailAnimation();
+            cob::Vm vm(std::move(file));
             int calls=0;
             vm.onExplode=[&](int,int32_t) {
                 ++calls;
-                check(retail?vm.retailPieces()[0].visible:vm.pieces()[0].visible,
+                check(vm.retailPieces()[0].visible,
                       "synchronous creation sees SHOW before the second explosion");
                 if(calls!=1)return false;
                 vm.call("QueryBlood",{-1});
@@ -420,7 +389,7 @@ int main(int argc, char** argv) {
             file.code.insert(file.code.end(),{0x10021001,7*65536,0x1000b000,69,0,
                 0x10006000,69,0x10021001,778,0x1000f000,69,
                 0x10021001,0,0x10065000});
-            cob::Vm vm(std::move(file),true);vm.enableRetailAnimation();
+            cob::Vm vm(std::move(file));
             int callbacks=0;
             vm.onEmitSfx=[&](int piece,int32_t code) {
                 ++callbacks;
@@ -444,8 +413,7 @@ int main(int argc, char** argv) {
         sim::UnitType type;type.maxVel=sim::Fixed::fromInt(5);
         sim::Unit unit;unit.type=&type;unit.baseSpeed=type.maxVel;unit.speed=sim::Fixed::fromInt(1);
         UnitR frame;frame.type=&type;
-        cob::Vm vm(cob::load(argv[2]),true);
-        vm.enableRetailAnimation();
+        cob::Vm vm(cob::load(argv[2]));
         vm.onGet=[&](int32_t id,const std::vector<int32_t>&) {
             return id==29 ? frame.animationSpeedPercent() : 0;
         };

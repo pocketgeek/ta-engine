@@ -50,7 +50,7 @@ int main(int argc,char** argv) {
             // TotalA.exe runs Killed for any positive severity (0x4865c3), a
             // self-destruct's included.
             if(!unfinished && u->severity && type.script()) {
-                cob::Vm vm(*type.script());vm.enableRetailAnimation();
+                cob::Vm vm(*type.script());
                 vm.onGet=[](int32_t value,const std::vector<int32_t>&){return value==18?1:0;};
                 vm.call("Killed",{u->severity,0,death});
                 expectedCorpse=ct>=0 && vm.lastLocals().size()>1 && (vm.lastLocals()[1]&15)==1;

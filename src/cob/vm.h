@@ -7,14 +7,16 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <random>
+#include <string>
 #include <vector>
 
 namespace ta::cob {
 
-// Minimal COB interpreter, sufficient to run unit animation scripts.
-// Unit-state queries return 0 and side effects outside piece animation
-// (sounds, explosions, attach) are no-ops.
+// The display side of a unit script: the interpreter the simulation runs
+// (cob/retailstate.h: the retail integer scheduler and piece controller, where
+// a script fault ends its thread) with the piece poses exported as floats for
+// the renderer. Never hashed. What a script asks of the engine goes to the
+// hooks below; an unset hook answers 0 / does nothing.
 
 struct PieceState {
     float move[3] = {0, 0, 0};      // world units
@@ -59,39 +61,29 @@ class Vm {
 public:
     // The bytecode is immutable and shared: every unit of a type references ONE
     // parsed File (some are 60-140KB of code words) instead of owning a copy.
-    //
-    // `deterministicRand`: the RAND opcode's RNG. false (default) = a tiny 8-byte
-    // PRNG -- used by the client's per-unit animation VMs, whose RAND is purely
-    // cosmetic (never hashed), which is what keeps a Vm from carrying a 5 KB
-    // std::mt19937 x tens of thousands of units. true = a full std::mt19937
-    // sequence, for a host that needs RAND reproducible across peers (none in
-    // the engine now: the simulation's unit scripts run on cob/retailvm.h).
-    explicit Vm(std::shared_ptr<const File> file, bool deterministicRand = false);
-    explicit Vm(File file, bool deterministicRand = false)
-        : Vm(std::make_shared<const File>(std::move(file)), deterministicRand) {}
+    explicit Vm(std::shared_ptr<const File> file);
+    explicit Vm(File file) : Vm(std::make_shared<const File>(std::move(file))) {}
 
     ~Vm();
     // A copy of the state, the hooks included: a host that binds itself in a hook
     // sets them again on its copy.
     Vm(const Vm&);
-    // Unit display animations use the retail integer scheduler and piece controller.
-    void enableRetailAnimation();
-    // Reseed RAND (after enableRetailAnimation). Retail draws every unit script's
-    // RAND from one shared game stream, so no two bodies replay the same rolls; a
-    // display VM that is never hashed only needs a distinct stream per unit.
+    // Reseed RAND. Retail draws every unit script's RAND from one shared game
+    // stream, so no two bodies replay the same rolls; a display VM that is never
+    // hashed only needs a distinct stream per unit.
     void seedRandom(uint32_t seed);
 
-    // Start a script by name with integer args; returns false if unknown.
+    // Start a script by name with up to four integer args (more throw
+    // std::invalid_argument); false if the script is unknown or no thread is free.
     bool start(const std::string& script, const std::vector<int32_t>& args = {});
 
-    // Run a script SYNCHRONOUSLY to completion and return its top-level RETURN
-    // value (0 if the script is absent or yields without returning). This is for
-    // the engine "query" call-ins -- QueryWeapon / SweetSpot -- which are
-    // straight-line scripts that just compute and return a model piece index.
-    // After the call, lastLocals() holds the script's final locals, for call-ins
-    // that write an out-param local instead of returning a value. Client-side
-    // only (the animation VM is never hashed), so this cannot affect lockstep.
-    int32_t call(const std::string& script, const std::vector<int32_t>& args = {});
+    // Run a script SYNCHRONOUSLY as an engine query (QueryNanoPiece, QueryBlood,
+    // Killed, ...): a straight-line script that answers through its argument
+    // words, as retail's unit queries do. After the call lastLocals() holds the
+    // four argument words as the script left them (as passed if it faulted;
+    // empty if the script is absent). Client-side only (the animation VM is
+    // never hashed), so this cannot affect lockstep.
+    void call(const std::string& script, const std::vector<int32_t>& args = {});
     const std::vector<int32_t>& lastLocals() const { return lastLocals_; }
 
     // Engine hooks. Defaults: return 0 / ignore.
@@ -120,11 +112,11 @@ public:
     // Advance time by dt seconds: run threads, progress animations.
     void tick(float dt);
 
-    // Display gait pacing (retail animation VMs only). `code` is the shared
-    // cob::gaitCode map. At a rate below 1, threads playing a gait script, and
-    // the pieces they last set in motion, step only on that fraction of the
-    // 30 Hz ticks, so the cycle plays slower; every other thread (aim, fire,
-    // the controller polling GET 29) keeps full time. Rate 1 is unchanged.
+    // Display gait pacing. `code` is the shared cob::gaitCode map. At a rate
+    // below 1, threads playing a gait script, and the pieces they last set in
+    // motion, step only on that fraction of the 30 Hz ticks, so the cycle plays
+    // slower; every other thread (aim, fire, the controller polling GET 29)
+    // keeps full time. Rate 1 is unchanged.
     void setGaitCode(std::span<const uint8_t> code);
     void setGaitRate(float rate);
     float gaitRate() const;
@@ -142,46 +134,9 @@ private:
     void exportNativePieces();
     void hideExplodedPiece(int piece,int32_t flags);
     std::vector<std::vector<int>> explosionDescendants_;
-    struct Thread {
-        uint32_t pc = 0;
-        std::vector<int32_t> stack;
-        std::vector<int32_t> locals;
-        float sleepUntil = 0;
-        int waitPiece = -1, waitAxis = 0;
-        bool waitTurn = false;
-        uint32_t signalMask = 0;
-        bool dead = false;
-        std::vector<uint32_t> callStack;
-    };
-
-    void run(Thread& t);
-    int32_t pop(Thread& t);
-    void push(Thread& t, int32_t v);
-
     std::shared_ptr<const File> file_;
-    std::vector<int32_t> statics_;
-    int32_t lastReturn_ = 0;              // top-level RETURN value of the last call()
-    std::vector<int32_t> lastLocals_;     // final locals of the last call() (out-params)
+    std::vector<int32_t> lastLocals_;     // the argument words after the last call()
     std::vector<PieceState> pieces_;
-    std::vector<Thread> threads_;
-    std::vector<Thread> pending_;
-    bool ticking_ = false;
-    bool anyMotion_ = false;   // any piece has a live move/turn/spin (gates the sweep)
-    float now_ = 0;
-    // RAND state. `detRng_` (a lazily-built mt19937 seeded 12345) is only used when
-    // deterministicRand was requested -- so an ordinary animation VM carries just the
-    // 8-byte xorshift `rng_` and a null pointer, not a 5 KB Mersenne Twister.
-    uint64_t rng_ = 12345;
-    bool detRand_ = false;
-    CopiedPtr<std::mt19937> detRng_;
-    uint32_t nextRand() {
-        if (detRand_) {
-            if (!detRng_) detRng_ = std::make_unique<std::mt19937>(12345);
-            return uint32_t((*detRng_)());
-        }
-        rng_ ^= rng_ << 13; rng_ ^= rng_ >> 7; rng_ ^= rng_ << 17;   // xorshift64
-        return uint32_t(rng_);
-    }
 };
 
 } // namespace ta::cob

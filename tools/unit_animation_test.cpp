@@ -107,7 +107,7 @@ int main(int argc,char** argv) {
         const int id=w.spawn(york,1400,1600,1.5707963f,0);
         w.order(id,1700,1600,false);
         auto file=scriptOf(york);
-        ta::cob::Vm vm(file);vm.enableRetailAnimation();
+        ta::cob::Vm vm(file);
         vm.start("Create");
         const int wheel=pieceIndex(*file,"wheel1");
         check(wheel>=0,"armyork has a wheel1 piece");
@@ -147,7 +147,7 @@ int main(int argc,char** argv) {
         check(!w.scriptGetWords(id).activated,"a landed fighter's script is not activated");
         w.order(id,1800,1600,false);
         auto file=scriptOf(fig);
-        ta::cob::Vm vm(file);vm.enableRetailAnimation();
+        ta::cob::Vm vm(file);
         vm.start("Create");
         const int wing=pieceIndex(*file,"wing1");
         bool shown=false,activatedSeen=false,deactivatedAfter=false;

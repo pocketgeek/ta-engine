@@ -3131,7 +3131,6 @@
             // was visible and an activatewhenbuilt unit's (512301 / 429a8d) too.
             a.active = false;
             a.vm = std::make_unique<ta::cob::Vm>(ci->second.file);
-            a.vm->enableRetailAnimation();
             {
                 // Every display VM used to start from the same RAND seed, so
                 // bodies of a type rolled one display-only sequence (idle loops,

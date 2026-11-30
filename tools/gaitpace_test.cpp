@@ -53,7 +53,7 @@ struct Run { int walk=0,poll=0;int32_t legs=0,torso=0; };
 Run run(float rate,int ticks) {
     const auto file=std::make_shared<const cob::File>(synthetic());
     const auto gait=cob::gaitCode(*file);
-    cob::Vm vm(file);vm.enableRetailAnimation();vm.setGaitCode(gait);
+    cob::Vm vm(file);vm.setGaitCode(gait);
     vm.setGaitRate(rate);
     vm.start("walk");vm.start("MoveControl");vm.start("walk_legs");vm.start("AimWeapon");
     for(int i=0;i<ticks;++i)vm.tick(1.0f/30.0f);
@@ -134,7 +134,7 @@ int main(int argc,char** argv) {
         // Back to full pace: the frozen cycle resumes at once and keeps full time.
         const auto file=std::make_shared<const cob::File>(synthetic());
         const auto gait=cob::gaitCode(*file);
-        cob::Vm vm(file);vm.enableRetailAnimation();vm.setGaitCode(gait);
+        cob::Vm vm(file);vm.setGaitCode(gait);
         vm.setGaitRate(0);vm.start("walk");
         for(int i=0;i<30;++i)vm.tick(1.0f/30.0f);
         vm.setGaitRate(1);
@@ -142,7 +142,7 @@ int main(int argc,char** argv) {
         check(vm.getStatic(0)==11,"restored pace resumes the cycle at full time",std::to_string(vm.getStatic(0)));
         // A non-gait thread that re-commands a gait piece takes its motion over.
         {
-            cob::Vm taken(file);taken.enableRetailAnimation();taken.setGaitCode(gait);
+            cob::Vm taken(file);taken.setGaitCode(gait);
             taken.setGaitRate(0.5f);taken.start("walk_legs");
             for(int i=0;i<30;++i)taken.tick(1.0f/30.0f);
             taken.start("AimLegs");
@@ -151,7 +151,7 @@ int main(int argc,char** argv) {
             check(std::abs(legs-4500)<=100,"a non-gait command releases the piece to full speed",std::to_string(legs));
         }
         // A VM without the map (retail mode, flyers) ignores the rate entirely.
-        cob::Vm plain(file);plain.enableRetailAnimation();plain.setGaitRate(0);plain.start("walk");
+        cob::Vm plain(file);plain.setGaitRate(0);plain.start("walk");
         for(int i=0;i<90;++i)plain.tick(1.0f/30.0f);
         check(plain.getStatic(0)==31,"no gait map: the rate has no effect");
     }
@@ -166,7 +166,7 @@ int main(int argc,char** argv) {
         check(pelvis>=0,"armpw has its pelvis piece");
         if(pelvis<0) {std::printf("FAILED\n");return 1;}
         const auto cycle=[&](float rate) {
-            cob::Vm vm(file);vm.enableRetailAnimation();vm.setGaitCode(gait);
+            cob::Vm vm(file);vm.setGaitCode(gait);
             vm.start("Create");
             for(int i=0;i<30;++i)vm.tick(1.0f/30.0f);
             vm.start("StartMoving");
@@ -183,7 +183,7 @@ int main(int argc,char** argv) {
         {
             // Full pace with the map is the old display, piece for piece, tick for tick.
             cob::Vm paced(file),plain(file);
-            paced.enableRetailAnimation();paced.setGaitCode(gait);plain.enableRetailAnimation();
+paced.setGaitCode(gait);
             for(auto* vm:{&paced,&plain})vm->start("Create");
             bool same=true;
             for(int i=0;i<600 && same;++i) {

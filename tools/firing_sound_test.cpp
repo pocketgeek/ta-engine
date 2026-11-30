@@ -50,7 +50,7 @@ int main(int argc,char**argv) {
                 // An interpreter fault ends its thread and is counted, not thrown
                 // (cob/retailvm.h SCRIPT FAULTS): no shipped script may fault.
                 const uint64_t faultsBefore=ta::cob::scriptFaults();
-                ta::cob::Vm display(*file);display.enableRetailAnimation();
+                ta::cob::Vm display(*file);
                 ta::cob::RetailScriptState reference(*file);Host host;
                 std::vector<Event> actual;
                 display.onGet=[&](int query,const std::vector<int32_t>&){return host.get(query,{});};
