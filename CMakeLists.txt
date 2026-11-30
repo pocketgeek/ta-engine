@@ -911,12 +911,15 @@ endforeach()
 # The larger battles run nightly.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-      foreach(battle battle-field-2x60 battle-field-2x250 battle-field-2x500 battle-assault)
+  foreach(battle battle-field-2x60 battle-field-2x250 battle-field-2x500 battle-assault)
     add_test(NAME legion_scenario_${battle}
              COMMAND "${Python3_EXECUTABLE}" ${CMAKE_SOURCE_DIR}/tools/legion_cost.py battle
                      ${CMAKE_SOURCE_DIR}/tools/scenarios/${battle}.scn
                      --runner $<TARGET_FILE:legion_scenario> --tmpdir ${CMAKE_BINARY_DIR}/legion_cost_tmp)
   endforeach()
+  set_tests_properties(legion_scenario_battle-field-2x60 PROPERTIES LABELS legion TIMEOUT 600)
+  set_tests_properties(legion_scenario_battle-field-2x250 legion_scenario_battle-field-2x500
+                       legion_scenario_battle-assault PROPERTIES LABELS "legion;nightly" TIMEOUT 3600)
         # Legion 10,000 stage 4: the field scheduler under continuous load (tools/scenarios/scale/sched-load.scn:
   # field requests faster than the quota serves them for the whole run). Service gaps and start-request ages
   # within the policy's bounds, no body waiting over 60 ticks for a field, serial == workers
