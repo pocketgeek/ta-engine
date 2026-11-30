@@ -11,18 +11,21 @@
 
 #include <cstdio>
 #include <cstring>
+#include <exception>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
-int main(int argc, char** argv) {
-    if (argc < 4) {
-        std::fprintf(stderr, "usage: guitool <install-dir> <screen> <out.png> [backdrop.pcx] [--ingame]\n");
-        return 2;
-    }
+namespace {
+int run(int argc, char** argv) {
     bool ingame = false;
     std::string backdrop;
     for (int i = 4; i < argc; ++i) {
         if (std::strcmp(argv[i], "--ingame") == 0) ingame = true;
         else backdrop = argv[i];
     }
+    if (!std::filesystem::is_directory(argv[1])) throw std::runtime_error(std::string("not a folder: ") + argv[1]);
     auto vfs = ta::hpi::mountRetailRoot(argv[1]);
     ta::tagui::Screen screen = ta::tagui::load(vfs, argv[2]);
     for (const auto& g : screen.gadgets)
@@ -52,4 +55,20 @@ int main(int argc, char** argv) {
     SDL_Quit();
     std::printf("wrote %s\n", argv[3]);
     return 0;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 4) {
+        std::fprintf(stderr, "usage: guitool <install-dir> <screen> <out.png> [backdrop.pcx] [--ingame]\n");
+        return 2;
+    }
+    // An unknown screen, a folder that is no install, an output that cannot be written:
+    // one line and exit 1, as tnttool and hpitool do (an uncaught exception aborted).
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        return 1;
+    }
 }

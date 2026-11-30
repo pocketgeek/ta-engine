@@ -3979,6 +3979,12 @@ if(TARGET SDL2::SDL2-static OR TARGET SDL2::SDL2)
   add_executable(guitool tools/guitool.cpp src/client/taguiview.cpp)
   target_compile_definitions(guitool PRIVATE SDL_MAIN_HANDLED)
   target_link_libraries(guitool PRIVATE ta-formats ${_ta_sdl2})
+  # Bad input (an unknown screen, no such folder) is an error line and exit 1, not an abort.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli_tools_guitool COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cli_tools_test.py"
+      --guitool "$<TARGET_FILE:guitool>" --data "${TA_TEST_DATA}")
+    set_tests_properties(cli_tools_guitool PROPERTIES TIMEOUT 60 LABELS quick)   # defined after the labelling above
+  endif()
 endif()
 # tagen <install> <world> <out.png>: a TA random map rendered (tnt/mapgen_ta.cpp)
 add_executable(tagen tools/tagen.cpp)

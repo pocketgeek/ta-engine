@@ -37,7 +37,7 @@ def usage(tool, label, *args):
 
 def main():
     ap = argparse.ArgumentParser()
-    for n in ("cobtool", "modeltool", "gaftool", "tnttool", "tdftool", "hpitool", "simperf", "cartographer"):
+    for n in ("cobtool", "modeltool", "gaftool", "tnttool", "tdftool", "hpitool", "simperf", "cartographer", "guitool"):
         ap.add_argument("--" + n)
     ap.add_argument("--data")
     a = ap.parse_args()
@@ -64,6 +64,23 @@ def main():
     if a.hpitool:
         usage(a.hpitool, "hpitool extract without outdir", "extract", "x.hpi")
         usage(a.hpitool, "hpitool unknown command", "bogus", "x.hpi")
+
+    if a.guitool:
+        usage(a.guitool, "guitool without an output", "dir", "mainmenu")
+        # Bad input is one "error:" line and exit 1, never an abort (it was SIGABRT, with a core).
+        with tempfile.TemporaryDirectory(prefix="ta-cli-gui-") as out:
+            png = os.path.join(out, "x.png")
+            cases = [("guitool on a folder that does not exist", [os.path.join(out, "none"), "mainmenu", png])]
+            if a.data:
+                cases.append(("guitool on an unknown screen", [a.data, "nosuchscreen", png]))
+            for label, args in cases:
+                r = run([a.guitool, *args])
+                check(label, r.returncode == 1 and r.stderr.startswith("error: ") and r.stderr.count("\n") == 1,
+                      f"rc={r.returncode} stderr={r.stderr!r}")
+            if a.data:
+                r = run([a.guitool, a.data, "mainmenu", png])
+                check("guitool renders mainmenu", r.returncode == 0 and os.path.getsize(png) > 1000,
+                      f"rc={r.returncode} stderr={r.stderr!r}")
 
     if a.cartographer:
         # Neither flag may reach the editor: no window, no data-folder prompt, no profile.
