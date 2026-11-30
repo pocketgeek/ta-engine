@@ -3466,21 +3466,28 @@ void World::planLegionFlightStations() {
         std::array<Bucket,kBuckets> bucket{};
         std::vector<Body> bodies;
     };
-    std::array<std::array<Ground,kFormations>,kMaxPlayers> groups{};
     // Formation members only: a Ctrl+N group's flyers fly free.
     const auto member=[](const Unit& u) {
         return u.alive() && u.type && u.squad<0 && u.squad>=-10 && u.player>=0 && u.player<kMaxPlayers &&
                !u.type->isStructure() && !u.underConstruction && !u.embarked();
     };
+    // The flyers' pass fills plain ints (a formation's largest flyer footprint, 0
+    // with no flyer): the groups below are 110 Grounds of four buckets of vectors
+    // each (~88 KB to construct and destroy), built only once a formation has a flyer.
+    std::array<std::array<int,kFormations>,kMaxPlayers> flyerFoot{};
     bool flyers=false;
     TA_PASS();
     for (const auto& u:units_) {
         if (!member(u) || !u.type->canFly) continue;
-        auto& g=groups[size_t(u.player)][size_t(-u.squad)];
-        g.flyers=flyers=true;
-        g.foot=std::max({g.foot,int(u.type->footX),int(u.type->footZ)});
+        int& foot=flyerFoot[size_t(u.player)][size_t(-u.squad)];
+        foot=std::max({foot,1,int(u.type->footX),int(u.type->footZ)});
+        flyers=true;
     }
     if (!flyers) return;
+    std::array<std::array<Ground,kFormations>,kMaxPlayers> groups{};
+    for (size_t p=0;p<groups.size();++p)
+        for (size_t f=0;f<groups[p].size();++f)
+            if (const int foot=flyerFoot[p][f]) { groups[p][f].flyers=true;groups[p][f].foot=foot; }
     TA_PASS();
     for (const auto& u:units_) {
         if (!member(u) || u.type->canFly) continue;
@@ -16233,9 +16240,10 @@ void World::collectSonar() {
         if (!retailActivated(u)) continue;   // +0x10e bit 0: switched on
         if (u.type->sonar) {
             const int64_t r=sonarDistance(*u.type);
-            uint16_t shared=0;
-            for (int p=0;p<16 && size_t(p)<players_.size();++p)
-                if (viewShareMask(u.player)>>p & 1) shared|=uint16_t(1u<<p);
+            // The owner's share set, asked once (it is itself a walk over the
+            // players), held to the seats' bits.
+            uint16_t shared=viewShareMask(u.player);
+            if (players_.size()<16) shared&=uint16_t((1u<<players_.size())-1);
             if (u.player>=0 && u.player<16) shared|=uint16_t(1u<<u.player);
             sonarSources_.push_back({u.x.v,u.z.v,r*r,shared,int8_t(u.player)});
         }
@@ -20255,8 +20263,17 @@ void World::tick(float dt) {
     // sits at N; in Legion a classic AI squad the AI flags a formation
     // (legionFormationGroup) at its own number: it gathers by the rejoin
     // below as an Alt+N formation does, but is never paced (formOf).
-    std::vector<std::array<FormAgg, 100>> forms(kMaxPlayers);
+    // Built only on a tick with a formation (1,000 aggregates, 56 KB, were
+    // constructed every tick before `formations` was known); without one every
+    // slot reads as noForm, the same defaults the untouched table held.
+    std::vector<std::array<FormAgg, 100>> forms;
+    FormAgg noForm;
     const bool legionRejoin = isLegionPathfinding(pathfindingMode_) && legion_;
+    // Only a tick with a formation (or, in Legion, an AI squad flagged one) walks
+    // the units for the aggregates and the rejoin.
+    const bool formations = legionRejoin || std::any_of(units_.begin(), units_.end(),
+        [](const Unit& u) { return u.squad < 0 && u.alive(); });
+    if (formations) forms.resize(kMaxPlayers);
     // Alt+N formations are an engine feature in both pathfinding modes (docs/
     // ta-port-plan.md "Known deviations": TotalA.exe has no formations or group
     // records), so Retail mode paces and gathers them here as Legion does, only
@@ -20268,16 +20285,12 @@ void World::tick(float dt) {
     };
     auto formOf = [&](const Unit& u) -> FormAgg* {
         if (u.squad >= 0 || u.player < 0 || u.player >= kMaxPlayers) return nullptr;
-        return &forms[u.player][-u.squad];
+        return forms.empty() ? &noForm : &forms[u.player][-u.squad];
     };
     auto rejoinOf = [&](const Unit& u) -> FormAgg* {
         const int g = groupOf(u);
-        return g ? &forms[u.player][g] : nullptr;
+        return !g ? nullptr : forms.empty() ? &noForm : &forms[u.player][g];
     };
-    // Only a tick with a formation (or, in Legion, an AI squad flagged one) walks
-    // the units for the aggregates and the rejoin.
-    const bool formations = legionRejoin || std::any_of(units_.begin(), units_.end(),
-        [](const Unit& u) { return u.squad < 0 && u.alive(); });
     if (formations) TA_PASS();
     if (formations) for (auto& u : units_)
         if (u.alive() && u.type && !u.type->isStructure() &&
