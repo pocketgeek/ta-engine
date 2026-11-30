@@ -8,7 +8,7 @@ namespace ta::tnt {
 
 // A map's .ota scenario "GlobalHeader" -- metadata + start positions, the TDF
 // text file Cartographer writes alongside the .tnt (writer RE'd from
-// Cartographer.exe 0x41bfd0; see docs/cartographer-port.md). Placed units and
+// Cartographer.exe 0x41bfd0). Placed units and
 // trigger rules live in the separate binary .crt, NOT here.
 
 struct StartPos {

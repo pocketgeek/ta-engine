@@ -1147,7 +1147,7 @@ if(Python3_Interpreter_FOUND)
       # The Legion steering changes of 2026-11-02 (the commits a06d3f80, 740f0bd9, 75925618, 8dcb123f, c4933aa8 give the
   # measured basis and the shape landed), one test each. The
   # numbers are the final shape's against main's (0.9.18 plus the observer instrument), measured with both binaries at
-  # the offsets named; the per-mechanism why.* keys are docs/legion-scenario-keys.md's.
+  # the offsets named; the per-mechanism why.* keys are tools/legion_observe.h's.
   # 1. No facing cap on an unturned step: a formation member's flow-around shuffle, a side-step, a detour route and a
   # nudge keep travel speed (the cap applies to a step that turns the course, to a plain mover's flow-around shuffle
   # and to the in-reach press), so the creeps that were 98% of Legion's statue ticks are gone. island-1x100 (100 bodies
@@ -3311,7 +3311,7 @@ if(TA_BUILD_CLIENT)
     target_link_libraries(cartographer_features_test PRIVATE ta-formats)
     add_test(NAME cartographer_feature_art COMMAND cartographer_features_test)
 
-    # Cartographer -- the clean-room map editor (docs/cartographer-port.md).
+    # Cartographer -- the clean-room map editor.
     # Shares the engine's terrain render stack (mapview + ta-formats) so maps
     # look byte-identical to the game.
     add_executable(cartographer src/client/modelview.cpp src/util/relaunch.cpp src/cartographer/savejob.cpp src/cartographer/playtest.cpp src/cartographer/editorfont.cpp src/cartographer/thumbnails.cpp src/cartographer/recovery.cpp src/cartographer/preferences.cpp src/cartographer/ruleedit.cpp src/cartographer/overlay.cpp src/cartographer/generator.cpp src/cartographer/regions.cpp src/cartographer/validation.cpp src/cartographer/history.cpp src/client/settings.cpp src/cartographer/document.cpp src/cartographer/main.cpp src/cartographer/session.cpp src/cartographer/headless.cpp src/cartographer/palette.cpp src/cartographer/canvas.cpp src/cartographer/chrome.cpp src/cartographer/dialogs.cpp src/cartographer/scripting.cpp src/cartographer/symmetrytools.cpp src/cartographer/symmetry.cpp src/cartographer/sections.cpp src/cartographer/sectiongroups.cpp src/cartographer/newmap.cpp src/cartographer/features.cpp src/cartographer/units.cpp src/cartographer/triggers.cpp src/cartographer/aiprofiles.cpp src/cartographer/aiprofileswindow.cpp src/ai/classicprofile.cpp src/ai/builtinprofile.cpp src/client/mapview.cpp src/client/terrainchunks.cpp)

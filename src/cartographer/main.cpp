@@ -1,6 +1,6 @@
 #include "util/winargv.h"
 // Cartographer -- a clean-room re-implementation of the retail Total Annihilation map
-// editor (see docs/cartographer-port.md). Static-analysis RE of the shipped
+// editor. Static-analysis RE of the shipped
 // Cartographer.exe drives the behaviour; this shares the engine's rendering
 // stack (hpi VFS, tnt loader, terrain compositor, MapView) so terrain looks
 // byte-identical to the game.

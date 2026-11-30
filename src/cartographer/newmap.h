@@ -1,6 +1,6 @@
 #pragma once
 
-// Cartographer: New-map creation + minimap generation (docs/cartographer-port.md).
+// Cartographer: New-map creation + minimap generation.
 
 #include "gaf/gaf.h"     // ta::gaf::Palette
 #include "tnt/tnt.h"

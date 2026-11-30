@@ -446,7 +446,7 @@ links the sim, data loaders, `net` and the `ai` module only.
     replay memory is spent: Log format, below). There is no
     stalemate, draw or game-length rule: none was invented here, and what
     retail does with leftover units is not established
-    ([retail-engine.md](retail-engine.md) has only its commander-death rule).
+    (only its commander-death rule is).
   - A campaign mission keeps its own flow (`MissionOutcome`, the client's
     result screen) and a Benchmark ends on its clock: neither is ended by the
     match-over rule.
@@ -709,7 +709,7 @@ a client.
 | Msg | Payload | Notes |
 |---|---|---|
 | `PlayerCommands` | n × Command | client → server; player byte ignored/overwritten |
-| `OrderBegin` / `OrderMembers` / `OrderCommit` / `OrderAbort` | serial, template Command, shape, count / serial, member deltas (≤ 2,048) / serial, count, digest / serial | client → server: one explicit selection order as a transaction; the server puts the committed order whole into ONE TickBundle (`Cmd::Order`, its activation tick). Legion clients send their selection verbs this way, Retail clients keep per-unit commands. `net/protocol.h` beside `kOrderMaxMembers`, `server/orders.h`, [legion-pathfinding.md](legion-pathfinding.md) (Convoys: selection orders and arrival areas) |
+| `OrderBegin` / `OrderMembers` / `OrderCommit` / `OrderAbort` | serial, template Command, shape, count / serial, member deltas (≤ 2,048) / serial, count, digest / serial | client → server: one explicit selection order as a transaction; the server puts the committed order whole into ONE TickBundle (`Cmd::Order`, its activation tick). Legion clients send their selection verbs this way, Retail clients keep per-unit commands. `net/protocol.h` beside `kOrderMaxMembers`, `server/orders.h`, `src/sim/legion.h` |
 | `TickBundle` | tick u32, n × Command (ascending player, then arrival order), m × Event | server → all clients, 30/s; empty bundles are the clock; every bundle has its event section (§2) |
 | `StateHash` | tick u32, hash u64 | client → server, every 30 ticks |
 | `Desynced` | tick, reason | server → one client; its game ends (no reconnect) |
@@ -1076,8 +1076,7 @@ explicit selection order (`Cmd::Order` in the tick bundles, carried up by the
 OrderBegin/OrderMembers/OrderCommit/OrderAbort transaction); Retail clients, the
 AI and scripts send per-unit commands. Debug-only `TA_LEGION=1` selects Legion
 in the headless multiplayer test harness, and `crowdbench` accepts `--mode
-retail` or `legion` for direct comparisons. How Legion works:
-[legion-pathfinding.md](legion-pathfinding.md).
+retail` or `legion` for direct comparisons.
 
 ## 13. Room options
 

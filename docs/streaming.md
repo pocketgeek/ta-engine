@@ -212,9 +212,9 @@ and your replays, and are named after the local time the connection opened:
 
 | Platform | Videos folder |
 | --- | --- |
-| Windows | `%APPDATA%\TAengine\TAKingdoms\videos\` |
-| macOS | `~/Library/Application Support/TAengine/TAKingdoms/videos/` |
-| Linux | `~/.local/share/TAengine/TAKingdoms/videos/` (or under `$XDG_DATA_HOME`) |
+| Windows | `%APPDATA%\TAengine\TAEngine\videos\` |
+| macOS | `~/Library/Application Support/TAengine/TAEngine/videos/` |
+| Linux | `~/.local/share/TAengine/TAEngine/videos/` (or under `$XDG_DATA_HOME`) |
 
 The file is a **fragmented MP4**: a fragment is written every two seconds, at each
 keyframe, so if the game crashes or the computer loses power the file still plays up

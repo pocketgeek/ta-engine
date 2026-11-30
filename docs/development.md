@@ -1,6 +1,6 @@
 # Build and development guide
 
-[Back to the README](../README.md) · [User guide](user-guide.md)
+[Back to the README](../README.md)
 
 The engine version is set by `project(... VERSION ...)` in `CMakeLists.txt`.
 It is separate from the multiplayer protocol version in `src/net/protocol.h`.
@@ -279,8 +279,8 @@ A round of two swapped rounds of all four situations takes 7-11 minutes, against
 Release clients accept only `--data`, `--version`, `--help` and the Cartographer
 handoff `--play-map <snapshot.kmp>` (with optional `--game-mod <pack>`), and launch
 games through the menus. Debug builds also expose asset viewers, direct game/replay launch, and
-headless diagnostic harnesses. See the [command-line reference](user-guide.md#command-line)
-and `build-o2/taclient --help`; additional harness arguments are defined in
+headless diagnostic harnesses. See `build-o2/taclient --help`; additional harness
+arguments are defined in
 [src/client/main.cpp](../src/client/main.cpp). `TA_*` diagnostic
 environment hooks (client, server, sim, AI and Cartographer) are disabled in Release
 builds; the only ones a release build reads are taserver's test timers
@@ -439,7 +439,7 @@ attacks.
 | `src/cob/` | COB script bytecode VM (unit animation/scripting) |
 | `src/tdf/` | TDF/FBI/OTA text-config parsing |
 | `src/crt/` | `.crt` scenario/trigger parsing |
-| `src/campaign/` | campaign spine (`camps/*.tdf`) + in-sim mission/god-script runner |
+| `src/campaign/` | campaign spine (`camps/*.tdf`) + in-sim mission runner |
 | `src/sim/` | deterministic simulation (movement, pathfinding, combat, economy) |
 | `src/net/` | multiplayer wire format, framed TCP, client protocol |
 | `src/server/` | `taserver`, the headless lobby, lockstep relay, referee sim and server-run AI |
@@ -450,4 +450,4 @@ attacks.
 | `src/client/` | the SDL2 app (`taclient`: asset viewer + game) |
 | `src/cartographer/` | `cartographer`, a clean-room port of the retail map editor |
 | `tools/` | CLI dev tools (`hpitool`, `gaftool`, `tnttool`, `modeltool`, `cobtool`, `tdftool`, `missiontool`, `biktool`, `aitool`); a tool given too few arguments prints its usage on stderr and exits 2, `cartographer --version` / `--help` answer without opening the editor, and `simperf` (a benchmark, not a ctest target) generates its default map with the current random-map recipe and reports core ticks (AI + world tick: `median_ms`/`p95_ms`/`p99_ms`/`max_ms`) beside complete ticks that add the stateHash due every 30th tick (`complete_*`, `service_seconds`; the per-second diagnostic scan and output stay outside both); `tools/cli_tools_test.py` is the `cli_tools` test |
-| `docs/` | format notes + reverse-engineering findings (`retail-engine.md` = the `KINGDOMS.icd` disassembly) |
+| `docs/` | design notes + reverse-engineering findings (`retail-*.md` = the `TotalA.exe` specs) |

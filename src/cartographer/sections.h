@@ -1,6 +1,6 @@
 #pragma once
 
-// Cartographer's section-prefab palette + stamp brush (docs/cartographer-port.md).
+// Cartographer's section-prefab palette + stamp brush.
 // A "section" is a 512px (32x32 cell / 16x16 block) prefab .tnt in sections.hpi
 // under Sections/<World>/<Category>/<name>.TNT. Painting = snapping to the block
 // grid and copying a section's cells into the map -- the retail brush model.
