@@ -1091,10 +1091,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     check(f!=features_.end(),"fixture: a feature the sim knows");
                     const int type=f->simType;
                     f->treeType=type;f->simType=type+1;f->tree=false;
-                    lastFeatGen_=UINT32_MAX;syncBurningFeatures();
+                    forceFeatureResync();syncBurningFeatures();
                     check(f->simType==type && f->tree,"a tree back to its living stage sways");
                     f->treeType=-1;f->simType=type+1;f->tree=true;
-                    lastFeatGen_=UINT32_MAX;syncBurningFeatures();
+                    forceFeatureResync();syncBurningFeatures();
                     check(f->simType==type && !f->tree,"any other stage does not");
                 }
                 // Held keys: no pause flicker, and a jump key waits for the landing.

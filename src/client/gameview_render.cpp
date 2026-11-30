@@ -6254,6 +6254,7 @@
         if (!featDirty && !ta::devFlag("TA_FEATURE_FULL_SYNC")) return;
         struct NewFeat { int id; std::string name; };
         std::vector<NewFeat> fresh;
+        size_t scannedTo = featScanned_;
         // A simulation tick can take seconds in a crowded match. Keep drawing
         // the previous visual state while it owns the lock; retry next frame.
         // Copy existing and newly created features under ONE acquisition so a
@@ -6263,7 +6264,14 @@
             const auto live = tryLiveWorld();
             if (!live) return false;
             const ta::sim::World& world = **live;
-            if (world.featureTypes().empty()) return false;
+            const auto& types = world.featureTypes();
+            if (types.empty()) return false;
+            // The type NAMES are read below too, and featureTypes() is filled at map
+            // load and never mutated after -- but copy the ones we need anyway
+            // rather than reach back into world_ unlocked. Once per type: a map has
+            // thousands of features of a few dozen types, and this runs under the lock.
+            burnNames_.resize(types.size());
+            burnNameSeen_.assign(types.size(), 0);
             simState.clear();
             simState.reserve(features_.size());
             for (const auto& fi : features_) {
@@ -6273,23 +6281,32 @@
                                                 ta::reclaimfade::fadeEnd(world.tickCount(), sf->fadeLeft),
                                                 sf->dieLeft ? world.tickCount() + sf->dieLeft : 0}
                                       : FeatSim{-1, false, true, 1, 1, false});
+                if (sf && sf->type >= 0 && size_t(sf->type) < types.size() && !burnNameSeen_[size_t(sf->type)]) {
+                    burnNameSeen_[size_t(sf->type)] = 1;
+                    burnNames_[size_t(sf->type)] = types[size_t(sf->type)].name;
+                }
             }
-            // The type NAMES are read below too, and featureTypes() is filled at map
-            // load and never mutated after -- but copy the ones we need anyway
-            // rather than reach back into world_ unlocked.
-            for (auto& st : simState)
-                if (st.type >= 0 && size_t(st.type) < world.featureTypes().size())
-                    burnNames_[size_t(st.type)] = world.featureTypes()[size_t(st.type)].name;
-            for (const auto& sf : world.features()) {
+            // Features the game added since the last look. The world's list is append-only
+            // (World::addFeature; a feature is never revived in place), and every entry
+            // looked at before was either given an instance or was not one to draw, so
+            // only the tail is new. A shorter list is another world's (a replay restore).
+            const auto& simFeatures = world.features();
+            if (simFeatures.size() < scannedTo) scannedTo = 0;
+            for (; scannedTo < simFeatures.size(); ++scannedTo) {
+                const auto& sf = simFeatures[scannedTo];
                 if (!sf.alive || sf.type < 0 || featInstIds_.count(sf.id)) continue;
-                if (size_t(sf.type) >= world.featureTypes().size()) continue;
-                fresh.push_back({sf.id, world.featureTypes()[size_t(sf.type)].name});
+                if (size_t(sf.type) >= types.size()) continue;
+                fresh.push_back({sf.id, types[size_t(sf.type)].name});
             }
             lastFeatGen_ = featGen;
             return true;
         };
         if (!refresh()) return;
         if (simState.size() != features_.size()) return;   // nothing synced yet
+        static const std::string kNoName;
+        const auto burnName = [&](int type) -> const std::string& {
+            return size_t(type) < burnNames_.size() ? burnNames_[size_t(type)] : kNoName;
+        };
         size_t fidx = 0;
         for (auto& fi : features_) {
             const FeatSim st = simState[fidx++];
@@ -6312,7 +6329,7 @@
             }
             else if (st.type != fi.simType) {                   // burnt-stage swap
                 fi.simType = st.type;
-                swapFeatureArt(fi, burnNames_[size_t(st.type)]);
+                swapFeatureArt(fi, burnName(st.type));
             }
             if (!st.dieEnd) fi.dieArt = nullptr;
             else if (!fi.dieArt) {                              // death edge
@@ -6354,13 +6371,15 @@
             addFeature(sf.name, sf.id % mapView_.map().width, sf.id / mapView_.map().width);
             featInstIds_.insert(sf.id);   // even on art failure: don't retry every frame
         }
+        featScanned_ = scannedTo;   // only now: an add that threw is looked at again
     }
 
     void GameView::loadFeatures() {
         features_.clear();   // full rebuild -- safe to call again on a map change
         featureIndexDirty_=true;
         featInstIds_.clear();
-        featSimState_.clear();lastFeatGen_=UINT32_MAX;
+        featSimState_.clear();forceFeatureResync();
+        burnNames_.clear();
         const auto& names = mapView_.map().featureNames;
         if (names.empty()) return;
         loadFeatureDefs();

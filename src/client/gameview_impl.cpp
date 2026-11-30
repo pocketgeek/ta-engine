@@ -867,7 +867,7 @@
         for (size_t i = featuresAtLoad_; i < features_.size(); ++i) featInstIds_.erase(features_[i].simId);
         if (features_.size() > featuresAtLoad_) features_.erase(features_.begin() + std::ptrdiff_t(featuresAtLoad_), features_.end());
         featureIndexDirty_ = true;
-        featSimState_.clear();lastFeatGen_ = UINT32_MAX;
+        featSimState_.clear();forceFeatureResync();   // the corpses dropped above are looked for again
         registerEveryUnit_ = true;
     }
 

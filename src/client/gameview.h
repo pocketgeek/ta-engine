@@ -1928,6 +1928,12 @@ private:
                      uint32_t dieEnd = 0; }; // tick its featuredead replaces it (0: not dying)
     std::vector<FeatSim> featSimState_;
     uint32_t lastFeatGen_ = UINT32_MAX;   // != any real generation, so the first sync runs
+    // How much of the world's feature list syncBurningFeatures has looked through for
+    // features the game added (corpses). The list only grows, so a sync reads the new
+    // tail, not all of it again. Reset with lastFeatGen_ wherever the instances it
+    // gave out are dropped (forceFeatureResync).
+    size_t featScanned_ = 0;
+    void forceFeatureResync() { lastFeatGen_ = UINT32_MAX; featScanned_ = 0; }
 
     std::vector<CopyTask> copyTasks_;
     // Workstream I: the renderer's pool passes are planned by estimated cost
@@ -2410,7 +2416,10 @@ private:
     // 0.55 * 255; measured off a retail screenshot, identical on all three
     // channels, so retail multiplies rather than blending toward a grey.
     static constexpr Uint8 kShadowLevel = 140;
-    std::unordered_map<size_t, std::string> burnNames_;   // feature type -> name, copied under the lock
+    // Feature type -> name, copied under the lock: once per type a sync
+    // (burnNameSeen_), not once per feature.
+    std::vector<std::string> burnNames_;
+    std::vector<uint8_t> burnNameSeen_;
 
     // The model's extent under ROTATION, gathered during the same walk that builds
     // the geometry. Spinning a unit about Y sends each vertex (x,z) round a circle
