@@ -476,7 +476,7 @@ int main(int argc, char** argv) {
             "    game single-player: no --server -> auto-hosts a private game and opens its room\n"
             "      (seat AIs, READY, START by hand; TA_SP_AIS=N seats N AIs and starts at once).\n"
             "    game multiplayer:   add --server host [--serverport N] [--name X].\n"
-            "    game --campaign <stem>: play a campaign mission (e.g. takmission01_mt).\n"
+            "    game --campaign <stem>: play a campaign mission (e.g. ac01).\n"
             "    game <stem> --mission: alias for the same campaign launch.\n"
             "  common: [--side X --aiside Y] [--mods none|cosmetic|game|all] [--shot out.png]\n"
             "  (debug build: all dev/test flags below are available.)\n"

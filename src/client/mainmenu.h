@@ -70,7 +70,7 @@ public:
                MenuMusic* music = nullptr, Settings* settings = nullptr, Streaming* streaming = nullptr);
 
     // After run() returns Choice::Campaign, the campaign mission stem the player picked
-    // (e.g. "takmission01_mt") and the campaign id it belongs to; empty otherwise.
+    // (e.g. "ac01") and the campaign id it belongs to; empty otherwise.
     const std::string& chosenMission() const;
     const std::string& chosenCampaign() const;
     // After run() returns Choice::Multiplayer, the account the player signed in

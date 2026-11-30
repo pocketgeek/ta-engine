@@ -182,7 +182,7 @@ public:
     // priv=true: a private (single-player) game -- omitted from the public game
     // list so other players don't see it. Still hosted on the server (AIs run
     // there); the host just doesn't advertise it.
-    // mission: a campaign mission stem (e.g. "takmission01_mt"). When set, the server
+    // mission: a campaign mission stem (e.g. "ac01"). When set, the server
     // builds the world from the mission (placements + the in-sim mission runner) instead of a
     // skirmish, and reports MissionOutcome; see docs/retail-campaign.md.
     // name: sent as printable ASCII only, cut to kRoomNameMax bytes; an empty result asks
