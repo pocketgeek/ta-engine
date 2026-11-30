@@ -1401,7 +1401,7 @@ std::string defaultGameName(const std::string& player) {
                 }
                 std::string ota;
                 if (auto o = view->tryRead(ta::vpath::replaceExtension(path, ".ota"))) ota.assign(o->begin(), o->end());
-                std::string world = otaField(ota, "kingdom");
+                std::string world = otaField(ota, "planet");   // FeatureCatalog::scan takes the planet name
                 std::transform(world.begin(), world.end(), world.begin(), [](unsigned char c) { return char(std::tolower(c)); });
                 bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), path, world);
             }
