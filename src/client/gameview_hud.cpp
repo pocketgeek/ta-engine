@@ -940,12 +940,8 @@
     std::vector<std::string> GameView::buildMenu(const std::string& builderType) const {
         const auto& all = registry_.buildable(builderType);
         std::vector<std::string> out;
-        // The mission's whitelist binds the campaign player, not the AI a watcher has on show.
-        const bool whitelisted = !missionAllowed_.empty() && hudPlayer() == localPlayer_;
         for (const auto& id : all)
-            if (worldTables().buildAllowed(registry_.find(id)) &&
-                (!whitelisted || std::find(missionAllowed_.begin(), missionAllowed_.end(), id) != missionAllowed_.end()))
-                out.push_back(id);
+            if (worldTables().buildAllowed(registry_.find(id))) out.push_back(id);
         return out;
     }
 

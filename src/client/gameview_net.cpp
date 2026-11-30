@@ -292,14 +292,6 @@
             loadScreen_->setPart(ta::LoadPart::Animation, 50);
             warmCursors();
             loadScreen_->setPart(ta::LoadPart::Animation, 100);   // cursor art + hardware reconstruction, off the frame path
-            // Per-mission unit restriction: missions/<stem>.tdf lists the unit ids this
-            // mission allows; the human's conjure menu is filtered to it (UI only).
-            missionAllowed_.clear();
-            if (std::string tdfp = "missions/" + room.mission + ".tdf"; vfs_.has(tdfp)) {
-                std::vector<uint8_t> tb = vfs_.read(tdfp);
-                ta::tdf::Node root = ta::tdf::parseText(std::string(tb.begin(), tb.end()), tdfp);
-                for (const auto& [name, node] : root.children) { (void)node; missionAllowed_.push_back(name); }
-            }
             // The player commands the mission's human player: always the .ota's
             // Player1, world slot 0, as in retail (setupMission). A campaign room
             // seats its host at slot 0 and refuses seat moves, so the server's
@@ -307,9 +299,6 @@
             localPlayer_ = human;
             for (auto& u : world_.units())
                 if (u.player == localPlayer_ && u.type) { playerCommanderId_ = u.id; builderId_ = u.id; break; }
-            if (!missionAllowed_.empty())
-                std::fprintf(stderr, "mission %s: conjure menu restricted to %zu allowed unit types\n",
-                             room.mission.c_str(), missionAllowed_.size());
             if (room.mySlot >= 0) side_ = ta::sides::lowerPrefix(room.slots[room.mySlot].faction);
             loadScreen_->setPartQuiet(ta::LoadPart::Model3D, 100);
             loadScreen_->setPart(ta::LoadPart::Explosions, 100);

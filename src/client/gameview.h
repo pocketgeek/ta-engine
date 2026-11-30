@@ -3199,9 +3199,6 @@ private:
     void drawModsScreen(int winW, int winH);
     std::string mpMapId_;   // set from the launched map basename
     std::string missionStem_;   // campaign mission to host (headless --mpmission)
-    // Per-mission unit whitelist from missions/<stem>.tdf (lowercased ids). When set,
-    // the human's conjure menu is filtered to it (a UI restriction; empty = anything).
-    std::vector<std::string> missionAllowed_;
     std::vector<std::pair<std::string, std::string>> chatLog_;
     // In-game chat: press Enter to compose, lines fade after a while. Kept apart
     // from the lobby chatLog_ so the in-game overlay and lobby panel don't mix.
@@ -4370,9 +4367,8 @@ private:
     ta::guisound::Table guiSounds_;   // gamedata/allsound.tdf, read on first use
     std::string lastGuiSound_, lastGuiWav_;   // the last request (entry, WAV), for checks
 
-    // The build menu for a builder type, filtered by the active mission's unit
-    // whitelist (missions/<stem>.tdf) when one is loaded -- so a campaign mission only
-    // offers the units it allows. An empty whitelist means no restriction.
+    // The build menu for a builder type: the types the world allows (a mission's
+    // camps/useonly restriction clears "available" in setupMission, docs/retail-campaign.md).
     std::vector<std::string> buildMenu(const std::string& builderType) const;
 
     // Returns true if a click hit (and was handled by) a build icon. The icons
