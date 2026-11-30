@@ -795,50 +795,24 @@ std::string defaultGameName(const std::string& player) {
         mapPreviewDims_ = size + (players.empty() ? "" : "   " + players + " PLAYER");
     }
 
-    std::vector<uint8_t> GameView::radarPicture(ta::tnt::Map& m, const ta::hpi::Vfs& vfs, const std::string& world,
-                                                int& w, int& h) {
-        // A Total Annihilation map (its own tiles; a random map's too) has no large overview,
-        // only its 252 x 252 minimap: that picture, cut to the map's aspect, through the
-        // game palette -- as buildMapPreview shows a shipped map. Without this a random
-        // map's preview came back empty and the panel said GENERATING for ever.
-        if (m.overview.empty() && m.tileCount > 0 && vfs.has("palettes/palette.pal")) {
-            // Its tiles are game-palette pixels: the picture is built and read in palette.pal
-            // (a TA world has no palettes/<world>.pcx; that loader's fallback is a grey ramp).
-            const auto pb = vfs.read("palettes/palette.pal");
-            const auto pal = ta::gaf::Palette::fromBytes(pb, "palettes/palette.pal");
-            if (m.minimap.empty()) {
-                ta::terrain::Compositor compositor(vfs);
-                ta::terrain::generateMinimaps(m, compositor, pal);
-            }
-            const auto fit = ta::terrain::minimapContent(m);
-            if (fit.width > 0 && fit.height > 0 && m.minimap.size() >= size_t(m.minimapW) * m.minimapH) {
-                w = fit.width; h = fit.height;
-                std::vector<uint8_t> rgba(size_t(w) * h * 4);
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x) {
-                        const uint8_t p = m.minimap[size_t(y) * m.minimapW + x];
-                        std::copy(pal.rgba[p], pal.rgba[p] + 3, rgba.begin() + (size_t(y) * w + x) * 4);
-                        rgba[(size_t(y) * w + x) * 4 + 3] = 255;
-                    }
-                return rgba;
-            }
-        }
-        // The large radar picture a saved map carries, built from the map's tiles as the
-        // Cartographer builds it, through the world's palette (index 9 transparent, as
-        // buildMapPreview draws a shipped map's).
-        if (m.overview.empty() || m.overviewW <= 0 || m.overviewH <= 0) {
-            ta::terrain::Compositor compositor(vfs);
-            ta::terrain::generateMinimaps(m, compositor, ta::terrain::loadWorldPalette(vfs, world));
-        }
-        w = m.overviewW; h = m.overviewH;
-        if (w <= 0 || h <= 0 || m.overview.size() < size_t(w) * h) return {};
-        const auto pal = ta::terrain::loadWorldPalette(vfs, world);
+    std::vector<uint8_t> GameView::radarPicture(ta::tnt::Map& m, const ta::hpi::Vfs& vfs, int& w, int& h) {
+        // A map's one radar picture is its 252 x 252 minimap: that picture, cut to the
+        // map's aspect, through the game palette -- as buildMapPreview shows a shipped
+        // map. A random map carries none yet, so it is built here from the tiles as a
+        // saved map carries it. Empty without the game palette or tile graphics.
+        if (m.tileCount <= 0 || !vfs.has("palettes/palette.pal")) return {};
+        const auto pal = ta::gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palettes/palette.pal");
+        if (m.minimap.empty()) ta::terrain::generateMinimap(m, pal);
+        const auto fit = ta::terrain::minimapContent(m);
+        if (fit.width <= 0 || fit.height <= 0 || m.minimap.size() < size_t(m.minimapW) * m.minimapH) return {};
+        w = fit.width; h = fit.height;
         std::vector<uint8_t> rgba(size_t(w) * h * 4);
-        for (size_t i = 0; i < size_t(w) * h; ++i) {
-            const uint8_t p = m.overview[i];
-            if (p == 9) { rgba[i * 4 + 3] = 0; continue; }
-            std::copy(pal.rgba[p], pal.rgba[p] + 4, rgba.begin() + i * 4);
-        }
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const uint8_t p = m.minimap[size_t(y) * m.minimapW + x];
+                std::copy(pal.rgba[p], pal.rgba[p] + 3, rgba.begin() + (size_t(y) * w + x) * 4);
+                rgba[(size_t(y) * w + x) * 4 + 3] = 255;
+            }
         return rgba;
     }
 
@@ -853,7 +827,7 @@ std::string defaultGameName(const std::string& player) {
         catch (const std::exception& e) { out.error = e.what(); return out; }
         const int W = g.map.width, H = g.map.height;
         int TW = 0, TH = 0;
-        auto rgba = radarPicture(g.map, vfs, ta::mapgen::worldKey(gp.mapType), TW, TH);
+        auto rgba = radarPicture(g.map, vfs, TW, TH);
         if (rgba.empty()) return out;
         // Start positions: drawn over the thumbnail as numbered markers (drawStartMarkers),
         // in world px like a shipped map's -- the same cell -> px setupMatch applies.

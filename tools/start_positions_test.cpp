@@ -28,8 +28,8 @@ static std::vector<uint8_t> mapBytes() {
     map.heights.assign(size_t(128) * 128, 100); map.features.assign(size_t(128) * 128, 0xffff);
     const auto blocks = size_t(map.blocksX) * map.blocksY;
     map.tileKeys.resize(blocks); map.tileCols.resize(blocks); map.tileRows.resize(blocks);
-    map.minimapW = map.minimapH = map.overviewW = map.overviewH = 1;
-    map.minimap = {0}; map.overview = {0}; return map.save();
+    map.minimapW = map.minimapH = 1;
+    map.minimap = {0}; return map.save();
 }
 
 // Eight starts, numbered down the west edge (1-4) and up the east edge (5-8), as

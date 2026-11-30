@@ -62,7 +62,7 @@ SDL_Texture* Thumbnails::get(const std::string& path) {
             // A TA map: its own radar picture (the part showing the map), not a render.
             if(map.tileCount>0 && !map.minimap.empty()) {
                 const auto fit=ta::terrain::minimapContent(map);
-                const auto palette=ta::terrain::loadWorldPalette(assets_,"");
+                const auto palette=ta::terrain::loadGamePalette(assets_);
                 auto& img=result.image;img.width=fit.width;img.height=fit.height;img.rgba.resize(size_t(fit.width)*fit.height*4);
                 for(int y=0;y<fit.height;++y)for(int x=0;x<fit.width;++x) {
                     const auto* c=palette.rgba[map.minimap[size_t(y)*map.minimapW+x]];

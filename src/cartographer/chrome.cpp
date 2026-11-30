@@ -14,7 +14,7 @@ void cart::Editor::refreshMinimap() {
     const auto& map=mapView.map();
     if(map.minimap.empty()) {minimapTexture.reset();minimapSource=nullptr;return;}
     if(!minimapRefreshNeeded && map.minimap.data()==minimapSource)return;
-    auto palette=cart::loadWorldPalette(vfs,world);
+    auto palette=cart::loadGamePalette(vfs);
     std::vector<uint8_t> rgba(map.minimap.size()*4);
     for(size_t i=0;i<map.minimap.size();++i) {const auto& color=palette.rgba[map.minimap[i]];std::copy(color,color+4,rgba.begin()+i*4);}
     minimapTexture.reset(SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,map.minimapW,map.minimapH));
@@ -44,9 +44,8 @@ void cart::Editor::updateLiveMinimap() {
         snapshot.tileKeys=source.tileKeys;snapshot.tileCols=source.tileCols;snapshot.tileRows=source.tileRows;
         snapshot.tileIndex=source.tileIndex;snapshot.tileGfx=source.tileGfx;snapshot.tileCount=source.tileCount;   // TA: the map's own tiles
         minimapJobRevision=minimapRevision;minimapPreviewPending=false;minimapCancel=std::make_shared<std::atomic_bool>(false);
-        minimapJob=std::async(std::launch::async,[map=std::move(snapshot),&assets=vfs,kingdom=world,stop=minimapCancel]() {
-            ta::terrain::Compositor compositor(assets);
-            return cart::minimapPreview(map,compositor,cart::loadWorldPalette(assets,kingdom),stop);
+        minimapJob=std::async(std::launch::async,[map=std::move(snapshot),&assets=vfs,stop=minimapCancel]() {
+            return cart::minimapPreview(map,cart::loadGamePalette(assets),stop);
         });
     }
 }

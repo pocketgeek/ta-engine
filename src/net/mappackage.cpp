@@ -3,7 +3,6 @@
 #include "tnt/mapgen.h"
 #include "tdf/tdf.h"
 #include "tnt/ota.h"
-#include "terrain/terrain.h"
 #include "terrain/minimap.h"
 #include "crt/crt.h"
 #include "util/virtualpath.h"
@@ -350,8 +349,7 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     auto g = mapgen::generate(params, vfs);
     // The radar picture the map lists and the in-game minimap show, as the Cartographer
     // builds it: the map's own tiles through the game palette.
-    terrain::Compositor compositor(vfs);
-    terrain::generateMinimaps(g.map, compositor, gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palette.pal"));
+    terrain::generateMinimap(g.map, gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palette.pal"));
     std::vector<hpi::PackFile> files{{path + ".tnt", g.map.save()}};
     // Total Annihilation's .ota layout (tnt::Scenario::write): planet, the Network
     // schema with its resources and the starts (pixels).

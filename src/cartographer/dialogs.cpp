@@ -198,12 +198,11 @@ void cart::Editor::applyNewMap(bool random) {
         generatorParams=params;
         generatingName=nm;generatingWorld=wld;cancelGeneration=quitAfterGeneration=false;
         // The busy modal prevents VFS replacement until this read-only job ends.
-        generatorJob=std::async(std::launch::async,[&,params,wld] {
+        generatorJob=std::async(std::launch::async,[&,params] {
             const auto recipe=ta::mapgen::encodeMapId(params);
             auto result=ta::mapgen::generate(params,vfs);FreshMap map;
             map.map=std::move(result.map);map.recipe=recipe;
-            ta::terrain::Compositor compositor(vfs);
-            cart::generateMinimaps(map.map,compositor,cart::loadWorldPalette(vfs,wld));
+            cart::generateMinimap(map.map,cart::loadGamePalette(vfs));
             int number=1;for(auto [x,z]:result.starts)map.starts.push_back({number++,x,z});
             return map;
         });
@@ -212,7 +211,7 @@ void cart::Editor::applyNewMap(bool random) {
     mapView.quiesce();
     try {
         cart::SectionLibrary freshSections;freshSections.scan(vfs,wld);
-        auto map=buildFreshMap(vfs,freshSections,mapView.compositor(),wld,wu,hu,false);
+        auto map=buildFreshMap(vfs,freshSections,wld,wu,hu,false);
         if(!map.map.width) {openMessage("NEW MAP","Could not build terrain for this world.");return;}
         adoptFreshMap(std::move(map),nm,wld);
     } catch(const std::exception& error) {openMessage("NEW MAP FAILED",error.what());}
@@ -321,8 +320,7 @@ void cart::Editor::applyModal() {
             try {
                 mapView.quiesce();
                 auto resized=mapView.map();
-                const auto wld=scenario.kingdom.empty()?std::string(cart::kDefaultWorld):scenario.kingdom;
-                cart::resizeMap(resized,mapView.compositor(),cart::loadWorldPalette(vfs,wld),wc,hc);
+                cart::resizeMap(resized,cart::loadGamePalette(vfs),wc,hc);
                 mapView.editMap()=std::move(resized);minimapSource=nullptr;
                 selectedFeatures.clear();invalidateMinimap();scenario.sizeW=wc/32;scenario.sizeH=hc/32;
                 mapView.tilesEdited();edited=dirty=historyPending=true;
@@ -515,7 +513,7 @@ void cart::Editor::pollJobs() {
             if(cancelGeneration)modal=M_NONE;
             else if(!result.map.width)openMessage("GENERATION FAILED","The generator returned no terrain.");
             else {
-                const auto palette=cart::loadWorldPalette(vfs,generatingWorld);
+                const auto palette=cart::loadGamePalette(vfs);
                 std::vector<uint8_t> rgba(result.map.minimap.size()*4);
                 for(size_t i=0;i<result.map.minimap.size();++i)std::copy(palette.rgba[result.map.minimap[i]],palette.rgba[result.map.minimap[i]]+4,rgba.begin()+i*4);
                 generatedTexture.reset(SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,result.map.minimapW,result.map.minimapH));

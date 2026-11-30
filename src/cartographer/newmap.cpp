@@ -2,7 +2,6 @@
 
 #include "cartographer/sections.h"
 #include "hpi/hpi.h"
-#include "terrain/terrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,8 +11,7 @@
 
 namespace cart {
 
-void resizeMap(ta::tnt::Map& map, ta::terrain::Compositor& comp,
-               const ta::gaf::Palette& pal, int wCells, int hCells) {
+void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int hCells) {
     // TNT dims are 16px cells and the tile plane is one entry per 32px block, so a
     // size is a whole number of blocks (an even cell count).
     const int nw = std::max(2, wCells & ~1), nh = std::max(2, hCells & ~1);
@@ -58,7 +56,7 @@ void resizeMap(ta::tnt::Map& map, ta::terrain::Compositor& comp,
         map.tileIndex = std::move(ti);
         compactTiles(map);   // a crop leaves the cut-off art unused
     }
-    generateMinimaps(map, comp, pal);
+    generateMinimap(map, pal);
 }
 
 namespace {
@@ -84,8 +82,7 @@ FillScore fillScore(const SectionRef& ref, const ta::tnt::Map& m) {
 }  // namespace
 
 ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
-                          ta::terrain::Compositor& comp, const std::string& world,
-                          int wUnits, int hUnits) {
+                          const std::string& world, int wUnits, int hUnits) {
     // The fill: a flat ("flat"/"ground" category) section with nothing in its
     // feature plane (the first Taros and Veruna flats were cobbles, whose road
     // markers would pave the whole map), else the levellest land section: TA's
@@ -133,7 +130,7 @@ ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
         for (int bx = 0; bx < m.blocksX; bx += sec->blocksX)
             stampSection(m, *sec, bx, by);
 
-    generateMinimaps(m, comp, loadWorldPalette(vfs, world));
+    generateMinimap(m, loadGamePalette(vfs));
     return m;
 }
 

@@ -40,8 +40,7 @@
 float cart::kUIScale = 1.5f;
 float cart::kBacking = 1.0f;
 
-cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections,
-                       ta::terrain::Compositor& comp, const std::string& world,
+cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested) {
     FreshMap out;
     if (random) {
@@ -57,7 +56,7 @@ cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary
         int n = 1;
         for (auto& [sx, sz] : res.starts) out.starts.push_back({n++, sx, sz});
     } else {
-        out.map = cart::newBlankMap(vfs, sections, comp, world, wUnits, hUnits);
+        out.map = cart::newBlankMap(vfs, sections, world, wUnits, hUnits);
     }
     return out;
 }
@@ -317,8 +316,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     } else {
         int fw = newW > 0 ? newW : 8, fh = newH > 0 ? newH : 8;
         cart::SectionLibrary ns; ns.scan(vfs, newWorld);
-        ta::terrain::Compositor nc(vfs);
-        FreshMap fm = buildFreshMap(vfs, ns, nc, newWorld, fw, fh, randomTerrain);
+        FreshMap fm = buildFreshMap(vfs, ns, newWorld, fw, fh, randomTerrain);
         if (fm.map.width == 0) {
             std::fprintf(stderr, "new: could not build terrain for world '%s'\n", newWorld.c_str());
             throw Exit{1};

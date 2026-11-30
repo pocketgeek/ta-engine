@@ -1322,7 +1322,7 @@ void cart::Editor::startAiModWorkspace(const std::string& pack,bool fresh) {
             mapView.quiesce();
             try {
                 cart::SectionLibrary freshSections;freshSections.scan(vfs,cart::kDefaultWorld);
-                auto map=buildFreshMap(vfs,freshSections,mapView.compositor(),cart::kDefaultWorld,8,8,false);
+                auto map=buildFreshMap(vfs,freshSections,cart::kDefaultWorld,8,8,false);
                 if(map.map.width)adoptFreshMap(std::move(map),"Untitled",cart::kDefaultWorld);
             } catch(const std::exception& error) {openMessage("AI MOD",error.what());return;}
             resetHistory=true;commitHistory();

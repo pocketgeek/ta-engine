@@ -1135,7 +1135,7 @@ int main(int argc, char** argv) try {
         auto generated=mapgen::generate(params,vfs);
         auto loaded=tnt::Map::load(saved.read(path));
         // The save adds the radar pictures the generator leaves out; the rest is the map as rolled.
-        const auto geometry=[](tnt::Map m) {m.minimap.clear();m.overview.clear();m.minimapW=m.minimapH=m.overviewW=m.overviewH=0;return m.save();};
+        const auto geometry=[](tnt::Map m) {m.minimap.clear();m.minimapW=m.minimapH=0;return m.save();};
         // (Its radar picture is checked last, below.)
         check(geometry(loaded)==generated.map.save(),"saved generated geometry differs");
         {

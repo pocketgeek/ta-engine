@@ -1649,7 +1649,7 @@ int blockedWorkflow(const std::string& data) {
         if(!reopened(e,label))return true;
         same(e,"saved and reopened blocked cells");
         const auto& map=e.mapView.map();
-        expect(map.minimap==beforePaint.minimap && map.overview==beforePaint.overview,"the saved minimaps match the save made before painting");
+        expect(map.minimap==beforePaint.minimap,"the saved minimap matches the save made before painting");
         expect(!e.edited && e.tool==Editor::BLOCKED,"a reopened map is unedited");
         reopenedMap=map;player=e.currentPlayer;
         for(int i=0;i<brushes+1;++i)in.key(SDLK_RIGHTBRACKET);
@@ -1677,7 +1677,7 @@ int blockedWorkflow(const std::string& data) {
         const auto saved=savedTerrain(kmp(e));
         if(expect(saved.has_value(),"the painted map saves")) {
             expect(saved->features==e.mapView.map().features,"the saved plane holds the new blocked cells");
-            expect(saved->minimap==reopenedMap.minimap && saved->overview==reopenedMap.overview,"the minimaps are saved unchanged");
+            expect(saved->minimap==reopenedMap.minimap,"the minimap is saved unchanged");
         }
         in.key(SDLK_b);return true;
     });

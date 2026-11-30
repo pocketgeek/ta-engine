@@ -107,8 +107,7 @@ struct FreshMap {
     std::vector<ta::tnt::StartPos> starts;   // only for random terrain
     std::string note;   // random terrain: what the generator could not fit (shown on its preview)
 };
-FreshMap buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections,
-                       ta::terrain::Compositor& comp, const std::string& world,
+FreshMap buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
                        int wUnits, int hUnits, bool random, const ta::mapgen::Params* requested=nullptr);
 
 // The open document and the app services it needs, built by the constructor

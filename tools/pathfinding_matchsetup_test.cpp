@@ -9,8 +9,8 @@ static std::vector<uint8_t> mapBytes(int width) {
     map.heights.assign(size_t(width)*64,100);map.features.assign(size_t(width)*64,0xffff);
     const auto blocks=size_t(map.blocksX)*map.blocksY;
     map.tileKeys.resize(blocks);map.tileCols.resize(blocks);map.tileRows.resize(blocks);
-    map.minimapW=map.minimapH=map.overviewW=map.overviewH=1;
-    map.minimap={0};map.overview={0};return map.save();
+    map.minimapW=map.minimapH=1;
+    map.minimap={0};return map.save();
 }
 int main(){try {
     auto files=std::make_shared<hpi::Vfs::Files>();

@@ -1478,14 +1478,11 @@ static int minimapWorkflow(const char* data,const char* mapName="Ashap Plateau")
     const auto root=fs::temp_directory_path()/("ta-editor-minimap-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,mapName);
-    const auto original=ta::tnt::Map::load(vfs.read(path),path);ta::terrain::Compositor compositor(vfs);
+    const auto original=ta::tnt::Map::load(vfs.read(path),path);
     auto cancelled=std::make_shared<std::atomic_bool>(true);
-    const auto otaBytes=vfs.read(path.substr(0,path.size()-4)+".ota");
-    auto world=ta::tnt::Scenario::parse(std::string(otaBytes.begin(),otaBytes.end())).kingdom;
-    std::transform(world.begin(),world.end(),world.begin(),[](unsigned char c){return char(std::tolower(c));});
-    const auto palette=cart::loadWorldPalette(vfs,world);
-    if(!cart::minimapPreview(original,compositor,palette,cancelled).rgba.empty())throw std::runtime_error("cancelled minimap produced pixels");
-    const auto originalPreview=cart::minimapPreview(original,compositor,palette).rgba;
+    const auto palette=cart::loadGamePalette(vfs);
+    if(!cart::minimapPreview(original,palette,cancelled).rgba.empty())throw std::runtime_error("cancelled minimap produced pixels");
+    const auto originalPreview=cart::minimapPreview(original,palette).rgba;
     std::vector<std::string> args={"cartographer",mapName,"--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::EditorHooks hooks;int updates=0;std::vector<uint8_t> pixels,paintedPixels;

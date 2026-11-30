@@ -55,9 +55,7 @@ struct Map {
     std::vector<uint8_t> tileRows;   // blocksX*blocksY
 
     int minimapW = 0, minimapH = 0;
-    std::vector<uint8_t> minimap;    // 8-bit indexed (small, header word 11; 126x126)
-    int overviewW = 0, overviewH = 0;
-    std::vector<uint8_t> overview;   // 8-bit indexed (large, header word 12; per-block)
+    std::vector<uint8_t> minimap;    // 8-bit game-palette indices (header +0x28; 252x252 as shipped)
     std::vector<std::string> featureNames;   // indexed by feature-layer values
 
     static Map load(const std::filesystem::path& file);

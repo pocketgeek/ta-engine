@@ -3092,10 +3092,9 @@ private:
         std::shared_ptr<const ta::tnt::Map> map;
     };
     static GenPreviewOut rollGenPreview(const std::string& id, const ta::hpi::Vfs& vfs);
-    // A map's large radar picture as RGBA (built from its tiles when it has none, as
-    // maps::saveGenerated and the Cartographer build it).
-    static std::vector<uint8_t> radarPicture(ta::tnt::Map& m, const ta::hpi::Vfs& vfs, const std::string& world,
-                                             int& w, int& h);
+    // A map's radar picture (its minimap, cut to the map's aspect) as RGBA; built from
+    // its tiles when it has none, as maps::saveGenerated and the Cartographer build it.
+    static std::vector<uint8_t> radarPicture(ta::tnt::Map& m, const ta::hpi::Vfs& vfs, int& w, int& h);
     void pollGenPreview();
     std::vector<std::pair<uint64_t, std::future<GenPreviewOut>>> genJobs_;
     uint64_t genSeq_ = 0;
@@ -4584,13 +4583,10 @@ private:
     static std::string otaField(const std::string& ota, const char* keyLower);
 
 
-    // Build the selected map's preview texture. Retail (KINGDOMS.icd, unverified for TA; MapView gadget
-    // at 0x4ae4f0) draws the .tnt's embedded RADARPIC through the map's KINGDOM palette
-    // (palettes/<kingdom>.pcx named by the .ota [GlobalHeader] kingdom=) -- that's the
-    // pale-parchment/pink-path look, not the terrain palette.pal. We colour the higher-
-    // res BIGRADARPIC (overview, field 12; minimap field 11 is the fallback) through
-    // that same kingdom palette, so it matches retail's style but crisper. Index 9 is
-    // retail's transparent index. Rebuilt only on selection change.
+    // Build the selected map's preview texture: the .tnt's embedded minimap (TNT 0x2000
+    // header +0x28) through the game palette (palettes/palette.pal), its padding past the
+    // map's aspect trimmed off. A random map's is rolled on a worker (rollGenPreview).
+    // Rebuilt only on selection change.
     // Build the picker's map list once: names + paths from the VFS, enriched with
     // each map's player count and size read from its .ota GlobalHeader (a small text
     // file -- numplayers + "size = W x H" -- so no TNT decompression per map).

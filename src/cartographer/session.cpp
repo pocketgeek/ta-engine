@@ -181,7 +181,7 @@ void cart::Editor::testMap() {
         auto snapshot=mapView.map();
         if(edited) {
             mapView.quiesce();
-            cart::generateMinimaps(snapshot,mapView.compositor(),cart::loadWorldPalette(vfs,world));
+            cart::generateMinimap(snapshot,cart::loadGamePalette(vfs));
         }
         auto files=cart::documentFiles(snapshot,scenario,scen,units,useOnly,aiFiles,name);
         if(preferences.tracePlaytest)for(auto& file:files.members)if(file.path.ends_with(".ota")) {
