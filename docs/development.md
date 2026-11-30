@@ -58,9 +58,8 @@ ctest --test-dir build-o2 --output-on-failure
 ```
 
 `TA_TEST_DATA` enables retail-data tests in addition to the data-independent
-suite. Some animation checks also require extracted scripts under
-`assets/extracted/all/scripts`. Rebuild **all targets** after simulation, AI, or
-network changes so the client, server, and tools use the same code.
+suite. Rebuild **all targets** after simulation, AI, or network changes so the
+client, server, and tools use the same code.
 
 ### Building a tagged release
 

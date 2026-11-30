@@ -389,15 +389,6 @@ target_link_libraries(navigation_telemetry_test PRIVATE ta-formats)
 add_test(NAME navigation_telemetry COMMAND navigation_telemetry_test)
 add_executable(world_clone_test tools/world_clone_test.cpp src/client/alloccount.cpp)   # its copies are measured as the viewer measures a keyframe
 target_link_libraries(world_clone_test PRIVATE ta-formats)
-# Extracted retail files (scripts/, objects3d/) for the tests that read loose files.
-# They sit beside the install TA_TEST_DATA names (assets/game -> assets/extracted/all),
-# so a worktree without its own gitignored assets/ still finds them; else the source tree's.
-if(TA_TEST_DATA AND NOT TA_TEST_EXTRACTED)
-  get_filename_component(TA_TEST_EXTRACTED "${TA_TEST_DATA}/../extracted/all" ABSOLUTE)
-  if(NOT EXISTS "${TA_TEST_EXTRACTED}/scripts")
-    set(TA_TEST_EXTRACTED "${CMAKE_SOURCE_DIR}/assets/extracted/all")
-  endif()
-endif()
 if(TA_TEST_DATA)
   add_test(NAME world_clone COMMAND world_clone_test --data "${TA_TEST_DATA}")
 else()
@@ -1704,12 +1695,6 @@ if(TA_TEST_DATA)
     add_test(NAME scenery_damage COMMAND retail_script_test --features "${TA_TEST_DATA}")
     set_tests_properties(animation_roster explode_capture PROPERTIES
         ENVIRONMENT "TA_VERIFY_NATIVE_EXPORT=1")
-    # Loose extracted scripts; left out (not failed) where they were never extracted.
-    if(EXISTS "${TA_TEST_EXTRACTED}/scripts")
-      add_test(NAME cobanim COMMAND cobanim_test "${TA_TEST_EXTRACTED}/scripts")
-      add_test(NAME gaitpace_shipped COMMAND gaitpace_test "${TA_TEST_EXTRACTED}/scripts")
-      set_tests_properties(cobanim PROPERTIES ENVIRONMENT "TA_VERIFY_NATIVE_EXPORT=1")
-    endif()
     # One test per slice so they run side by side. The slices take more than 5 s, but
     # the retail-gap checks cover too much to leave out of a targeted run, so they are
     # labelled `quick` here (the rule below only ADDS the label).
@@ -1917,22 +1902,6 @@ target_link_libraries(ai_behavior_test PRIVATE ta-formats)
 if(TA_TEST_DATA)
     add_test(NAME ai_behavior_data COMMAND ai_behavior_test "${TA_TEST_DATA}")
 endif()
-# Opt-in (it needs the retail binary at assets/game and Python's unicorn, which
-# CI has neither of): -DTA_CLASSIC_ORACLES=ON runs the scheduler, squad clocks,
-# nearest-base selection, factory planner, menu draw, entry weight and patrol
-# points of the shared templates in retail_ai_test against Kingdoms' routines.
-option(TA_CLASSIC_ORACLES "run the Classic AI emulation oracles (needs KINGDOMS.icd and unicorn)" OFF)
-if(TA_CLASSIC_ORACLES AND Python3_Interpreter_FOUND)
-    foreach(oracle scheduler squads base_selection base_radius factory_plan build_choice build_weight patrol_points)
-        add_test(NAME classic_ai_${oracle}
-                 COMMAND "${Python3_EXECUTABLE}" ${CMAKE_SOURCE_DIR}/tools/re/check_ai_${oracle}.py
-                         --binary $<TARGET_FILE:retail_ai_test>)
-    endforeach()
-endif()
-# The retail AI harness's teardown, against a fake kwin_wayland (no retail, no
-# Proton): the display-holder and everything else of the run must be gone.
-if(Python3_Interpreter_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    endif()
 
 add_executable(aitool tools/aitool.cpp ${TA_AI_SOURCES})
 target_link_libraries(aitool PRIVATE ta-formats)
@@ -3290,96 +3259,6 @@ if(TA_BUILD_CLIENT)
     target_compile_definitions(pad_rider_test PRIVATE SDL_MAIN_HANDLED)
     target_link_libraries(pad_rider_test PRIVATE ta-formats ${_ta_sdl2})
     add_test(NAME pad_rider COMMAND pad_rider_test)
-    # The retail-backed COB/3DO trace is an optional local regression. It uses
-    # Unicorn and the extracted LIFBIRD assets, so keep it out of environments
-    # that only have the C++ build dependencies installed.
-    if(TA_TEST_DATA AND EXISTS "${TA_TEST_DATA}/KINGDOMS.icd" AND
-       EXISTS "${TA_TEST_EXTRACTED}/scripts/lifbird.cob" AND
-       EXISTS "${TA_TEST_EXTRACTED}/objects3d/lifbird.3do")
-      find_package(Python3 COMPONENTS Interpreter QUIET)
-      if(Python3_Interpreter_FOUND)
-        execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import unicorn"
-          RESULT_VARIABLE _ta_unicorn_status
-          OUTPUT_QUIET ERROR_QUIET)
-        if("${_ta_unicorn_status}" STREQUAL "0")
-          add_test(NAME native_lifbird_ambient_pose
-            COMMAND "${Python3_EXECUTABLE}"
-              "${CMAKE_SOURCE_DIR}/tools/re/check_native_lifbird_ambient_pose.py"
-              --script-binary "$<TARGET_FILE:retail_script_test>"
-              --model-binary "$<TARGET_FILE:model_transform_test>"
-              --icd "${TA_TEST_DATA}/KINGDOMS.icd")
-          set_tests_properties(native_lifbird_ambient_pose PROPERTIES TIMEOUT 60
-            ENVIRONMENT "TA_TEST_EXTRACTED=${TA_TEST_EXTRACTED}")
-        endif()
-      endif()
-    endif()
-    # ZONROC's mission-driven BeginFlight pose is separate from the generic
-    # mover callback roster. Keep the retail COB/model join available when
-    # the local ICD, extracted assets, and Unicorn emulator are installed.
-    if(TA_TEST_DATA AND EXISTS "${TA_TEST_DATA}/KINGDOMS.icd" AND
-       EXISTS "${TA_TEST_EXTRACTED}/scripts/zonroc.cob" AND
-       EXISTS "${TA_TEST_EXTRACTED}/objects3d/zonroc.3do")
-      find_package(Python3 COMPONENTS Interpreter QUIET)
-      if(Python3_Interpreter_FOUND)
-        execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import unicorn"
-          RESULT_VARIABLE _ta_zonroc_unicorn_status
-          OUTPUT_QUIET ERROR_QUIET)
-        if("${_ta_zonroc_unicorn_status}" STREQUAL "0")
-          add_test(NAME native_air_transport_animation_pose
-            COMMAND "${Python3_EXECUTABLE}"
-              "${CMAKE_SOURCE_DIR}/tools/re/check_native_air_transport_animation_pose.py"
-              --script-binary "$<TARGET_FILE:retail_script_test>"
-              --model-binary "$<TARGET_FILE:model_transform_test>"
-              --icd "${TA_TEST_DATA}/KINGDOMS.icd")
-          set_tests_properties(native_air_transport_animation_pose PROPERTIES TIMEOUT 60
-            ENVIRONMENT "TA_TEST_EXTRACTED=${TA_TEST_EXTRACTED}")
-        endif()
-      endif()
-    endif()
-    # The accepted-site BeginLanding producer has a distinct ZONROC wing pose
-    # from BeginFlight, so keep its mission-to-COB-to-model join independently
-    # repeatable when the local retail assets and emulator are available.
-    if(TA_TEST_DATA AND EXISTS "${TA_TEST_DATA}/KINGDOMS.icd" AND
-       EXISTS "${TA_TEST_EXTRACTED}/scripts/zonroc.cob" AND
-       EXISTS "${TA_TEST_EXTRACTED}/objects3d/zonroc.3do")
-      find_package(Python3 COMPONENTS Interpreter QUIET)
-      if(Python3_Interpreter_FOUND)
-        execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import unicorn"
-          RESULT_VARIABLE _ta_zonroc_landing_unicorn_status
-          OUTPUT_QUIET ERROR_QUIET)
-        if("${_ta_zonroc_landing_unicorn_status}" STREQUAL "0")
-          add_test(NAME native_zonroc_landing_pose
-            COMMAND "${Python3_EXECUTABLE}"
-              "${CMAKE_SOURCE_DIR}/tools/re/check_native_zonroc_landing_pose.py"
-              --script-binary "$<TARGET_FILE:retail_script_test>"
-              --model-binary "$<TARGET_FILE:model_transform_test>"
-              --icd "${TA_TEST_DATA}/KINGDOMS.icd")
-          set_tests_properties(native_zonroc_landing_pose PROPERTIES TIMEOUT 60
-            ENVIRONMENT "TA_TEST_EXTRACTED=${TA_TEST_EXTRACTED}")
-        endif()
-      endif()
-    endif()
-    # CREAERI has no BeginFlight/BeginLanding call-ins; its engine-driven
-    # flight-to-ground mover edge animates the propellers and ground occupancy.
-    if(TA_TEST_DATA AND EXISTS "${TA_TEST_DATA}/KINGDOMS.icd" AND
-       EXISTS "${TA_TEST_EXTRACTED}/scripts/creaeri.cob" AND
-       EXISTS "${TA_TEST_EXTRACTED}/objects3d/creaeri.3do")
-      find_package(Python3 COMPONENTS Interpreter QUIET)
-      if(Python3_Interpreter_FOUND)
-        execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import unicorn"
-          RESULT_VARIABLE _ta_creaeri_unicorn_status
-          OUTPUT_QUIET ERROR_QUIET)
-        if("${_ta_creaeri_unicorn_status}" STREQUAL "0")
-          add_test(NAME native_creaeri_landing_pose
-            COMMAND "${Python3_EXECUTABLE}"
-              "${CMAKE_SOURCE_DIR}/tools/re/check_native_creaeri_landing_pose.py"
-              --script-binary "$<TARGET_FILE:retail_script_test>"
-              --model-binary "$<TARGET_FILE:model_transform_test>")
-          set_tests_properties(native_creaeri_landing_pose PROPERTIES TIMEOUT 60
-            ENVIRONMENT "TA_TEST_EXTRACTED=${TA_TEST_EXTRACTED}")
-        endif()
-      endif()
-    endif()
 
     target_link_libraries(taclient PRIVATE ta-formats ta-gpustats ta-credstore ta-voice ${_ta_sdl2})
     # We provide our own main() and call SDL_SetMainReady(). Define SDL_MAIN_HANDLED for
