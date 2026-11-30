@@ -138,6 +138,20 @@ struct Command {
     std::shared_ptr<const SelectionOrder> order;
 };
 
+// PRODUCTION BATCH. A Train or Unqueue command's targetId is a count: 1, 5 (Shift) or
+// 10 (Ctrl+Shift) from a build button, 1 from the AI; 0 reads as 1. Nothing sends more
+// than kMaxProductionBatch, and three places hold a count to it, because World::train
+// appends one queue entry per unit and a forged 0x7fffffff asked for 16 GiB of them:
+//  - the server refuses a player's batch with a count outside 0..10 (server/commands.h);
+//  - a replay file's bundle with one does not load (getBundle, strict);
+//  - the sim applies at most kMaxProductionBatch whatever arrives (applyCommand), for the
+//    live stream, which a client cannot refuse without stalling. Every count a game
+//    ever carried is inside the range, so that clamp changes no game or replay.
+inline constexpr int kMaxProductionBatch = 10;
+inline bool productionCount(const Command& c) {
+    return (c.kind != Cmd::Train && c.kind != Cmd::Unqueue) || (c.targetId >= 0 && c.targetId <= kMaxProductionBatch);
+}
+
 // How an order's members get their goal (only Move uses Offsets; only Move,
 // Patrol and AttackMove use FlyerOffsets):
 //   Shared        every member is given the template's command as it stands;

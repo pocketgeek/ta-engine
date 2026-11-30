@@ -34,11 +34,9 @@ inline bool parsePlayerCommands(const std::vector<uint8_t>& payload, std::vector
             !coordinate(c.x2) || !coordinate(c.z2)) return false;
         if (power && (!ta::sim::simPowerCode(c.targetId) || c.queue>uint8_t(ta::sim::PowerArg::Invalid)))
             return false;
-        // Ctrl+Shift requests ten units, the largest client production batch.
-        // A forged INT_MAX count would otherwise allocate billions of entries
-        // in World::train before another network/resource check could run.
-        if ((c.kind==ta::net::Cmd::Train || c.kind==ta::net::Cmd::Unqueue) &&
-            (c.targetId<0 || c.targetId>10)) return false;
+        // Ctrl+Shift requests ten units, the largest client production batch
+        // (net/lockstep.h PRODUCTION BATCH: the replay loader and the sim hold to it too).
+        if (!ta::net::productionCount(c)) return false;
         parsed.push_back(c);
     }
     return reader.ok && reader.p==reader.end;

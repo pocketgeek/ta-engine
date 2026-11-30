@@ -667,8 +667,9 @@ struct Bundle {
 // One TickBundle payload: u32 tick, u32 count + commands, u32 count + events. The
 // referee writes it (roomtick), clients decode it live and replays decode it from
 // the file. A truncated bundle always fails. `strict` (replay files) also fails a
-// command kind or player out of range, a non-finite coordinate, an unknown event or a
-// trailing byte, and validates every order whole. The live stream is NOT strict: the
+// command kind or player out of range, a non-finite coordinate, a Train / Unqueue count
+// outside 0..kMaxProductionBatch, an unknown event or a trailing byte, and validates
+// every order whole. The live stream is NOT strict: the
 // referee has already applied that bundle, so a client must too -- dropping it would
 // stall the client at that tick.
 void putBundle(Writer& w, uint32_t tick, const std::vector<Command>& cmds, const std::vector<Event>& events);

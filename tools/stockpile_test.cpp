@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -117,6 +118,30 @@ int main(int argc,char** argv) {
         check(w.queuedStock(*w.unit(s),0)==2,"a right click takes one queued stock back");
         un.targetId=5;applyCommand(w,registry,un);
         check(w.unit(s)->orders.empty(),"taking back more than is queued removes the mission");
+        // PRODUCTION BATCH (net/lockstep.h): a count no client sends is applied as ten,
+        // for stock and for a factory's queue alike (a forged 0x7fffffff once asked
+        // World::train for two billion queue entries).
+        ta::net::Command huge=c;huge.targetId=std::numeric_limits<int>::max();
+        applyCommand(w,registry,huge);
+        check(w.queuedStock(*w.unit(s),0)==ta::net::kMaxProductionBatch,"a forged stock count queues ten");
+        applyCommand(w,registry,huge);
+        check(w.queuedStock(*w.unit(s),0)==2*ta::net::kMaxProductionBatch,"and ten more the next time");
+        un.targetId=std::numeric_limits<int>::max();applyCommand(w,registry,un);
+        check(w.queuedStock(*w.unit(s),0)==ta::net::kMaxProductionBatch,"a forged take-back takes ten");
+        applyCommand(w,registry,un);
+        check(w.unit(s)->orders.empty(),"the rest goes with the next");
+        if (const UnitType* lab=registry.find("armlab")) {
+            const int f=w.spawn(lab,1000,1600,0.f,0);
+            ta::net::Command train;train.kind=ta::net::Cmd::Train;train.player=0;train.unitId=f;
+            std::snprintf(train.type,sizeof train.type,"%s","armpw");
+            train.targetId=std::numeric_limits<int>::max();
+            applyCommand(w,registry,train);
+            check(w.unit(f)->buildQueue.size()==size_t(ta::net::kMaxProductionBatch),"a forged Train count queues ten units");
+            for (int n:{0,-5,1}) { train.targetId=n;applyCommand(w,registry,train); }
+            check(w.unit(f)->buildQueue.size()==size_t(ta::net::kMaxProductionBatch)+3,"a count of zero or less is one unit");
+            train.targetId=5;applyCommand(w,registry,train);
+            check(w.unit(f)->buildQueue.size()==size_t(ta::net::kMaxProductionBatch)+8,"Shift queues five");
+        } else check(false,"armlab is in the roster");
         // Another unit's button refuses: no stockpile weapon.
         const int solar=w.spawn(registry.find("armsolar"),1400,1000,0.f,0);
         c.unitId=solar;applyCommand(w,registry,c);

@@ -40,6 +40,29 @@ int main() {
             check(!ta::srv::validPlayerCommands(batch(c)),"unsafe production count");
         }
     }
+    // The same counts in a tick bundle: a replay file's (strict) does not load with one
+    // out of range; the live stream's decodes (the sim holds the count, applyCommand).
+    for (Cmd kind:{Cmd::Train,Cmd::Unqueue}) {
+        const auto decodes=[&](int n,bool strict) {
+            Command t;t.kind=kind;t.targetId=n;
+            Writer w;putBundle(w,7,{t},{});
+            Reader r(w.b.data(),w.b.size());uint32_t tick=0;Bundle out;
+            return getBundle(r,tick,out,strict) && tick==7 && out.cmds.size()==1 && out.cmds[0].targetId==n;
+        };
+        for (int n:{0,1,5,kMaxProductionBatch})
+            check(decodes(n,true) && decodes(n,false),"a replay bundle carries a normal production count");
+        for (int n:{-1,kMaxProductionBatch+1,std::numeric_limits<int>::max(),std::numeric_limits<int>::min()}) {
+            check(!decodes(n,true),"a replay bundle with an unsafe production count does not load");
+            check(decodes(n,false),"the live stream still decodes it");
+        }
+    }
+    {
+        // Another verb's targetId is a unit id, not a count.
+        Command t;t.kind=Cmd::Attack;t.targetId=123456;
+        Writer w;putBundle(w,7,{t},{});
+        Reader r(w.b.data(),w.b.size());uint32_t tick=0;Bundle out;
+        check(getBundle(r,tick,out,true),"a target id is not a production count");
+    }
     std::vector<Command> parsed;
     c=Command{};
     Writer large;large.u32(512);

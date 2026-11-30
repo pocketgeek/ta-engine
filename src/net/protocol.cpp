@@ -212,8 +212,11 @@ bool getBundle(Reader& r, uint32_t& tick, Bundle& out, bool strict) {
     constexpr auto maxKind = Cmd::Capture;   // the last command kind
     for (uint32_t i = 0; i < nc && r.ok; ++i) {
         auto c = r.cmd();
+        // productionCount: no referee ever logged a Train / Unqueue count outside 0..10
+        // (it refuses a player's, and the AI sends 1), so only a doctored file has one.
         if (strict && (uint8_t(c.kind) > uint8_t(maxKind) || c.player >= kMaxSlots ||
             !std::isfinite(c.x) || !std::isfinite(c.z) || !std::isfinite(c.x2) || !std::isfinite(c.z2) ||
+            !productionCount(c) ||
             (c.kind == Cmd::Order && (!c.order || !validOrder(*c.order))))) return false;
         out.cmds.push_back(std::move(c));
     }

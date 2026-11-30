@@ -102,6 +102,12 @@ static void applySelectionOrder(World& world, const TypeRegistry& reg, const ta:
     world.endOrder();
 }
 
+// A Train / Unqueue command's count as the sim applies it (net/lockstep.h PRODUCTION
+// BATCH): 0 or less is one, and never more than kMaxProductionBatch.
+static int productionBatch(const ta::net::Command& c) {
+    return std::clamp(c.targetId, 1, ta::net::kMaxProductionBatch);
+}
+
 bool stockpileButton(const char* type) {
     // 0x419b3c / 0x419b4e: _stricmp against "MAKENUKE" and "MAKEANTI".
     auto same = [&](const char* name) {
@@ -307,12 +313,15 @@ void applyCommand(World& world, const TypeRegistry& reg, const ta::net::Command&
         case Cmd::Train:
             // The build menu's stockpile button (TotalA.exe 0x419b00: MAKENUKE
             // or MAKEANTI -> BUILDWEAPON slot 0): `type` carries its name.
-            if (owns(c.unitId) && stockpileButton(c.type)) { world.orderBuildWeapon(c.unitId, 0, std::max(1, c.targetId)); break; }
-            if (owns(c.unitId) && admits()) world.train(c.unitId, reg.find(c.type), c.targetId);
+            // The count is held to 1..kMaxProductionBatch here (net/lockstep.h PRODUCTION
+            // BATCH): World::train appends an entry per unit, and a live bundle is applied
+            // as it comes. No command a game carries is outside it.
+            if (owns(c.unitId) && stockpileButton(c.type)) { world.orderBuildWeapon(c.unitId, 0, productionBatch(c)); break; }
+            if (owns(c.unitId) && admits()) world.train(c.unitId, reg.find(c.type), productionBatch(c));
             break;
         case Cmd::Unqueue:
-            if (owns(c.unitId) && stockpileButton(c.type)) { world.orderBuildWeapon(c.unitId, 0, -std::max(1, c.targetId)); break; }
-            if (owns(c.unitId)) world.dequeue(c.unitId, reg.find(c.type), std::max(1, c.targetId));
+            if (owns(c.unitId) && stockpileButton(c.type)) { world.orderBuildWeapon(c.unitId, 0, -productionBatch(c)); break; }
+            if (owns(c.unitId)) world.dequeue(c.unitId, reg.find(c.type), productionBatch(c));
             break;
         case Cmd::Build:
             if (owns(c.unitId) && admits()) world.queueBuild(c.unitId, reg.find(c.type), c.x, c.z, c.queue);
