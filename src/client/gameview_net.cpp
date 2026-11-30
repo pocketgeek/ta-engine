@@ -1630,7 +1630,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
             const char* starts = ta::devEnv("TA_RANDOM_STARTS");
             o.randomStarts = starts && std::atoi(starts) == ta::net::kStartsBySlot ? ta::net::kStartsBySlot
                            : ta::devFlag("TA_RANDOM_STARTS") ? ta::net::kStartsRandom : ta::net::kStartsFixed;
-            o.commanderExpendable = ta::devFlag("TA_MONARCH_EXPENDABLE") ? 1 : 0;
+            o.commanderExpendable = ta::devFlag("TA_COMMANDER_EXPENDABLE") ? 1 : 0;
             o.forfeitSelfDestruct = ta::devFlag("TA_FORFEIT_SELFDESTRUCT") ? 1 : 0;
             o.doubleSight = ta::devFlag("TA_DOUBLE_SIGHT") ? 1 : 0;
             // The menu Benchmark's pick; every other auto launch is Retail. TA_LEGION

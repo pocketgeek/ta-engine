@@ -88,10 +88,10 @@ SPEED_DEFAULT="TA_SPEED=40"
 # -- four of them ended sooner. The claim to make is "more coverage on average", not
 # "never shorter".
 #
-# Two runs below deliberately set it back to 0: the monarch-death win condition is sim
+# Two runs below deliberately set it back to 0: the commander-death win condition is sim
 # logic in its own right (updateOutcome reading hadCommander_), and a spectator whose game
 # ended once wedged the referee, so "the game concludes" must stay covered.
-MONARCH_DEFAULT="TA_MONARCH_EXPENDABLE=1"
+COMMANDER_DEFAULT="TA_COMMANDER_EXPENDABLE=1"
 
 RUNS=(
   "baseline|Ulasem Arena||"
@@ -108,7 +108,7 @@ RUNS=(
   "flow-bench-high|Ulasem Arena|TA_BENCH=3|"
   "flow-bench-absurd|Ulasem Arena|TA_BENCH=6|"
   "cramped|Inner Circle||"
-  "cramped-sudden-death|Inner Circle|TA_MONARCH_EXPENDABLE=0|"
+  "cramped-sudden-death|Inner Circle|TA_COMMANDER_EXPENDABLE=0|"
   "cramped-stress|Inner Circle|TA_STRESS=1|"
   "naval|Aibel's Seaport||"
   "lake|Lake Lokken|TA_STRESS=1|"
@@ -116,7 +116,7 @@ RUNS=(
   "everything|Tarosian Plain|TA_GODS=1 TA_STRESS=1 TA_AI_LEVEL=4 TA_FOG=1|"
   "gods-random-starts|Ulasem Arena|TA_GODS=1 TA_RANDOM_STARTS=1|"
   "gods-cramped|Inner Circle|TA_GODS=1|"
-  "monarch-sudden-death|Ulasem Arena|TA_MONARCH_EXPENDABLE=0 TA_GODS=1|"
+  "commander-sudden-death|Ulasem Arena|TA_COMMANDER_EXPENDABLE=0 TA_GODS=1|"
   "forfeit-selfdestruct|Ulasem Arena|TA_FORFEIT_SELFDESTRUCT=1|"
   "random-starts|Sand River Plain|TA_RANDOM_STARTS=1|"
   "speed-1x-control|Ulasem Arena|TA_SPEED=10|"
@@ -202,7 +202,7 @@ run_one() {
   # and writes a replay, which must never land in the player's own settings.ini.
   # shellcheck disable=SC2086
   env XDG_DATA_HOME="$OUT/preferences/$name" XDG_CONFIG_HOME="$OUT/config/$name" \
-      TA_HEADLESS=1 SDL_VIDEODRIVER=dummy TA_MP_AIS=7 $SPEED_DEFAULT $MONARCH_DEFAULT $envs \
+      TA_HEADLESS=1 SDL_VIDEODRIVER=dummy TA_MP_AIS=7 $SPEED_DEFAULT $COMMANDER_DEFAULT $envs \
       timeout -k 30 $((secs + 300)) $CLIENT game "$map" --data "$DATA" \
       --server 127.0.0.1 --serverport "$port" --mphost --time "$secs" $flags \
       >"$clog" 2>&1
@@ -234,7 +234,7 @@ run_one() {
   fi
 }
 export -f run_one
-export OUT CLIENT SERVER DATA MINUTES PORT_BASE SPEED_DEFAULT MONARCH_DEFAULT
+export OUT CLIENT SERVER DATA MINUTES PORT_BASE SPEED_DEFAULT COMMANDER_DEFAULT
 
 i=0
 for spec in "${RUNS[@]}"; do

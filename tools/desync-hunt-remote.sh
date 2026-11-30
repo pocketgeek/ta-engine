@@ -417,11 +417,11 @@ RUNS=(
   # h-cramped keeps the Monarch expendable: since the 263 air-combat work the Zhon god's
   # storms land on the idle seat's Monarch and end the Retail game at tick ~1,300 (retail-
   # faithful, not a desync), which left this entry testing almost nothing.
-  "h-cramped|Inner Circle|TA_GODS=1 TA_MONARCH_EXPENDABLE=1||human|light"
+  "h-cramped|Inner Circle|TA_GODS=1 TA_COMMANDER_EXPENDABLE=1||human|light"
   "h-naval|Aibel's Seaport|||human|light"
   "h-lake|Lake Lokken|TA_STRESS=1||human|heavy"
   "h-random-starts|Sand River Plain|TA_RANDOM_STARTS=1||human|light"
-  "h-monarch-exp|Ulasem Arena|TA_MONARCH_EXPENDABLE=1 TA_GODS=1||human|light"
+  "h-commander-exp|Ulasem Arena|TA_COMMANDER_EXPENDABLE=1 TA_GODS=1||human|light"
   "h-mods-all|Ulasem Arena||--mods all|human|light"
   "h-everything|Tarosian Plain|TA_GODS=1 TA_STRESS=1 TA_AI_LEVEL=4 TA_FOG=1||human|heavy"
   "h-speed-1x|Ulasem Arena|TA_SPEED=10||human|light"

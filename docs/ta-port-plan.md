@@ -976,8 +976,8 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   "select.monarch"), and the user-facing Kingdoms text (data folder help,
   sound help). Retained: KINGDOMS.icd citations in comments, and the
   commander-expendable option's saved names (the settings key and room-script
-  rule "monarchExpendable", the dev variable TA_MONARCH_EXPENDABLE); its C++
-  identifiers are commanderExpendable.
+  rule "monarchExpendable"); its C++ identifiers are commanderExpendable and
+  its dev variable TA_COMMANDER_EXPENDABLE.
 - tdf orderedChildren lists a duplicate section where it stood (it listed
   the first definition's slot with the later one's body).
 - Unbuilt tools/ sources: ported and registered -- site_decay (rewritten for
@@ -1166,7 +1166,8 @@ what they were before. No `kNetVersion` bump.
 - Names: the scenario summary says COMMANDERS; `commanderExpendable`,
   `hadCommander_`, `placeCommander`, `buildHover*` replace the Monarch / conjure
   names. Saved names keep their spelling: the settings key and room-script rule
-  `monarchExpendable`, `TA_MONARCH_EXPENDABLE`, the hotkey `select.monarch`.
+  `monarchExpendable`, the hotkey `select.monarch`. (The dev variable is
+  `TA_COMMANDER_EXPENDABLE`.)
 
 Left for a deliberate protocol break (they pin the hash's shape, the wire
 numbering or the Unit / Order layout, and `tools/navigation_checkpoints.json`
