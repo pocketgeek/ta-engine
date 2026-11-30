@@ -117,7 +117,7 @@ private:
     // and its current priority (smaller = sooner; see terrainwork::Demand::priority).
     struct Control {std::atomic_bool cancelled{false};std::atomic<uint32_t> priority{0};};
     struct Job {
-        Key key;uint64_t epoch;uint64_t seq=0;bool stockTerrain=false;
+        Key key;uint64_t epoch;uint64_t seq=0;
         std::shared_ptr<Control> control;
         int mapW,mapH,bx,by,bw,bh,w,h;
         std::vector<Tile> tiles;
@@ -162,14 +162,14 @@ private:
     // A pinned image of section `key` at mip `level` (0 = the compositor's decoded
     // section). The compose job holds the pins of every image it reads until it ends,
     // so neither cache can drop an input under it (workstream J).
-    terrain::SectionRef mip(uint32_t key,int level,bool stockTerrain);
+    terrain::SectionRef mip(uint32_t key,int level);
     // Worker only: evict least recently used, unpinned mips down to `target`.
     void evictMips(size_t target);
     terrain::Compositor& compositor_;
     // Worker only (all fields): the mip cache. A mip is pinned while a SectionRef to it
     // exists outside this map -- only the running job and mip()'s recursion hold one,
     // both on the worker, so use_count() is exact here.
-    using MipId=std::tuple<uint32_t,int,bool>;
+    using MipId=std::tuple<uint32_t,int>;
     struct Mip {terrain::SectionRef image;size_t bytes=0;uint64_t lastUse=0;};
     std::map<MipId,Mip> mips_;
     std::set<MipId> mipsEvicted_;   // evicted/trimmed at least once (regeneration count)

@@ -240,7 +240,7 @@ void cart::Editor::restoreHistory(const cart::HistoryState* state) {
     overlayInvalidated=true;
     mapView.quiesce();
     auto map=ta::tnt::Map::load(state->terrain,"undo history");
-    map.seaLevel=state->seaLevel;map.stockTerrain=state->stockTerrain;
+    map.seaLevel=state->seaLevel;
     mapView.editMap()=std::move(map);mapView.tilesEdited();minimapSource=nullptr;invalidateMinimap();
     scenario=ta::tnt::Scenario::parse(state->metadata);
     scen=ta::crt::parse(state->scenario);cart::applyScenarioInfo(scen,state->editorMetadata);units=cart::toPlaced(scen,&unitRegistry);

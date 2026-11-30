@@ -123,11 +123,11 @@ void TerrainChunks::evictMips(size_t target) {
         mips_.erase(victim);
     }
 }
-terrain::SectionRef TerrainChunks::mip(uint32_t key,int level,bool stockTerrain) {
-    if(!level)return compositor_.sectionImage(key,stockTerrain);
-    const auto id=std::tuple{key,level,stockTerrain};
+terrain::SectionRef TerrainChunks::mip(uint32_t key,int level) {
+    if(!level)return compositor_.sectionImage(key);
+    const auto id=std::tuple{key,level};
     if(auto i=mips_.find(id);i!=mips_.end()) {i->second.lastUse=++mipClock_;return i->second.image;}
-    const terrain::SectionRef source=mip(key,level-1,stockTerrain);   // pinned while it is read
+    const terrain::SectionRef source=mip(key,level-1);   // pinned while it is read
     const auto& src=*source;
     auto image=std::make_shared<jpeg::Image>();auto& out=*image;
     out.width=std::max(1,src.width/2);out.height=std::max(1,src.height/2);
@@ -155,7 +155,7 @@ void TerrainChunks::compose(Job& j) {
     for(const auto& t:j.tiles) {
         if(j.control->cancelled.load(std::memory_order_relaxed))return;
         auto [entry,added]=decoded.try_emplace(t.key);
-        if(added)try {entry->second=mip(t.key,level,j.stockTerrain);}catch(...) {}
+        if(added)try {entry->second=mip(t.key,level);}catch(...) {}
         images.push_back(entry->second.get());
     }
     if(level) {   // level 0 images are the compositor's (counted there)
@@ -465,7 +465,7 @@ void TerrainChunks::prepare(SDL_Renderer* renderer,const tnt::Map& map,float x,f
     // draws them.
     if(demand_.gated()) {++framesGated_;return;}
     const auto queue=[&](const Key& key,uint32_t priority,bool nearby) {
-        const auto [level,cx,cy]=key;Job job;job.key=key;job.epoch=epoch_;job.seq=++seq_;job.stockTerrain=map.stockTerrain;
+        const auto [level,cx,cy]=key;Job job;job.key=key;job.epoch=epoch_;job.seq=++seq_;
         job.mapW=map.blocksX*(32>>level);job.mapH=map.blocksY*(32>>level);
         job.w=std::min(span>>level,job.mapW-(cx*span>>level));
         job.h=std::min(span>>level,job.mapH-(cy*span>>level));

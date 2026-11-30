@@ -3179,7 +3179,7 @@ if(TA_BUILD_CLIENT)
       set_tests_properties(terrain_schedule PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
     endif()
     # Decoded terrain sections: pinned lifetimes, LRU budget with watermarks,
-    # redecode accounting, concurrent pins (synthetic JPEGs, no game data).
+    # redecode accounting, concurrent pins (synthetic map tiles, no game data).
     add_executable(terrain_compositor_test tools/terrain_compositor_test.cpp)
     target_include_directories(terrain_compositor_test PRIVATE src)
     target_link_libraries(terrain_compositor_test PRIVATE ta-formats Threads::Threads)

@@ -7,7 +7,7 @@ namespace cart {
 HistoryState historyState(const ta::tnt::Map& map,const ta::tnt::Scenario& metadata,
                           const ta::crt::Scenario& scenario,const std::vector<PlacedUnit>& units,
                           const std::set<std::string>& useOnly,const AiFiles& aiFiles,const std::string& name) {
-    return {map.save(),metadata.write(),saveScenario(scenario,units),useOnly,name,map.seaLevel,map.stockTerrain,scenarioInfo(scenario),aiFiles};
+    return {map.save(),metadata.write(),saveScenario(scenario,units),useOnly,name,map.seaLevel,scenarioInfo(scenario),aiFiles};
 }
 
 History::Patch History::Patch::make(const std::vector<uint8_t>& before,const std::vector<uint8_t>& after) {
@@ -49,7 +49,7 @@ bool History::commit(HistoryState state) {
     // Move the previous arrays away before retaining metadata in the entry.
     auto oldTerrain=std::move(current_.terrain),oldScenario=std::move(current_.scenario);
     e.before=std::move(current_);
-    e.after={ {},state.metadata,{},state.useOnly,state.name,state.seaLevel,state.stockTerrain,state.editorMetadata,state.aiFiles};
+    e.after={ {},state.metadata,{},state.useOnly,state.name,state.seaLevel,state.editorMetadata,state.aiFiles};
     e.beforeRevision=revision_;e.afterRevision=++serial_;revision_=e.afterRevision;
     e.cost=sizeof(Entry)+e.terrain.cost+e.scenario.cost+e.before.metadata.size()+e.after.metadata.size()+e.before.editorMetadata.size()+e.after.editorMetadata.size();
     for(const auto& s:e.before.useOnly)e.cost+=sizeof(std::string)+s.size();

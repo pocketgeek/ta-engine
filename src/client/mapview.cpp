@@ -510,11 +510,11 @@ bool MapView::uploadWantedSections() {
         // the decode worker, ahead of the prefetch. finishChunks() frames (captures,
         // the briefing backdrop) decode here instead, so they show complete terrain.
         bool absent = false;
-        ta::terrain::SectionRef img = comp_.cachedSection(key, map_.stockTerrain, &absent);   // pinned until uploaded
+        ta::terrain::SectionRef img = comp_.cachedSection(key, &absent);   // pinned until uploaded
         if (absent) { sections_[key] = {}; continue; }
         if (!img && !pinning_) { decode.push_back(key); continue; }
         if (n >= perFrame) continue;   // the rest next frame; the underlay shows meanwhile
-        if (!img) try { img = comp_.sectionImage(key, map_.stockTerrain); } catch (const std::exception&) {
+        if (!img) try { img = comp_.sectionImage(key); } catch (const std::exception&) {
             sections_[key] = {};
             continue;
         }
@@ -659,12 +659,12 @@ void MapView::sectionWorkerLoop() {
         // makes the cache evict, so a map larger than the budget is not decoded whole
         // and then trimmed; what a view needs arrives as a demand request instead.
         bool found = true;
-        const bool cached = comp_.cachedSection(request.key, map_.stockTerrain) != nullptr;
+        const bool cached = comp_.cachedSection(request.key) != nullptr;
         if (!cached && !request.demand && !comp_.admitsPrefetch(0)) {
             prefetchSkipped_.fetch_add(1, std::memory_order_relaxed);
         } else if (!cached) {
             const uint64_t decodeStart = steadyNs();
-            try { comp_.sectionImage(request.key, map_.stockTerrain); } catch (const std::exception&) { found = false; }
+            try { comp_.sectionImage(request.key); } catch (const std::exception&) { found = false; }
             sectionDecodeNs_.fetch_add(steadyNs() - decodeStart, std::memory_order_relaxed);
             sectionDecodes_.fetch_add(1, std::memory_order_relaxed);
         }

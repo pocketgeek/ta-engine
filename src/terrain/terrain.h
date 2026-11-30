@@ -18,9 +18,9 @@ namespace ta::hpi { class Vfs; }
 
 namespace ta::terrain {
 
-// Composites TNT map terrain from the content-addressed section JPGs the VFS
-// resolves as terrain/<hexkey>.jpg (from terrain.hpi). Each 32px map block
-// crops (col*32, row*32, 32, 32) out of its keyed JPG.
+// Composites TNT map terrain from the map's own 32x32 8-bit tiles (tnt::Map::tileGfx)
+// through the game palette: a tile index is the key, and each 32px map block shows
+// its tile. ("Section" in the names below is that one tile's RGBA image.)
 //
 // Section lifetime (rendering workstream J). A decoded section is handed out as a
 // SectionRef -- shared ownership of an immutable image. Holding the ref PINS the
@@ -43,12 +43,13 @@ public:
     // reads the VFS outside the cache lock).
     void clear();
 
-    // Total Annihilation maps carry their own 32x32 8-bit tiles: a tile index is the
-    // "section key" (tnt::Map::load mirrors tileIndex into tileKeys) and its image is
-    // built from the map's tile graphics through palettes/palette.pal. Swapping maps,
-    // or changing tiles the cache may hold, clears the cache; the same map with its
-    // tiles only appended (an editor stamp) keeps it. Returns true when every image
-    // decoded before stays valid. Thread-safe.
+    // The map whose tiles the keys index: a tile index is the "section key"
+    // (tnt::Map::load mirrors tileIndex into tileKeys) and its image is built from
+    // the map's tile graphics through palettes/palette.pal (a grey ramp without one).
+    // Until a map is set every key is absent. Swapping maps, or changing tiles the
+    // cache may hold, clears the cache; the same map with its tiles only appended (an
+    // editor stamp) keeps it. Returns true when every image decoded before stays
+    // valid. Thread-safe.
     bool setMapTiles(const tnt::Map& map);
 
     // Render the whole map at full resolution (width*16 x height*16 px).
@@ -60,14 +61,14 @@ public:
     void renderBlock(const tnt::Map& map, int bx, int by,
                      std::vector<uint8_t>& dst, int dstW, int dx, int dy);
 
-    // Decode (or fetch the cached) section JPG for `key` and pin it. Thread-safe;
-    // the JPEG decode runs outside the cache lock (a second caller wanting the same
-    // key waits for that decode instead of repeating it). Throws if absent.
-    SectionRef sectionImage(uint32_t key, bool stockTerrain = false);
+    // Build (or fetch the cached) image of tile `key` and pin it. Thread-safe; the
+    // build runs outside the cache lock (a second caller wanting the same key waits
+    // for it instead of repeating it). Throws if the map has no such tile.
+    SectionRef sectionImage(uint32_t key);
 
-    // The cached section, never decoding: null when it is not decoded (yet, or any
-    // more after an eviction). `absent` (optional) reports a key known to have no JPG.
-    SectionRef cachedSection(uint32_t key, bool stockTerrain = false, bool* absent = nullptr);
+    // The cached image, never building: null when it is not built (yet, or any more
+    // after an eviction). `absent` (optional) reports a key known to have no tile.
+    SectionRef cachedSection(uint32_t key, bool* absent = nullptr);
 
     // CPU budget for decoded sections (bytes). Default: unbounded -- the editor's
     // validators, thumbnails and tools decode what they ask for. When an insertion
@@ -101,7 +102,7 @@ public:
         size_t entries = 0;
         size_t highBytes = SIZE_MAX, lowBytes = SIZE_MAX;
         // Cumulative since construction (readers take deltas).
-        uint64_t decodes = 0;      // JPEG decodes performed
+        uint64_t decodes = 0;      // tile images built
         uint64_t redecodes = 0;    // ... of keys this cache had decoded and evicted before
         uint64_t evictions = 0;    // images dropped by the budget
         size_t youngBytes = 0;     // unpinned images inside the working-set window (not evictable)
@@ -110,7 +111,7 @@ public:
     Stats stats();
 
 private:
-    using Id = std::pair<uint32_t, bool>;
+    using Id = uint32_t;   // tile index
     struct Entry { SectionRef image; size_t bytes = 0; uint64_t lastUse = 0, lastUseMs = 0; };
     bool evictableLocked(const Entry& e) const;
     void touchLocked(Entry& e);
@@ -120,7 +121,7 @@ private:
     void evictLocked(size_t target, std::vector<SectionRef>& dropped);
 
     const hpi::Vfs* vfs_ = nullptr;
-    std::shared_ptr<const std::vector<uint8_t>> tileGfx_;   // TA: the map's tiles
+    std::shared_ptr<const std::vector<uint8_t>> tileGfx_;   // the map's tiles
     int tileCount_ = 0;
     const std::vector<uint8_t>* tileSource_ = nullptr;      // identity of the loaded map's tiles
     std::array<uint8_t, 1024> palette_{};                    // RGBx x 256
@@ -128,7 +129,7 @@ private:
     std::mutex mu_;                           // guards everything below
     std::condition_variable decodedCv_;       // a decode in flight finished
     std::map<Id, Entry> cache_;
-    std::set<Id> absent_;                     // keys whose JPG the VFS does not have
+    std::set<Id> absent_;                     // keys the map has no tile for
     std::set<Id> decoding_;                   // decodes in flight (outside the lock)
     std::set<Id> evicted_;                    // keys evicted at least once (redecode count)
     size_t used_ = 0, peak_ = 0;

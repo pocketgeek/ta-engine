@@ -381,12 +381,12 @@ std::unique_ptr<ta::sim::World> engineWorld(const Editor& e) {
     ta::sim::registerMapFeatures(*world,map,e.vfs,&e.unitRegistry);
     return world;
 }
-// What the game makes of the document: unreadable terrain images and feature
+// What the game makes of the document: blocks without a tile and feature
 // names it cannot resolve (Check Map's own predicates).
 std::vector<std::string> engineProblems(const Editor& e) {
     std::vector<std::string> out;
     const auto& map=e.mapView.map();
-    for(const auto& issue:cart::validateTerrainResources(map,e.vfs))out.push_back(issue.message);
+    for(const auto& issue:cart::validateTerrainResources(map))out.push_back(issue.message);
     const auto world=engineWorld(e);const auto& types=world->mapPlacementTypes();
     std::set<uint16_t> seen;
     for(const auto v:map.features)if(v<0xFFFA && seen.insert(v).second && (v>=types.size() || types[v].name.empty()))

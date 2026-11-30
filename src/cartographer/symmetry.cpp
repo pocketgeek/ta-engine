@@ -489,7 +489,7 @@ TerrainMirror mirrorOwnTiles(const ta::tnt::Map& source,Box b,Xf xf,ta::tnt::Map
 ta::tnt::Map mirrorSection(const ta::tnt::Map& section,Xf xf) {
     ta::tnt::Map m;
     m.blocksX=swapsAxes(xf)?section.blocksY:section.blocksX;m.blocksY=swapsAxes(xf)?section.blocksX:section.blocksY;
-    m.width=m.blocksX*2;m.height=m.blocksY*2;m.seaLevel=section.seaLevel;m.stockTerrain=section.stockTerrain;
+    m.width=m.blocksX*2;m.height=m.blocksY*2;m.seaLevel=section.seaLevel;
     m.heights.assign(size_t(m.width)*m.height,0);m.features.assign(m.heights.size(),0xFFFF);m.cellExtra.assign(m.heights.size(),0);
     mirrorOwnTiles(section,{0,0,section.blocksX,section.blocksY},xf,m);
     return m;
@@ -863,7 +863,7 @@ TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUn
     if(b.x1<=b.x0 || b.z1<=b.z0)return clip;
     auto& c=clip.map;
     c.blocksX=b.x1-b.x0;c.blocksY=b.z1-b.z0;c.width=c.blocksX*2;c.height=c.blocksY*2;
-    c.seaLevel=map.seaLevel;c.stockTerrain=map.stockTerrain;
+    c.seaLevel=map.seaLevel;
     c.heights.resize(size_t(c.width)*c.height);c.features.resize(c.heights.size(),0xFFFF);
     c.tileKeys.resize(size_t(c.blocksX)*c.blocksY);c.tileCols.resize(c.tileKeys.size());c.tileRows.resize(c.tileKeys.size());
     if(ownTiles(map)) {   // TA: the clip carries the tiles it uses, so it pastes into any map
@@ -922,7 +922,7 @@ std::optional<TerrainClip> mirrorClip(const TerrainClip& clip,Xf xf,const Sectio
     TerrainClip out;out.world=clip.world;out.matcherKey=clip.matcherKey;
     auto& m=out.map;const auto& c=clip.map;
     m.blocksX=swapsAxes(xf)?c.blocksY:c.blocksX;m.blocksY=swapsAxes(xf)?c.blocksX:c.blocksY;m.width=m.blocksX*2;m.height=m.blocksY*2;
-    m.seaLevel=c.seaLevel;m.stockTerrain=c.stockTerrain;
+    m.seaLevel=c.seaLevel;
     m.heights.resize(size_t(m.width)*m.height);m.features.resize(m.heights.size(),0xFFFF);
     m.tileKeys.resize(size_t(m.blocksX)*m.blocksY);m.tileCols.resize(m.tileKeys.size());m.tileRows.resize(m.tileKeys.size());
     const auto result=ownArt?mirrorOwnTiles(c,{0,0,c.blocksX,c.blocksY},xf,m):mirrorTerrain(matcher,c,{0,0,c.blocksX,c.blocksY},clip.attribution,xf,m);

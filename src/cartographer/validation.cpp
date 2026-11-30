@@ -2,9 +2,7 @@
 #include "cartographer/validation.h"
 #include "cartographer/aiprofiles.h"
 #include "cartographer/triggers.h"
-#include "terrain/terrain.h"
 #include "hpi/hpi.h"
-#include <cstdio>
 #include "sim/matchsetup.h"
 #include <algorithm>
 #include <cctype>
@@ -21,7 +19,7 @@ std::string folded(std::string value) {
     return value;
 }
 }
-std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map,const ta::hpi::Vfs& vfs) {
+std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map) {
     std::vector<MapIssue> issues;
     const auto count=size_t(std::max(0,map.blocksX))*std::max(0,map.blocksY);
     if(map.blocksX<=0 || map.blocksY<=0 || map.blocksX!=map.width/2 || map.blocksY!=map.height/2 ||
@@ -29,32 +27,17 @@ std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map,const ta:
         issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile dimensions or key/column/row arrays"});return issues;
     }
     struct Use {size_t first=0,count=0;};std::map<uint32_t,Use> used;
-    if(map.tileCount>0 || !map.tileIndex.empty()) {
-        // TA: the map's own tiles. Every block must index one, and the tile map and
-        // the compositor's mirror (tileKeys) must agree.
-        if(map.tileIndex.size()!=count || map.tileGfx.size()<size_t(std::max(0,map.tileCount))*1024) {
-            issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile map or tile graphics"});return issues;
-        }
-        for(size_t i=0;i<count;++i)if(int(map.tileIndex[i])>=map.tileCount || map.tileKeys[i]!=map.tileIndex[i]) {
-            auto& use=used[map.tileIndex[i]];if(use.count++==0)use.first=i;
-        }
-        for(const auto& [tile,use]:used)
-            issues.push_back({MapIssue::Severity::Error,"Missing terrain tile "+std::to_string(tile)+" of "+std::to_string(map.tileCount)+" ("+
-                std::to_string(use.count)+" blocks)",float(use.first%map.blocksX)*32+16,float(use.first/map.blocksX)*32+16});
-        return issues;
+    // The map's own tiles (a map without any has no terrain). Every block must index
+    // one, and the tile map and the compositor's mirror (tileKeys) must agree.
+    if(map.tileIndex.size()!=count || map.tileGfx.size()<size_t(std::max(0,map.tileCount))*1024) {
+        issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile map or tile graphics"});return issues;
     }
-    for(size_t i=0;i<count;++i) {auto& use=used[map.tileKeys[i]];if(use.count++==0)use.first=i;}
-    ta::terrain::Compositor compositor(vfs);
-    for(const auto& [key,use]:used) {
-        try {compositor.sectionImage(key,map.stockTerrain);}
-        catch(const std::exception& error) {
-            char id[16];std::snprintf(id,sizeof id,"%08x",key);
-            issues.push_back({MapIssue::Severity::Error,"Unreadable terrain image terrain/"+std::string(id)+".jpg ("+
-                std::to_string(use.count)+" blocks): "+error.what(),float(use.first%map.blocksX)*32+16,float(use.first/map.blocksX)*32+16});
-        }
-        // Decoding is once per resource; do not retain every section on large maps.
-        compositor.clear();
+    for(size_t i=0;i<count;++i)if(int(map.tileIndex[i])>=map.tileCount || map.tileKeys[i]!=map.tileIndex[i]) {
+        auto& use=used[map.tileIndex[i]];if(use.count++==0)use.first=i;
     }
+    for(const auto& [tile,use]:used)
+        issues.push_back({MapIssue::Severity::Error,"Missing terrain tile "+std::to_string(tile)+" of "+std::to_string(map.tileCount)+" ("+
+            std::to_string(use.count)+" blocks)",float(use.first%map.blocksX)*32+16,float(use.first/map.blocksX)*32+16});
     return issues;
 }
 std::vector<MovementRegion> movementRegions(const ta::sim::NavGrid& grid,int footprint) {
@@ -135,7 +118,7 @@ std::vector<MapIssue> validateMap(const ta::tnt::Map& map,
        map.features.size()!=map.heights.size()) {
         issue("Invalid terrain dimensions or cell arrays",-1,-1,true);return issues;
     }
-    issues=validateTerrainResources(map,vfs);
+    issues=validateTerrainResources(map);
     auto inside=[&](float x,float z) {return std::isfinite(x) && std::isfinite(z) && x>=0 && z>=0 && x<map.width*16.f && z<map.height*16.f;};
     auto world=std::make_unique<ta::sim::World>();
     world->setTerrain(map.heights,map.width,map.height,map.seaLevel,&map.features);

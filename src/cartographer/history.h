@@ -13,7 +13,6 @@ struct HistoryState {
     std::set<std::string> useOnly;
     std::string name;
     int seaLevel=0;
-    bool stockTerrain=false;
     std::string editorMetadata;
     AiFiles aiFiles;   // small; kept whole per entry like the .ota text
     bool operator==(const HistoryState&) const = default;

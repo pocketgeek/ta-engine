@@ -16,7 +16,8 @@ struct MapIssue {
 struct MovementRegion {int cells=0,x=0,z=0;};
 // Every cell is classified by the engine's footprint-aware nav predicate.
 std::vector<MovementRegion> movementRegions(const ta::sim::NavGrid& grid,int footprint);
-std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map,const ta::hpi::Vfs& vfs);
+// The map's tile map against its own tiles: every block indexes a tile the map has.
+std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map);
 // Shared by Check Map and the rule form; warnings permit intentional scripts.
 std::vector<MapIssue> validateRuleOperands(bool action,const ta::crt::Rule& rule,
     const ta::crt::Scenario& scenario,const ta::sim::TypeRegistry& registry);

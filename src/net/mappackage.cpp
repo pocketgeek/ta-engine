@@ -9,7 +9,6 @@
 #include "util/virtualpath.h"
 #include "util/storagequota.h"
 #include <algorithm>
-#include <cctype>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -18,9 +17,6 @@ namespace ta::net::maps {
 namespace {
 std::string hash(const std::vector<uint8_t>& bytes) {
     return crypto::toHex(crypto::sha256(bytes.data(), bytes.size()));
-}
-std::string tilePath(uint32_t key) {
-    char path[40]; std::snprintf(path, sizeof path, "terrain/%08x.jpg", key); return path;
 }
 bool safePath(const std::string& p) {
     if (p.empty() || p.size() > 512 || p != hpi::MountSet::key(p) || p.front() == '/' ||
@@ -156,13 +152,9 @@ static std::shared_ptr<Package> buildUncached(const hpi::Vfs& vfs, const std::st
     const auto map = tnt::Map::load(files->at(path), path);
     for (const auto& companion : companionPaths(path))
         if (auto data = vfs.tryRead(companion)) (*files)[companion] = std::move(*data);
-    // A TA map carries its tile art inside the TNT; only section-keyed maps need JPGs.
-    if (map.tileCount == 0)
-        for (auto key : std::set<uint32_t>(map.tileKeys.begin(), map.tileKeys.end())) {
-            auto tile = tilePath(key);
-            // Missing art is an error, not a black map silently propagated to peers.
-            (*files)[tile] = vfs.read(tile);
-        }
+    // A map carries its tile art inside the TNT. One without tiles is an error, not
+    // a black map silently propagated to peers.
+    if (map.tileCount == 0) throw std::runtime_error("map has no tile graphics: " + path);
     for (const auto& resource : featureResources(map, vfs)) (*files)[resource] = vfs.read(resource);
     // From the map's own archive: another installed map carrying the same file name
     // must not take it (nor a game mod's copy, which the server's lookup prefers anyway).
@@ -258,8 +250,6 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
     for (uint32_t i = 0; i < count; ++i) {
         if(stop.stop_requested())throw std::runtime_error("map validation cancelled");
         auto name = r.str(); const auto size = r.u32();
-        const bool terrain = name.size() == 20 && name.starts_with("terrain/") && name.ends_with(".jpg") &&
-            name.substr(8,8).find_first_not_of("0123456789abcdef") == std::string::npos;
         const bool feature = name.starts_with("features/") && name.ends_with(".tdf");
         const bool art = (name.starts_with("anims/") && (name.ends_with(".gaf") || name.ends_with(".taf"))) ||
                          (name.starts_with("palettes/") && name.ends_with(".pcx"));
@@ -267,7 +257,7 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         // The map's AI profile (aiProfilePaths); which name it may use is checked below.
         const bool ai = name.starts_with("ai/") && name.ends_with(".txt") && name.find('/', 3) == std::string::npos;
         // Empty descriptions/restrictions are meaningful; geometry and art are not.
-        if (!r.ok || !safePath(name) || (name != path && !companion && !terrain && !feature && !art && !ai) ||
+        if (!r.ok || !safePath(name) || (name != path && !companion && !feature && !art && !ai) ||
             !r.avail(size) || (!size && !companion) || files->count(name)) throw std::runtime_error("invalid map resource");
         (*files)[name] = std::vector<uint8_t>(r.p, r.p + size); r.p += size;
     }
@@ -283,7 +273,7 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         if (files->count(companion)) required.insert(companion);
     for (const auto& ai : aiProfilePaths(*files, path))
         if (files->count(ai)) required.insert(ai);
-    if (map.tileCount == 0) for (auto key : map.tileKeys) required.insert(tilePath(key));
+    if (map.tileCount == 0) throw std::runtime_error("map has no tile graphics");
     hpi::Vfs view; view.setMapFiles(files);
     const auto features = featureResources(map, view, stop);
     required.insert(features.begin(), features.end());
@@ -358,22 +348,17 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     const auto usage=quota ? ta::storageUsage(root/"MapCache")+ta::storageUsage(root/"Maps","Generated-") : 0;
     ta::storageRoom(usage,1,quota);
     auto g = mapgen::generate(params, vfs);
-    const std::string world = mapgen::worldKey(params.mapType);
-    std::string kingdom = world;
-    kingdom[0] = char(std::toupper(uint8_t(kingdom[0])));
-    // The radar pictures the map lists and the in-game minimap show, as the Cartographer builds them.
+    // The radar picture the map lists and the in-game minimap show, as the Cartographer
+    // builds it: the map's own tiles through the game palette.
     terrain::Compositor compositor(vfs);
-    if (g.map.tileCount == 0)
-        terrain::generateMinimaps(g.map, compositor, terrain::loadWorldPalette(vfs, world));
-    else   // TA: the map's own tiles through the game palette
-        terrain::generateMinimaps(g.map, compositor, gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palette.pal"));
+    terrain::generateMinimaps(g.map, compositor, gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palette.pal"));
     std::vector<hpi::PackFile> files{{path + ".tnt", g.map.save()}};
     // Total Annihilation's .ota layout (tnt::Scenario::write): planet, the Network
     // schema with its resources and the starts (pixels).
     tnt::Scenario sc;
     sc.missionName = name;
     sc.missionDescription = mapgen::friendlyLabel(params) + " Seed " + std::to_string(params.seed);
-    sc.kingdom = g.map.tileCount ? mapgen::taPlanetFor(params.mapType) : kingdom;
+    sc.kingdom = mapgen::taPlanetFor(params.mapType);
     sc.sizeW = g.map.width / 32; sc.sizeH = g.map.height / 32;
     sc.minWindSpeed = 100; sc.maxWindSpeed = 2000; sc.gravity = 112;
     for (size_t i = 0; i < g.starts.size(); ++i)
@@ -381,10 +366,6 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     std::string ota = sc.write();
     files.push_back({path + ".ota", {ota.begin(), ota.end()}});
     files.push_back({path + ".recipe", {recipe.begin(), recipe.end()}});
-    if (g.map.tileCount == 0)   // TA maps carry their tiles; section-keyed maps need their JPGs
-        for (auto key : std::set<uint32_t>(g.map.tileKeys.begin(), g.map.tileKeys.end())) {
-            auto tile = tilePath(key); files.push_back({tile, vfs.read(tile, g.map.stockTerrain)});
-        }
     const auto packed=hpi::pack(files);
     ta::storageRoom(usage,packed.size(),quota);
     writeAtomic(output,packed); return output;

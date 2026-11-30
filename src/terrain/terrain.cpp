@@ -3,7 +3,6 @@
 #include "hpi/hpi.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
@@ -12,11 +11,8 @@ namespace ta::terrain {
 namespace {
 constexpr int kBlock = 32;
 
-std::string sectionPath(uint32_t key) {
-    // Terrain tiles are content-addressed by the map's u32 tile key: terrain/<8hex>.jpg.
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%08x", key);
-    return std::string("terrain/") + buf + ".jpg";
+std::runtime_error noTile(uint32_t key) {
+    return std::runtime_error("terrain tile not found: " + std::to_string(key));
 }
 }
 
@@ -34,7 +30,7 @@ bool Compositor::setMapTiles(const tnt::Map& map) {
             if (tileGfx_->size() == map.tileGfx.size() && tileCount_ == map.tileCount) return true;
             const uint32_t oldCount = uint32_t(tileCount_);
             for (auto it = absent_.begin(); it != absent_.end();)
-                it = it->first >= oldCount ? absent_.erase(it) : std::next(it);
+                it = *it >= oldCount ? absent_.erase(it) : std::next(it);
             tileGfx_ = std::make_shared<const std::vector<uint8_t>>(map.tileGfx);
             tileCount_ = map.tileCount;
             return true;
@@ -116,8 +112,8 @@ bool Compositor::admitsPrefetch(size_t bytes) {
     return low_ == SIZE_MAX || used_ + bytes <= low_;
 }
 
-SectionRef Compositor::cachedSection(uint32_t key, bool stockTerrain, bool* absent) {
-    const Id id{key, stockTerrain};
+SectionRef Compositor::cachedSection(uint32_t key, bool* absent) {
+    const Id id = key;
     std::lock_guard<std::mutex> lk(mu_);
     if (absent) *absent = absent_.count(id) != 0;
     auto it = cache_.find(id);
@@ -126,8 +122,8 @@ SectionRef Compositor::cachedSection(uint32_t key, bool stockTerrain, bool* abse
     return it->second.image;
 }
 
-SectionRef Compositor::sectionImage(uint32_t key, bool stockTerrain) {
-    const Id id{key, stockTerrain};
+SectionRef Compositor::sectionImage(uint32_t key) {
+    const Id id = key;
     {
         std::unique_lock<std::mutex> lk(mu_);
         for (;;) {
@@ -139,11 +135,10 @@ SectionRef Compositor::sectionImage(uint32_t key, bool stockTerrain) {
             if (!decoding_.count(id)) { decoding_.insert(id); break; }
             decodedCv_.wait(lk);   // another thread decodes this key right now
         }
-        if (absent_.count(id))
-            throw std::runtime_error("terrain JPG not found: " + sectionPath(key).substr(8, 8));
+        if (absent_.count(id)) throw noTile(key);
     }
-    // Decode outside the lock: other sections stay available to every thread
-    // (the render thread's cachedSection never waits behind a JPEG decode).
+    // Build outside the lock: other tiles stay available to every thread
+    // (the render thread's cachedSection never waits behind a build).
     SectionRef image;
     bool missing = false;
     std::shared_ptr<const std::vector<uint8_t>> tiles;
@@ -156,26 +151,22 @@ SectionRef Compositor::sectionImage(uint32_t key, bool stockTerrain) {
         pal = palette_;
     }
     try {
-        if (tiles) {   // TA: the map's own 8-bit tile
-            if (key >= uint32_t(tileCount)) missing = true;
-            else {
-                jpeg::Image img;
-                img.width = img.height = kBlock;
-                img.rgba.resize(size_t(kBlock) * kBlock * 4);
-                const uint8_t* src = tiles->data() + size_t(key) * kBlock * kBlock;
-                for (int i = 0; i < kBlock * kBlock; ++i) {
-                    const uint8_t* c = &pal[size_t(src[i]) * 4];
-                    img.rgba[size_t(i) * 4 + 0] = c[0];
-                    img.rgba[size_t(i) * 4 + 1] = c[1];
-                    img.rgba[size_t(i) * 4 + 2] = c[2];
-                    img.rgba[size_t(i) * 4 + 3] = 255;
-                }
-                image = std::make_shared<const jpeg::Image>(std::move(img));
+        // The map's own 8-bit tile through the game palette. No map set, or an index
+        // past its tiles: there is no such tile.
+        if (!tiles || key >= uint32_t(tileCount)) missing = true;
+        else {
+            jpeg::Image img;
+            img.width = img.height = kBlock;
+            img.rgba.resize(size_t(kBlock) * kBlock * 4);
+            const uint8_t* src = tiles->data() + size_t(key) * kBlock * kBlock;
+            for (int i = 0; i < kBlock * kBlock; ++i) {
+                const uint8_t* c = &pal[size_t(src[i]) * 4];
+                img.rgba[size_t(i) * 4 + 0] = c[0];
+                img.rgba[size_t(i) * 4 + 1] = c[1];
+                img.rgba[size_t(i) * 4 + 2] = c[2];
+                img.rgba[size_t(i) * 4 + 3] = 255;
             }
-        } else {
-        const std::string path = sectionPath(key);
-        if (!vfs_->has(path)) missing = true;
-        else image = std::make_shared<const jpeg::Image>(jpeg::load(vfs_->read(path, stockTerrain)));
+            image = std::make_shared<const jpeg::Image>(std::move(img));
         }
     } catch (...) {
         std::lock_guard<std::mutex> lk(mu_);
@@ -195,7 +186,7 @@ SectionRef Compositor::sectionImage(uint32_t key, bool stockTerrain) {
         }
     }
     decodedCv_.notify_all();
-    if (missing) throw std::runtime_error("terrain JPG not found: " + sectionPath(key).substr(8, 8));
+    if (missing) throw noTile(key);
     return image;
 }
 
@@ -251,9 +242,9 @@ void Compositor::renderBlock(const tnt::Map& map, int bx, int by,
                              std::vector<uint8_t>& dst, int dstW, int dx, int dy) {
     size_t b = size_t(by) * map.blocksX + bx;
     SectionRef pin;
-    // A key the install can't resolve must not throw out of the chunk worker
+    // A tile the map does not have must not throw out of the chunk worker
     // thread (std::terminate); the block just stays empty.
-    try { pin = sectionImage(map.tileKeys[b], map.stockTerrain); } catch (const std::exception&) { return; }
+    try { pin = sectionImage(map.tileKeys[b]); } catch (const std::exception&) { return; }
     // The pin keeps the image alive for the copy; no lock is held.
     const jpeg::Image& img = *pin;
     int sx = (map.tileCols[b] * kBlock) % std::max(img.width, 1);

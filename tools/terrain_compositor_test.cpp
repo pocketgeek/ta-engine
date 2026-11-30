@@ -1,15 +1,13 @@
 // terrain::Compositor section lifetime and CPU budget (rendering workstream J).
-// Synthetic sections (JPEGs encoded here, served through VFS mod files), so
-// the test needs no game data. Checks: a pinned image survives clear() and
-// eviction; eviction is least-recently-used among unpinned images with a
+// Synthetic tiles (a tnt::Map built here, its palette served through VFS mod
+// files), so the test needs no game data. Checks: a pinned image survives clear()
+// and eviction; eviction is least-recently-used among unpinned images with a
 // high/low watermark; pinned images are never evicted; redecodes are counted;
 // cachedSection never decodes; absent keys are remembered; prefetch admission;
 // a working set inside the budget never evicts; concurrent decode / pin /
 // renderBlock / clear / budget changes keep every pinned image intact.
 #include "terrain/terrain.h"
 #include "hpi/hpi.h"
-
-#include <jpeglib.h>
 
 #include <atomic>
 #include <cstdio>
@@ -31,60 +29,41 @@ void check(bool ok, const char* what) {
     if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); ++failures; }
 }
 
-constexpr int kW = 96, kH = 64;   // 24 KiB decoded per section
+constexpr int kTile = 32;   // 4 KiB decoded per tile
 
-std::vector<uint8_t> encode(uint32_t key) {
-    std::vector<uint8_t> rgb(size_t(kW) * kH * 3);
-    for (int y = 0; y < kH; ++y)
-        for (int x = 0; x < kW; ++x) {
-            uint8_t* p = &rgb[(size_t(y) * kW + x) * 3];
-            p[0] = uint8_t(key * 37 + x * 2);
-            p[1] = uint8_t(key * 91 + y * 3);
-            p[2] = uint8_t((x ^ y) + key);
-        }
-    jpeg_compress_struct c{};
-    jpeg_error_mgr err{};
-    c.err = jpeg_std_error(&err);
-    jpeg_create_compress(&c);
-    unsigned char* out = nullptr;
-    unsigned long size = 0;
-    jpeg_mem_dest(&c, &out, &size);
-    c.image_width = kW;
-    c.image_height = kH;
-    c.input_components = 3;
-    c.in_color_space = JCS_RGB;
-    jpeg_set_defaults(&c);
-    jpeg_set_quality(&c, 90, TRUE);
-    jpeg_start_compress(&c, TRUE);
-    while (c.next_scanline < c.image_height) {
-        JSAMPROW row = &rgb[size_t(c.next_scanline) * kW * 3];
-        jpeg_write_scanlines(&c, &row, 1);
-    }
-    jpeg_finish_compress(&c);
-    std::vector<uint8_t> bytes(out, out + size);
-    jpeg_destroy_compress(&c);
-    std::free(out);
-    return bytes;
-}
-
-std::string path(uint32_t key) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "terrain/%08x.jpg", key);
-    return buf;
-}
-
+// Tiles 0..keys of a map (the tests use keys 1..keys), each a distinct pattern, and
+// the palette the compositor colours them through.
 struct Fixture {
     ta::hpi::Vfs vfs;
+    ta::tnt::Map map;
     std::map<uint32_t, ta::jpeg::Image> reference;
-    size_t bytes = 0;   // decoded bytes of one section (capacity, as the cache counts it)
+    size_t bytes = 0;   // decoded bytes of one tile (capacity, as the cache counts it)
     explicit Fixture(uint32_t keys) {
-        auto files = std::make_shared<ta::hpi::Vfs::Files>();
-        for (uint32_t k = 1; k <= keys; ++k) {
-            auto data = encode(k);
-            reference[k] = ta::jpeg::load(data);
-            (*files)[path(k)] = std::move(data);
+        std::vector<uint8_t> pal(1024);
+        for (int i = 0; i < 256; ++i) {
+            pal[size_t(i) * 4 + 0] = uint8_t(i * 7 + 3);
+            pal[size_t(i) * 4 + 1] = uint8_t(255 - i);
+            pal[size_t(i) * 4 + 2] = uint8_t(i ^ 0x5a);
         }
+        auto files = std::make_shared<ta::hpi::Vfs::Files>();
+        (*files)["palettes/palette.pal"] = pal;
         vfs.setModFiles(files);
+        map.tileCount = int(keys) + 1;
+        map.tileGfx.resize(size_t(map.tileCount) * kTile * kTile);
+        for (uint32_t k = 0; k <= keys; ++k) {
+            ta::jpeg::Image image;
+            image.width = image.height = kTile;
+            image.rgba.resize(size_t(kTile) * kTile * 4);
+            for (int y = 0; y < kTile; ++y)
+                for (int x = 0; x < kTile; ++x) {
+                    const uint8_t index = uint8_t(k * 37 + x * 2 + y * 5 + (x ^ y));
+                    map.tileGfx[(size_t(k) * kTile + y) * kTile + x] = index;
+                    uint8_t* p = &image.rgba[(size_t(y) * kTile + x) * 4];
+                    p[0] = pal[size_t(index) * 4]; p[1] = pal[size_t(index) * 4 + 1];
+                    p[2] = pal[size_t(index) * 4 + 2]; p[3] = 255;
+                }
+            reference[k] = std::move(image);
+        }
         bytes = reference.begin()->second.rgba.capacity();
     }
     bool same(uint32_t key, const SectionRef& image) const {
@@ -96,6 +75,12 @@ struct Fixture {
 void basics() {
     Fixture f(4);
     Compositor c(f.vfs);
+    // No map set: there are no tiles, so every key is absent.
+    bool none = false;
+    try { c.sectionImage(1); } catch (const std::exception&) { none = true; }
+    check(none && c.stats().decodes == 0, "no tile without a map");
+    check(!c.setMapTiles(f.map), "the first map replaces the (empty) cache");
+    check(c.setMapTiles(f.map), "the same tiles again keep the cache");
     check(!c.cachedSection(1), "nothing cached before a decode");
     check(c.stats().decodes == 0, "cachedSection does not decode");
     SectionRef a = c.sectionImage(1);
@@ -107,33 +92,46 @@ void basics() {
     bool threw = false;
     try { c.sectionImage(99); } catch (const std::exception&) { threw = true; }
     check(threw, "absent key throws");
-    check(!c.cachedSection(99, false, &absent) && absent, "absent key remembered");
+    check(!c.cachedSection(99, &absent) && absent, "absent key remembered");
     // A pin outlives clear(): the consumer's image stays valid (ASan would catch a free).
     c.clear();
     check(!c.cachedSection(1), "clear drops the cache's reference");
     check(f.same(1, a), "pinned image intact after clear");
     check(c.stats().usedBytes == 0, "clear empties the accounting");
-    check(!c.cachedSection(99, false, &absent) && !absent, "clear forgets absent keys");
-    // renderBlock crops through a pin.
+    check(!c.cachedSection(99, &absent) && !absent, "clear forgets absent keys");
+    // renderBlock copies a block's tile through a pin.
     ta::tnt::Map map;
     map.blocksX = 2; map.blocksY = 1;
-    map.tileKeys = {2, 3}; map.tileCols = {1, 0}; map.tileRows = {1, 0};
+    map.tileKeys = {2, 3}; map.tileCols = {0, 0}; map.tileRows = {0, 0};
     std::vector<uint8_t> dst(64 * 32 * 4, 0);
     c.renderBlock(map, 0, 0, dst, 64, 0, 0);
     c.renderBlock(map, 1, 0, dst, 64, 32, 0);
     const auto& r2 = f.reference.at(2);
     const auto& r3 = f.reference.at(3);
-    bool crop = true;
+    bool copied = true;
     for (int y = 0; y < 32; ++y) {
-        crop &= !std::memcmp(&dst[size_t(y) * 64 * 4], &r2.rgba[(size_t(32 + y) * kW + 32) * 4], 32 * 4);
-        crop &= !std::memcmp(&dst[(size_t(y) * 64 + 32) * 4], &r3.rgba[size_t(y) * kW * 4], 32 * 4);
+        copied &= !std::memcmp(&dst[size_t(y) * 64 * 4], &r2.rgba[size_t(y) * kTile * 4], 32 * 4);
+        copied &= !std::memcmp(&dst[(size_t(y) * 64 + 32) * 4], &r3.rgba[size_t(y) * kTile * 4], 32 * 4);
     }
-    check(crop, "renderBlock copies the keyed crop");
+    check(copied, "renderBlock copies the block's tile");
+    // Tiles appended to the same map (an editor stamp): the cache stays, and a key
+    // recorded absent before exists now.
+    SectionRef before = c.sectionImage(4);
+    bool late = false;
+    try { c.sectionImage(5); } catch (const std::exception&) { late = true; }
+    check(late, "a key past the tiles is absent");
+    f.map.tileGfx.resize(f.map.tileGfx.size() + size_t(kTile) * kTile, 9);
+    ++f.map.tileCount;
+    check(c.setMapTiles(f.map), "appended tiles keep the cache");
+    check(c.cachedSection(4) == before, "an image decoded before the append stays cached");
+    SectionRef appended = c.sectionImage(5);
+    check(appended && appended->rgba[0] == uint8_t(9 * 7 + 3), "the appended tile decodes");
 }
 
 void budget() {
     Fixture f(8);
     Compositor c(f.vfs);
+    c.setMapTiles(f.map);
     const size_t s = f.bytes;
     c.setBudget(s * 7 / 2, s * 5 / 2);   // high 3.5 sections, low 2.5
     for (uint32_t k = 1; k <= 3; ++k) c.sectionImage(k);
@@ -187,6 +185,7 @@ void workingSet() {
     // bounds cold images only; trim() brings the cache back once they go cold.
     Fixture f(8);
     Compositor c(f.vfs);
+    c.setMapTiles(f.map);
     const size_t s = f.bytes;
     c.setBudget(s * 3, s * 2, 1000);
     c.setClockMs(0);
@@ -217,6 +216,7 @@ void noThrash() {
     // A cyclic working set inside the low watermark decodes each key once.
     Fixture f(6);
     Compositor c(f.vfs);
+    c.setMapTiles(f.map);
     c.setBudget(f.bytes * 6, f.bytes * 5);
     for (int round = 0; round < 50; ++round)
         for (uint32_t k = 1; k <= 5; ++k) c.sectionImage(k);
@@ -227,6 +227,7 @@ void noThrash() {
 void concurrent() {
     Fixture f(24);
     Compositor c(f.vfs);
+    c.setMapTiles(f.map);
     c.setBudget(f.bytes * 6, f.bytes * 4);
     ta::tnt::Map map;
     map.blocksX = 24; map.blocksY = 1;
