@@ -102,7 +102,7 @@ void basics() {
     // renderBlock copies a block's tile through a pin.
     ta::tnt::Map map;
     map.blocksX = 2; map.blocksY = 1;
-    map.tileKeys = {2, 3}; map.tileCols = {0, 0}; map.tileRows = {0, 0};
+    map.tileKeys = {2, 3};
     std::vector<uint8_t> dst(64 * 32 * 4, 0);
     c.renderBlock(map, 0, 0, dst, 64, 0, 0);
     c.renderBlock(map, 1, 0, dst, 64, 32, 0);
@@ -231,7 +231,7 @@ void concurrent() {
     c.setBudget(f.bytes * 6, f.bytes * 4);
     ta::tnt::Map map;
     map.blocksX = 24; map.blocksY = 1;
-    for (uint32_t k = 1; k <= 24; ++k) { map.tileKeys.push_back(k); map.tileCols.push_back(0); map.tileRows.push_back(0); }
+    for (uint32_t k = 1; k <= 24; ++k) map.tileKeys.push_back(k);
     std::atomic<int> bad{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < 8; ++t)

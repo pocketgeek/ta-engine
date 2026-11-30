@@ -23,14 +23,11 @@ void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int h
     // New area: the top-left block's art at its height (TA), else flat land.
     const uint8_t fillH = ta && !map.heights.empty() ? map.heights[0] : uint8_t(map.seaLevel + 22);
     const uint32_t fk = map.tileKeys.empty() ? 0 : map.tileKeys[0];
-    const uint8_t fc = map.tileCols.empty() ? 0 : map.tileCols[0];
-    const uint8_t fr = map.tileRows.empty() ? 0 : map.tileRows[0];
     const uint16_t fi = map.tileIndex.empty() ? 0 : map.tileIndex[0];
 
     std::vector<uint8_t> h(ncells, fillH), extra(ncells, 0);
     std::vector<uint16_t> ft(ncells, 0xFFFF);
     std::vector<uint32_t> tk(nblocks, fk);
-    std::vector<uint8_t> tc(nblocks, fc), tr(nblocks, fr);
     std::vector<uint16_t> ti(ta ? nblocks : 0, fi);
 
     const int cw = std::min(map.width, nw), ch = std::min(map.height, nh);
@@ -45,13 +42,13 @@ void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int h
     for (int y = 0; y < cby; ++y)
         for (int x = 0; x < cbx; ++x) {
             const size_t s = size_t(y) * map.blocksX + x, d = size_t(y) * nbx + x;
-            tk[d] = map.tileKeys[s]; tc[d] = map.tileCols[s]; tr[d] = map.tileRows[s];
+            tk[d] = map.tileKeys[s];
             if (ta) ti[d] = map.tileIndex[s];
         }
 
     map.width = nw; map.height = nh; map.blocksX = nbx; map.blocksY = nby;
     map.heights = std::move(h); map.features = std::move(ft); map.cellExtra = std::move(extra);
-    map.tileKeys = std::move(tk); map.tileCols = std::move(tc); map.tileRows = std::move(tr);
+    map.tileKeys = std::move(tk);
     if (ta) {
         map.tileIndex = std::move(ti);
         compactTiles(map);   // a crop leaves the cut-off art unused
@@ -121,8 +118,6 @@ ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
     m.features.assign(cells, 0xFFFF);
     m.cellExtra.assign(cells, 0);
     m.tileKeys.assign(blocks, 0);
-    m.tileCols.assign(blocks, 0);
-    m.tileRows.assign(blocks, 0);
     if (ta) ensureTilePlane(m);
 
     // Tile the fill section across the whole map (it carries flat heights + art).

@@ -112,7 +112,6 @@ public:
     }
 private:
     using Key=std::tuple<int,int,int>; // level, chunk x, chunk y
-    struct Tile {uint32_t key;uint8_t col,row;};
     // Shared by the render thread (writes) and the worker (reads): a job's cancel flag
     // and its current priority (smaller = sooner; see terrainwork::Demand::priority).
     struct Control {std::atomic_bool cancelled{false};std::atomic<uint32_t> priority{0};};
@@ -120,7 +119,7 @@ private:
         Key key;uint64_t epoch;uint64_t seq=0;
         std::shared_ptr<Control> control;
         int mapW,mapH,bx,by,bw,bh,w,h;
-        std::vector<Tile> tiles;
+        std::vector<uint32_t> tiles;   // the blocks' tile keys, row-major over bw x bh
         std::vector<uint8_t> pixels;
         uint64_t composeNs=0;   // worker time this job took (wasted if never uploaded)
     };

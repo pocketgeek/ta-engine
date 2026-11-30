@@ -8,7 +8,7 @@ static std::vector<uint8_t> mapBytes(int width) {
     tnt::Map map;map.width=width;map.height=64;map.blocksX=width/2;map.blocksY=32;
     map.heights.assign(size_t(width)*64,100);map.features.assign(size_t(width)*64,0xffff);
     const auto blocks=size_t(map.blocksX)*map.blocksY;
-    map.tileKeys.resize(blocks);map.tileCols.resize(blocks);map.tileRows.resize(blocks);
+    map.tileKeys.resize(blocks);
     map.minimapW=map.minimapH=1;
     map.minimap={0};return map.save();
 }

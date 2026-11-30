@@ -425,8 +425,6 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
     }
     m.tileCount = int(m.tileGfx.size() / 1024);
     m.tileKeys.assign(m.tileIndex.begin(), m.tileIndex.end());
-    m.tileCols.assign(m.tileIndex.size(), 0);
-    m.tileRows.assign(m.tileIndex.size(), 0);
 
     // The world's features: TREES (category trees), ROCKS (category rocks, reclaimable
     // metal) and metal deposits (metal > 0 and indestructible -- the patches a

@@ -152,10 +152,10 @@ void TerrainChunks::compose(Job& j) {
     std::vector<const jpeg::Image*> images;images.reserve(j.tiles.size());
     // Job-scoped ownership: every image this job reads stays pinned until it returns.
     std::map<uint32_t,terrain::SectionRef> decoded;
-    for(const auto& t:j.tiles) {
+    for(const uint32_t key:j.tiles) {
         if(j.control->cancelled.load(std::memory_order_relaxed))return;
-        auto [entry,added]=decoded.try_emplace(t.key);
-        if(added)try {entry->second=mip(t.key,level);}catch(...) {}
+        auto [entry,added]=decoded.try_emplace(key);
+        if(added)try {entry->second=mip(key,level);}catch(...) {}
         images.push_back(entry->second.get());
     }
     if(level) {   // level 0 images are the compositor's (counted there)
@@ -173,10 +173,8 @@ void TerrainChunks::compose(Job& j) {
             const int gy=std::clamp((cy*span>>level)+y,0,j.mapH-1);
             const size_t index=size_t(gy/tile-j.by)*j.bw+gx/tile-j.bx;
             const auto* image=images[index];if(!image)continue;
-            const auto& t=j.tiles[index];
-            const int sx=(int(t.col)*tile)%image->width,sy=(int(t.row)*tile)%image->height;
-            const size_t from=(size_t(std::min(sy+gy%tile,image->height-1))*image->width+
-                                     std::min(sx+gx%tile,image->width-1))*4;
+            const size_t from=(size_t(std::min(gy%tile,image->height-1))*image->width+
+                                     std::min(gx%tile,image->width-1))*4;
             const size_t to=(size_t(y+1)*(j.w+2)+x+1)*4;
             std::memcpy(j.pixels.data()+to,image->rgba.data()+from,4);
         }
@@ -475,7 +473,7 @@ void TerrainChunks::prepare(SDL_Renderer* renderer,const tnt::Map& map,float x,f
         job.tiles.reserve(size_t(job.bw)*job.bh);
         for(int by=job.by;by<job.by+job.bh;++by)for(int bx=job.bx;bx<job.bx+job.bw;++bx) {
             const auto at=size_t(by)*map.blocksX+bx;
-            job.tiles.push_back({map.tileKeys[at],map.tileCols[at],map.tileRows[at]});
+            job.tiles.push_back(map.tileKeys[at]);
         }
         job.control=std::make_shared<Control>();
         job.control->priority.store(priority,std::memory_order_relaxed);

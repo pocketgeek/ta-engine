@@ -84,7 +84,7 @@ int main(int argc,char** argv) try {
         }
         auto& edited=map.editMap();
         // A TA map carries its own tiles: a block's tile index is also its
-        // compositor section key (tileCols/tileRows stay 0), so an edit retiles it.
+        // compositor section key, so an edit retiles it.
         auto retile=[&](size_t at,int by) {
             const auto tile=uint16_t((edited.tileKeys[at]+uint32_t(by))%uint32_t(edited.tileCount));
             edited.tileKeys[at]=tile;edited.tileIndex[at]=tile;

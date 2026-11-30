@@ -356,7 +356,7 @@ void SectionMatcher::build(const std::vector<SectionRef>& refs,const Loader& loa
         if(!map || map->blocksX<=0 || map->blocksY<=0 || map->tileKeys.size()<size_t(map->blocksX)*map->blocksY)continue;
         for(int z=0;z<map->blocksY;++z)for(int x=0;x<map->blocksX;++x) {
             const size_t i=size_t(z)*map->blocksX+x;
-            tiles_[{map->tileKeys[i],map->tileCols[i],map->tileRows[i]}].push_back({int(s),x,z});
+            tiles_[map->tileKeys[i]].push_back({int(s),x,z});
         }
     }
     built_=true;
@@ -372,13 +372,13 @@ std::vector<SectionMatcher::Source> SectionMatcher::attribute(const ta::tnt::Map
         for(int z=0;z<sec->blocksY;++z)for(int x=0;x<sec->blocksX;++x) {
             const int mx=ox+x,mz=oz+z;if(mx<0 || mz<0 || mx>=map.blocksX || mz>=map.blocksY)continue;
             const size_t i=size_t(z)*sec->blocksX+x,j=size_t(mz)*map.blocksX+mx;
-            matches+=sec->tileKeys[i]==map.tileKeys[j] && sec->tileCols[i]==map.tileCols[j] && sec->tileRows[i]==map.tileRows[j];
+            matches+=sec->tileKeys[i]==map.tileKeys[j];
         }
         return scores[key]=matches;
     };
     for(int z=b.z0;z<b.z1;++z)for(int x=b.x0;x<b.x1;++x) {
         const size_t j=size_t(z)*map.blocksX+x;
-        const auto found=tiles_.find({map.tileKeys[j],map.tileCols[j],map.tileRows[j]});if(found==tiles_.end())continue;
+        const auto found=tiles_.find(map.tileKeys[j]);if(found==tiles_.end())continue;
         // The placement explaining the most neighbouring blocks wins.
         int best=-1;auto& source=out[size_t(z-b.z0)*(b.x1-b.x0)+(x-b.x0)];
         for(const auto& tile:found->second)if(const int value=score(tile.section,x-tile.x,z-tile.z);value>best) {best=value;source={tile.section,x-tile.x,z-tile.z};}
@@ -424,7 +424,7 @@ TerrainMirror mirrorTerrain(const SectionMatcher& matcher,const ta::tnt::Map& so
         const int lx=image.x0-placed.x0,lz=image.z0-placed.z0;
         if(lx<0 || lz<0 || lx>=sec->blocksX || lz>=sec->blocksY) {result.failed.push_back({image.x0,image.z0});result.failedSection.push_back(from.section);continue;}
         const size_t si=size_t(lz)*sec->blocksX+lx,mi=size_t(image.z0)*out.blocksX+image.x0;
-        out.tileKeys[mi]=sec->tileKeys[si];out.tileCols[mi]=sec->tileCols[si];out.tileRows[mi]=sec->tileRows[si];
+        out.tileKeys[mi]=sec->tileKeys[si];
         for(int dz=0;dz<2;++dz)for(int dx=0;dx<2;++dx) {
             const size_t sc=size_t(lz*2+dz)*sec->width+lx*2+dx,mc=size_t(image.z0*2+dz)*out.width+image.x0*2+dx;
             if(mc>=out.heights.size())continue;
@@ -865,7 +865,7 @@ TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUn
     c.blocksX=b.x1-b.x0;c.blocksY=b.z1-b.z0;c.width=c.blocksX*2;c.height=c.blocksY*2;
     c.seaLevel=map.seaLevel;
     c.heights.resize(size_t(c.width)*c.height);c.features.resize(c.heights.size(),0xFFFF);
-    c.tileKeys.resize(size_t(c.blocksX)*c.blocksY);c.tileCols.resize(c.tileKeys.size());c.tileRows.resize(c.tileKeys.size());
+    c.tileKeys.resize(size_t(c.blocksX)*c.blocksY);
     if(ownTiles(map)) {   // TA: the clip carries the tiles it uses, so it pastes into any map
         ensureTilePlane(c);TileInterner tiles(c);std::map<uint16_t,uint16_t> copied;
         for(int z=0;z<c.blocksY;++z)for(int x=0;x<c.blocksX;++x) {
@@ -879,7 +879,7 @@ TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUn
     } else
     for(int z=0;z<c.blocksY;++z)for(int x=0;x<c.blocksX;++x) {
         const size_t i=size_t(z)*c.blocksX+x,j=size_t(z+b.z0)*map.blocksX+x+b.x0;
-        c.tileKeys[i]=map.tileKeys[j];c.tileCols[i]=map.tileCols[j];c.tileRows[i]=map.tileRows[j];
+        c.tileKeys[i]=map.tileKeys[j];
     }
     for(int z=0;z<c.height;++z)for(int x=0;x<c.width;++x) {
         const size_t i=size_t(z)*c.width+x,j=size_t(z+b.z0*2)*map.width+x+b.x0*2;
@@ -924,7 +924,7 @@ std::optional<TerrainClip> mirrorClip(const TerrainClip& clip,Xf xf,const Sectio
     m.blocksX=swapsAxes(xf)?c.blocksY:c.blocksX;m.blocksY=swapsAxes(xf)?c.blocksX:c.blocksY;m.width=m.blocksX*2;m.height=m.blocksY*2;
     m.seaLevel=c.seaLevel;
     m.heights.resize(size_t(m.width)*m.height);m.features.resize(m.heights.size(),0xFFFF);
-    m.tileKeys.resize(size_t(m.blocksX)*m.blocksY);m.tileCols.resize(m.tileKeys.size());m.tileRows.resize(m.tileKeys.size());
+    m.tileKeys.resize(size_t(m.blocksX)*m.blocksY);
     const auto result=ownArt?mirrorOwnTiles(c,{0,0,c.blocksX,c.blocksY},xf,m):mirrorTerrain(matcher,c,{0,0,c.blocksX,c.blocksY},clip.attribution,xf,m);
     if(!result.failed.empty()) {why=ownArt?"a clipboard block has no tile art":"a clipboard section does not fit its mirror twin";return std::nullopt;}
     for(size_t i=0;i<c.features.size();++i)if(named(c,i)) {

@@ -148,9 +148,8 @@ void MapView::quiesce() {
 }
 
 void MapView::queueAllSections() {
-    // The map references a handful of section JPGs (Two Castles: 27). Collect
-    // the unique keys and hand them to the decode worker; each becomes one GPU
-    // texture. Deduped via secPending_.
+    // Collect the unique tile keys the map's blocks use and hand them to the
+    // decode worker; each becomes one GPU texture. Deduped via secPending_.
     std::set<uint32_t> keys(map_.tileKeys.begin(), map_.tileKeys.end());
     std::lock_guard<std::mutex> lk(secMu_);
     for (uint32_t k : keys)
@@ -291,38 +290,17 @@ void MapView::rebuildTileBatch(int winW, int winH) {
             size_t b = size_t(by) * mapW + bx;
             auto si = sections_.find(map_.tileKeys[b]);
             if (si == sections_.end()) { wanted_.push_back(map_.tileKeys[b]); ++underlayTiles_; continue; }  // underlay shows
-            if (!si->second.tex) continue;   // absent JPG
+            if (!si->second.tex) continue;   // no such tile
             const Section& s = si->second;
             batchKeys_.push_back(map_.tileKeys[b]);
-            // Tile crop within the section (retail wraps col/row by the JPG size).
-            int sx = (map_.tileCols[b] * kBlock) % std::max(s.w, 1);
-            int sy = (map_.tileRows[b] * kBlock) % std::max(s.h, 1);
-            // Half-texel inset: bilinear at the quad edge then samples exactly the
-            // tile's own edge texel, never the neighbour -- no bleed without a baked
-            // gutter. Clamp for the rare non-32-multiple section. Nearest sampling has
-            // always used these same UVs, so it stays pixel-identical.
-            float u0 = (sx + 0.5f) / s.w, v0 = (sy + 0.5f) / s.h;
-            float u1 = (std::min(sx + kBlock, s.w) - 0.5f) / s.w;
-            float v1 = (std::min(sy + kBlock, s.h) - 0.5f) / s.h;
-            // Linear sampling would still stop at an inset edge, leaving a hard line
-            // every 32 texels. Where the map neighbour is the very next crop of the
-            // same section -- maps are mostly laid out that way -- its texels ARE the
-            // right neighbours: sample to the true edge and the filter crosses the
-            // boundary exactly as it does inside a chunk. Elsewhere see the aprons.
-            bool join[4] = {};   // left, top, right, bottom
-            if (bilinear_) {
-                const auto next = [&](int nx, int ny, int dx, int dy) {
-                    if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) return false;
-                    const size_t n = size_t(ny) * mapW + nx;
-                    return map_.tileKeys[n] == map_.tileKeys[b] &&
-                           (map_.tileCols[n] * kBlock) % std::max(s.w, 1) == sx + dx &&
-                           (map_.tileRows[n] * kBlock) % std::max(s.h, 1) == sy + dy;
-                };
-                if ((join[0] = sx > 0 && next(bx - 1, by, -kBlock, 0))) u0 = float(sx) / s.w;
-                if ((join[1] = sy > 0 && next(bx, by - 1, 0, -kBlock))) v0 = float(sy) / s.h;
-                if ((join[2] = sx + kBlock < s.w && next(bx + 1, by, kBlock, 0))) u1 = float(sx + kBlock) / s.w;
-                if ((join[3] = sy + kBlock < s.h && next(bx, by + 1, 0, kBlock))) v1 = float(sy + kBlock) / s.h;
-            }
+            // A block shows its whole tile (the texture is that one tile). Half-texel
+            // inset: bilinear at the quad edge then samples exactly the tile's own edge
+            // texel, never past it. Nearest sampling has always used these same UVs, so
+            // it stays pixel-identical. Linear sampling stops at that inset edge, which
+            // would leave a hard line every 32 texels: see the aprons.
+            const float u0 = 0.5f / s.w, v0 = 0.5f / s.h;
+            const float u1 = (std::min(kBlock, s.w) - 0.5f) / s.w;
+            const float v1 = (std::min(kBlock, s.h) - 0.5f) / s.h;
             float x0 = float(std::lround((bx * kBlock - offX_) * zoom_));
             float x1 = float(std::lround(((bx + 1) * kBlock - offX_) * zoom_));
             auto& vb = tileBatch_[s.tex];
@@ -336,7 +314,7 @@ void MapView::rebuildTileBatch(int winW, int winH) {
             // a pixel and the fades are invisible, while a zoomed-out fallback view
             // would quadruple the tile vertices -- skip them.
             if (!bilinear_ || zoom_ < 1.0f) continue;
-            // Aprons: across a boundary to an unrelated crop, the neighbour's edge
+            // Aprons: across a boundary to the next tile, the neighbour's edge
             // texel row/column is laid over this tile's outer half texel, fading from
             // half strength at the boundary to nothing at this tile's edge-texel
             // centre. Over this tile's own (clamped) edge texel that IS the bilinear
@@ -348,19 +326,17 @@ void MapView::rebuildTileBatch(int winW, int winH) {
             const int nb[4][2] = {{bx - 1, by}, {bx, by - 1}, {bx + 1, by}, {bx, by + 1}};
             for (int side = 0; side < 4; ++side) {
                 const int nx = nb[side][0], ny = nb[side][1];
-                if (join[side] || nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) continue;
+                if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) continue;
                 const size_t n = size_t(ny) * mapW + nx;
                 auto ni = sections_.find(map_.tileKeys[n]);
                 if (ni == sections_.end()) { wanted_.push_back(map_.tileKeys[n]); continue; }
                 if (!ni->second.tex) continue;
                 const Section& ns = ni->second;
                 batchKeys_.push_back(map_.tileKeys[n]);
-                const float nsx = float((map_.tileCols[n] * kBlock) % std::max(ns.w, 1));
-                const float nsy = float((map_.tileRows[n] * kBlock) % std::max(ns.h, 1));
                 // The neighbour's texel row/column facing this tile, along its inset span.
-                const float nu0 = (nsx + 0.5f) / ns.w, nv0 = (nsy + 0.5f) / ns.h;
-                const float nu1 = (std::min(nsx + kBlock, float(ns.w)) - 0.5f) / ns.w;
-                const float nv1 = (std::min(nsy + kBlock, float(ns.h)) - 0.5f) / ns.h;
+                const float nu0 = 0.5f / ns.w, nv0 = 0.5f / ns.h;
+                const float nu1 = (std::min(float(kBlock), float(ns.w)) - 0.5f) / ns.w;
+                const float nv1 = (std::min(float(kBlock), float(ns.h)) - 0.5f) / ns.h;
                 const SDL_Color edge{255, 255, 255, 128}, fade{255, 255, 255, 0};
                 SDL_Vertex q[4];   // boundary pair first, then the inner pair
                 if (side == 0)      q[0] = {{x0, y0}, edge, {nu1, nv0}}, q[1] = {{x0, y1}, edge, {nu1, nv1}},
@@ -491,7 +467,7 @@ void MapView::uploadReadySections() {
         ready.swap(decoded_);
     }
     // Decoded images stay in the compositor until used (or evicted under its CPU
-    // budget); only an absent JPG needs noting here, so it is never retried.
+    // budget); only an absent tile needs noting here, so it is never retried.
     for (const auto& [key, found] : ready)
         if (!found && !sections_.count(key)) sections_[key] = {};
 }
@@ -654,8 +630,8 @@ void MapView::sectionWorkerLoop() {
         decodeQueue_.pop_front();
         secBusy_ = true;
         lk.unlock();
-        // Decode into the Compositor cache (the heavy JPEG work, once per section while
-        // it stays within the CPU budget). A prefetch only fills free budget: it never
+        // Decode into the Compositor cache (once per section while it stays within the
+        // CPU budget). A prefetch only fills free budget: it never
         // makes the cache evict, so a map larger than the budget is not decoded whole
         // and then trimmed; what a view needs arrives as a demand request instead.
         bool found = true;

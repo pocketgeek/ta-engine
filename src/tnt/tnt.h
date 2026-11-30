@@ -48,11 +48,9 @@ struct Map {
     std::vector<uint8_t> tileGfx;    // tileCount * 1024 (32x32, 8-bit palette)
     int tileCount = 0;
     std::vector<uint8_t> cellExtra;  // width*height: 4th attribute byte (unused by retail)
-    // Legacy TAK section-key planes (unused for TA maps; kept empty until the
-    // section-based tools are ported).
+    // The compositor's key per block: a mirror of tileIndex (load, loadSct and the
+    // generator fill it; editors keep the two in step).
     std::vector<uint32_t> tileKeys;  // blocksX*blocksY
-    std::vector<uint8_t> tileCols;   // blocksX*blocksY
-    std::vector<uint8_t> tileRows;   // blocksX*blocksY
 
     int minimapW = 0, minimapH = 0;
     std::vector<uint8_t> minimap;    // 8-bit game-palette indices (header +0x28; 252x252 as shipped)

@@ -188,7 +188,12 @@ int main(int argc,char** argv) try {
             check(k.chunkStats().jobsNearby>0,"fixture: nearby work was queued while moving");
             for(auto* v:{&k,&legacy}) {
                 auto& m=v->editMap();
-                for(int y=200;y<204;++y)for(int x=60;x<120;++x)m.tileCols[size_t(y)*m.blocksX+x]^=1;
+                // The edit: each block takes the next tile (index and its compositor key).
+                for(int y=200;y<204;++y)for(int x=60;x<120;++x) {
+                    const size_t at=size_t(y)*m.blocksX+x;
+                    const auto tile=uint16_t((m.tileKeys[at]+1u)%uint32_t(m.tileCount));
+                    m.tileKeys[at]=tile;m.tileIndex[at]=tile;
+                }
                 v->tilesEdited(60,200,60,4);
             }
             frame(k,3600,6000,.6f);k.invalidateRenderTargets();

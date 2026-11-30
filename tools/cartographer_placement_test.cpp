@@ -360,7 +360,7 @@ struct BrowserPick {
 // by name (a reload keeps 63 bytes of each name, like the game).
 std::string planeDifference(const ta::tnt::Map& a,const ta::tnt::Map& b) {
     if(a.width!=b.width || a.height!=b.height || a.blocksX!=b.blocksX || a.blocksY!=b.blocksY)return "map size";
-    if(a.tileKeys!=b.tileKeys || a.tileCols!=b.tileCols || a.tileRows!=b.tileRows)return "tile plane";
+    if(a.tileKeys!=b.tileKeys)return "tile plane";
     if(a.heights!=b.heights)return "heights";
     if(a.features.size()!=b.features.size())return "feature plane size";
     if(a.features==b.features && a.featureNames==b.featureNames)return {};

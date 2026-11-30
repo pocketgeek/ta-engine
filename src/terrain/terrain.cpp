@@ -247,18 +247,12 @@ void Compositor::renderBlock(const tnt::Map& map, int bx, int by,
     try { pin = sectionImage(map.tileKeys[b]); } catch (const std::exception&) { return; }
     // The pin keeps the image alive for the copy; no lock is held.
     const jpeg::Image& img = *pin;
-    int sx = (map.tileCols[b] * kBlock) % std::max(img.width, 1);
-    int sy = (map.tileRows[b] * kBlock) % std::max(img.height, 1);
-    // Water is just a texture, exactly like land: retail draws the sea sections
-    // as-is (flat dark teal art; the earlier "near-black" impression was our
-    // wallpaper sampling the JPGs' black PADDING -- only part of each sea section
-    // is real art, see mapgen's per-world seaK). The only retail water effect is
-    // "WackyWater", a debug-console cheat, off in normal play. No tint here.
-    for (int y = 0; y < kBlock; ++y) {
-        if (sy + y >= img.height) break;
-        const uint8_t* srow = &img.rgba[(size_t(sy + y) * img.width + sx) * 4];
+    // A block shows its whole tile. Water is just a texture, exactly like land: the
+    // sea tiles are drawn as they are, no tint here.
+    for (int y = 0; y < kBlock && y < img.height; ++y) {
+        const uint8_t* srow = &img.rgba[size_t(y) * img.width * 4];
         uint8_t* drow = &dst[(size_t(dy + y) * dstW + dx) * 4];
-        std::memcpy(drow, srow, size_t(std::min(kBlock, img.width - sx)) * 4);
+        std::memcpy(drow, srow, size_t(std::min(kBlock, img.width)) * 4);
     }
 }
 

@@ -60,12 +60,13 @@ private:
     ta::tnt::Map& map_;
     std::unordered_multimap<uint64_t, uint16_t> index_;
 };
-// True when `map` draws from its own tiles (every TA map; Kingdoms maps key JPGs).
+// True when `map` draws from its own tiles (every map the game loads; a tile-less
+// map is a bare key plane, which only the section tools' tests build).
 inline bool ownTiles(const ta::tnt::Map& map) {
     return map.tileCount > 0 || (!map.tileIndex.empty() && map.tileIndex.size() == size_t(map.blocksX) * map.blocksY);
 }
-// Point block `block` at tile `tile`: tileIndex and the tileKeys/cols/rows mirror
-// the compositor and the section tools read.
+// Point block `block` at tile `tile`: tileIndex and the tileKeys mirror the
+// compositor and the section tools read.
 void setBlockTile(ta::tnt::Map& map, size_t block, uint16_t tile);
 // Size the TA tile plane (tileIndex + mirror) to the map's blocks, tile 0 everywhere.
 void ensureTilePlane(ta::tnt::Map& map);

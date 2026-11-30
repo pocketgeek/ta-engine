@@ -27,7 +27,7 @@ static std::vector<uint8_t> mapBytes() {
     tnt::Map map; map.width = map.height = 128; map.blocksX = map.blocksY = 64;
     map.heights.assign(size_t(128) * 128, 100); map.features.assign(size_t(128) * 128, 0xffff);
     const auto blocks = size_t(map.blocksX) * map.blocksY;
-    map.tileKeys.resize(blocks); map.tileCols.resize(blocks); map.tileRows.resize(blocks);
+    map.tileKeys.resize(blocks);
     map.minimapW = map.minimapH = 1;
     map.minimap = {0}; return map.save();
 }

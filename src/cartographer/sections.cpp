@@ -80,16 +80,12 @@ uint16_t TileInterner::intern(const uint8_t* pixels) {
 void setBlockTile(ta::tnt::Map& map, size_t block, uint16_t tile) {
     map.tileIndex[block] = tile;
     map.tileKeys[block] = tile;
-    map.tileCols[block] = 0;
-    map.tileRows[block] = 0;
 }
 
 void ensureTilePlane(ta::tnt::Map& map) {
     const size_t blocks = size_t(map.blocksX) * map.blocksY;
     if (map.tileIndex.size() != blocks) map.tileIndex.assign(blocks, 0);
     map.tileKeys.assign(map.tileIndex.begin(), map.tileIndex.end());
-    map.tileCols.assign(blocks, 0);
-    map.tileRows.assign(blocks, 0);
 }
 
 void compactTiles(ta::tnt::Map& map) {
@@ -142,8 +138,6 @@ bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by
             size_t si = size_t(sy) * section.blocksX + sx;
             size_t mi = size_t(my) * map.blocksX + mx;
             map.tileKeys[mi] = section.tileKeys[si];
-            map.tileCols[mi] = section.tileCols[si];
-            map.tileRows[mi] = section.tileRows[si];
         }
     }
 

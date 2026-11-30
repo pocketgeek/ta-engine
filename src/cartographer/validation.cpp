@@ -23,8 +23,8 @@ std::vector<MapIssue> validateTerrainResources(const ta::tnt::Map& map) {
     std::vector<MapIssue> issues;
     const auto count=size_t(std::max(0,map.blocksX))*std::max(0,map.blocksY);
     if(map.blocksX<=0 || map.blocksY<=0 || map.blocksX!=map.width/2 || map.blocksY!=map.height/2 ||
-       map.tileKeys.size()!=count || map.tileCols.size()!=count || map.tileRows.size()!=count) {
-        issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile dimensions or key/column/row arrays"});return issues;
+       map.tileKeys.size()!=count) {
+        issues.push_back({MapIssue::Severity::Error,"Invalid terrain tile dimensions or key array"});return issues;
     }
     struct Use {size_t first=0,count=0;};std::map<uint32_t,Use> used;
     // The map's own tiles (a map without any has no terrain). Every block must index

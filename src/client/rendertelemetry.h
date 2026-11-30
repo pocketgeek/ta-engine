@@ -197,7 +197,7 @@ enum class Work : uint8_t {
     PoolWake,        // dispatch -> each worker's first chunk (wake latency, summed)
     TerrainCompose,  // terrain chunk worker: mip generation + composition
     TerrainUpload,   // render thread: chunk + section texture create/upload
-    SectionDecode,   // section JPEG decode worker
+    SectionDecode,   // section (tile image) decode worker
     TerrainWasted,   // terrain chunk worker time on jobs never uploaded (cancelled, discarded)
     UnitGridBuild,   // capture thread: Frame::unitGrid build, tallied on the first frame showing it (workstream L)
     Count

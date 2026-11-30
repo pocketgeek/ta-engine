@@ -95,9 +95,8 @@ public:
     // Linear terrain sampling (GameView's Texture Filtering = Everything while zoomed
     // in; the Cartographer always). Applies to already-built chunk and section textures
     // immediately and to every one built afterwards. Chunks carry a one-texel gutter of
-    // real neighbouring terrain; fallback tiles sample to the true edge where the
-    // neighbour is the adjoining crop of the same section, and blend an apron of the
-    // neighbour's edge texels elsewhere (rebuildTileBatch), so neither shows seams.
+    // real neighbouring terrain; fallback tiles blend an apron of the neighbour's edge
+    // texels over their own edge (rebuildTileBatch), so neither shows seams.
     void setBilinear(bool b);
 
     float offX() const { return offX_; }
@@ -110,8 +109,8 @@ public:
     const ta::tnt::Map& map() const { return map_; }
 
     // --- Editing (Cartographer) ------------------------------------------------
-    // Mutable terrain access: edit map().tileIndex/tileGfx (TA; keep tileKeys the
-    // mirror) or tileKeys/tileCols/tileRows, heights and features, then call
+    // Mutable terrain access: edit map().tileIndex/tileGfx (keep tileKeys the
+    // mirror), heights and features, then call
     // tilesEdited() so any newly-referenced tiles decode+upload and the tile-quad
     // batch rebuilds next frame. Changed TA tile art (not just appended tiles)
     // drops every decoded tile.
@@ -155,7 +154,7 @@ public:
     // evicted (no decode/evict cycles while it keeps revisiting more than the
     // budget); the budget applies once they have been cold this long.
     static constexpr uint64_t kSectionMinIdleMs = 10000;
-    // Every queued section JPG decoded (or skipped) and taken in. Tests only.
+    // Every queued section (tile image) decoded (or skipped) and taken in. Tests only.
     bool sectionsDecoded() {
         std::lock_guard<std::mutex> lk(secMu_);
         return decodeQueue_.empty() && !secBusy_ && decoded_.empty();
@@ -179,7 +178,7 @@ private:
     // Main thread: release sections idle past kSectionIdleMs, and any not drawn this
     // frame while over the idle budget or the GPU cap.
     void trimSections();
-    // Worker thread: JPEG-decode queued sections into the Compositor cache.
+    // Worker thread: decode queued sections (tile images) into the Compositor cache.
     void sectionWorkerLoop();
 
     SDL_Renderer* ren_;
@@ -188,10 +187,10 @@ private:
 
     // Fallback terrain: where TerrainChunks has no image yet (still baking, just panned
     // in) or is switched off, visible 32px tiles draw as batched quads sampling their
-    // section JPG, with a half-texel UV inset so bilinear filtering never bleeds across
-    // tiles. Sections used to be uploaded at load and kept all session, duplicating the
+    // section (the tile's image), with a half-texel UV inset so bilinear filtering never
+    // bleeds across tiles. Sections used to be uploaded at load and kept all session, duplicating the
     // chunks (64 MiB on Ulasem Arena, 238 MiB on Middle Earth V1). Now a section uploads
-    // the frame the fallback first needs it (its JPG is already decoded in the
+    // the frame the fallback first needs it (its image is already decoded in the
     // Compositor, so that is one texture upload), and is released once the chunks have
     // covered its tiles for kSectionIdleMs. kSectionBudget bounds what is kept IDLE (over
     // it, idle sections go at once); it never refuses a section the view needs this
@@ -200,7 +199,7 @@ private:
     // in a fast sweep: 1.8% of frames at a hard 64 MiB, 0.05% with idle-only). Only the
     // GPU cap refuses; then the underlay shows, as it always did before an upload.
     struct Section { SDL_Texture* tex = nullptr; int w = 0, h = 0; uint64_t frame = 0, usedMs = 0; };
-    std::map<uint32_t, Section> sections_;   // key -> resident texture, or tex=null = absent JPG
+    std::map<uint32_t, Section> sections_;   // key -> resident texture, or tex=null = no such tile
     std::vector<uint32_t> wanted_;           // sampled by the fallback this frame, not resident
     std::vector<uint32_t> batchKeys_;        // resident sections the current batch samples
     size_t sectionBytes_ = 0;
@@ -231,7 +230,7 @@ private:
     // The resident section not drawn this frame that was used longest ago (end() = none).
     std::map<uint32_t, Section>::iterator oldestIdleSection();
 
-    // Async section decode: the worker JPEG-decodes referenced sections into the
+    // Async section decode: the worker decodes referenced sections into the
     // Compositor cache off-thread (the chunk worker reads the same cache); the main
     // thread uploads on demand what the cache holds (cachedSection never decodes) and
     // asks the worker, ahead of the prefetch, for what it does not hold (any more).
@@ -249,8 +248,8 @@ private:
     // Per-frame tile-quad batch, keyed by section texture; cached across frames
     // when the view is static (idle spectating rebuilds nothing).
     std::map<SDL_Texture*, std::vector<SDL_Vertex>> tileBatch_;
-    // Linear sampling only: half-texel fades across boundaries between unrelated
-    // crops, drawn over every tileBatch_ quad (see rebuildTileBatch).
+    // Linear sampling only: half-texel fades across the boundaries between tiles,
+    // drawn over every tileBatch_ quad (see rebuildTileBatch).
     std::map<SDL_Texture*, std::vector<SDL_Vertex>> apronBatch_;
     ta::GeometrySubmit tileSubmit_;
     float builtOffX_ = 1e30f, builtOffY_ = 1e30f, builtZoom_ = -1;

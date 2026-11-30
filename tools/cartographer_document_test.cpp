@@ -28,12 +28,12 @@ static std::vector<uint8_t> read(const std::filesystem::path& path) {
 static ta::tnt::Map blankMap(int blocksX,int blocksY) {
     ta::tnt::Map map;map.blocksX=blocksX;map.blocksY=blocksY;map.width=blocksX*2;map.height=blocksY*2;
     map.heights.assign(size_t(map.width)*map.height,50);map.features.assign(map.heights.size(),0xFFFF);
-    map.tileKeys.assign(size_t(blocksX)*blocksY,7);map.tileCols.assign(map.tileKeys.size(),0);map.tileRows.assign(map.tileKeys.size(),0);
+    map.tileKeys.assign(size_t(blocksX)*blocksY,7);
     return map;
 }
-static ta::tnt::Map prefab(uint32_t key,uint8_t height) {   // 2x2 blocks, one key, distinct cols/rows
+static ta::tnt::Map prefab(uint32_t key,uint8_t height) {   // 2x2 blocks, keys key..key+3 row-major
     auto map=blankMap(2,2);
-    for(int i=0;i<4;++i) {map.tileKeys[size_t(i)]=key;map.tileCols[size_t(i)]=uint8_t(i%2);map.tileRows[size_t(i)]=uint8_t(i/2);}
+    for(int i=0;i<4;++i)map.tileKeys[size_t(i)]=key+uint32_t(i);
     for(size_t i=0;i<map.heights.size();++i)map.heights[i]=uint8_t(height+i);
     map.features[1]=0xFFFB;   // a road marker in the second cell
     return map;
@@ -163,7 +163,7 @@ static void symmetryTests() {
     units[2].type="ARCH";units[2].player=0;units[2].x=7*16+8;units[2].z=7*16+8;units[2].footX=2;units[2].x=8*16;   // centred on the axis
     cart::SymmetryRequest request;request.kind=Mirror::Vertical;request.source=0;
     const auto report=cart::symmetrize(map,starts,scenario,units,request,{},&matcher);
-    check(map.tileKeys[6]==200 && map.tileCols[6]==0 && map.tileCols[7]==1 && map.tileRows[size_t(8)+6]==1,"mirrored blocks take the twin section at the mirrored placement");
+    check(map.tileKeys[6]==200 && map.tileKeys[7]==201 && map.tileKeys[size_t(8)+6]==202,"mirrored blocks take the twin section at the mirrored placement");
     check(map.heights[12]==40 && map.heights[size_t(3)*16+15]==40+3*4+3,"twin heights move with its tiles");
     check(map.features[13]==0xFFFB,"twin terrain markers come along");
     check(report.unmirroredBlocks==5 && report.terrainIssues.size()==1,"unknown tiles and twinless sections are counted");
@@ -314,7 +314,7 @@ static void blockerTests(const std::filesystem::path& root) {
     std::vector<ta::tnt::StartPos> noStarts;std::vector<cart::PlacedUnit> noUnits;ta::crt::Scenario noScenario;
     cart::SymmetryRequest request;request.kind=cart::Mirror::Vertical;request.source=0;
     const auto report=cart::symmetrize(sym,noStarts,noScenario,noUnits,request,{},&matcher);
-    check(report.blocks>0 && sym.tileKeys[7]==200 && sym.features[size_t(2)*16+14]==0xFFFC && report.blocked==1,"Symmetrize copies a painted blocker onto its twin terrain");
+    check(report.blocks>0 && sym.tileKeys[6]==200 && sym.tileKeys[7]==201 && sym.features[size_t(2)*16+14]==0xFFFC && report.blocked==1,"Symmetrize copies a painted blocker onto its twin terrain");
     check(sym.features[13]==0xFFFB && sym.features[2]==0xFFFC,"a twin's road keeps its cell");
     check(report.summary().find("1 blocked cell")!=std::string::npos,"the Symmetrize summary counts blocked cells");
     auto leave=blankMap(8,4);cart::applyBlockers(leave,2,3,4,3,cart::BlockOp::Paint);
@@ -479,7 +479,7 @@ int main() {
         }
         ta::tnt::Map map;map.width=map.height=32;map.blocksX=map.blocksY=16;
         map.heights.resize(1024,60);map.features.resize(1024,0xffff);
-        map.tileKeys.resize(256);map.tileCols.resize(256);map.tileRows.resize(256);
+        map.tileKeys.resize(256);
         auto featureMap=map;featureMap.featureNames={"Tree","Rock"};featureMap.features[33]=0;featureMap.features[34]=1;
         featureMap.features[35]=0xFFFB;
         cart::FeatureSelection features;features.box(featureMap,0,0,5,5,false);
