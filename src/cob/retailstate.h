@@ -24,7 +24,7 @@ struct RetailScriptState {
 
     void restore(const File& file,std::span<const uint8_t> bytes,
                  std::optional<uint32_t> expectedSignature={}) {
-        if (bytes.size()!=0xa48+file.numStatics*4+file.pieces.size()*0x6c)
+        if (bytes.size()!=0xa48+size_t(file.numStatics)*4+file.pieces.size()*0x6c)
             throw std::runtime_error("saved COB state does not fit its script");
         auto word=[&](size_t offset) {
             return uint32_t(bytes[offset]) | uint32_t(bytes[offset+1])<<8 |
@@ -48,7 +48,7 @@ struct RetailScriptState {
         restored.vm.rebuildThreadIndex();
         for (size_t n=0;n<file.numStatics;++n) restored.vm.statics[n]=word(0xa48+n*4);
         for (size_t i=0;i<pieces.size();++i) {
-            auto& p=restored.pieces[i]; size_t offset=0xa48+file.numStatics*4+i*0x6c;
+            auto& p=restored.pieces[i]; size_t offset=0xa48+size_t(file.numStatics)*4+i*0x6c;
             for (auto* values:{&p.moveTarget,&p.moveSpeed,&p.turnTarget,&p.turnSpeed,
                               &p.spinTarget,&p.spinAcceleration,&p.move,&p.turn})
                 for (auto& value:*values) { value=std::bit_cast<int32_t>(word(offset)); offset+=4; }

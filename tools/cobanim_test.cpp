@@ -152,6 +152,40 @@ int main(int argc, char** argv) {
             f.code={0xdeadbeef};
             check(cob::explosionReachability(f)[0],"unknown opcode conservatively requires serial execution");
         }
+        {   // cob::load takes nothing on the header's word.
+            // 13 header words, one script ("Create" -> RETURN) and one piece.
+            const auto build=[](uint32_t scripts,uint32_t pieces,uint32_t codeWords,uint32_t statics) {
+                std::vector<uint8_t> d;
+                const auto u32=[&](uint32_t v){for(int i=0;i<4;++i)d.push_back(uint8_t(v>>(8*i)));};
+                // code at 0x34 (2 words), script index 0x3c, script names 0x40, piece names 0x44, strings 0x48
+                for(uint32_t v:{4u,scripts,pieces,codeWords,statics,0u,0x3cu,0x40u,0x44u,0x34u,0u,0u,0u})u32(v);
+                u32(0x10021001);u32(0x10065000);u32(0);u32(0x48);u32(0x4f);
+                for(char c:std::string("Create"))d.push_back(uint8_t(c));
+                d.push_back(0);
+                for(char c:std::string("base"))d.push_back(uint8_t(c));
+                d.push_back(0);
+                return d;
+            };
+            const auto refused=[&](const std::vector<uint8_t>& d) {
+                try { cob::load(d); } catch(const std::runtime_error&) { return true; } catch(...) {}
+                return false;
+            };
+            const auto good=cob::load(build(1,1,2,3));
+            check(good.scripts.size()==1 && good.scripts[0].name=="Create" && good.pieces==std::vector<std::string>{"base"} &&
+                  good.code.size()==2 && good.numStatics==3,"a well-formed COB loads");
+            check(refused(build(1,1,0xffffffffu,3)),"a code size past the file is refused before it is allocated");
+            check(refused(build(1,1,0x40000001u,3)),"a code size that wraps in 32 bits is refused");
+            check(refused(build(1,1,2,0x10000000u)),"a static count that would cost 1 GiB per unit is refused");
+            check(refused(build(0x40000000u,1,2,3)),"a script count past the file is refused");
+            check(refused(build(1,5000,2,3)),"a piece count over the ceiling is refused");
+            check(refused(std::vector<uint8_t>(20,0)),"a truncated header is refused");
+            // A Create that cannot return and whose last word is a JUMP_IF_FALSE cut
+            // off by the next script: its "target" is not Create's to read.
+            cob::File f;f.scripts={{"Create",0},{"Other",4}};
+            f.code={0x10021001,17,0x10042000,0x10066000,2,0x10065000};
+            const auto hold=cob::createHold(f);
+            check(hold.begin==0 && hold.end==0,"a truncated build-wait jump gives no Create hold");
+        }
         // Flags must survive the integer VM's sparse pose export. RENDER_OFF
         // gates shadows only; DONT_CACHE moves body rendering to the other pass.
         for(bool retail:{false,true})for(unsigned flags=0;flags<16;++flags) {

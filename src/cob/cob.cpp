@@ -55,19 +55,47 @@ File load(const std::vector<uint8_t>& d, const std::string& origin) {
     uint32_t offPieceNames = u32(d, 32);
     uint32_t offCode = u32(d, 36);
 
+    // Nothing is allocated on the header's word: every table must lie inside
+    // the file (in 64 bits: offset + count * 4 wraps in 32), and the counts
+    // that size per-unit state have a ceiling. The shipped maxima are 25
+    // scripts, 33 pieces and 10 statics (278 scripts of the GOG install).
+    const auto bad = [&](const char* what) {
+        throw std::runtime_error(origin + ": COB " + what);
+    };
+    const auto table = [&](uint32_t off, uint32_t count, const char* what) {
+        if (count && uint64_t(off) + uint64_t(count) * 4 > d.size()) bad(what);
+    };
+    if (numScripts > kMaxScripts) bad("has too many scripts");
+    if (numPieces > kMaxPieces) bad("has too many pieces");
+    if (numStatics > kMaxStatics) bad("has too many static variables");
+    table(offCode, codeWords, "code overruns the file");
+    table(offIndex, numScripts, "script index overruns the file");
+    table(offScriptNames, numScripts, "script names overrun the file");
+    table(offPieceNames, numPieces, "piece names overrun the file");
+
     File f;
     f.numStatics = numStatics;
     f.code.resize(codeWords);
-    for (uint32_t i = 0; i < codeWords; ++i) f.code[i] = u32(d, offCode + i * 4);
+    for (uint32_t i = 0; i < codeWords; ++i) f.code[i] = u32(d, size_t(offCode) + size_t(i) * 4);
 
+    // Every name may point at the same long string: their total is bounded by
+    // the file, so the tables cannot cost more memory than the file has bytes.
+    size_t nameBytes = 0;
+    const auto name = [&](size_t at) {
+        std::string s = cstr(d, u32(d, at));
+        if ((nameBytes += s.size()) > d.size()) bad("names are longer than the file");
+        return s;
+    };
+    f.scripts.reserve(numScripts);
     for (uint32_t i = 0; i < numScripts; ++i) {
         Script s;
-        s.name = cstr(d, u32(d, offScriptNames + i * 4));
-        s.entry = u32(d, offIndex + i * 4);
+        s.name = name(size_t(offScriptNames) + size_t(i) * 4);
+        s.entry = u32(d, size_t(offIndex) + size_t(i) * 4);
         f.scripts.push_back(std::move(s));
     }
+    f.pieces.reserve(numPieces);
     for (uint32_t i = 0; i < numPieces; ++i)
-        f.pieces.push_back(cstr(d, u32(d, offPieceNames + i * 4)));
+        f.pieces.push_back(name(size_t(offPieceNames) + size_t(i) * 4));
 
     // COB v6 name/string table (two extra header words past offCode): 0x2c = offset to
     // the name-offset array, 0x30 = its count. Indexed by PLAY_SOUND. Bounds-guarded
@@ -78,7 +106,7 @@ File load(const std::vector<uint8_t>& d, const std::string& origin) {
         size_t(offNames) + size_t(numNames) * 4 <= d.size()) {
         f.names.reserve(numNames);
         for (uint32_t i = 0; i < numNames; ++i)
-            f.names.push_back(cstr(d, u32(d, offNames + i * 4)));
+            f.names.push_back(name(size_t(offNames) + size_t(i) * 4));
     }
     f.createHold = createHold(f);
     return f;
@@ -237,7 +265,7 @@ CreateHold createHold(const File& f) {
     for (uint32_t pc = begin; pc < end;) {
         const auto op = f.code[pc];
         const auto* info = findOp(op);
-        if (!info) break;
+        if (!info || pc + 1 + uint32_t(info->args) > end) break;   // a word cut off by the end
         if (op == 0x10042000 && pc >= begin + 2 && f.code[pc - 2] == 0x10021001 && f.code[pc - 1] == 17)
             read = true;
         if (read && op == 0x10066000) {

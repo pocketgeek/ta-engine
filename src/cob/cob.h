@@ -22,6 +22,10 @@ struct CreateHold {
     bool contains(uint32_t pc) const { return pc >= begin && pc < end; }
 };
 
+// What cob::load accepts. The counts size per-unit state (a statics array and a
+// piece table per unit instance), so a header may not name them freely.
+constexpr uint32_t kMaxScripts = 4096, kMaxPieces = 4096, kMaxStatics = 4096;
+
 struct File {
     std::vector<Script> scripts;
     std::vector<std::string> pieces;   // index = piece number
