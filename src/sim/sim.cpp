@@ -5370,15 +5370,6 @@ bool World::tickTransport(Unit& u, float dt) {
         }
         if (!surfaceRouteActive) u.speed=Fixed();
     }
-    auto advanceCarrier=[&] {
-        // Retail starts the passenger beam as soon as the carrier enters
-        // transportdistance, but its surface navigator continues to the smaller
-        // unload-circle radius. Let the normal ground mover run during that overlap.
-        return !surfaceRouteActive;
-    };
-    // DROP_UNIT's release (TotalA.exe 0x4813b0 -> 0x48aac0 with no carrier):
-    // the passenger is put down where the link holds it and given nothing.
-    auto releasePassenger=[&](Unit& c,Fixed x,Fixed z) { releaseCargo(u,c,x,z); };
     std::erase_if(u.cargo,[&](int id) {
         const Unit* c=unit(id);return !c || !c->alive() || c->inTransport!=u.id;
     });
@@ -8764,7 +8755,6 @@ void World::taHitResponse(Unit& e,const Unit* a) {
     if (e.type->weapons.empty() && !e.type->kamikaze) return;
     if (e.underConstruction) return;
     if (allied(e.player,a->player)) return;
-    const bool mobile=e.type->canMove && !e.type->isStructure();
     const bool idle=e.orders.empty() && e.buildQueue.empty();
     bool mission=false;
     if (!e.type->weapons.empty() && idle && !categoryMatch(e.type->noChaseCats,*a->type) &&
@@ -15435,16 +15425,6 @@ void World::tickBuildHover(Unit& b, const Unit& site, bool repair) {
     notifyFlightOccupancy(b);
 }
 
-// Construction growth never takes a site past its maximum health, and the sum is
-// done in 64 bits: a mod's very short build time (or a large maxdamage) makes one
-// tick's growth as large as the whole bar, and hp + growth wrapped the 16.16 word.
-// (Retail derives a site's hp from its progress fraction, 429af0, so it is
-// bounded by maxdamage by construction.)
-static Fixed addCapped(Fixed hp,Fixed grow,int maxHp) {
-    const int64_t cap=int64_t(std::clamp(maxHp,0,32767))*Fixed::kOne;
-    return Fixed::raw(int32_t(std::min<int64_t>(cap,int64_t(hp.v)+grow.v)));
-}
-
 // A HelpBuild ends with its target, however it ends: a builder still walking
 // there drops the approach instead of finishing the walk (a guard's order,
 // queued under it, then resumes). A ground helper's leg is the job itself
@@ -15464,7 +15444,7 @@ static int groundHelpLeg(const Unit& b, int siteId) {
     return -1;
 }
 
-void World::tickConstruction(Unit& b, float dt) {
+void World::tickConstruction(Unit& b) {
     Unit* site = unit(b.buildSiteId);
     if (!site || !site->alive() || !site->underConstruction) {
         // A help job holds no build order of its own: the queued build after
@@ -15485,7 +15465,7 @@ void World::tickConstruction(Unit& b, float dt) {
         noteSiteWork(b,*site);
     // A flying job waits behind a pad mission at the head.
     if (b.type->canFly && airPadFront(b)) return;
-    if (const int leg=groundHelpLeg(b,site->id);leg>=0) { tickGroundHelp(b,*site,size_t(leg),dt); return; }
+    if (const int leg=groundHelpLeg(b,site->id);leg>=0) { tickGroundHelp(b,*site,size_t(leg)); return; }
     float dx = (site->x - b.x).toFloat(), dz = (site->z - b.z).toFloat();
     float half = 16.0f * float(std::max(site->type->footX, site->type->footZ)) / 2;
     // Reach = the builder's FBI builddistance (to the site edge) when it has one,
@@ -15567,7 +15547,7 @@ void World::tickConstruction(Unit& b, float dt) {
         site->buildBegun = true;
     }
     const int builderId=b.id;
-    if (constructionWork(b,*site,dt)) {
+    if (constructionWork(b,*site)) {
         Unit* builder=unit(builderId);   // finishing an output can reallocate units_
         stopWorkAnimation(*builder);
         endHelp(*this,*builder,builder->buildSiteId);
@@ -15600,7 +15580,7 @@ void World::tickConstruction(Unit& b, float dt) {
 // is in the ring, its stance is up, and its work stage runs.
 // A leg that is not current waits; one an order went ahead of starts again
 // from stage 0.
-void World::tickGroundHelp(Unit& b, Unit& site, size_t index, float dt) {
+void World::tickGroundHelp(Unit& b, Unit& site, size_t index) {
     if (index!=currentLeg(b.orders)) {
         Order& leg=b.orders[index];
         if (leg.mission.stage) {
@@ -15650,7 +15630,7 @@ void World::tickGroundHelp(Unit& b, Unit& site, size_t index, float dt) {
     setSlotsManual(b,kSlotsWork);
     site.buildBegun = true;
     const int builderId=b.id,siteId=site.id;
-    if (constructionWork(b,site,dt)) {
+    if (constructionWork(b,site)) {
         Unit* helper=unit(builderId);   // finishing an output can reallocate units_
         unitSpeech_.push_back({builderId,8,"Building complete"});   // 0x404223
         stopWorkAnimation(*helper);
@@ -15707,11 +15687,9 @@ void World::prepareHelpApproach(Unit& u) {
 // HelpBuild). True once the site is complete; the caller ends the job.
 // Finishing a production output can reallocate units_: `b` and `site` are
 // not valid after a true return.
-bool World::constructionWork(Unit& b, Unit& site, float dt) {
-    float total = site.type->buildTime / std::max(b.type->workerTime, 0.01f);
+bool World::constructionWork(Unit& b, Unit& site) {
     // 429af0 raises the site's work event for any work, paid or not.
     noteSiteWork(b,site);
-    Player& tm = players_[size_t(b.player)];
     if (Unit* producer=productionOwnerOf(site)) {
         // A factory's or conjurer's output has ONE progress, its producer's
         // (retail 429af0: every worker takes its workertime-scaled share off
@@ -20338,7 +20316,7 @@ void World::tick(float dt) {
             u.buildHoverTarget!=u.productionSiteId && u.buildHoverTarget!=u.repairId) {
             u.buildHoverTarget=0;u.buildHoverGoal.reset();
         }
-        if (u.alive() && u.type && u.buildSiteId) tickConstruction(u, dt);
+        if (u.alive() && u.type && u.buildSiteId) tickConstruction(u);
         else if (u.alive() && u.type && u.reclaimId) tickReclaim(u);
         else if (u.alive() && u.type && u.repairId) tickRepair(u, dt);
     }

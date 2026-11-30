@@ -3849,7 +3849,7 @@ private:
     int32_t transportGoalHeight(Fixed x, Fixed z, int altitude) const;
     // Drop a queued path search whose orders have been replaced. See the definition.
     void cancelPath(Unit& u);
-    void tickConstruction(Unit& u, float dt);
+    void tickConstruction(Unit& u);
     void tickBuildHover(Unit& builder, const Unit& site, bool repair = false);
     void tickFlyingRepair(Unit& b, Unit& target, float dt);
     bool payRepair(Unit& b, Unit& target, float dt);
@@ -3918,9 +3918,9 @@ private:
     void prepareRepairApproach(Unit& u);
     void installRepairApproach(Unit& u, Order& leg, const Unit& target);
 
-    void tickGroundHelp(Unit& b, Unit& site, size_t leg, float dt);
+    void tickGroundHelp(Unit& b, Unit& site, size_t leg);
     void tickGroundRepair(Unit& b, Unit& target, float dt);
-    bool constructionWork(Unit& b, Unit& site, float dt);
+    bool constructionWork(Unit& b, Unit& site);
     // The target's MoveRate tier (+0x130 & 0xc, 4db350) is not stopped: it
     // walks, flies or turns. A unit without a script: its speed.
     bool moveRateMoving(const Unit& t) const;
