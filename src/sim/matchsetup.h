@@ -182,11 +182,11 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                                                 const MatchConfig& cfg,
                                                 std::vector<std::pair<float, float>>* startTable = nullptr);
 
-// Build the world for a campaign mission: terrain + features (reusing setupMatch), the
-// placed units and player slots from the mission `.ota`, and the in-sim MissionScript
-// (attached + started). Returns false if the mission bundle isn't found; sets humanOut
-// to the human player index -- always 0, the .ota's Player1, as in retail. See
-// docs/campaign-design.md.
+// Build the world for a campaign mission (maps/<missionfile>.ota): terrain +
+// features (reusing setupMatch), the placed units of the difficulty's schema, and
+// the in-sim MissionScript (attached + started). Returns false if the map isn't
+// found; sets humanOut to the human player index -- always 0, as in retail. See
+// docs/retail-campaign.md.
 // What a mission needs beyond the world itself: which player slots the server
 // should run a skirmish AI for, where each slot's forces are, and which build
 // profile to give them. EVERY shipped mission marks at least one player
@@ -204,8 +204,8 @@ struct MissionSetup {
     int difficulty = 1;        // a TA campaign mission's difficulty (0 Easy, 1 Medium, 2 Hard)
 };
 
-// The map of a mission spec: Kingdoms' missions/<stem>.tnt, or for a TA campaign
-// mission ("<missionfile>[:<difficulty>]") maps/<missionfile-without-ext>.tnt.
+// The map of a campaign mission spec ("<missionfile>[:<difficulty>]"):
+// maps/<missionfile-without-ext>.tnt. isTaMission: that map's .ota exists.
 std::string missionMapPath(const hpi::Vfs& vfs, const std::string& spec);
 bool isTaMission(const hpi::Vfs& vfs, const std::string& spec);
 

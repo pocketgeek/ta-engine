@@ -242,11 +242,10 @@ std::unique_ptr<hpi::Vfs> forcedOutcomeMission(const hpi::Vfs& base, const std::
     if (const char* w = devEnv("TA_FORCE_WIN"); w && std::atoi(w) > 0) seconds = std::atoi(w);
     else if (const char* l = devEnv("TA_FORCE_LOSE"); l && std::atoi(l) > 0) { seconds = std::atoi(l); win = false; }
     if (seconds <= 0 || spec.empty()) return nullptr;
-    // Where setupMission reads it: TA's maps/<file>.ota, unless Kingdoms' missions/ has it.
+    // Where setupMission reads it: maps/<file>.ota.
     std::string file = spec.substr(0, spec.rfind(':'));
     if (vpath::extension(file) == ".ota") file.resize(file.size() - 4);
-    std::string path = "missions/" + spec + ".ota";
-    if (!base.has("missions/" + file + ".ota") && base.has("maps/" + file + ".ota")) path = "maps/" + file + ".ota";
+    const std::string path = "maps/" + file + ".ota";
     const auto bytes = base.tryRead(path);
     if (!bytes) return nullptr;
     const std::string forced = forceMissionOutcome(std::string(bytes->begin(), bytes->end()), win, seconds);
