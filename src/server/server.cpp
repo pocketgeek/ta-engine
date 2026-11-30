@@ -35,6 +35,7 @@
 #include "util/winargv.h"
 
 #include <algorithm>
+#include <new>
 #include <array>
 #include <atomic>
 #include <charconv>
@@ -2357,6 +2358,13 @@ void Server::tryStart(Client& c) {
             c.conn.send(Msg::MapError, w); return;
         }
     }
+    // THE START IS ALL OR NOTHING. From here the room counts as running (the sim-thread
+    // share below needs it to), so a start that fails must put it back: a room left
+    // `running` with no referee is ticked (closeTick) and nobody was told it started.
+    // Anything that throws before GameStarting goes out -- an allocation, the mission or
+    // match build, the AI profile -- undoes the start and refuses it to the host.
+    const auto undoStart = [&] { r->ref.reset(); r->reg = nullptr; r->ai.clear(); r->running = false; };
+    try {
     r->running = true;
     r->hostSlot = c.slot;   // the host's powers stay with this seat (-1: a spectator host)
     r->tick = 0;
@@ -2364,6 +2372,14 @@ void Server::tryStart(Client& c) {
     r->orderRotor = 0;
     r->rebasePace(nowUs());
     for (int i = 0; i < kMaxSlots; ++i) r->startSlots[i] = r->slots[i];   // for the replay
+#ifndef NDEBUG
+    // Test hook: the first TA_TEST_REFEREE_FAIL starts of this server fail here, before
+    // the referee exists (tools/server_limits_test.py).
+    if (const char* n = std::getenv("TA_TEST_REFEREE_FAIL")) {
+        static int failedStarts = 0;
+        if (failedStarts < std::atoi(n)) { ++failedStarts; throw std::bad_alloc(); }
+    }
+#endif
     // Build the referee sim (and AI controllers) if we have game data. The world
     // is built by the SAME setupMatch the clients use, so its hash is canonical.
     // Everything the referee reads comes from the data set for THIS game (retail,
@@ -2398,8 +2414,7 @@ void Server::tryStart(Client& c) {
                 sendReject(c, msg);
                 std::fprintf(stderr, "game %u: refusing to start -- mission '%s' not in "
                              "server data\n", r->id, r->mission.c_str());
-                r->ref.reset();
-                r->running = false;
+                undoStart();
                 return;
             } else {
                 // Give every "strategic opponent" a brain. The mission script places
@@ -2445,12 +2460,12 @@ void Server::tryStart(Client& c) {
             try { spots = ta::sim::setupMatch(*r->ref, *r->reg, cfg); }
             catch (const ta::sim::ScenarioTypeMissing& e) {
                 // Named for the player.
-                r->ref.reset(); r->running = false; r->ai.clear();
+                undoStart();
                 refuseStart(c, *r, ta::sim::scenarioTypeMissingText(e));
                 return;
             }
             catch (const std::exception& e) {
-                r->ref.reset(); r->running = false; r->ai.clear();
+                undoStart();
                 refuseStart(c, *r, e.what());
                 return;
             }
@@ -2483,6 +2498,11 @@ void Server::tryStart(Client& c) {
                              r->opts.mapScenario ? "MAP SCENARIO" : "Test Map copy", r->ref->units().size());
         }
     }
+    } catch (const std::exception& e) {
+        undoStart();
+        refuseStart(c, *r, std::string("the server could not start the game: ") + e.what());
+        return;
+    }
 #ifndef NDEBUG
     // Test hook: make the referee build slow (a huge map, a slow host) without a huge map.
     if (const char* d = std::getenv("TA_TEST_REFEREE_DELAY_MS"))
@@ -2498,7 +2518,10 @@ void Server::tryStart(Client& c) {
     const uint64_t now = nowMs(), blocked = now - blockedFrom;
     for (auto& [cid, cl] : clients_) cl->lastRecvMs = std::min(cl->lastRecvMs + blocked, now);
     // GameStarting: final slot table + options + seed + a per-slot resume token
-    // (used to reconnect to the seat inside the disconnect wait).
+    // (used to reconnect to the seat inside the disconnect wait). Once one has gone out
+    // the start cannot be refused any more: a failure here ends the game for everyone
+    // through the main loop's teardown (simulationError), which tells them.
+    try {
     for (int i = 0; i < kMaxSlots; ++i) {
         r->waitDeadline[i] = r->waitSpentMs[i] = r->takenToken[i] = 0;
         if (r->slotClient[i] < 0) continue;
@@ -2517,6 +2540,11 @@ void Server::tryStart(Client& c) {
         it->second->loaded = true;
     }
     for(int i=0;i<std::min(kMaxSlots,r->ref->numPlayers());++i)r->defeated[size_t(i)]=r->ref->player(i).defeated;
+    } catch (const std::exception& e) {
+        r->simulationError = std::string("start not announced: ") + e.what();
+        std::fprintf(stderr, "game %u: start failed while announcing it -- %s\n", r->id, e.what());
+        return;
+    }
     std::fprintf(stderr, "game %u starting with %d players\n", r->id, r->usedSlots());
     // What its referee sim runs on: its share of --sim-threads, as every running
     // game's now is. The main loop logs the share again whenever it changes.
@@ -2858,6 +2886,11 @@ void Server::gameMsg(Client& c, const Frame& f) {
             // mods mounted. With referee data we hold it to the room's canonical hash,
             // so a player missing (or differing on) a game mod is caught
             // here, before the first tick, instead of desyncing mid-game.
+            // Only in a running game: a client answers GameStarting with it. One sent in
+            // the lobby would otherwise stand as "loaded" for a start that has not happened
+            // (tryStart resets the flag as it sends GameStarting; a rejoin or a watcher is
+            // marked loaded by the server itself).
+            if (!r->running) break;
             Reader rd(f.payload.data(), f.payload.size());
             uint64_t clientHash = rd.u64();
             if (rd.ok && clientHash != 0) {
@@ -3123,6 +3156,13 @@ bool Server::canAdvance(const Room& r) const {
 
 void Server::closeTick(Room& r, unsigned simThreads, size_t game) {
     if(r.tickJob.valid())return;
+    // A running room always has its referee (tryStart is all or nothing). Should one
+    // ever not, the room ends through the teardown; the worker never sees a null World.
+    if(!r.ref || !r.reg) {
+        r.simulationError="no referee";
+        std::fprintf(stderr,"game %u is running without a referee: ending it\n",r.id);
+        return;
+    }
     // All humans must have loaded before the first tick.
     if (r.tick == 0) {
         for (int i = 0; i < kMaxSlots; ++i)

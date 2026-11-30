@@ -13,6 +13,12 @@ level:
            "server running-game capacity reached; retry later"), the room is still there
            with its host and still answers it, and once the running game has ended the
            same START starts the game.
+  failed   START is all or nothing. The server's referee build fails once
+           (TA_TEST_REFEREE_FAIL=1, debug builds), with the host having sent a Loaded in
+           the lobby: the host is told with a start refusal, the server and the
+           connection live on, the room is still an unstarted room, and the next START
+           starts the game. (A room left "running" without a referee was ticked on a
+           null world as soon as its seats counted as loaded.)
   leave    with the address's shared request budget spent for the second (other connections
            from it flood ListGames), a seated player's LeaveGame is still taken: the room
            sees the seat open. LeaveGame has no answer, and the Ping a client sends behind it
@@ -20,6 +26,7 @@ level:
            see while it browsed the game list.
 """
 import argparse
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -109,6 +116,40 @@ def scenario_start(port, h):
         close_all(alice, carol, dave)
 
 
+class Skipped(Exception):
+    pass
+
+
+def scenario_failed(port, h):
+    carol, dave = Seat(port, h, 'Carol'), Seat(port, h, 'Dave')
+    try:
+        room = create(carol, 'unlucky')
+        carol.slot = 0
+        # A Loaded before any start: it must not count for the start that follows.
+        carol.send('Loaded', struct.pack('<Q', h))
+        ready_and_start(carol, (carol,), ai=(1,))
+        answered = ('MapError', 'Reject', 'GameStarting')
+        assert carol.pump(30, lambda p: any(kinds(p, *answered).values()) or p.closed), 'the failed START was not answered'
+        got = kinds(carol, *answered)
+        # The hook is debug-only: a release taserver simply starts the game.
+        if got['GameStarting'] and not got['MapError']:
+            raise Skipped('TA_TEST_REFEREE_FAIL not honoured (a release taserver)')
+        assert got == {'MapError': 1, 'Reject': 0, 'GameStarting': 0} and not carol.closed, ('the answer to the failed START', got)
+        r = auth.Reader(carol.other[auth.MSG['MapError']].pop(0))
+        assert r.num('<I') == room and b'could not start' in r.field(), 'the start refusal does not name the room and the reason'
+        # Long enough for a room wrongly left running to be ticked.
+        pump_all((carol, dave), 1.5)
+        assert not carol.closed and carol.last_tick() < 0, 'the room ticks after its start failed'
+        assert dave.games() == {room: 0}, 'the room is gone, or listed as running'
+        # The same room starts on the next START (the hook fails one start only).
+        carol.send('StartGame')
+        started(carol, h)
+        assert carol.pump(30, lambda p: p.last_tick() >= 15), 'the game never ticked after the second START'
+        assert dave.games() == {room: 1}, 'the game is not listed as running'
+    finally:
+        close_all(carol, dave)
+
+
 def scenario_leave(port, h):
     host, guest = Seat(port, h, 'Host'), Seat(port, h, 'Guest')
     floods = [Seat(port, h, 'Flood%d' % i) for i in range(6)]
@@ -142,7 +183,7 @@ def scenario_leave(port, h):
         close_all(host, guest, *floods)
 
 
-CASES = [('create', scenario_create), ('start', scenario_start), ('leave', scenario_leave)]
+CASES = [('create', scenario_create), ('start', scenario_start), ('failed', scenario_failed), ('leave', scenario_leave)]
 
 
 def main():
@@ -152,6 +193,10 @@ def main():
     a = ap.parse_args()
     failed = []
     for name, case in CASES:
+        if name == 'failed':
+            os.environ['TA_TEST_REFEREE_FAIL'] = '1'
+        else:
+            os.environ.pop('TA_TEST_REFEREE_FAIL', None)
         # A server of its own per case: no game of one counts against the other's limits.
         with tempfile.TemporaryDirectory(prefix='ta-limits-') as tmp:
             root = Path(tmp)
@@ -161,6 +206,8 @@ def main():
                     case(port, h)
                     assert process.poll() is None, 'the server stopped'
                     print('PASS: %s' % name)
+                except Skipped as why:
+                    print('SKIP: %s: %s' % (name, why))
                 except Exception:   # an assertion, or a connection the server ended
                     failed.append(name)
                     print('FAIL: %s\n%s' % (name, traceback.format_exc()))
