@@ -503,6 +503,15 @@ public:
     // announces its open game on the LAN once a second and tells clients in its
     // Welcome, so a joiner goes straight into that game.
     void setLan() { lan_ = true; }
+    // --parent-pid: the client that started this server as its own (single player, a
+    // LOCAL SERVER host). The server stops when that process is gone, however it went
+    // (see parentGone): a client that crashed or was killed never reaches its stop.
+    void setParentPid(long pid) {
+        parentPid_ = pid;
+#ifndef _WIN32
+        parentIsDirect_ = pid > 0 && long(getppid()) == pid;
+#endif
+    }
     // Load (or start) the account file. Returns false with `err` set if it exists
     // but cannot be read -- starting anyway would mean running an open server
     // while looking like a closed one.
@@ -546,6 +555,23 @@ private:
     std::shared_ptr<ta::srv::AcmeCertificates> acme_;
     bool loopbackOnly_ = false;
     bool lan_ = false;
+    long parentPid_ = 0;            // --parent-pid (0: none)
+    bool parentIsDirect_ = false;   // it was this process's parent at startup
+    // Has the --parent-pid process gone? A direct parent's death re-parents this process
+    // (to init or a subreaper), which shows at once, also while the dead client is
+    // still a zombie nobody has reaped; a server started through a wrapper asks
+    // whether the pid still exists. POSIX only: on Windows the client's kill-on-close
+    // job ends the server (client/localserver.h), and on Linux the client also asks
+    // the kernel for a SIGTERM at its death -- this is the check every POSIX has.
+    bool parentGone() const {
+#ifndef _WIN32
+        if (parentPid_ <= 0) return false;
+        if (parentIsDirect_) return long(getppid()) != parentPid_;
+        return kill(pid_t(parentPid_), 0) != 0 && errno == ESRCH;
+#else
+        return false;
+#endif
+    }
     // --sim-threads (setSimThreads): S and whether it was auto; simDebug_ is the fixed
     // per-game count of a debug build's TA_SIM_WORKERS (0: none). simShare is what
     // each of `running` games runs on, simShareLogged_ the share last logged (and
@@ -3759,13 +3785,16 @@ int Server::run() {
         std::signal(SIGINT, [](int) { stopRequested.store(true, std::memory_order_relaxed); });
     }
     for (;;) {
-        if (stopRequested.load(std::memory_order_relaxed)) {
+        // (The loop wakes at least once a second, so a client that died is noticed within one.)
+        const bool orphaned = parentGone();
+        if (orphaned || stopRequested.load(std::memory_order_relaxed)) {
             for (auto& [rid, r] : rooms_) {
                 (void)rid;
                 if (r.tickJob.valid()) { r.tickJob.wait(); finishTick(r); }
                 if (r.running) writeReplay(r);
             }
-            std::fprintf(stderr, "taserver: stopped by signal\n");
+            if (orphaned) std::fprintf(stderr, "taserver: the client that started it (pid %ld) is gone -- stopping\n", parentPid_);
+            else std::fprintf(stderr, "taserver: stopped by signal\n");
             return 0;
         }
         finishValidations();
@@ -4151,6 +4180,7 @@ static int serverMain(int argc, char** argv) {
     int simThreads = 0;   // --sim-threads: 0 = auto, else the count asked for
     std::vector<int> simCpus;   // --sim-cpus: the CPUs to pin to (none: empty)
     bool noAuth = false, loopbackOnly = false, closedRegistration=false, lan=false;
+    long parentPid = 0;   // --parent-pid
     for (int i = 1; i < argc; ++i) {
         try {if(limits.set(argv[i],i+1<argc?argv[i+1]:"")) {++i;continue;}}
         catch(const std::exception& e) {std::fprintf(stderr,"taserver: %s: %s\n",argv[i],e.what());return 1;}
@@ -4244,6 +4274,7 @@ static int serverMain(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--allow-plaintext")) allowPlaintext=true;
         else if (!std::strcmp(argv[i], "--local")) loopbackOnly = true;
         else if (!std::strcmp(argv[i], "--lan")) { lan = true; noAuth = true; allowPlaintext = true; }
+        else if (!std::strcmp(argv[i], "--parent-pid") && i + 1 < argc) parentPid = std::atol(argv[++i]);
         else if (!std::strcmp(argv[i], "--version") || !std::strcmp(argv[i], "-v")) {
             std::printf("taserver (TA engine) %s (build %s)\n", ta::kVersion, ta::kBuildId);
             return 0;
@@ -4297,6 +4328,10 @@ static int serverMain(int argc, char** argv) {
                         "  --local binds loopback only, so nothing off this machine connects.\n"
                         "  --lan is a player's LOCAL SERVER: --no-auth --allow-plaintext on every\n"
                         "  interface, announcing its open game on the LAN (UDP 7678) each second.\n"
+                        "  --parent-pid N (Linux, macOS, BSD) stops the server when process N is\n"
+                        "  gone: the client passes its own for the server it starts for a\n"
+                        "  single-player game or a LOCAL SERVER, so a client that crashed or was\n"
+                        "  killed leaves no server behind.\n"
                         "  --closed-registration allows existing accounts only.\n"
                         "  Limits default to 16 games / 4 running, 10000 accounts, 512 MiB\n"
                         "  shared map memory, 4096 MiB map storage, 256 MiB replay memory\n"
@@ -4358,6 +4393,7 @@ static int serverMain(int argc, char** argv) {
     if(!tlsCert.empty())s.setTls(ta::net::TlsContext::server(tlsCert,tlsKey));
     if (loopbackOnly) s.setLoopbackOnly();
     if (lan) s.setLan();
+    if (parentPid > 0) s.setParentPid(parentPid);
     if (closedRegistration) s.closeRegistration();
     if (noAuth) {
         s.setNoAuth();

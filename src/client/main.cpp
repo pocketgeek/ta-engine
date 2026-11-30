@@ -187,6 +187,11 @@ bool spawnLocalServer(ta::LocalServer& server, const std::string& serverBin,
     if (!processCpus.empty()) args.insert(args.end(), {"--cpus", ta::sim::cpuListText(processCpus)});
     if (lan) args.push_back("--lan");
     else args.insert(args.end(), {"--no-auth", "--local"});
+#ifndef _WIN32
+    // The server stops when this process is gone, however it goes (taserver --parent-pid);
+    // on Windows the kill-on-close job LocalServer puts it in does that.
+    args.insert(args.end(), {"--parent-pid", std::to_string(long(getpid()))});
+#endif
     if (const auto cache = ta::hpi::userMapRoot(); !cache.empty()) {
         const auto text = cache.u8string();
         args.insert(args.end(), {"--map-cache-dir", std::string(text.begin(), text.end())});

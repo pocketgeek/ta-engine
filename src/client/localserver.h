@@ -11,7 +11,10 @@
 // On Windows the child also gets the client's standard handles (its log goes where
 // the client's does, as a forked child's does on POSIX) and runs in a job that
 // closes with the client, so a client that is killed or crashes cannot leave its
-// server running, holding the port and its files.
+// server running, holding the port and its files. On Linux the child asks the kernel
+// for a SIGTERM when the client dies (PR_SET_PDEATHSIG), which gives the same; every
+// POSIX taserver is also told the client's pid and stops when it is gone (main.cpp
+// passes --parent-pid), which is what macOS and the BSDs have.
 // Header-only and SDL-free (tools/local_server_test.cpp drives it directly).
 
 #include <string>
@@ -25,6 +28,9 @@
   #include <csignal>
   #include <sys/wait.h>
   #include <unistd.h>
+  #ifdef __linux__
+    #include <sys/prctl.h>
+  #endif
 #endif
 
 namespace ta {
@@ -102,9 +108,23 @@ public:
         argv.push_back(const_cast<char*>(program.c_str()));
         for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
         argv.push_back(nullptr);
+  #ifdef __linux__
+        const pid_t parent = getpid();
+  #endif
         const pid_t pid = fork();
         if (pid < 0) return false;
         if (pid == 0) {
+  #ifdef __linux__
+            // SIGTERM when the client dies in ANY way (a crash, SIGKILL, the OOM killer):
+            // only an orderly exit reaches stop(). Kept across the exec. The kernel sends
+            // it when the THREAD that forked exits, so start() belongs on a thread that
+            // lives as long as the process (the client calls it from main()). The client
+            // may already have died between the fork and the prctl: then this child was
+            // re-parented (to init, or a subreaper such as systemd --user) and no signal
+            // is coming. Both are plain system calls, safe in a forked child.
+            prctl(PR_SET_PDEATHSIG, SIGTERM);
+            if (getppid() != parent) _exit(0);
+  #endif
             execv(program.c_str(), argv.data());
             _exit(127);   // exec failed
         }
@@ -154,7 +174,14 @@ public:
         proc_ = {};
         if (job_) { CloseHandle(job_); job_ = nullptr; }
 #else
-        if (!exited()) { kill(pid_, SIGTERM); waitpid(pid_, nullptr, 0); }
+        if (!exited()) {
+            // As on Windows: two seconds to go, then it is killed. (A private server
+            // dies of the SIGTERM at once; one that handles it -- taserver --replaydir
+            // writes its replays first -- must not hang the client's exit if it is stuck.)
+            kill(pid_, SIGTERM);
+            for (int i = 0; i < 1000 && !exited(); ++i) usleep(2000);
+            if (!exited()) { kill(pid_, SIGKILL); waitpid(pid_, nullptr, 0); }
+        }
         pid_ = 0;
 #endif
         up_ = false;

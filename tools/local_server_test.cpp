@@ -2,7 +2,9 @@
 // startup must be seen at once (the connect poll used to wait out its whole 10 s
 // timeout on a missing binary), and stop()/the destructor must end a live one.
 // The test spawns ITSELF as the child: `--child-exit N` exits N, `--child-sleep`
-// idles until killed.
+// idles until killed. On Linux a client that dies without stopping its server takes
+// the server with it: `--child-host FD` starts a `--child-sleep` of its own, writes
+// that pid to FD and kills itself.
 #include "client/localserver.h"
 #include <cerrno>
 #include <chrono>
@@ -46,6 +48,15 @@ int main(int argc, char** argv) {
         return 0;
     }
     const std::string self = argv[0];
+#ifdef __linux__
+    if (argc >= 3 && std::string(argv[1]) == "--child-host") {
+        ta::LocalServer s;
+        long pid = s.start(self, {"--child-sleep"}) ? s.pid() : 0;
+        if (write(std::atoi(argv[2]), &pid, sizeof pid) != ssize_t(sizeof pid)) return 3;
+        raise(SIGKILL);   // no destructor, no stop(): a crash
+        return 4;
+    }
+#endif
 
     {   // a child that exits on startup is reported promptly, with its code
         ta::LocalServer s;
@@ -93,6 +104,25 @@ int main(int argc, char** argv) {
         expect(pid > 0 && Clock::now() - t0 < std::chrono::seconds(3), "destructor returns promptly");
         expect(pid > 0 && processGone(pid), "destructor ends a live child");
     }
+#ifdef __linux__
+    {   // a client that is killed takes its server with it (PR_SET_PDEATHSIG)
+        int fds[2] = {-1, -1};
+        expect(pipe(fds) == 0, "pipe for the host's report");
+        ta::LocalServer host;
+        expect(host.start(self, {"--child-host", std::to_string(fds[1])}), "start self --child-host");
+        long pid = 0;
+        expect(read(fds[0], &pid, sizeof pid) == ssize_t(sizeof pid) && pid > 0, "the host started a server");
+        int code = -1;
+        expect(waitExit(host, &code, 5000) >= 0 && code == 128 + SIGKILL, "the host was killed");
+        // The orphan is reaped by whoever adopted it (init or a subreaper), a moment later.
+        bool gone = false;
+        for (int i = 0; i < 300 && !(gone = pid > 0 && processGone(pid)); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        expect(gone, "a killed client's server dies with it");
+        if (pid > 0 && !gone) kill(pid_t(pid), SIGKILL);   // leave nothing behind on failure
+        close(fds[0]); close(fds[1]);
+    }
+#endif
     if (!failed) std::printf("local_server: ok\n");
     return failed ? 1 : 0;
 }
