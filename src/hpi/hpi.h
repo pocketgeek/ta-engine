@@ -185,6 +185,10 @@ public:
     // Read a file by internal path (case-insensitive, '/' or '\\'). Throws if
     // absent. A loose file on disk wins; otherwise the newest archive copy.
     std::vector<uint8_t> read(const std::string& path) const;
+    // How many bytes read(path) would return, without reading them (a loose
+    // file's size on disk, else the winning archive entry's stated size, which
+    // Archive::read enforces). Empty when absent.
+    std::optional<uint64_t> sizeOf(const std::string& path) const;
     // Every archive-provided path after conflict resolution (loose-only files
     // are not listed -- they're already on disk).
     std::vector<std::string> paths() const;

@@ -72,19 +72,45 @@ std::vector<uint8_t> readFile(const std::filesystem::path& path) {
 
 constexpr size_t kChunkHeaderSize = 19;
 
+// What an archive may make the reader allocate is bounded by the bytes the
+// file really holds, never by a count its headers merely claim:
+//  - a directory walk visits at most kMaxWalkEntries directories + files and
+//    nests at most kMaxDirDepth deep (a directory naming itself or an ancestor
+//    as its child is refused outright);
+//  - a directory / name block inflates to at most kMaxBlockBytes;
+//  - a SQSH chunk inflates to at most what its method can produce from its
+//    compressed bytes, and to at most what its caller still expects.
+constexpr uint64_t kMaxWalkEntries = 1u << 20;
+constexpr int kMaxDirDepth = 64;
+constexpr size_t kMaxBlockBytes = 64u << 20;
+constexpr size_t kReserveCap = 16u << 20;
+
 // Decompress one SQSH chunk at `off`; returns decompressed payload and
 // advances `off` past the chunk. Operates on a raw view so it works over both a
-// memory-mapped archive and an in-memory buffer.
-std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off) {
-    if (off + kChunkHeaderSize > size || std::memcmp(data + off, "SQSH", 4) != 0)
+// memory-mapped archive and an in-memory buffer. Throws, before allocating,
+// when the chunk claims more than `maxOut` bytes or more than its method can
+// inflate out of the compressed bytes present.
+std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off,
+                               uint64_t maxOut = UINT64_MAX) {
+    if (off > size || size - off < kChunkHeaderSize || std::memcmp(data + off, "SQSH", 4) != 0)
         throw std::runtime_error("expected SQSH chunk at offset " + std::to_string(off));
     uint8_t method = data[off + 5];
     uint8_t encrypted = data[off + 6];
     uint32_t compSize = u32(data + off + 7);
     uint32_t decompSize = u32(data + off + 11);
     off += kChunkHeaderSize;
-    if (off + compSize > size)
+    if (compSize > size - off)
         throw std::runtime_error("SQSH chunk overruns archive");
+    if (method > 2)
+        throw std::runtime_error("unsupported SQSH compression method " + std::to_string(method));
+    // Stored: the payload is the output. LZ77: a tag byte and eight 2-byte
+    // matches of at most 17 bytes each (8x). zlib: deflate's limit is 1032x.
+    const uint64_t produces = method == 0 ? compSize
+                            : method == 1 ? uint64_t(compSize) * 9 + 18
+                                          : uint64_t(compSize) * 1032 + 64;
+    const uint64_t claims = method == 0 ? compSize : decompSize;
+    if (claims > produces || claims > maxOut)
+        throw std::runtime_error("SQSH chunk claims an impossible size");
 
     std::vector<uint8_t> payload(data + off, data + off + compSize);
     off += compSize;
@@ -106,6 +132,7 @@ std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off) {
                 if ((tag & 1) == 0) {
                     if (in >= payload.size()) goto lzDone;
                     uint8_t c = payload[in++];
+                    if (out.size() >= decompSize) throw std::runtime_error("LZ77 size mismatch");
                     out.push_back(c);
                     window[wpos] = c;
                     wpos = (wpos + 1) & 0xfff;
@@ -116,6 +143,7 @@ std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off) {
                     unsigned off = v >> 4;
                     if (off == 0) goto lzDone;    // end marker
                     unsigned n = (v & 0x0f) + 2;
+                    if (out.size() + n > decompSize) throw std::runtime_error("LZ77 size mismatch");
                     for (unsigned k = 0; k < n; ++k) {
                         uint8_t c = window[off];
                         out.push_back(c);
@@ -131,9 +159,6 @@ std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off) {
             throw std::runtime_error("LZ77 size mismatch");
         return out;
     }
-    if (method != 2)
-        throw std::runtime_error("unsupported SQSH compression method " + std::to_string(method));
-
     std::vector<uint8_t> out(decompSize);
     uLongf outLen = decompSize;
     int rc = uncompress(out.data(), &outLen, payload.data(), compSize);
@@ -148,7 +173,8 @@ std::vector<uint8_t> readChunk(const uint8_t* data, size_t size, size_t& off) {
 // while the archives total hundreds of MB, so seeking to just these makes
 // mounting a retail root ~25x faster (and cold-start far cheaper still); the
 // full file is only ever read lazily by bytes() when something is extracted.
-std::vector<uint8_t> readBlockAt(std::ifstream& in, uint32_t off, uint32_t size) {
+std::vector<uint8_t> readBlockAt(std::ifstream& in, uint32_t off, uint32_t size, uint64_t fileSize) {
+    if (off > fileSize) throw std::runtime_error("block starts past the archive");
     uint8_t hdr[kChunkHeaderSize];
     in.clear();
     in.seekg(off);
@@ -157,14 +183,18 @@ std::vector<uint8_t> readBlockAt(std::ifstream& in, uint32_t off, uint32_t size)
         in.read(reinterpret_cast<char*>(hdr + 4), kChunkHeaderSize - 4);
         if (!in) throw std::runtime_error("short read on SQSH block header");
         uint32_t compSize = u32(hdr + 7);
+        if (fileSize - off < kChunkHeaderSize || compSize > fileSize - off - kChunkHeaderSize)
+            throw std::runtime_error("SQSH block overruns archive");
         std::vector<uint8_t> data(kChunkHeaderSize + size_t(compSize));
         std::memcpy(data.data(), hdr, kChunkHeaderSize);
         in.read(reinterpret_cast<char*>(data.data() + kChunkHeaderSize),
                 std::streamsize(compSize));
         if (!in) throw std::runtime_error("short read on SQSH block payload");
         size_t pos = 0;
-        return readChunk(data.data(), data.size(), pos);
+        return readChunk(data.data(), data.size(), pos, kMaxBlockBytes);
     }
+    if (size > fileSize - off || size > kMaxBlockBytes)
+        throw std::runtime_error("block overruns archive");
     in.clear();               // not SQSH (or too short): stored raw
     in.seekg(off);
     std::vector<uint8_t> data(size);
@@ -179,22 +209,38 @@ std::string nameAt(const std::vector<uint8_t>& names, uint32_t off) {
     return std::string(s, strnlen(s, names.size() - off));
 }
 
+// One directory of a v2 tree. `trail` holds the offsets of the directories
+// being walked above this one; `budget` counts every directory and file of the
+// whole walk.
 void walk(const std::vector<uint8_t>& dir, const std::vector<uint8_t>& names,
-          uint32_t off, const std::string& prefix, std::vector<Entry>& out) {
+          uint32_t off, const std::string& prefix, std::vector<Entry>& out,
+          std::vector<uint32_t>& trail, uint64_t& budget) {
     if (uint64_t(off) + 20 > dir.size()) throw std::runtime_error("dir entry out of range");
+    if (int(trail.size()) > kMaxDirDepth) throw std::runtime_error("directory too deep");
+    if (std::find(trail.begin(), trail.end(), off) != trail.end())
+        throw std::runtime_error("directory contains itself");
     uint32_t namePtr = u32(&dir[off]);
     uint32_t firstSub = u32(&dir[off + 4]);
     uint32_t subCount = u32(&dir[off + 8]);
     uint32_t firstFile = u32(&dir[off + 12]);
     uint32_t fileCount = u32(&dir[off + 16]);
+    // The children must lie inside the block: checked in 64 bits and before the
+    // loops, so a count of 0xffffffff neither wraps back in range nor spins.
+    if ((subCount && uint64_t(firstSub) + uint64_t(subCount) * 20 > dir.size()) ||
+        (fileCount && uint64_t(firstFile) + uint64_t(fileCount) * 24 > dir.size()))
+        throw std::runtime_error("dir entry out of range");
+    budget += 1 + uint64_t(fileCount);
+    if (budget > kMaxWalkEntries) throw std::runtime_error("too many directory entries");
 
     std::string name = nameAt(names, namePtr);
     std::string path = prefix.empty() ? name : (name.empty() ? prefix : prefix + "/" + name);
     if (!path.empty())
         out.push_back({.path = path, .isDirectory = true});
 
+    trail.push_back(off);
     for (uint32_t i = 0; i < subCount; ++i)
-        walk(dir, names, firstSub + i * 20, path, out);
+        walk(dir, names, firstSub + i * 20, path, out, trail, budget);
+    trail.pop_back();
 
     for (uint32_t i = 0; i < fileCount; ++i) {
         uint32_t f = firstFile + i * 24;
@@ -251,11 +297,23 @@ Archive::Archive(const std::filesystem::path& file) : file_(file) {
             const char* c = reinterpret_cast<const char*>(&dir[off]);
             return std::string(c, strnlen(c, dir.size() - off));
         };
+        // As in the v2 walk: a directory inside itself is refused, every
+        // directory's entry list must fit the block before it is walked, and
+        // the whole walk has one budget of directories + entries.
+        std::vector<uint32_t> trail;
+        uint64_t budget = 0;
         std::function<void(uint32_t, const std::string&, int)> walkV1 =
             [&](uint32_t at, const std::string& prefix, int depth) {
-                if (depth > 64) throw std::runtime_error(file_.string() + ": v1 directory too deep");
+                if (depth > kMaxDirDepth) throw std::runtime_error(file_.string() + ": v1 directory too deep");
+                if (std::find(trail.begin(), trail.end(), at) != trail.end())
+                    throw std::runtime_error(file_.string() + ": v1 directory contains itself");
                 need(at, 8);
                 uint32_t count = u32(&dir[at]), list = u32(&dir[at + 4]);
+                if (count) need(list, uint64_t(count) * 9);
+                budget += 1 + uint64_t(count);
+                if (budget > kMaxWalkEntries)
+                    throw std::runtime_error(file_.string() + ": too many v1 directory entries");
+                trail.push_back(at);
                 for (uint32_t i = 0; i < count; ++i) {
                     uint32_t e = list + i * 9;
                     need(e, 9);
@@ -275,6 +333,7 @@ Archive::Archive(const std::filesystem::path& file) : file_(file) {
                         entries_.push_back(std::move(f));
                     }
                 }
+                trail.pop_back();
             };
         walkV1(dirStart, "", 0);
         return;
@@ -284,9 +343,11 @@ Archive::Archive(const std::filesystem::path& file) : file_(file) {
 
     std::ifstream in(file_, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + file_.string());
-    auto dirBlock = readBlockAt(in, header_.dirBlock, header_.dirSize);
-    auto nameBlock = readBlockAt(in, header_.nameBlock, header_.nameSize);
-    walk(dirBlock, nameBlock, 0, "", entries_);
+    auto dirBlock = readBlockAt(in, header_.dirBlock, header_.dirSize, header_.fileSize);
+    auto nameBlock = readBlockAt(in, header_.nameBlock, header_.nameSize, header_.fileSize);
+    std::vector<uint32_t> trail;
+    uint64_t budget = 0;
+    walk(dirBlock, nameBlock, 0, "", entries_, trail, budget);
 }
 
 bool Archive::Mapping::open(const std::filesystem::path& p) {
@@ -353,7 +414,7 @@ Archive::View Archive::bytes() const {
 std::vector<uint8_t> Archive::readV1(const Entry& entry) const {
     View data = bytes();
     auto get = [&](uint64_t off, uint64_t n) {
-        if (off + n > data.size) throw std::runtime_error(entry.path + ": data overruns archive");
+        if (off > data.size || n > data.size - off) throw std::runtime_error(entry.path + ": data overruns archive");
         std::vector<uint8_t> b(data.data + off, data.data + off + n);
         if (v1Key_)
             for (uint64_t i = 0; i < n; ++i) {
@@ -366,14 +427,17 @@ std::vector<uint8_t> Archive::readV1(const Entry& entry) const {
     uint32_t chunks = (entry.decompressedSize + 65535) / 65536;
     auto table = get(entry.start, uint64_t(chunks) * 4);
     std::vector<uint8_t> out;
-    out.reserve(entry.decompressedSize);
+    out.reserve(std::min<size_t>(entry.decompressedSize, kReserveCap));
     uint64_t pos = uint64_t(entry.start) + uint64_t(chunks) * 4;
     for (uint32_t c = 0; c < chunks; ++c) {
         uint32_t len = u32(&table[size_t(c) * 4]);
         auto raw = get(pos, len);
         pos += len;
         size_t off = 0;
-        auto chunk = readChunk(raw.data(), raw.size(), off);
+        // The table has one size per 64 KiB of the file: no chunk holds more
+        // (true of every chunk of the retail archives).
+        auto chunk = readChunk(raw.data(), raw.size(), off,
+                               std::min<uint64_t>(entry.decompressedSize - out.size(), 65536));
         out.insert(out.end(), chunk.begin(), chunk.end());
     }
     if (out.size() != entry.decompressedSize)
@@ -394,10 +458,10 @@ std::vector<uint8_t> Archive::read(const Entry& entry) const {
     }
 
     std::vector<uint8_t> out;
-    out.reserve(entry.decompressedSize);
+    out.reserve(std::min<size_t>(entry.decompressedSize, kReserveCap));
     size_t pos = entry.start;
     while (out.size() < entry.decompressedSize) {
-        auto chunk = readChunk(data.data, data.size, pos);
+        auto chunk = readChunk(data.data, data.size, pos, entry.decompressedSize - out.size());
         out.insert(out.end(), chunk.begin(), chunk.end());
     }
     if (out.size() != entry.decompressedSize)
@@ -656,6 +720,21 @@ std::vector<uint8_t> MountSet::read(const std::string& path) const {
     return archives_[size_t(it->second.archive)].read(it->second.entry);
 }
 
+std::optional<uint64_t> MountSet::sizeOf(const std::string& path) const {
+    if (cfg_.keep && !cfg_.keep(path)) return {};
+    if (cfg_.includeLoose) {
+        if (auto loose = looseFile(dir_,path)) {
+            std::error_code ec;
+            const auto n = std::filesystem::file_size(*loose, ec);
+            return ec ? std::optional<uint64_t>{} : std::optional<uint64_t>{n};
+        }
+    }
+    auto it = map_.find(key(path));
+    if (it == map_.end()) return {};
+    // Archive::read returns exactly this many bytes or throws.
+    return it->second.entry.decompressedSize;
+}
+
 std::vector<std::string> MountSet::paths() const {
     std::vector<std::string> out;
     out.reserve(map_.size());
@@ -768,6 +847,12 @@ Vfs::cachedMap(const std::string& path) const {
     auto it = cachedMaps_.find(MountSet::key(path));
     if (it == cachedMaps_.end()) return base_ ? base_->cachedMap(path) : std::nullopt;
     auto files = std::make_shared<Files>();
+    // A cached map is a package the map transfer wrote: never more than its
+    // 256 MiB (net::kMaxBytes). Checked on the entry sizes, before inflating.
+    uint64_t total = 0;
+    for (const auto& file : it->second.archive->entries())
+        if (!file.isDirectory && (total += file.decompressedSize) > (256u << 20))
+            throw std::runtime_error("cached map too large: " + path);
     for (const auto& file : it->second.archive->entries())
         if (!file.isDirectory) (*files)[MountSet::key(file.path)] = it->second.archive->read(file);
     return std::make_pair(it->second.path, std::move(files));
@@ -1187,6 +1272,9 @@ bool cosmeticKeep(const std::string& p) {
 // per-layer budget every mod layer shares.
 void collect(const MountSet& mount,Vfs::Files& files,size_t& total) {
     for(const auto& path:mount.list("")) {
+        // Refuse on the size the directory states, before the file is inflated.
+        if(const auto size=mount.sizeOf(path);size && *size>(256u<<20)-std::min<size_t>(total,256u<<20))
+            throw std::runtime_error("mod selection too large");
         auto bytes=mount.read(path);total+=bytes.size();
         if(total>(256u<<20) || files.size()>=65536)throw std::runtime_error("mod selection too large");
         files[MountSet::key(path)]=std::move(bytes);
