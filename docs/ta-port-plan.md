@@ -1430,6 +1430,8 @@ Left as they are:
   map; pace_check / speed_stall_check / legion_identity take `TA_MAP` (default Ashap
   Plateau), and every timing script, `simperf`, `featburn_bench` and `aitool` default
   to `~/ta_install` and a TA map; `aitool`'s `TA_FACTION` is ARM / CORE.
+- client: `retailquality.h` (an unincluded port of a KINGDOMS.icd renderer refresh
+  rule) is deleted.
 
 Still carrying Kingdoms names, on purpose or for a later port:
 
