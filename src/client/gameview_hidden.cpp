@@ -123,8 +123,8 @@ namespace hu = ta::hiddenunits;
                 // a wall fade too (not a placed site still waiting for its builder:
                 // that is a faint ghost already).
                 const bool clipped = !g.canFly && g.occY < g.ay - 2.0f;   // drawUnit's wall clip
-                const bool covers = fade ? !u.type->ghost && (!u.underConstruction || u.buildBegun)
-                                         : !u.underConstruction && !u.type->ghost && !clipped;
+                const bool covers = fade ? (!u.underConstruction || u.buildBegun)
+                                         : !u.underConstruction && !clipped;
                 if (!covers) continue;
                 const hu::Rect r = hiddenBodyBounds(slot).clipped(screen);
                 if (r.empty()) continue;

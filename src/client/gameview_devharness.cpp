@@ -4322,7 +4322,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const float lx=3000,lz=3000;
             // The structure with the largest footprint whose model is not loaded (first wins a tie).
             for (const auto& [id,type]:registry_.types())
-                if (type.isStructure() && !type.ghost && id.find("null")==std::string::npos && !visuals_.count(id) &&
+                if (type.isStructure() && id.find("null")==std::string::npos && !visuals_.count(id) &&
                     (!late || type.footX*type.footZ>late->footX*late->footZ) && world_.canPlace(&type,lx,lz))
                     late=&type;
             if (!filler || !late) fail("no fixture types");
@@ -4362,7 +4362,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
         // Render-optimization matrix knobs (tools/render_benchmark.py):
         //   TA_RENDER_CENTER=x,z   army centre (default 5000,5000)
         //   TA_RENDER_OFFSET=x,z   camera top-left world offset after setup
-        //   TA_RENDER_EXTRAS=1     add construction sites, ghosts, flyers, corpses
+        //   TA_RENDER_EXTRAS=1     add construction sites, flyers, corpses
         //   TA_RENDER_NAVAL=N      N floating units on the water nearest the centre
         //   TA_RENDER_FOREST=1     centre army + camera on the densest scenery region
         //   TA_RENDER_ROSTER=a,b   unit types replacing the 6-type roster ("structures": all of them)
@@ -4467,7 +4467,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     if(battle)writableWorld().attackMove(id,centerX,centerZ,false);
                 }
             }
-            int sites=0,ghosts=0,flyers=0,corpses=0,boats=0;
+            int sites=0,flyers=0,corpses=0,boats=0;
             if(ta::devFlag("TA_RENDER_EXTRAS")) {
                 // Construction: commanders start real build sites south of the army.
                 const float siteZ=centerZ+float(rows)*spacing*0.5f+160;
@@ -4481,13 +4481,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                         if(writableWorld().startBuild(builder,site,bx,bz)) {++sites;break;}
                     }
                 }
-                // Translucent spectral bodies (type.ghost: Kingdoms data; TA has none) and
-                // airborne units north of the army.
+                // Airborne units north of the army.
                 const float northZ=centerZ-float(rows)*spacing*0.5f-160;
                 for(const auto& [id,type]:registry_.types()) {
-                    if(type.ghost && type.canMove && ghosts<8)
-                        for(int k=0;k<8 && ghosts<8;++k)
-                            ghosts+=spawn(id,centerX-480+float(k)*48,northZ,0,localPlayer_)>0;
                     if(type.canFly && type.canMove && flyers<16)
                         for(int k=0;k<4 && flyers<16;++k)
                             flyers+=spawn(id,centerX+120+float(flyers)*56,northZ-48,0,localPlayer_)>0;
@@ -4697,8 +4693,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     selected,pendingCmd_ ? pendingCmd_ : '-',covers,ghostBuilders,ghostOrders,ghostOffscreen);
             std::fprintf(stderr,"shadow benchmark: requested=%d spawned=%d columns=%d zoom=%.3f type=%s\n",
                 count,spawned,columns,zoom,only ? only : "mixed");
-            std::fprintf(stderr,"render scene: sites=%d ghosts=%d flyers=%d corpses=%d boats=%d scenery=%d squads=%d factories=%d build_queues=%d center=%.0f,%.0f offset=%.0f,%.0f\n",
-                sites,ghosts,flyers,corpses,boats,forestTrees,squads,factories,ghostQueues,centerX,centerZ,mapView_.offX(),mapView_.offY());
+            // "ghosts=0" stays in the line so it compares with recorded runs (tools/render_benchmark.py).
+            std::fprintf(stderr,"render scene: sites=%d ghosts=0 flyers=%d corpses=%d boats=%d scenery=%d squads=%d factories=%d build_queues=%d center=%.0f,%.0f offset=%.0f,%.0f\n",
+                sites,flyers,corpses,boats,forestTrees,squads,factories,ghostQueues,centerX,centerZ,mapView_.offX(),mapView_.offY());
             if(ta::devEnv("TA_RENDER_GHOST_QUEUES"))
                 std::fprintf(stderr,"render ghost queues: builders=%d queued=%d types=%d\n",queueBuilders,queueOrders,queueTypes);
             return;

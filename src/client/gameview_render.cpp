@@ -4850,7 +4850,6 @@
         const bool conjuring=u.type && ((u.underConstruction && !nano) || birthP<1.0f);
         const float p=u.replacementOpacity>=0 ? u.replacementOpacity : !u.type ? 1.0f : u.underConstruction
             ? std::clamp(u.hp/u.type->maxHp,0.0f,1.0f) : birthP;
-        const bool ghost=u.type && u.type->ghost;
 
         // Exact stage keys (client/geometrystages.h). Each stage is reused only
         // while every input it reads is identical; identity is explicit too.
@@ -4885,8 +4884,8 @@
                 for(float value:pose.rot)word(floatBits(value));
             }
         }
-        // MATERIAL: veterancy, ghost, conjuring progress (+ clock), emote/statue tint.
-        const MaterialKey materialKey{uint64_t(u.studyTint),ghost,conjuring,disco,
+        // MATERIAL: veterancy, conjuring progress (+ clock), emote/statue tint.
+        const MaterialKey materialKey{uint64_t(u.studyTint),conjuring,disco,
             uint64_t(discoCol.r)|(uint64_t(discoCol.g)<<8)|(uint64_t(discoCol.b)<<16),
             floatBits(discoMix),floatBits(p),conjuring ? floatBits(animClock_) : 0u,
             uint64_t(255-u.corpseFade())};
@@ -4961,9 +4960,6 @@
             ? float(std::min(u.studyTint, 10) - 3) / 7.0f * 0.5f : 0.0f;
         in.material.conjuring=conjuring;in.material.progress=p;in.material.clock=animClock_;
         in.material.emote=disco;in.material.emoteColour=discoCol;in.material.emoteMix=discoMix;
-        // FBI ghost: a spectral body is see-through. Retail switches the renderer
-        // to its translucent blend mode for these; we scale vertex alpha instead.
-        in.material.spectral=ghost && !conjuring;
         in.material.fade=u.corpseFade();
         // Body-only local change: the silhouette's own inputs are all unchanged.
         in.shadowValid=!localValid && !reference && !g.localKey.empty() &&
@@ -5094,7 +5090,7 @@
     bool GameView::distantEligible(const UnitR& u, bool canFly, float occY, float ay) const {
         return !distantOff_ && !specialUnit(u, canFly, occY, ay) &&
             !u.moving() && !u.walking() && !u.corpsePhase && !u.replacementModel &&
-            !(u.type && u.type->ghost) && !selSet_.contains(u.id);
+            !selSet_.contains(u.id);
     }
 
     // Workstream G: generate a body that was left pending, on the render thread.
@@ -5323,7 +5319,7 @@
         const float zm=in.body.zoom,ax=in.body.ax,ay=in.body.ay,discoBob=in.body.bob;
         const auto& m=in.material;
         const float p=m.progress;
-        const bool conjuring=m.conjuring,disco=m.emote,spectral=m.spectral;
+        const bool conjuring=m.conjuring,disco=m.emote;
         const SDL_Color discoCol=m.emoteColour;
         const float discoMix=m.emoteMix,vetGold=m.vetGold;
         Uint8 alpha = Uint8(p * 255.0f);
@@ -5352,7 +5348,6 @@
                     v.color.g = Uint8(int(v.color.g) + int((int(discoCol.g) - int(v.color.g)) * discoMix));
                     v.color.b = Uint8(int(v.color.b) + int((int(discoCol.b) - int(v.color.b)) * discoMix));
                 }
-                if (spectral) v.color.a = Uint8(int(v.color.a) * 55 / 100);
                 if (out>=g.verts.size() || std::memcmp(&v,&g.verts[out],sizeof v))
                     throw std::runtime_error("staged body geometry differs from the single-pass transform");
                 ++out;

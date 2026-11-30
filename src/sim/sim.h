@@ -359,9 +359,6 @@ struct UnitType {
     // the seaplanes (amphibious=1, maxwaterdepth=255) land on the sea floor.
     bool amphibious = false;
     bool canHover = false;    // FBI canhover: wades rather than being blocked by water
-    bool ghost = false;       // FBI ghost: a spectral body, drawn translucent. Three
-                              // units carry it (Ghost of Garacaius, Ghost Ship, Risen
-                              // Wolf) and all three also set noshadow.
     int  waterline = 0;       // FBI waterline: height units the model sits BELOW the
                               // water surface; upright hoverers clamp to terrain,
                               // floaters use the waterline without a terrain clamp.

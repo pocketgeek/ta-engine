@@ -307,7 +307,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.amphibious = info->numberOr("amphibious", 0) != 0;
             t.upright = info->numberOr("upright", 0) != 0;
             t.canHover = info->numberOr("canhover", 0) != 0;
-            t.ghost = info->numberOr("ghost", 0) != 0;
             t.waterline = int(info->numberOr("waterline", 0));
             t.bodyType = lower(info->valueOr("bodytype", "default"));
             // Extended stats.

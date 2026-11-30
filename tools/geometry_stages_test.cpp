@@ -30,13 +30,11 @@ struct FormerInputs {
     bool disco;
     SDL_Color discoCol;
     float discoMix;
-    bool ghost;
 };
 SDL_Vertex formerBodyVertex(SDL_Vertex v, const FormerInputs& in) {
     const float zm = in.zm, ax = in.ax, ay = in.ay, discoBob = in.discoBob, p = in.p;
     const bool conjuring = in.conjuring, disco = in.disco;
     Uint8 alpha = Uint8(p * 255.0f);
-    const bool spectral = in.ghost && !conjuring;
     float vetGold = (!conjuring && in.veteran >= 4)
                         ? float(std::min(in.veteran, 10) - 3) / 7.0f * 0.5f : 0.0f;
     v.position.x = v.position.x * zm + ax;
@@ -60,7 +58,6 @@ SDL_Vertex formerBodyVertex(SDL_Vertex v, const FormerInputs& in) {
         v.color.g = Uint8(int(v.color.g) + int((int(discoCol.g) - int(v.color.g)) * discoMix));
         v.color.b = Uint8(int(v.color.b) + int((int(discoCol.b) - int(v.color.b)) * discoMix));
     }
-    if (spectral) v.color.a = Uint8(int(v.color.a) * 55 / 100);
     return v;
 }
 constexpr float kShadowLX = 0.25f, kShadowLZ = 0.25f, kProjY = 0.5f;
@@ -76,7 +73,6 @@ BodyMaterial materialOf(const FormerInputs& in) {
     m.vetGold = (!in.conjuring && in.veteran >= 4) ? float(std::min(in.veteran, 10) - 3) / 7.0f * 0.5f : 0.0f;
     m.conjuring = in.conjuring; m.progress = in.p; m.clock = in.animClock;
     m.emote = in.disco; m.emoteColour = in.discoCol; m.emoteMix = in.discoMix;
-    m.spectral = in.ghost && !in.conjuring;
     return m;
 }
 ShadowPlacement shadowOf(float ax, float ay, float alt, float zm) {
@@ -110,7 +106,7 @@ std::vector<SDL_Vertex> formerAll(const std::vector<SDL_Vertex>& collected, cons
     return out;
 }
 MaterialKey materialKeyOf(const FormerInputs& in) {
-    return {uint64_t(in.veteran), in.ghost, in.conjuring, in.disco,
+    return {uint64_t(in.veteran), in.conjuring, in.disco,
             uint64_t(in.discoCol.r) | (uint64_t(in.discoCol.g) << 8) | (uint64_t(in.discoCol.b) << 16),
             floatBits(in.discoMix), floatBits(in.p), in.conjuring ? floatBits(in.animClock) : 0u};
 }
@@ -136,7 +132,6 @@ int main() {
         in.disco = coin(4);
         in.discoCol = {byte(), byte(), byte(), 255};
         in.discoMix = uniform(0, 0.65f);
-        in.ghost = coin(5);
         return in;
     };
     auto randomCollected = [&](size_t n, bool grey) {
@@ -160,7 +155,7 @@ int main() {
             std::vector<SDL_FPoint> local{v.position};
             std::vector<SDL_Vertex> out{v};
             placeBody(local, out, {in.zm, in.ax, in.ay, in.discoBob});
-            FormerInputs plain = in; plain.veteran = 0; plain.conjuring = plain.disco = plain.ghost = false;
+            FormerInputs plain = in; plain.veteran = 0; plain.conjuring = plain.disco = false;
             const SDL_Vertex former = formerBodyVertex(v, plain);
             bad += std::memcmp(&former.position, &out[0].position, sizeof former.position) != 0;
             const float alt = coin(2) ? uniform(0, 300) : 0.0f;
@@ -190,7 +185,7 @@ int main() {
             switch (rng() % 4) {
                 case 0: next.ax += uniform(-50, 50); next.ay += uniform(-50, 50); break;   // pan
                 case 1: next.zm = uniform(0.05f, 2.0f); break;                             // zoom
-                case 2: next.veteran = int(rng() % 13); next.ghost = coin(3); break;       // appearance
+                case 2: next.veteran = int(rng() % 13); break;                             // appearance
                 default: next.animClock += 1.0f / 60; next.ax += 1; break;                 // both
             }
             if (coin(5)) next.conjuring = !next.conjuring;
