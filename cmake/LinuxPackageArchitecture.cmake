@@ -1,5 +1,5 @@
 # Use the target architecture, never the build host, for package metadata/names.
-function(tak_linux_package_architecture processor deb_out rpm_out)
+function(ta_linux_package_architecture processor deb_out rpm_out)
   string(TOLOWER "${processor}" processor)
   if(processor MATCHES "^(aarch64|arm64)$")
     set(deb arm64)

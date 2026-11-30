@@ -362,7 +362,7 @@ headless debug harness (`--mpai` and the other `--mp...` modes) included: a
 scratch profile has no `simPin`, so a harness run pins nothing unless its
 settings file says `simPin = 1`. `TA_SIM_PIN=0` stops a debug client pinning
 whatever the setting says, and ctest sets it for every test
-(`tak_isolate_test_profiles`), so that many clients run at once never all pin to
+(`ta_isolate_test_profiles`), so that many clients run at once never all pin to
 the same cores; any other value, like the variable unset, leaves it to the
 setting (Pin to CCDs included), and no variable turns pinning on (a test of the pinning writes
 `simPin = 1` and sets `TA_SIM_PIN=1` over ctest's 0). The Benchmark results list

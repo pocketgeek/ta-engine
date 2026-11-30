@@ -203,8 +203,8 @@ target_compile_definitions(ta-formats PUBLIC TA_VERSION="${PROJECT_VERSION}")
 # commit followed by an incremental build ships the PREVIOUS commit's id -- a stale
 # fingerprint that would let the sweep's gate pass a mismatched pair, which is the
 # whole failure it exists to prevent.
-set(TA_BUILD_ID_H "${CMAKE_BINARY_DIR}/generated/tak_build_id.h")
-add_custom_target(tak_build_id ALL
+set(TA_BUILD_ID_H "${CMAKE_BINARY_DIR}/generated/ta_build_id.h")
+add_custom_target(ta_build_id ALL
     BYPRODUCTS "${TA_BUILD_ID_H}"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${TA_BUILD_ID_H}
             -P "${CMAKE_SOURCE_DIR}/cmake/BuildId.cmake"
@@ -213,7 +213,7 @@ add_custom_target(tak_build_id ALL
 execute_process(COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${TA_BUILD_ID_H}
                         -P "${CMAKE_SOURCE_DIR}/cmake/BuildId.cmake")
 target_include_directories(ta-formats PUBLIC "${CMAKE_BINARY_DIR}/generated")
-add_dependencies(ta-formats tak_build_id)
+add_dependencies(ta-formats ta_build_id)
 target_compile_definitions(ta-formats PUBLIC TA_HAVE_BUILD_ID_H=1)
 
 # Windows sockets: src/net (in ta-formats) uses Winsock2 -- link ws2_32 so it
@@ -249,7 +249,7 @@ endif()
 # with an explanation of the missing package; they never select a shared fallback.
 if(UNIX AND NOT APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   include(CheckCXXSourceCompiles)
-  function(tak_try_link_flag flag var)
+  function(ta_try_link_flag flag var)
     set(CMAKE_REQUIRED_LINK_OPTIONS ${flag})
     check_cxx_source_compiles("#include <string>\n#include <atomic>\nint main(){std::string s(\"x\");std::atomic<double> d{0};return int(s.size())+int(d.load());}" ${var})
     set(${var} "${${var}}" PARENT_SCOPE)
@@ -259,8 +259,8 @@ if(UNIX AND NOT APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   # refuses to start on any machine whose libstdc++ is older than the build box -- the
   # exact failure this is meant to prevent, discovered by a user rather than by CI. The
   # probe exists to name the missing package, not to excuse it.
-  tak_try_link_flag("-static-libgcc" TA_HAVE_STATIC_LIBGCC)
-  tak_try_link_flag("-static-libstdc++" TA_HAVE_STATIC_LIBSTDCXX)
+  ta_try_link_flag("-static-libgcc" TA_HAVE_STATIC_LIBGCC)
+  ta_try_link_flag("-static-libstdc++" TA_HAVE_STATIC_LIBSTDCXX)
   if(NOT TA_HAVE_STATIC_LIBGCC OR NOT TA_HAVE_STATIC_LIBSTDCXX)
     message(FATAL_ERROR
       "The static C++ runtime is missing, so this build would depend on the host's "
@@ -3609,11 +3609,11 @@ if(TA_TEST_DATA)
     # Host powers: a spectator host's room goes with it (no orphan lobbies), the host's seat
     # keeps them across a reconnect and passes them on when it goes, a reconnect is told the
     # speed, pause and host as they are now, a LOCAL SERVER's game closes with its host.
-    foreach(tak_case lobby authority speed lan)
-      add_test(NAME server_host_${tak_case} COMMAND "${Python3_EXECUTABLE}"
+    foreach(ta_case lobby authority speed lan)
+      add_test(NAME server_host_${ta_case} COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tools/server_host_test.py"
-        --server "$<TARGET_FILE:taserver>" --data "${TA_TEST_DATA}" --case ${tak_case})
-      set_tests_properties(server_host_${tak_case} PROPERTIES TIMEOUT 180)
+        --server "$<TARGET_FILE:taserver>" --data "${TA_TEST_DATA}" --case ${ta_case})
+      set_tests_properties(server_host_${ta_case} PROPERTIES TIMEOUT 180)
     endforeach()
     add_test(NAME host_session COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/host_session_test.py"
       --server "$<TARGET_FILE:taserver>" --client "$<TARGET_FILE:host_session_test>" --data "${TA_TEST_DATA}")
@@ -3809,7 +3809,7 @@ if(UNIX AND NOT APPLE)
     set(_ta_dtag "${TA_DISTRO_TAG}-")
   endif()
   include(cmake/LinuxPackageArchitecture.cmake)
-  tak_linux_package_architecture("${CMAKE_SYSTEM_PROCESSOR}" _ta_deb_arch _ta_rpm_arch)
+  ta_linux_package_architecture("${CMAKE_SYSTEM_PROCESSOR}" _ta_deb_arch _ta_rpm_arch)
   set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${_ta_deb_arch}")
   set(CPACK_RPM_PACKAGE_ARCHITECTURE "${_ta_rpm_arch}")
   set(CPACK_DEBIAN_FILE_NAME "ta-engine-${PROJECT_VERSION}-${_ta_dtag}${_ta_deb_arch}.deb")
@@ -3852,7 +3852,7 @@ endif()
 # executables; SDL alone honours it only on Linux. On 2026-10-14 diplomacy_ui and four
 # more taclient tests, which set no XDG_DATA_HOME, saved their --data folder as the
 # player's dataDir in the real ~/.local/share/TAengine/TAEngine/settings.ini. A new
-# test needs nothing to be safe. The tak_prefs fixture brackets every run:
+# test needs nothing to be safe. The ta_prefs fixture brackets every run:
 # pref_guard_check fails if anything wrote a TAengine folder into a test's sentinel
 # HOME (a process that dropped its XDG_DATA_HOME, i.e. the real profile outside ctest);
 # pref_guard_lint fails on an SDL_GetPrefPath call outside prefpath.h;
@@ -3867,8 +3867,8 @@ file(MAKE_DIRECTORY "${TA_TEST_TMPDIR}")
 set(TA_PREF_GUARD "${CMAKE_SOURCE_DIR}/tools/pref_guard.cmake")
 add_test(NAME pref_guard_setup COMMAND ${CMAKE_COMMAND} -DMODE=setup "-DPROFILES=${TA_TEST_PROFILES}" -P "${TA_PREF_GUARD}")
 add_test(NAME pref_guard_check COMMAND ${CMAKE_COMMAND} -DMODE=check "-DPROFILES=${TA_TEST_PROFILES}" -P "${TA_PREF_GUARD}")
-set_tests_properties(pref_guard_setup PROPERTIES FIXTURES_SETUP tak_prefs)
-set_tests_properties(pref_guard_check PROPERTIES FIXTURES_CLEANUP tak_prefs)
+set_tests_properties(pref_guard_setup PROPERTIES FIXTURES_SETUP ta_prefs)
+set_tests_properties(pref_guard_check PROPERTIES FIXTURES_CLEANUP ta_prefs)
 add_test(NAME pref_guard_lint COMMAND ${CMAKE_COMMAND} -DMODE=lint "-DSOURCE=${CMAKE_SOURCE_DIR}" -P "${TA_PREF_GUARD}")
 if(TARGET taclient AND TA_TEST_DATA AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME pref_guard_selftest COMMAND ${CMAKE_COMMAND} -DMODE=selftest "-DCLIENT=$<TARGET_FILE:taclient>"
@@ -3882,9 +3882,9 @@ if(UNIX AND NOT APPLE AND Python3_EXECUTABLE)
   execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import site; print(site.getuserbase())"
                   OUTPUT_VARIABLE ta_python_userbase OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 endif()
-function(tak_isolate_test_profiles)
-  get_property(tak_all_tests DIRECTORY PROPERTY TESTS)
-  foreach(ta_test IN LISTS tak_all_tests)
+function(ta_isolate_test_profiles)
+  get_property(ta_all_tests DIRECTORY PROPERTY TESTS)
+  foreach(ta_test IN LISTS ta_all_tests)
     if(ta_test MATCHES "^pref_guard_(setup|check)$")
       continue()
     endif()
@@ -3914,19 +3914,19 @@ function(tak_isolate_test_profiles)
     if(NOT ta_env)
       set(ta_env "")
     endif()
-    set(tak_merged "")
-    foreach(tak_pair IN LISTS ta_defaults)
-      string(REGEX MATCH "^[A-Z_]+" tak_var "${tak_pair}")
-      if(NOT ta_env MATCHES "(^|;)${tak_var}=")
-        list(APPEND tak_merged "${tak_pair}")
+    set(ta_merged "")
+    foreach(ta_pair IN LISTS ta_defaults)
+      string(REGEX MATCH "^[A-Z_]+" ta_var "${ta_pair}")
+      if(NOT ta_env MATCHES "(^|;)${ta_var}=")
+        list(APPEND ta_merged "${ta_pair}")
       endif()
     endforeach()
-    list(APPEND tak_merged ${ta_env})
-    set_property(TEST ${ta_test} PROPERTY ENVIRONMENT ${tak_merged})
-    set_property(TEST ${ta_test} APPEND PROPERTY FIXTURES_REQUIRED tak_prefs)
+    list(APPEND ta_merged ${ta_env})
+    set_property(TEST ${ta_test} PROPERTY ENVIRONMENT ${ta_merged})
+    set_property(TEST ${ta_test} APPEND PROPERTY FIXTURES_REQUIRED ta_prefs)
   endforeach()
 endfunction()
-cmake_language(DEFER CALL tak_isolate_test_profiles)
+cmake_language(DEFER CALL ta_isolate_test_profiles)
 
 # Test scheduling and the `quick` label. tools/ctest_costs.txt lists the tests that take
 # 5 s or more on an optimized Debug build (`<test> <seconds>`, longest first). Each gets a
@@ -3940,21 +3940,21 @@ cmake_language(DEFER CALL tak_isolate_test_profiles)
 set(TA_CTEST_COSTS "${CMAKE_SOURCE_DIR}/tools/ctest_costs.txt")
 if(EXISTS "${TA_CTEST_COSTS}")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TA_CTEST_COSTS}")
-  file(STRINGS "${TA_CTEST_COSTS}" tak_cost_lines)
-  set(tak_slow_tests "")
-  foreach(tak_line IN LISTS tak_cost_lines)
-    if(tak_line MATCHES "^([A-Za-z0-9_.+-]+)[ \t]+([0-9.]+)")
+  file(STRINGS "${TA_CTEST_COSTS}" ta_cost_lines)
+  set(ta_slow_tests "")
+  foreach(ta_line IN LISTS ta_cost_lines)
+    if(ta_line MATCHES "^([A-Za-z0-9_.+-]+)[ \t]+([0-9.]+)")
       if(TEST ${CMAKE_MATCH_1})
         set_tests_properties(${CMAKE_MATCH_1} PROPERTIES COST ${CMAKE_MATCH_2})
-        list(APPEND tak_slow_tests ${CMAKE_MATCH_1})
+        list(APPEND ta_slow_tests ${CMAKE_MATCH_1})
       endif()
     endif()
   endforeach()
-  get_property(tak_all_tests DIRECTORY PROPERTY TESTS)
-  foreach(ta_test IN LISTS tak_all_tests)
-    if(NOT ta_test IN_LIST tak_slow_tests)
-      get_test_property(${ta_test} LABELS tak_labels)
-      if(NOT tak_labels MATCHES "nightly")
+  get_property(ta_all_tests DIRECTORY PROPERTY TESTS)
+  foreach(ta_test IN LISTS ta_all_tests)
+    if(NOT ta_test IN_LIST ta_slow_tests)
+      get_test_property(${ta_test} LABELS ta_labels)
+      if(NOT ta_labels MATCHES "nightly")
         set_property(TEST ${ta_test} APPEND PROPERTY LABELS quick)
       endif()
     endif()

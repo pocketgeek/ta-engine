@@ -17,7 +17,7 @@
 // telling two peers whether they are running the same simulation. A "-dirty" suffix
 // means uncommitted changes, so the id no longer fully describes what is running.
 #if defined(TA_HAVE_BUILD_ID_H)
-#include "tak_build_id.h"   // generated per build; see cmake/BuildId.cmake
+#include "ta_build_id.h"    // generated per build; see cmake/BuildId.cmake
 #endif
 #ifndef TA_BUILD_ID
 #define TA_BUILD_ID "unknown"
