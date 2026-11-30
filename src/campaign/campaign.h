@@ -15,25 +15,19 @@ namespace ta {
 namespace hpi { class Vfs; }
 
 struct CampaignMission {
-    std::string stem;       // "takmission01_mt" -- the bundle stem (missionname)
-    std::string otaFile;    // "takmission01_mt.ota" (missionfile, informational)
-    // The chapter's real name, from translate/missions.tdf (base) or
-    // translate/ipmissions.tdf (Iron Plague): "All Hell Broken Loose". Empty when
-    // the stem has no entry, and the UI then falls back to "MISSION n".
-    std::string title;
+    // missionname= as written: in TA's camps/*.tdf the mission's display title
+    // ("1: A Hero Returns"). When the key is absent, missionfile without its
+    // extension, lowercased. It is what campaignChapter looks a mission up by.
+    std::string stem;
+    std::string otaFile;    // missionfile= ("AC01.ota"): the map setupMission loads
 };
 
 struct Campaign {
-    std::string file;       // "camps/book of darien.tdf" (VFS path)
-    std::string id;         // "book of darien" (lowercased stem, the persistence key)
-    std::string title;      // "Book of Darien" (display)
-    std::string side;       // [HEADER] campaignside (vestigial in retail)
+    std::string file;       // "camps/arm campaign.tdf" (VFS path)
+    std::string id;         // "arm campaign" (lowercased stem, the persistence key)
+    std::string title;      // "Arm Campaign" (display)
+    std::string side;       // [HEADER] campaignside
     std::vector<CampaignMission> missions;
-    // An alternate final mission (branch), e.g. Iron Plague's ipalt ending. It shares
-    // the campaign's earlier missions and is offered alongside the normal finale once
-    // the campaign is at its last mission. Empty when there is no branch.
-    std::string altFinal;
-    std::string altTitle;
     bool empty() const { return missions.empty(); }
     int count() const { return int(missions.size()); }
 };
@@ -41,29 +35,22 @@ struct Campaign {
 // Load one campaign from its `camps/*.tdf` VFS path. Returns false if absent/empty.
 bool loadCampaign(const hpi::Vfs& vfs, const std::string& file, Campaign& out);
 
-// Every `camps/*.tdf` in the VFS, ordered for display: Book of Darien, then The Iron
-// Plague, then the alt-ending branch, then any others alphabetically.
+// Every `camps/*.tdf` in the VFS, ordered by id.
 std::vector<Campaign> loadCampaigns(const hpi::Vfs& vfs);
 
-// Resolve a playable chapter, including the alternate finale, without assuming
-// that numeric filename suffixes describe campaign order.
+// Resolve a mission of a campaign by its stem, without assuming that numeric
+// filename suffixes describe campaign order.
 struct CampaignChapter {
     int index = 0;
-    bool alternate = false;
-    std::string title;
-    std::string nextStem;   // empty at either ending
+    std::string title;      // "CHAPTER <index + 1>"
+    std::string nextStem;   // empty at the last mission
 };
 std::optional<CampaignChapter> campaignChapter(const Campaign& campaign, const std::string& stem);
 
-// A mission's objective lines from `missions/<stem>.txt`: one per line, with the retail
-// bullet glyph and surrounding whitespace stripped, blank lines dropped. Empty if the
-// file is absent. Shared by the briefing screen and the in-game objectives panel.
-std::vector<std::string> loadObjectives(const hpi::Vfs& vfs, const std::string& stem);
-
 // Development only (debug builds; always nullptr under NDEBUG): TA_FORCE_WIN=<seconds>
 // or TA_FORCE_LOSE=<seconds> ends a campaign mission through its own scenario
-// conditions. The mission `spec` (a room's mission: TA's "<file>.ota[:difficulty]" or a
-// Kingdoms stem) is read through the returned view of `base`, whose .ota differs in its
+// conditions. The mission `spec` (a room's mission, "<file>.ota[:difficulty]") is read
+// through the returned view of `base`, whose .ota differs in its
 // [GlobalHeader] rules alone: TA_FORCE_WIN takes the victory rules out and puts
 // VictoryTimerRunsOut=<seconds> in their place, TA_FORCE_LOSE adds
 // DeathTimerRunsOut=<seconds> (the victory rules stay, so whichever comes first ends

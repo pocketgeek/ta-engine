@@ -24,7 +24,7 @@ bool BriefingScreen::run(SDL_Renderer* ren,const hpi::Vfs& vfs,const std::string
                         const std::string& title,Settings* settings,MenuMusic* music,
                         SDL_Texture* background,std::function<bool()> idle,int chapter,
                         const std::string& note) {
-    auto objectives=loadObjectives(vfs,stem);
+    std::vector<std::string> objectives;
     if(!note.empty()){objectives.push_back("");objectives.push_back(note);}
     gui::Gui ui;
     try {ui=gui::parse(vfs.read("guis/briefing.gui"),"guis/briefing.gui");}catch(...){}

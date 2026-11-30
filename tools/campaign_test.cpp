@@ -11,17 +11,13 @@ int main(int argc,char** argv) {
     int failures=0;
     auto check=[&](bool valid,const char* why){if(!valid){std::fprintf(stderr,"FAIL %s\n",why);++failures;}};
     ta::Campaign campaign;
-    campaign.missions={{"mission39a","","First title"},{"mission39","","Second title"},{"final","",""}};
-    campaign.altFinal="otherfinal";campaign.altTitle="Alternate title";
+    campaign.missions={{"mission39a",""},{"mission39",""},{"final",""}};
     auto first=ta::campaignChapter(campaign,"mission39a");
-    check(first && first->index==0 && first->title=="First title" && first->nextStem=="mission39",
+    check(first && first->index==0 && first->title=="CHAPTER 1" && first->nextStem=="mission39",
           "campaign order follows authored list, not filename suffix");
     auto last=ta::campaignChapter(campaign,"final");
-    check(last && last->title=="CHAPTER 3" && last->nextStem.empty() && !last->alternate,
-          "ordinary finale is terminal with a useful missing-title fallback");
-    auto alternate=ta::campaignChapter(campaign,"otherfinal");
-    check(alternate && alternate->alternate && alternate->index==2 && alternate->title=="Alternate title" && alternate->nextStem.empty(),
-          "alternate finale has authored title and no next chapter");
+    check(last && last->title=="CHAPTER 3" && last->nextStem.empty(),
+          "the last mission is terminal");
     check(!ta::campaignChapter(campaign,"") && !ta::campaignChapter(campaign,"unknown"),"unknown chapter cannot advance progress");
     {
         // TA_FORCE_WIN / TA_FORCE_LOSE's rewrite: the forced rule heads [GlobalHeader];
@@ -53,11 +49,6 @@ int main(int argc,char** argv) {
             for(size_t i=0;i<c.missions.size();++i) {
                 const auto chapter=ta::campaignChapter(c,c.missions[i].stem);
                 check(chapter && chapter->index==int(i) && !chapter->title.empty(),"mounted chapter identity and title");
-                ++chapters;
-            }
-            if(!c.altFinal.empty()) {
-                const auto chapter=ta::campaignChapter(c,c.altFinal);
-                check(chapter && chapter->alternate && !c.altTitle.empty(),"mounted alternate title retained");
                 ++chapters;
             }
         }
@@ -101,8 +92,7 @@ int main(int argc,char** argv) {
                 ta::sim::setupRegistry(registry,vfs);
                 for(const auto& c:campaigns) {
                     std::vector<std::string> stems;
-                    for(const auto& m:c.missions)stems.push_back(m.stem);
-                    if(!c.altFinal.empty())stems.push_back(c.altFinal);
+                    for(const auto& m:c.missions)stems.push_back(m.otaFile);   // the mission spec
                     for(const auto& stem:stems) {
                         ta::sim::World world;world.setSerialThreads(true);
                         world.setDoubleSight(true); // prior skirmish setting must not leak into a mission

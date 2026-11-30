@@ -3403,12 +3403,12 @@ int main(int argc, char** argv) {
         bool finalMission = false;
         for (const auto& c : ta::loadCampaigns(vfs)) {
             if (c.id != campaignId) continue;
-            int completedIdx = -1;   // which slot was just beaten (kAltMission for the alt branch)
+            int completedIdx = -1;   // which slot was just beaten
             if (const auto chapter=ta::campaignChapter(c,campaignStem)) {
                 title=chapter->title;
                 nextStem=chapter->nextStem;
                 finalMission=nextStem.empty();
-                completedIdx=chapter->alternate ? ta::kAltMission : chapter->index;
+                completedIdx=chapter->index;
             }
             // Victory: record THIS mission as completed. Nothing is ever locked -- this
             // only tracks what's been beaten.

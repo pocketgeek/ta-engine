@@ -20,9 +20,6 @@
 
 namespace ta {
 
-// Completion index for a campaign's alternate-ending branch (it has no numbered slot).
-inline constexpr int kAltMission = -2;
-
 struct Settings {
     // ---- display / window ----
     bool  fullscreen = true;       // borderless-desktop fullscreen (default on)
@@ -294,7 +291,7 @@ struct Settings {
 
     // ---- campaign progress ----
     // Which missions the player has COMPLETED, per campaign (id -> set of 0-based
-    // mission indices; the alternate ending is kAltMission). Keyed by Campaign::id
+    // mission indices). Keyed by Campaign::id
     // (the lowercased camps/*.tdf stem). Missions are NEVER locked -- this only records
     // what's been beaten, for the DONE marker and the "play next" hint. See src/campaign.
     std::map<std::string, std::set<int>> campaignCompleted;

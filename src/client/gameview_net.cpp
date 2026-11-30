@@ -300,7 +300,7 @@
                 ta::tdf::Node root = ta::tdf::parseText(std::string(tb.begin(), tb.end()), tdfp);
                 for (const auto& [name, node] : root.children) { (void)node; missionAllowed_.push_back(name); }
             }
-            missionObjectives_ = ta::loadObjectives(vfs_, room.mission);   // in-game panel
+            missionObjectives_.clear();   // TA missions carry no objective lines
             showObjectives_ = true;
             // The player commands the mission's human player: always the .ota's
             // Player1, world slot 0, as in retail (setupMission). A campaign room

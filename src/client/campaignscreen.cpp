@@ -112,7 +112,7 @@ struct CampaignScreen::Impl {
         for(auto* texture:chapters)if(texture)gpuvram::destroy(texture);
         body.destroyGlyphs();heading.destroyGlyphs();decor.destroyGlyphs();label.destroyGlyphs();
     }
-    int count() const {return camps.empty()?0:camps[size_t(tab)].count()+!camps[size_t(tab)].altFinal.empty();}
+    int count() const {return camps.empty()?0:camps[size_t(tab)].count();}
     void selectCampaign(int index) {
         tab=std::clamp(index,0,std::max(0,int(camps.size())-1));page=0;
         if(camps.empty())return;
@@ -159,7 +159,7 @@ struct CampaignScreen::Impl {
     void choose() {
         if(camps.empty() || !count())return;
         const auto& c=camps[size_t(tab)];
-        stem=page<c.count()?c.missions[size_t(page)].stem:c.altFinal;
+        stem=c.missions[size_t(page)].stem;
         campaign=c.id;picked=true;
     }
 };
@@ -415,7 +415,7 @@ struct CampaignScreen::TaPicker {
                 SDL_RenderFillRectF(ren, &hl);
             }
             const auto& m = c->missions[size_t(i)];
-            std::string title = m.title.empty() ? trimmed(m.stem) : m.title;
+            std::string title = trimmed(m.stem);
             const float room = kMisW - kStatusW - 14;
             if (float(rows.width(title)) > room) {
                 while (title.size() > 1 && float(rows.width(title + "...")) > room) title.pop_back();
@@ -510,8 +510,7 @@ void CampaignScreen::render(int w,int h) {
         d.text(lay,d.label,"No campaigns found",lay.rect(100,180,440,40));return;
     }
     const auto& c=d.camps[size_t(d.tab)];
-    const bool alternate=d.page>=c.count();
-    const int chapter=alternate?c.count():d.page+1;
+    const int chapter=d.page+1;
     // Retail4a9640: base chapters1..48; frame49 is unknown campaign;
     // Iron Plague and IPalt add49 to their one-based chapter number.
     int image=49;
@@ -525,7 +524,7 @@ void CampaignScreen::render(int w,int h) {
     d.text(lay,d.decor,"C",d.rect(lay,"C"));
     d.text(lay,d.heading,"HAPTER",d.rect(lay,"Hapter"));
     d.text(lay,d.decor,std::to_string(chapter),d.rect(lay,"ChapterNumber"));
-    const std::string title=alternate?c.altTitle:c.missions[size_t(d.page)].title;
+    const std::string title;   // no chapter titles: TA has no translate/missions.tdf
     const auto box=d.rect(lay,"ChapterText");
     std::vector<std::string> lines;std::istringstream words(title);std::string word,line;
     while(words>>word) {
@@ -544,7 +543,7 @@ void CampaignScreen::render(int w,int h) {
         d.text(lay,d.label,d.camps[i].title,r,true,1.f);
     }
     std::string help="Enter: Play    Esc: Back";
-    if(d.settings.missionCompleted(c.id,alternate?kAltMission:d.page))help="Completed - "+help;
+    if(d.settings.missionCompleted(c.id,d.page))help="Completed - "+help;
     d.text(lay,d.label,help,d.rect(lay,"HelpText"),true,1.f);
     constexpr float kSize=.8f;
     constexpr SDL_Color kInk{72,56,32,255};   // darker than the title's ink: smaller text
