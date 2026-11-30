@@ -1052,7 +1052,12 @@ TA's own computer player and reads the map's `ai/<aiprofile>.txt` /
 package, else the base data (`ai::classicProfileScript` with the room's layers);
 other map content keeps the view's map-over-mod layering. Until protocol 384 a
 map package also carried `ai/taengine.txt`, the file of the engine's own
-per-level profiles; no AI level read it and that code is gone.
+per-level profiles; no AI level read it and that code is gone. A package an
+older build cached with that file is kept twice in `MapCache/`:
+`maps::loadCache` drops the `<digest>.tamap` (decode refuses it), while the
+`<digest>.kmp` twin that puts the map in the list stays, and `maps::build`
+packs it without the file -- as it packs an installed archive -- so the map
+is still hosted from the cache, under the digest the current rules give it.
 
 ## 12. Match pathfinding selection
 

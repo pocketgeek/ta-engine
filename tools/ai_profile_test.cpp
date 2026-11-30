@@ -291,6 +291,26 @@ static void mapPackages(const char* data) {
             try { net::maps::decode(w.b, ""); } catch (const std::exception&) { refused = true; }
             check(refused, std::string("a package carrying an AI file its map does not name (") + extra + ") is refused");
         }
+        // A map cache an older build wrote: MapCache/<digest>.kmp, the twin saveCache
+        // keeps for the map list, still holding the ai/taengine.txt its package carried
+        // until protocol 384. Picked from the list it packs without that file, to the
+        // very package the installed archive makes.
+        {
+            std::vector<std::pair<std::string, std::string>> members{{"ai/taengine.txt", "limit corllt 1\n"}};
+            for (const auto& [name, bytes] : *received->files) members.push_back({name, text(bytes)});
+            archive(root / "cache/MapCache" / (std::string(64, 'a') + ".kmp"), members);
+            hpi::Vfs catalog;
+            catalog.refreshMapCache(root / "cache");
+            const auto listed = hpi::listMaps(catalog);
+            check(listed.size() == 1, "an older build's cached map is listed");
+            std::string why;
+            std::shared_ptr<net::maps::Package> again;
+            try { if (!listed.empty()) again = net::maps::build(catalog, listed.front().first); }
+            catch (const std::exception& e) { why = e.what(); }
+            check(again && !again->files->count("ai/taengine.txt") && again->files->count("ai/default.txt") &&
+                  again->digest == pkg->digest,
+                  "a cached map that still holds ai/taengine.txt packs without it" + (why.empty() ? why : ": " + why));
+        }
         // The map's own AI file, at the size limit and one byte past it.
         for (const size_t size : {net::maps::kMaxAiProfileBytes, net::maps::kMaxAiProfileBytes + 1}) {
             auto files = *received->files;

@@ -1185,8 +1185,11 @@ ENGINE AI tab with its second file grammar and PREVIEW LEVEL, and
 every level plays, the map's `ai/<aiprofile>.txt` (`ai/classicprofile.h`). A map
 or pack that already has an `ai/taengine.txt` keeps the file; nothing reads it
 and a map package no longer sends it (a map with one packs to a different
-digest than before, which is what the bump is for). The skirmish hash did not
-move.
+digest than before, which is what the bump is for). That holds for a map
+downloaded by an older build too: its `MapCache/<digest>.kmp` still has the
+file and `maps::build` leaves it out when the map is picked from the list
+(the `<digest>.tamap` beside it no longer decodes and `loadCache` drops it).
+The skirmish hash did not move.
 
 Removed afterwards, with no producer or reader left: the client's in-mission
 objectives panel (`missionObjectives_`, the O key), `World::requestShake` with

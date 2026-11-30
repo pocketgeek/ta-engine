@@ -225,6 +225,12 @@ std::shared_ptr<Package> build(const hpi::Vfs& vfs, const std::string& mapId) {
     path = hpi::MountSet::key(path);
     if (auto cached = vfs.cachedMap(path)) {
         auto files = std::make_shared<hpi::Vfs::Files>(*cached->second);
+        // The cache's archive holds every file of the package it was saved from, and
+        // nothing rewrites it when the list of AI files a package may carry shrinks
+        // (ai/taengine.txt left it in protocol 384). Pack it as buildUncached packs an
+        // installed archive: only the profiles the map names, else decode refuses it.
+        const auto profiles = aiProfilePaths(*files, cached->first);
+        std::erase_if(*files, [&](const auto& file) { return aiProfilePath(file.first) && !profiles.count(file.first); });
         return decode(encode(cached->first, std::move(files))->bytes, "");
     }
     return buildUncached(vfs, path);
