@@ -20,7 +20,18 @@ int main() try {
     crt::Scenario scenario;scenario.version=1;scenario.players.resize(9);
     crt::Unit placed;placed.objectName="TOWER";placed.uniqueName="The west watchtower with a long name";placed.x=12;placed.z=19;placed.y=999;
     scenario.units={placed};(*files)["kmap/placement.crt"]=crt::write(scenario);
+    // A unit whose script and model do not parse (a truncated download, a bad
+    // third-party pack) must not take the registry down with it: it loads as a
+    // unit without a script, and the others load as ever.
+    text("units/broken.fbi","[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=broken;\nname=Broken;\nmaxdamage=50;\nfootprintx=1;\nfootprintz=1;\n}");
+    (*files)["scripts/broken.cob"]={4,0,0,0, 1,0,0,0, 0,0,0,0, 0xff,0xff,0xff,0xff};   // 4 GiB of code in 16 bytes
+    (*files)["objects3d/broken.3do"]={1,2,3};
+    text("units/cutoff.fbi","[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=cutoff;\nname=Cutoff;\nmaxdamage=60;\nfootprintx=1;\nfootprintz=1;\n}");
+    (*files)["scripts/cutoff.cob"]={9,9,9};
     hpi::Vfs vfs;vfs.setMapFiles(files);sim::TypeRegistry registry;registry.loadDir(vfs,"units");
+    const auto* broken=registry.find("broken");const auto* cutoff=registry.find("cutoff");
+    check(broken && broken->maxHp==50 && !broken->script() && broken->productionModel.empty(),"a unit with an unreadable script and model did not load scriptless");
+    check(cutoff && cutoff->maxHp==60 && !cutoff->script(),"a unit with a truncated script did not load scriptless");
     const auto* tower=registry.find("tower");
     check(tower && tower->footX==2 && tower->footZ==3 && tower->maxHp==100,"synthetic placement FBI did not load its fields");
     sim::MatchConfig config;config.vfs=&vfs;config.mapPath="kmap/placement.tnt";config.slots={{true,0,0}};

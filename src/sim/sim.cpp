@@ -567,34 +567,57 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // Skip malformed definitions rather than fail the registry.
         }
     }
-    // Script/model failures must not silently remove a valid unit definition.
+    // Script/model failures must not silently remove a valid unit definition --
+    // nor may one unreadable scripts/<unit>.cob or objects3d/<unit>.3do abort the
+    // whole registry (no game could start until the bad archive was found). A
+    // model that does not load leaves the type as if it had no .3do, a script
+    // (or its model) that does not load leaves it as if it had no .cob: both
+    // are states the simulation already handles, and both depend only on file
+    // bytes hpi::gameplayHash covers, so every peer degrades the same way.
+    // std::bad_alloc is this machine's trouble, not the file's: it is passed on.
+    const auto unreadable=[](const std::string& unit,const std::string& path,const char* what,const char* left) {
+        std::fprintf(stderr,"unit %s: %s: %s (%s)\n",unit.c_str(),path.c_str(),what,left);
+    };
     for (auto& [id,t]:types_) {
         if (!t.groundModelLoaded) {
             const auto path="objects3d/"+(t.objectName.empty()?t.id:t.objectName)+".3do";
-            if (vfs.has(path)) {
-                const auto model=tdo::load(vfs.read(path));
-                t.modelTop=retailModelTop(model.root);
-                t.sightHeight=uint8_t(uint32_t(t.modelTop)>>16);
-                const auto& root=model.root;
-                if (root.selectionPrimitive>=0 && size_t(root.selectionPrimitive)<root.primitives.size()) {
-                    const auto& indices=root.primitives[size_t(root.selectionPrimitive)].indices;
-                    if (indices.size()>=4) {
-                        RetailGroundSupport support;
-                        for (size_t i=0;i<4;++i) {
-                            const auto& point=root.verticesRaw.at(indices[i]);
-                            support[i]={std::bit_cast<int32_t>(0u-uint32_t(point[0])),
-                                        std::bit_cast<int32_t>(0u-uint32_t(point[2]))};
+            try {
+                if (vfs.has(path)) {
+                    const auto model=tdo::load(vfs.read(path));
+                    const int32_t modelTop=retailModelTop(model.root);
+                    std::optional<RetailGroundSupport> groundSupport;
+                    const auto& root=model.root;
+                    if (root.selectionPrimitive>=0 && size_t(root.selectionPrimitive)<root.primitives.size()) {
+                        const auto& indices=root.primitives[size_t(root.selectionPrimitive)].indices;
+                        if (indices.size()>=4) {
+                            RetailGroundSupport support;
+                            for (size_t i=0;i<4;++i) {
+                                const auto& point=root.verticesRaw.at(indices[i]);
+                                support[i]={std::bit_cast<int32_t>(0u-uint32_t(point[0])),
+                                            std::bit_cast<int32_t>(0u-uint32_t(point[2]))};
+                            }
+                            if (!t.canFly && !t.isStructure() && !t.upright && !t.floater)
+                                groundSupport=support;
                         }
-                        if (!t.canFly && !t.isStructure() && !t.upright && !t.floater)
-                            t.groundSupport=support;
                     }
+                    // Nothing of a model that fails part-way is kept.
+                    t.modelTop=modelTop;
+                    t.sightHeight=uint8_t(uint32_t(modelTop)>>16);
+                    if (groundSupport) t.groundSupport=*groundSupport;
                 }
+            } catch (const std::bad_alloc&) {
+                throw;
+            } catch (const std::exception& e) {
+                unreadable(id,path,e.what(),"loaded without its model's height and ground support");
             }
             t.groundModelLoaded=true;
         }
         if (t.simulationScript) continue;
-        {
-            const auto scriptPath="scripts/"+t.id+".cob";
+        const auto scriptPath="scripts/"+t.id+".cob";
+        const auto savedTransportDist=t.transportDist;
+        const auto savedTransportPiece=t.transportPiece;
+        const bool savedInstantCorpse=t.instantCorpse,savedExplosionCorpse=t.explosionCorpse;
+        try {
             if (vfs.has(scriptPath)) {
                 auto script=std::make_shared<cob::File>(cob::load(vfs.read(scriptPath),scriptPath));
                 t.simulationScript=script;
@@ -645,6 +668,19 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
                 if(t.producesUnits() && script->scriptIndex("QueryBuildInfo")>=0)
                     t.productionScript=std::move(script);
             }
+        } catch (const std::bad_alloc&) {
+            throw;
+        } catch (const std::exception& e) {
+            // Back to the type as it was before its script was looked at.
+            t.simulationScript.reset();
+            t.productionScript.reset();
+            t.scriptPieceVertices.clear();
+            t.productionModel.clear();
+            t.transportDist=savedTransportDist;
+            t.transportPiece=savedTransportPiece;
+            t.instantCorpse=savedInstantCorpse;
+            t.explosionCorpse=savedExplosionCorpse;
+            unreadable(id,scriptPath,e.what(),"loaded without a script");
         }
     }
     // Intern here rather than asking callers to remember: this rebuilds from scratch

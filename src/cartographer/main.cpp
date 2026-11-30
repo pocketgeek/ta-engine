@@ -362,7 +362,12 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
 
     // Unit-type list for the palette (units + scen loaded above, before saveMap).
     unitTypes = cart::unitTypeNames(vfs);
-    ta::sim::setupRegistry(unitRegistry,vfs);
+    try {ta::sim::setupRegistry(unitRegistry,vfs);}
+    catch(const std::exception& error) {   // the unit data itself does not load
+        std::fprintf(stderr,"unit types: %s\n",error.what());
+        if(interactive)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Cannot load the unit types",error.what(),win);
+        throw Exit{1};
+    }
     // Offer only types the game spawns by that name: a scenario naming any other
     // stops the match ("Scenario unit type is missing"). Iron Plague's campaign
     // tarnecr2.fbi declares objectname TARNECRO, so the registry has no TARNECR2.
