@@ -2709,6 +2709,16 @@ public:
 
     int flyingPatrolLook(Unit& b);
     int groundPatrolLook(Unit& b);
+    // Reclaim targets by footprint-origin cell (z * hW_ + x), as a map of every
+    // origin on the map holds them -- each feature record `featureOk` accepts,
+    // then each installed corpse `corpseOk` accepts (as -unit id), the first entry
+    // of a cell kept -- but of the cells `wanted` names alone: the callers ask for
+    // a handful of cells, and one node per feature on the map was their whole cost.
+    template<class Wanted,class FeatureOk,class CorpseOk>
+    std::unordered_map<int,int> reclaimAnchorTargets(Wanted&& wanted,FeatureOk&& featureOk,CorpseOk&& corpseOk) const;
+    // The targets a patrol look's 36 sample points can name (both looks sample
+    // the same grid round the builder).
+    std::unordered_map<int,int> patrolLookTargets(const Unit& b) const;
     void setPatrolRepairs(bool enabled) { patrolRepairs_=enabled; }
     // +shootall (camps/briefs/t21brief.txt, t33brief.txt): with it on, a
     // human-owned unit's sweep also auto-targets types without shootme

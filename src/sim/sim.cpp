@@ -12292,6 +12292,74 @@ void World::reclaimArea(int builderId,float x0,float z0,float x1,float z1,bool q
     b->orders.push_back(o);
 }
 
+template<class Wanted,class FeatureOk,class CorpseOk>
+std::unordered_map<int,int> World::reclaimAnchorTargets(Wanted&& wanted,FeatureOk&& featureOk,CorpseOk&& corpseOk) const {
+    const auto build=[&](const auto& asked) {
+        std::unordered_map<int,int> targets;
+        for (const auto& f:features_) {
+            if (!f.alive || !f.id || f.fadeLeft || f.dieLeft || !featureOk(f)) continue;
+            const int key=footprintOrigin(f.z,f.fz)*hW_+footprintOrigin(f.x,f.fx);
+            if (asked(key)) targets.emplace(key,f.id);
+        }
+        for (const auto& [id,p]:corpseFootprints_) {
+            const int key=p.z*hW_+p.x;
+            if (!asked(key)) continue;
+            const Unit* corpse=unit(id);
+            if (!corpse || corpse->alive() || corpse->deadFor>=corpse->corpseUntil || corpse->corpseFading ||
+                !corpseOk(p)) continue;
+            targets.emplace(key,-id);
+        }
+        return targets;
+    };
+    auto targets=build(wanted);
+#ifndef NDEBUG
+    if (verifyLists()) {
+        // Against the map of every origin: the same entry for each wanted cell, and no other.
+        const auto all=build([](int) { return true; });
+        size_t named=0;
+        for (const auto& [key,target]:all) {
+            if (!wanted(key)) continue;
+            ++named;
+            const auto found=targets.find(key);
+            if (found==targets.end() || found->second!=target) {
+                std::fprintf(stderr,"TA_VERIFY_LISTS tick %u: reclaim anchor %d differs from the full map\n",tickCounter_,key);
+                std::abort();
+            }
+        }
+        if (named!=targets.size()) {
+            std::fprintf(stderr,"TA_VERIFY_LISTS tick %u: reclaim anchors hold a cell the full map does not\n",tickCounter_);
+            std::abort();
+        }
+    }
+#endif
+    return targets;
+}
+
+std::unordered_map<int,int> World::patrolLookTargets(const Unit& b) const {
+    // The anchors the look's sample points resolve to: its own loop, cell for cell.
+    std::vector<int> anchors;
+    anchors.reserve(36);
+    const int32_t half=Fixed::fromInt(120).v;
+    for (int32_t z=b.z.v-half;z<=b.z.v+half;z+=Fixed::fromInt(48).v)
+        for (int32_t x=b.x.v-half;x<=b.x.v+half;x+=Fixed::fromInt(48).v) {
+            const int cx=x>>20,cz=z>>20;
+            if (cx<0 || cz<0 || cx>=hW_ || cz>=hH_) continue;
+            int ax=cx,az=cz;
+            if (!mapPlacementCells_.empty()) {
+                const auto& cell=mapPlacementCells_[size_t(cz)*hW_+cx];
+                if (cell.feature==0xfffe) {ax-=cell.backX;az-=cell.backZ;}
+                else if (cell.feature>=0xfffb) continue;
+            }
+            anchors.push_back(az*hW_+ax);
+        }
+    if (anchors.empty()) return {};
+    std::sort(anchors.begin(),anchors.end());
+    return reclaimAnchorTargets(
+        [&](int key) { return std::binary_search(anchors.begin(),anchors.end(),key); },
+        [&](const Feature& f) { return f.type>=0 && size_t(f.type)<featTypes_.size(); },
+        [&](const CorpseFootprint& p) { return p.type>=0 && size_t(p.type)<featTypes_.size(); });
+}
+
 void World::tickReclaimArea(Unit& b) {
     if (b.orders.empty() || !b.orders.front().reclaimArea) return;
     auto& area=*b.orders.front().reclaimArea;
@@ -12374,19 +12442,23 @@ void World::tickReclaimArea(Unit& b) {
     };
     // Resolve footprint cells to their actual anchor. Selecting only centres
     // misses multi-cell trees and rubble intersecting the selection rectangle.
-    std::unordered_map<int,int> targets;
-    for (const auto& f:features_) {
-        if (!f.alive || !f.id || f.fadeLeft || f.dieLeft) continue;
-        if (f.type>=0 && (size_t(f.type)>=featTypes_.size() || !featTypes_[size_t(f.type)].reclaimable)) continue;
-        const int x=footprintOrigin(f.x,f.fx),z=footprintOrigin(f.z,f.fz);
-        targets.emplace(z*hW_+x,f.id);
-    }
-    for (const auto& [id,p]:corpseFootprints_) {
-        const Unit* corpse=unit(id);
-        if (!corpse || corpse->alive() || corpse->deadFor>=corpse->corpseUntil || corpse->corpseFading ||
-            p.type<0 || size_t(p.type)>=featTypes_.size() || !featTypes_[size_t(p.type)].reclaimable) continue;
-        targets.emplace(p.z*hW_+p.x,-id);
-    }
+    // Only the anchors a sample in the rectangle can resolve to are indexed: the
+    // sampled cell's own, or a head at most 255 cells back from it (a tail's
+    // backX/backZ are bytes), always on the map.
+    const int areaX0=std::max(0,area.minX>>20),areaX1=std::min(hW_-1,area.maxX>>20);
+    const int areaZ0=std::max(0,area.minZ>>20),areaZ1=std::min(hH_-1,area.maxZ>>20);
+    const std::unordered_map<int,int> targets=reclaimAnchorTargets(
+        [&](int key) {
+            if (key<0 || hW_<=0) return false;
+            const int x=key%hW_,z=key/hW_;
+            return x>=areaX0-255 && x<=areaX1 && z>=areaZ0-255 && z<=areaZ1;
+        },
+        [&](const Feature& f) {
+            return !(f.type>=0 && (size_t(f.type)>=featTypes_.size() || !featTypes_[size_t(f.type)].reclaimable));
+        },
+        [&](const CorpseFootprint& p) {
+            return p.type>=0 && size_t(p.type)<featTypes_.size() && featTypes_[size_t(p.type)].reclaimable;
+        });
     auto targetAt=[&](int32_t x,int32_t z) {
         const int cx=x>>20,cz=z>>20;
         if (cx<0 || cz<0 || cx>=hW_ || cz>=hH_ || !seen(cx,cz)) return 0;
@@ -13739,17 +13811,7 @@ int World::groundPatrolLook(Unit& b) {
     if (!energyLow && !metalLow) return 2;   // 0x405b18..0x405b54
     struct Pick { int32_t x=0,z=0; float value=0; int target=0; };
     std::vector<Pick> energy,metal;
-    std::unordered_map<int,int> targets;
-    for (const auto& f:features_) {
-        if (!f.alive || !f.id || f.fadeLeft || f.dieLeft || f.type<0 || size_t(f.type)>=featTypes_.size()) continue;
-        targets.emplace(footprintOrigin(f.z,f.fz)*hW_+footprintOrigin(f.x,f.fx),f.id);
-    }
-    for (const auto& [id,p]:corpseFootprints_) {
-        const Unit* corpse=unit(id);
-        if (!corpse || corpse->alive() || corpse->deadFor>=corpse->corpseUntil || corpse->corpseFading ||
-            p.type<0 || size_t(p.type)>=featTypes_.size()) continue;
-        targets.emplace(p.z*hW_+p.x,-id);
-    }
+    const std::unordered_map<int,int> targets=patrolLookTargets(b);
     const int32_t half=Fixed::fromInt(120).v;
     for (int32_t z=b.z.v-half;z<=b.z.v+half;z+=Fixed::fromInt(48).v)
         for (int32_t x=b.x.v-half;x<=b.x.v+half;x+=Fixed::fromInt(48).v) {
@@ -13887,17 +13949,7 @@ int World::flyingPatrolLook(Unit& b) {
     // 0x47ea40's points and lists.
     struct Pick { int32_t x=0,z=0; float value=0; int target=0; };
     std::vector<Pick> energy,metal;
-    std::unordered_map<int,int> targets;
-    for (const auto& f:features_) {
-        if (!f.alive || !f.id || f.fadeLeft || f.dieLeft || f.type<0 || size_t(f.type)>=featTypes_.size()) continue;
-        targets.emplace(footprintOrigin(f.z,f.fz)*hW_+footprintOrigin(f.x,f.fx),f.id);
-    }
-    for (const auto& [id,p]:corpseFootprints_) {
-        const Unit* corpse=unit(id);
-        if (!corpse || corpse->alive() || corpse->deadFor>=corpse->corpseUntil || corpse->corpseFading ||
-            p.type<0 || size_t(p.type)>=featTypes_.size()) continue;
-        targets.emplace(p.z*hW_+p.x,-id);
-    }
+    const std::unordered_map<int,int> targets=patrolLookTargets(b);
     const int32_t half=Fixed::fromInt(120).v;
     for (int32_t z=b.z.v-half;z<=b.z.v+half;z+=Fixed::fromInt(48).v)
         for (int32_t x=b.x.v-half;x<=b.x.v+half;x+=Fixed::fromInt(48).v) {
