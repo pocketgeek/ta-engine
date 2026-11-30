@@ -1229,6 +1229,10 @@ add_test(NAME local_server COMMAND local_server_test)
 set_tests_properties(local_server PROPERTIES TIMEOUT 30)
 target_link_libraries(server_commands_test PRIVATE ta-formats)
 add_test(NAME server_commands COMMAND server_commands_test)
+# The CONNECT screen's LAN list is bounded whatever is announced (net/discovery.h).
+add_executable(lan_discovery_test tools/lan_discovery_test.cpp)
+target_link_libraries(lan_discovery_test PRIVATE ta-formats)
+add_test(NAME lan_discovery COMMAND lan_discovery_test)
 # The accept rules (server/admission.h): per-address share of the sign-in pool, and
 # who gives way when the pool is full.
 add_executable(server_admission_test tools/server_admission_test.cpp)

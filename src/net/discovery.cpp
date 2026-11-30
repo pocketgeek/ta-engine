@@ -82,9 +82,31 @@ bool LanListener::open() {
     return true;
 }
 
+void LanListener::heard(const LanAnnounce& a, const std::string& address, bool loopback, uint64_t nowMs) {
+    if (a.version != kNetVersion) return;
+    // By nonce, not by sender: a beacon sends each announcement to the broadcast address
+    // and to this machine, and the two copies are one server.
+    auto it = std::find_if(games_.begin(), games_.end(),
+                           [&](const LanGame& g) { return g.announce.nonce == a.nonce; });
+    if (it == games_.end()) {
+        if (games_.size() < kMaxGames) games_.push_back({a, address, nowMs});
+        return;
+    }
+    it->announce = a;
+    it->seenMs = nowMs;
+    // Its network address over the loopback copy: others reach it that way too.
+    if (!loopback) it->address = address;
+}
+
+void LanListener::expire(uint64_t nowMs) {
+    std::erase_if(games_, [&](const LanGame& g) { return nowMs - g.seenMs > kForgetMs; });
+}
+
 void LanListener::poll(uint64_t nowMs) {
+    // First, so rows that ran out since the last call free their places for this one's.
+    expire(nowMs);
     if (fd_ >= 0)
-        for (;;) {
+        for (int budget = kMaxDatagramsPerPoll; budget-- > 0;) {
             uint8_t buf[512];
             sockaddr_in from{};
 #ifdef _WIN32
@@ -96,19 +118,12 @@ void LanListener::poll(uint64_t nowMs) {
                                     reinterpret_cast<sockaddr*>(&from), &len);
             if (n <= 0) break;
             const auto a = decodeAnnounce(buf, size_t(n));
-            if (!a || a->version != kNetVersion) continue;
+            if (!a) continue;
             char ip[INET_ADDRSTRLEN] = {};
             inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
-            const bool loopback = (ntohl(from.sin_addr.s_addr) >> 24) == 127;
-            auto it = std::find_if(games_.begin(), games_.end(),
-                                   [&](const LanGame& g) { return g.announce.nonce == a->nonce; });
-            if (it == games_.end()) { games_.push_back({*a, ip, nowMs}); continue; }
-            it->announce = *a;
-            it->seenMs = nowMs;
-            // Its network address over the loopback copy: others reach it that way too.
-            if (!loopback) it->address = ip;
+            heard(*a, ip, (ntohl(from.sin_addr.s_addr) >> 24) == 127, nowMs);
         }
-    std::erase_if(games_, [&](const LanGame& g) { return nowMs - g.seenMs > kForgetMs; });
+    expire(nowMs);
 }
 
 }  // namespace ta::net
