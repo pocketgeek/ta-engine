@@ -303,7 +303,7 @@ clients.
 | `--max-running-games` | 4 | Concurrent referee simulations |
 | `--max-accounts` | 10,000 | New registrations; existing logins remain available |
 | `--map-memory-mib` | 512 | Reserved uploads plus retained room packages; includes canonical and decoded file bytes |
-| `--map-storage-mib` | 4,096 | Download cache (and, on a player's own single-player server, saved generated maps) |
+| `--map-storage-mib` | 4,096 | Download cache |
 | `--replay-memory-mib` | 256 | Estimated replay history memory per game |
 | `--replay-storage-mib` | 4,096 | Each replay archive directory |
 | `--sim-threads` | `auto` | CPU threads the running games' simulations share |

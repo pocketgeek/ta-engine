@@ -598,6 +598,7 @@ private:
     bool desynced_ = false;
     std::string desyncReason_;
     uint64_t lastRecvMs_ = 0, lastPingMs_ = 0;
+    uint64_t lastPollMs_ = 0;   // the last poll()'s timeout check (0: none on this connection yet)
     // When the last read that took everything the socket had began (poll): a frame that was
     // not in by then arrived after it.
     uint64_t readAt_ = 0;

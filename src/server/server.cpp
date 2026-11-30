@@ -44,6 +44,7 @@
 #include <cmath>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <mutex>
 #include <random>
 #include <set>
@@ -763,6 +764,25 @@ private:
     // A START the server will not run: the host is told why (Msg::MapError, which the
     // room shows under its buttons) and the log says so.
     void refuseStart(Client& c, const Room& r, const std::string& why);
+    // Runs one of a START's builds (the referee world, a room's game-mod data) on a worker
+    // and waits for it on this thread, which serves every socket, sending each client a
+    // Ping a second meanwhile. A client gives up on a server it has not heard from for
+    // 15 s (net/client.cpp kTimeoutMs), and a 64x64 random map's referee build is longer
+    // than that in a debug build: its START ended in "server timeout" for the host, and
+    // for every client in another game here. Nothing is read and no game ticks while it
+    // runs (the clock shift before GameStarting gives the clients that time back); `work`
+    // touches no connection. What it throws is rethrown here.
+    template <class Work> void buildWithKeepalive(Work&& work) {
+        auto built = std::async(std::launch::async, std::forward<Work>(work));
+        while (built.wait_for(std::chrono::milliseconds(1000)) != std::future_status::ready) {
+            const uint64_t now = nowMs();
+            for (auto& [id, cl] : clients_)
+                if (cl->state != Client::Handshake && cl->conn.ok()) {
+                    cl->conn.send(Msg::Ping); cl->lastPingMs = now; cl->conn.flushWrite();
+                }
+        }
+        built.get();
+    }
     void modMsg(Client& c,const Frame& f);
     DataSet& roomData(Room& r) {return r.modData ? *r.modData : retail_;}
     void closeTick(Room& r, unsigned simThreads, size_t game);
@@ -2369,8 +2389,10 @@ void Server::tryStart(Client& c) {
         try {
             auto ds=std::make_unique<DataSet>();ds->vfs=ta::hpi::Vfs(&retail_.vfs);
             ds->vfs.setModFiles(r->modPackage->files);
-            ta::sim::setupRegistry(ds->reg,ds->vfs);
-            ds->hash=ta::hpi::gameplayHash(ds->vfs);
+            buildWithKeepalive([&]{
+                ta::sim::setupRegistry(ds->reg,ds->vfs);
+                ds->hash=ta::hpi::gameplayHash(ds->vfs);
+            });
             ds->built=true;r->modData=std::move(ds);
             if(r->mapPackage){r->mapVfs=std::make_unique<ta::hpi::Vfs>(&r->modData->vfs);r->mapVfs->setMapFiles(r->mapPackage->files);}
         }catch(const std::exception& e){refuseStart(c,*r,std::string("cannot load game mods: ")+e.what());return;}
@@ -2390,19 +2412,12 @@ void Server::tryStart(Client& c) {
                      r->id, r->mapId.c_str());
         return;
     }
-    // A random map is saved as a reusable .kmp only by a player's own single-player
-    // server, which shares its client's data root (the map picker lists it), and only as
-    // a convenience: the referee builds the map from its id (setupMatch) and reads no
-    // file. A public or LAN server saves nothing -- every client saves its own copy at
-    // GameStarting (net/client.cpp) -- because the save generated, packed and wrote the
-    // whole map a second time on this thread, which serves every socket, into a quota
-    // nothing ever empties: once full, START of every new random map was refused.
-    if (!wantMission && ta::mapgen::isGeneratedMapId(r->mapId) && privateSinglePlayer()) {
-        try { ta::net::maps::saveGenerated(ta::u8path(mapRoot_), dataSet.vfs, r->mapId,limits_.mapDisk); }
-        catch (const std::exception& e) {
-            std::fprintf(stderr, "game %u: generated map not saved -- %s\n", r->id, e.what());
-        }
-    }
+    // No server saves a random map as a reusable .kmp: the referee builds the map from
+    // its id (setupMatch) and reads no file, and every client saves its own copy at
+    // GameStarting (net/client.cpp), into the folder its map picker lists -- the one a
+    // player's own single-player server shares. A save here generated, packed and wrote
+    // the whole map a second time on this thread, which serves every socket: half of the
+    // silence that timed a 64x64 random map's host out of its own START.
     // THE START IS ALL OR NOTHING. From here the room counts as running (the sim-thread
     // share below needs it to), so a start that fails must put it back: a room left
     // `running` with no referee is ticked (closeTick) and nobody was told it started.
@@ -2450,7 +2465,11 @@ void Server::tryStart(Client& c) {
             // (Debug) TA_FORCE_WIN / TA_FORCE_LOSE: the mission with its outcome forced
             // by its own scenario rules, as the client that started this server reads it.
             const auto forced = ta::forcedOutcomeMission(ds->vfs, r->mission);
-            if (!ta::sim::setupMission(*r->ref, *r->reg, forced ? *forced : ds->vfs, r->mission, human, &ms)) {
+            bool missionBuilt = false;
+            buildWithKeepalive([&] {
+                missionBuilt = ta::sim::setupMission(*r->ref, *r->reg, forced ? *forced : ds->vfs, r->mission, human, &ms);
+            });
+            if (!missionBuilt) {
                 // Same rule as a missing map: no referee, no game.
                 char msg[192];
                 std::snprintf(msg, sizeof msg,
@@ -2500,7 +2519,7 @@ void Server::tryStart(Client& c) {
             cfg.mapPath = mapPath;
             const int maxSlot = int(cfg.slots.size()) - 1;
             std::vector<std::pair<float,float>> spots;
-            try { spots = ta::sim::setupMatch(*r->ref, *r->reg, cfg); }
+            try { buildWithKeepalive([&] { spots = ta::sim::setupMatch(*r->ref, *r->reg, cfg); }); }
             catch (const ta::sim::ScenarioTypeMissing& e) {
                 // Named for the player.
                 undoStart();
@@ -2549,7 +2568,7 @@ void Server::tryStart(Client& c) {
 #ifndef NDEBUG
     // Test hook: make the referee build slow (a huge map, a slow host) without a huge map.
     if (const char* d = std::getenv("TA_TEST_REFEREE_DELAY_MS"))
-        std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, std::atoi(d))));
+        buildWithKeepalive([d] { std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, std::atoi(d)))); });
 #endif
     // Everything above (package/map verification, AI profiles, the referee world build)
     // ran on this thread without reading any socket, so no connection's last-heard time

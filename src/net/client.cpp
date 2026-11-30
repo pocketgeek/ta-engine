@@ -19,6 +19,7 @@ uint64_t nowMs() {   // monotonic wall-clock (pacing/keepalive only; never hashe
 }
 constexpr uint64_t kPingIdleMs = 5000, kTimeoutMs = 15000;
 constexpr uint64_t kSpectatorTimeoutMs = 120000;   // matches the server's spectator grace
+constexpr uint64_t kPollStallMs = 1000;   // polls further apart than this: the client was busy, not listening
 Writer helloFrame(uint64_t dataHash, const std::string& name) {
     Writer w;
     w.u32(kNetVersion);
@@ -49,7 +50,7 @@ bool MpClient::connect(const std::string& host, uint16_t port, const std::string
     conn_.allowServerFrames(false,true);   // the server's tick bundles may pass kMaxFrame
     state_ = State::Connecting;
     send(Msg::Hello, helloFrame(dataHash_, name_));
-    lastRecvMs_ = nowMs();
+    lastRecvMs_ = nowMs(); lastPollMs_ = 0;
     return true;
 }
 
@@ -115,7 +116,7 @@ bool MpClient::reconnect() {
     state_ = State::Connecting;
     reconnecting_ = true; rejoinSent_ = false;
     send(Msg::Hello, helloFrame(dataHash_, name_));
-    lastRecvMs_ = nowMs();
+    lastRecvMs_ = nowMs(); lastPollMs_ = 0;
     return true;
 }
 
@@ -252,6 +253,14 @@ bool MpClient::poll() {
     // give it the same long grace the server extends to spectators so a transient
     // stall doesn't self-terminate a display-only connection.
     uint64_t timeoutMs = spectator_ ? kSpectatorTimeoutMs : kTimeoutMs;
+    // The silence that counts is the server's while this client was listening. Time this
+    // thread spent away from the socket -- the map load between GameStarting and Loaded,
+    // a random map generated and saved inside the GameStarting handler above -- is its
+    // own: nothing was read and no ping went out, so a 64x64 random map's load (longer
+    // than the timeout in a debug build) ended in "server timeout" on the first poll
+    // after it. Shifted by the stall, as the server does for its own (tryStart).
+    if (lastPollMs_ && now - lastPollMs_ > kPollStallMs) lastRecvMs_ = std::min(lastRecvMs_ + (now - lastPollMs_), now);
+    lastPollMs_ = now;
     if (now - lastRecvMs_ > timeoutMs) { if (err_.empty()) err_ = "server timeout"; state_ = State::Done; }
     if (!conn_.flushWrite()) { if (err_.empty()) err_ = conn_.error(); state_ = State::Done; }
     if (!conn_.ok() && err_.empty()) { err_ = conn_.error(); state_ = State::Done; }
