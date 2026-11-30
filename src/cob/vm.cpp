@@ -247,18 +247,6 @@ bool Vm::start(const std::string& script, const std::vector<int32_t>& args) {
     return true;
 }
 
-bool Vm::startNow(const std::string& script, const std::vector<int32_t>& args) {
-    if (native_ || ticking_) return start(script, args);
-    if (!start(script, args)) return false;
-    ticking_ = true;
-    run(threads_.back());
-    ticking_ = false;
-    for (auto& t : pending_) threads_.push_back(std::move(t));
-    pending_.clear();
-    std::erase_if(threads_, [](const Thread& t) { return t.dead; });
-    return true;
-}
-
 int32_t Vm::call(const std::string& script, const std::vector<int32_t>& args) {
     lastLocals_.clear();
     lastReturn_ = 0;
@@ -403,12 +391,10 @@ void Vm::run(Thread& t) {
             case 0x10032000: { auto b = pop(t), a = pop(t); push(t, a - b); t.pc += 1; break; }
             case 0x10033000: { auto b = pop(t), a = pop(t); push(t, a * b); t.pc += 1; break; }
             case 0x10034000: { auto b = pop(t), a = pop(t); push(t, b ? a / b : 0); t.pc += 1; break; }
-            // TA's opcode numbering here differs from "classic TA" -- verified
-            // against the retail COB interpreter (KINGDOMS.icd, dispatch @0x56c966):
-            // sub-ops 5..B are AND OR XOR NOT(unary) SHL SHR(arith) MOD. We had these
-            // wrong, and OR/XOR/NOT were absent -- hitting a missing one killed the
-            // thread, which is why buildings (whose scripts OR-pack emit-sfx codes)
-            // never animated. There is no 0x1003C000.
+            // Sub-ops 5..B are AND OR XOR NOT(unary) SHL SHR(arith) MOD, read from
+            // KINGDOMS.icd's COB interpreter (dispatch @0x56c966): unverified for
+            // TotalA.exe, though TA's scripts OR-pack their emit-sfx codes with
+            // 0x10036000 and animate with it. There is no 0x1003C000.
             case 0x10035000: { auto b = pop(t), a = pop(t); push(t, a & b); t.pc += 1; break; }   // AND
             case 0x10036000: { auto b = pop(t), a = pop(t); push(t, a | b); t.pc += 1; break; }   // OR
             case 0x10037000: case 0x10059000:                                                     // XOR
@@ -435,12 +421,6 @@ void Vm::run(Thread& t) {
                 push(t, onGet ? onGet(valId, {p1, p2, p3, p4}) : 0);
                 t.pc += 1; break;
             }
-            case 0x10044000: {                                                // engine query (pop1/push1)
-                int32_t id = pop(t);
-                push(t, onGet ? onGet(id, {}) : 0);
-                t.pc += 1; break;
-            }
-            case 0x10045000: push(t, 0); t.pc += 1; break;                    // engine query (pop0/push1)
 
             case 0x10051000: { auto b = pop(t), a = pop(t); push(t, a < b); t.pc += 1; break; }
             case 0x10052000: { auto b = pop(t), a = pop(t); push(t, a <= b); t.pc += 1; break; }
@@ -482,11 +462,6 @@ void Vm::run(Thread& t) {
                     t.pc = file_->scripts[size_t(script)].entry;
                 else { t.dead = true; return; }
                 break;
-            }
-            case 0x10063000: {                                                // start/call variant (absent from TA data; stack-safe)
-                int32_t nparams = arg(1);
-                for (int i = 0; i < nparams; ++i) pop(t);
-                t.pc += 3; break;
             }
             case 0x10064000: t.pc = uint32_t(arg(0)); break;                  // JUMP
             case 0x10065000: {                                                // RETURN
@@ -589,8 +564,6 @@ void Vm::run(Thread& t) {
                     if(op==0x1000D000 || op==0x1000E000)piece.shaded=op==0x1000D000;
                 }
                 t.pc += 2; break;
-            case 0x10075000:
-                t.pc += 2; break;
             case 0x1000F000: {                                                // EMIT_SFX
                 int piece = arg(0);
                 int32_t sfx = pop(t);           // packed sfx-type code
@@ -614,14 +587,6 @@ void Vm::run(Thread& t) {
                 push(t, 0);
                 t.pc += 2;
                 break;
-            }
-            case 0x10074000: t.pc += 3; break;                                // engine cmd (3-word, stack-neutral)
-            case 0x10073000: {                                                // MAP_COMMAND
-                int sub = arg(0), argc = arg(1);
-                std::vector<int32_t> params(size_t(std::max(argc, 0)));
-                for (int i = argc - 1; i >= 0; --i) params[size_t(i)] = pop(t);
-                push(t, onMapCommand ? onMapCommand(sub, params) : 0);
-                t.pc += 3; break;
             }
             case 0x10082000: {                                                // SET_UNIT_VALUE
                 int32_t value = pop(t);

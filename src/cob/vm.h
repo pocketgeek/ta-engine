@@ -63,9 +63,9 @@ public:
     // `deterministicRand`: the RAND opcode's RNG. false (default) = a tiny 8-byte
     // PRNG -- used by the client's per-unit animation VMs, whose RAND is purely
     // cosmetic (never hashed), which is what keeps a Vm from carrying a 5 KB
-    // std::mt19937 x tens of thousands of units. true = the exact retail mt19937
-    // sequence, for a VM whose RAND CAN feed hashed sim state (the mission
-    // god-script runner) so lockstep stays byte-identical.
+    // std::mt19937 x tens of thousands of units. true = a full std::mt19937
+    // sequence, for a host that needs RAND reproducible across peers (none in
+    // the engine now: the simulation's unit scripts run on cob/retailvm.h).
     explicit Vm(std::shared_ptr<const File> file, bool deterministicRand = false);
     explicit Vm(File file, bool deterministicRand = false)
         : Vm(std::make_shared<const File>(std::move(file)), deterministicRand) {}
@@ -75,7 +75,6 @@ public:
     // sets them again on its copy.
     Vm(const Vm&);
     // Unit display animations use the retail integer scheduler and piece controller.
-    // Mission scripting retains the general-purpose interpreter and its map hooks.
     void enableRetailAnimation();
     // Reseed RAND (after enableRetailAnimation). Retail draws every unit script's
     // RAND from one shared game stream, so no two bodies replay the same rolls; a
@@ -84,11 +83,6 @@ public:
 
     // Start a script by name with integer args; returns false if unknown.
     bool start(const std::string& script, const std::vector<int32_t>& args = {});
-    // Start a script and run its first slice at once, until it sleeps, waits
-    // or ends (retail's run-now start, 56c680 with its flag set: 56c870 runs
-    // the VM at the same time, where only the new thread is due). Inside a
-    // tick it starts as `start` does. Interpreted VMs only.
-    bool startNow(const std::string& script, const std::vector<int32_t>& args = {});
 
     // Run a script SYNCHRONOUSLY to completion and return its top-level RETURN
     // value (0 if the script is absent or yields without returning). This is for
@@ -100,8 +94,7 @@ public:
     int32_t call(const std::string& script, const std::vector<int32_t>& args = {});
     const std::vector<int32_t>& lastLocals() const { return lastLocals_; }
 
-    // Engine hooks (mission scripting). Defaults: return 0 / ignore.
-    std::function<int32_t(int sub, const std::vector<int32_t>&)> onMapCommand;
+    // Engine hooks. Defaults: return 0 / ignore.
     std::function<int32_t(int32_t valId, const std::vector<int32_t>&)> onGet;
     std::function<void(int32_t valId, int32_t value)> onSetUnitValue;
     // emit-sfx (0x1000F000): spawn a visual effect (fire/smoke/...) at `piece`.

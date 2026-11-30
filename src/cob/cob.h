@@ -25,10 +25,8 @@ struct CreateHold {
 struct File {
     std::vector<Script> scripts;
     std::vector<std::string> pieces;   // index = piece number
-    // Per-cob string/name table (COB v6 header 0x2c/0x30). PLAY_SOUND and the mission
-    // MAP_COMMAND opcode index into this: for unit cobs it holds sound names, for
-    // mission "god" cobs it holds the command strings ("create NPCEMEN", "SetTrigger",
-    // "SetMission m 133 68", "<mission>.wav", ...). See docs/campaign-design.md.
+    // Per-cob string/name table (COB v6 header 0x2c/0x30): the sound names
+    // PLAY_SOUND indexes.
     std::vector<std::string> names;
     std::vector<uint32_t> code;        // 32-bit word stream
     uint32_t numStatics = 0;
@@ -38,7 +36,7 @@ struct File {
     // TotalA.exe's engine call-ins (0x4b0a8e, 0x4b0960, 0x4b0bde) compare the
     // name table byte for byte: case-sensitive. -1 if absent.
     int scriptIndexExact(const char* name) const;
-    // Resolve a name-table index (PLAY_SOUND / MAP_COMMAND operand); "" if out of range.
+    // Resolve a name-table index (PLAY_SOUND's operand); "" if out of range.
     const std::string& name(uint32_t idx) const {
         static const std::string empty;
         return idx < names.size() ? names[idx] : empty;

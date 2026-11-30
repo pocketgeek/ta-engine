@@ -70,8 +70,8 @@ File load(const std::vector<uint8_t>& d, const std::string& origin) {
         f.pieces.push_back(cstr(d, u32(d, offPieceNames + i * 4)));
 
     // COB v6 name/string table (two extra header words past offCode): 0x2c = offset to
-    // the name-offset array, 0x30 = its count. Indexed by PLAY_SOUND and the mission
-    // MAP_COMMAND opcode. Bounds-guarded (absent/garbage on older/odd cobs -> empty).
+    // the name-offset array, 0x30 = its count. Indexed by PLAY_SOUND. Bounds-guarded
+    // (absent/garbage on older/odd cobs -> empty).
     uint32_t offNames = u32(d, 0x2c);
     uint32_t numNames = u32(d, 0x30);
     if (numNames <= 4096 && offNames > 0 &&
@@ -135,8 +135,8 @@ const OpInfo kOps[] = {
     {0x10032000, "SUB", 0},
     {0x10033000, "MUL", 0},
     {0x10034000, "DIV", 0},
-    {0x10035000, "AND", 0},           // TA numbering (retail KINGDOMS.icd @0x56c966):
-    {0x10036000, "OR", 0},            // 5=AND 6=OR 7=XOR 8=NOT 9=SHL A=SHR B=MOD
+    {0x10035000, "AND", 0},           // 5=AND 6=OR 7=XOR 8=NOT 9=SHL A=SHR B=MOD: read from
+    {0x10036000, "OR", 0},            // KINGDOMS.icd's dispatch (@0x56c966), unverified for TotalA.exe
     {0x10037000, "XOR", 0},
     {0x10038000, "NOT", 0},           // unary
     {0x10039000, "SHL", 0},
@@ -145,8 +145,6 @@ const OpInfo kOps[] = {
     {0x10041000, "RAND", 0},
     {0x10042000, "GET_UNIT_VALUE", 0},
     {0x10043000, "GET", 0},
-    {0x10044000, "GET_Q1", 0},        // engine queries (pop1/push1, pop0/push1)
-    {0x10045000, "GET_Q0", 0},
     {0x10051000, "LESS", 0},
     {0x10052000, "LESS_EQ", 0},
     {0x10053000, "GREATER", 0},
@@ -159,7 +157,6 @@ const OpInfo kOps[] = {
     {0x1005A000, "NOT", 0},
     {0x10061000, "START_SCRIPT", 2},  // script, paramCount
     {0x10062000, "CALL_SCRIPT", 2},
-    {0x10063000, "START_CALL_V", 2},  // start/call variant (absent from TA data)
     {0x10064000, "JUMP", 1},
     {0x10065000, "RETURN", 0},
     {0x10066000, "JUMP_IF_FALSE", 1},
@@ -167,9 +164,6 @@ const OpInfo kOps[] = {
     {0x10068000, "SET_SIGNAL_MASK", 0},
     {0x10071000, "EXPLODE", 1},
     {0x10072000, "PLAY_SOUND", 1},
-    {0x10073000, "MAP_COMMAND", 2},
-    {0x10074000, "ENGINE_CMD2", 2},   // engine cmds (stack-neutral)
-    {0x10075000, "ENGINE_CMD1", 1},
     {0x10082000, "SET_UNIT_VALUE", 0},
     {0x10083000, "ATTACH_UNIT", 0},
     {0x10084000, "DROP_UNIT", 0},
@@ -193,7 +187,7 @@ std::vector<uint8_t> explosionReachability(const File& f) {
     };
     for(size_t pc=0;pc<count;++pc) {
         const auto op=f.code[pc];const auto* info=findOp(op);
-        if(!info || op==0x10071000 || op==0x10063000) {mark(pc);continue;}
+        if(!info || op==0x10071000) {mark(pc);continue;}
         const size_t next=pc+1+info->args;
         if(next>count) {mark(pc);continue;}
         const auto edge=[&](size_t target) {
@@ -359,10 +353,8 @@ std::string disassemble(const File& f, int script) {
         out << info->name;
         for (int a = 0; a < info->args && pc + 1 + a < f.code.size(); ++a)
             out << " " << int32_t(f.code[pc + 1 + a]);
-        // Annotate the name-table operand of the string-indexed opcodes so a mission
-        // "god" cob reads as its command strings, not bare indices.
-        if ((op == 0x10073000 /*MAP_COMMAND*/ || op == 0x10072000 /*PLAY_SOUND*/) &&
-            pc + 1 < f.code.size()) {
+        // Annotate PLAY_SOUND's name-table operand with the sound it names.
+        if (op == 0x10072000 /*PLAY_SOUND*/ && pc + 1 < f.code.size()) {
             const std::string& nm = f.name(f.code[pc + 1]);
             if (!nm.empty()) out << "   ; \"" << nm << "\"";
         }

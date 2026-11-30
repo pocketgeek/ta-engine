@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
             std::cout << "\npieces:";
             for (const auto& p : f.pieces) std::cout << " " << p;
             std::cout << "\n";
-            if (!f.names.empty()) {   // PLAY_SOUND / mission MAP_COMMAND string table
+            if (!f.names.empty()) {   // PLAY_SOUND's string table
                 std::cout << "names (" << f.names.size() << "):\n";
                 for (size_t i = 0; i < f.names.size(); ++i)
                     std::cout << "  [" << i << "] " << f.names[i] << "\n";
