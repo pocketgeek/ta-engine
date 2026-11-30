@@ -226,7 +226,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.brake = Fixed::fromRetailNumber(info->numberOr("brakerate", 0.5));
             // FBI turnrate is COB angle units per tick.
             float tr = float(info->numberOr("turnrate", 500));
-            t.turnRate = int32_t(tr);   // bam/tick, exactly as the FBI holds it
+            t.turnRate = truncSat32(double(tr));   // bam/tick, exactly as the FBI holds it
             // Native +0x190 is an unsigned word, with zero for an omitted key.
             t.turnInPlaceRate = uint16_t(info->intOr("turninplacerate", 0));
             // Native HP is a signed 16-bit word (shipped data tops out at 29999);

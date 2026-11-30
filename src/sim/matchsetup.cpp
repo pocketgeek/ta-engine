@@ -1056,7 +1056,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     if (!meteorSet) setupMeteorStorm(world, reg, vfs, nullptr);   // no OTA: meteor.tdf's, disarmed
     world.setWindRange(windMin, windMax);
     world.setBallisticGravityRaw(retailBallisticGravityRaw(mapGravity));
-    world.setMapGravity(int32_t(mapGravity));
+    world.setMapGravity(truncSat32(mapGravity));   // as setupTaMission's intOr: defined for any number
     std::vector<std::pair<float, float>> genStarts;
     ta::tnt::Map map;
     if (generated) {

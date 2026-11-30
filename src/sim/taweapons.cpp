@@ -27,12 +27,14 @@ double getDbl(const tdf::Node& n, const char* key, double def) {
     const std::string* v = n.value(key);
     return v ? std::strtod(v->c_str(), nullptr) : def;
 }
-// trunc(atof * k) in IEEE double (retail runs the FPU at 53-bit precision).
+// trunc(atof * k) in IEEE double (retail runs the FPU at 53-bit precision). Past the
+// int32 range the result saturates and NaN is 0 (truncSat32, as tdf::Node::intOr): a
+// bare cast there is undefined and differs by CPU.
 int32_t scaled(const tdf::Node& n, const char* key, double k, int32_t def = 0) {
     const std::string* v = n.value(key);
     if (!v) return def;
     volatile double x = std::strtod(v->c_str(), nullptr) * k;
-    return int32_t(std::trunc(x));
+    return truncSat32(x);
 }
 bool flag(const tdf::Node& n, const char* key) { return (getInt(n, key, 0) & 1) != 0; }
 
@@ -106,7 +108,7 @@ Weapon parseTaWeapon(const tdf::Node& w, const std::string& sectionName) {
     wp.reload = float(wp.reloadTicks) / 30.0f;
 
     wp.projVel = float(getDbl(w, "weaponvelocity", 0));
-    wp.subSteps = wp.projVel > 0.0f ? int((wp.projVel + 479.0f) / 480.0f) : 1;
+    wp.subSteps = wp.projVel > 0.0f ? truncSat32((wp.projVel + 479.0f) / 480.0f) : 1;
     wp.ballistic = wp.hasTaFlag(kWBallistic);
     wp.beam = wp.hasTaFlag(kWBeamWeapon);
     wp.groundBounce = wp.hasTaFlag(kWGroundBounce);

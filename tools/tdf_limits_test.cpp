@@ -1,3 +1,6 @@
+#include "sim/fixed.h"
+#include "sim/retailballistic.h"
+#include "sim/taweapons.h"
 #include "tdf/tdf.h"
 #include <cstdint>
 #include <cstdio>
@@ -37,5 +40,31 @@ int main() try {
     check(n->intOr("up",1)==7 && n->intOr("down",1)==-7,"in range it truncates toward zero");
     check(n->intOr("edge",1)==INT32_MAX && n->intOr("over",1)==INT32_MAX && n->intOr("under",1)==INT32_MIN,"the int32 limits");
     check(n->intOr("word",5)==5 && n->intOr("absent",-3)==-3 && n->intOr("absent",1e30)==INT32_MAX,"the default, saturated like a value");
+    // The weapon reader has its own number reader (trunc(atof * k), sim/taweapons.cpp
+    // scaled()): the same rule, so a weapons/*.tdf number past int range loads alike
+    // on every CPU, and in range it is the truncation it always was.
+    auto weapons=parseText("[BIG]{\nweaponvelocity=1e99;\nstartvelocity=-1e99;\nweaponacceleration=nan;\n"
+                           "reloadtime=1e99;\nturnrate=inf;\nshakeduration=-inf;\n}\n"
+                           "[PLAIN]{\nweaponvelocity=300;\nreloadtime=1.25;\nshakeduration=-0.99;\n}");
+    const auto big=ta::sim::parseTaWeapon(*weapons.child("big"),"BIG");
+    check(big.velocityFx==INT32_MAX && big.startVelocityFx==INT32_MIN && big.accelerationFx==0,
+          "out-of-range weapon velocities saturate, NaN is 0");
+    check(big.reloadTicks==0xffff && big.turnRatePerTick==0xffff && big.shakeTicks==INT32_MIN,
+          "out-of-range weapon times saturate before their word is taken");
+    const auto plain=ta::sim::parseTaWeapon(*weapons.child("plain"),"PLAIN");
+    check(plain.velocityFx==655360 && plain.reloadTicks==37 && plain.shakeTicks==-29,
+          "in range a weapon number is trunc(atof * k)");
+    // The map's gravity integer: setupMatch converts the number it read as a double
+    // (truncSat32), setupTaMission reads it with intOr. One rule, so both agree; the
+    // ballistic 16.16 word falls back to the default 112's (retailBallisticGravityRaw).
+    for(const char* text:{"1e99","-1e99","nan","112.9","-3.5"}) {
+        const auto ota=parseText(std::string("[GlobalHeader]{\ngravity=")+text+";\n}");
+        const auto* gh=ota.child("globalheader");
+        const double gravity=gh->numberOr("gravity",112.0);
+        check(ta::sim::truncSat32(gravity)==gh->intOr("gravity",112.0),"both setups read one gravity integer");
+    }
+    check(ta::sim::truncSat32(1e99)==INT32_MAX && ta::sim::truncSat32(112.9)==112 &&
+          ta::sim::retailBallisticGravityRaw(1e99)==8155 && ta::sim::retailBallisticGravityRaw(112.0)==8155,
+          "an out-of-range gravity is a defined integer and the default ballistic word");
     std::puts("TDF compatibility and resource limits passed");return 0;
 } catch(const std::exception& e) {std::fprintf(stderr,"%s\n",e.what());return 1;}
