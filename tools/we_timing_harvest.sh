@@ -8,7 +8,7 @@
 # commands (human and AI) for as long as it simulates.
 set -euo pipefail
 CLIENT=$1; REPLAY=$2; TICK=$3; OUT=$4; shift 4
-DATA=${TA_DATA:-$HOME/TA/assets/game}; CORES=${TA_HARVEST_CORES:-}
+DATA=${TA_DATA:-$HOME/ta_install}; CORES=${TA_HARVEST_CORES:-}
 while [ $# -gt 0 ]; do case $1 in --data) DATA=$2; shift 2;; --cores) CORES=$2; shift 2;; *) echo "unknown $1" >&2; exit 2;; esac; done
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export XDG_DATA_HOME=$T/xdg TA_SITUATION="$TICK:$T/s.scn" TA_SITUATION_CMDS=${TA_SITUATION_CMDS:-3000} \

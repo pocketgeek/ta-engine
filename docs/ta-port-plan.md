@@ -1423,13 +1423,16 @@ Left as they are:
   variable is `TA_COMMANDER_EXPENDABLE`; `hidden_fade_bench.sh` and five scenario
   fixtures that load Kingdoms units or maps are deleted; `map_edge_gryphons` is
   `map_edge_bombers` and the `structsquad-keep` scenario `structsquad-still`.
+- tools (leftovers): `desync-hunt.sh` / `desync-hunt-remote.sh` (Kingdoms map tables,
+  `TA_GODS`), the `attackring-melee-30` fixture (`araknigh`) and its baseline entries,
+  and the four `we-timing` situations (cut on a Kingdoms map) are deleted. `navblock`
+  runs on Ashap Plateau with a TA 2 x 2 feature (MarsPlant01) and fails on a missing
+  map; pace_check / speed_stall_check / legion_identity take `TA_MAP` (default Ashap
+  Plateau), and every timing script, `simperf`, `featburn_bench` and `aitool` default
+  to `~/ta_install` and a TA map; `aitool`'s `TA_FACTION` is ARM / CORE.
 
 Still carrying Kingdoms names, on purpose or for a later port:
 
-- `tools/desync-hunt.sh` and `desync-hunt-remote.sh` list their runs on Kingdoms
-  maps (Ulasem Arena, Inner Circle, Tarosian Plain): they need a TA map table
-  before they can run. `tools/scenarios/attackring-melee-30.scn` loads `araknigh`
-  and has baseline entries; it is not registered.
 - `src/cartographer/sectiongroups` parses section names with Kingdoms' naming
   rules as well as TA's (the browser runs it on every world).
 - Test fixtures name synthetic units and keys after Kingdoms things (`monarch`,

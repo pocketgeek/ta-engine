@@ -18,7 +18,7 @@ ones until compacted) over the run, trapezoid between probes 100 ticks apart.
 Gauges (still_per_residue_max, quota_peg_run_max) are the run's final maxima;
 bins are field_work and the legion work classes' deltas per 1500 ticks.
 
-How the run is made (tools/desync-hunt.sh pattern; seeds 0/1/2):
+How the run is made (seeds 0/1/2):
   TA_LPROBE=100 taserver --port P --data D --no-auth --local --seed S &
   TA_HEADLESS=1 SDL_VIDEODRIVER=dummy TA_MP_AIS=7 TA_BENCH=4 TA_LEGION=1 TA_LPROBE=100 \\
       taclient game "Block Wars" --data D --server 127.0.0.1 --serverport P --mphost --time 240

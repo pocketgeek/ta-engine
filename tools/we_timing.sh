@@ -9,7 +9,7 @@
 # BUILD is a build dir holding legion_scenario of an -O2 (Debug -O2 -g) tree (TA_PHASE is debug-only); BOTH trees need the tool
 # files of this commit (map named, TA_SITUATION_CMDS): cherry-pick the commit onto a base/candidate that predates it.
 #   --base DIR --cand DIR   the two build dirs (required)
-#   --sits LIST             comma list of situations (default: every tools/scenarios/we-timing/*.scn.gz)
+#   --sits LIST             comma list of situations (default: every *.scn.gz in --sitdir; none ship)
 #   --sitdir DIR            where the *.scn.gz live (default tools/scenarios/we-timing)
 #   --replays DIR           exact mode: instead of rebuilding the situation, play DIR/<R-2h|L-2h|R-bench|L-bench>.tarep
 #                           (matching each build's protocol) from tick 0, keep the SIMPHASE lines from the harvest tick on and
@@ -22,13 +22,13 @@
 #   --catchup N             ticks of unlimited path budget at the start, draining the order backlog a situation re-issues at
 #                           tick 0 (default 60; 0 = off)
 #   --counters              also collect TA_SIMSTATS work counters (adds instrument cost: not for ms comparisons)
-#   --data DIR              game install (default $TA_DATA or ~/TA/assets/game)
+#   --data DIR              game install (default $TA_DATA or ~/ta_install)
 #   --out DIR               logs + report (default $TMPDIR/we-timing-<date>)
 # Every timed run goes through /home/pocket_geek/ta-tmp/tools/timing.sh (flock; cores 0-3): one pair on 0-1 + 2-3.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 BASE= CAND= SITS= SITDIR= REPLAYS= ROUNDS=2 WARM=1000 TICKS=1000 CATCHUP=60 COUNTERS= INNER=
-DATA=${TA_DATA:-$HOME/TA/assets/game}; OUT=
+DATA=${TA_DATA:-$HOME/ta_install}; OUT=
 TIMING=${TA_TIMING_SH:-/home/pocket_geek/ta-tmp/tools/timing.sh}
 while [ $# -gt 0 ]; do case $1 in
   --base) BASE=$2; shift 2;; --cand) CAND=$2; shift 2;; --sits) SITS=$2; shift 2;; --sitdir) SITDIR=$2; shift 2;; --replays) REPLAYS=$2; shift 2;; --rounds) ROUNDS=$2; shift 2;;
@@ -45,7 +45,8 @@ mkdir -p "$OUT/scn" "$OUT/runs"
 
 # Situations, decompressed once.
 if [ -z "$INNER" ]; then
-  if [ -z "$SITS" ]; then SITS=$(cd "$SITDIR" && ls *.scn.gz | sed 's/\.scn\.gz$//' | paste -sd,); fi
+  if [ -z "$SITS" ]; then SITS=$(cd "$SITDIR" 2>/dev/null && ls *.scn.gz 2>/dev/null | sed 's/\.scn\.gz$//' | paste -sd,); fi
+  [ -n "$SITS" ] || { echo "we_timing.sh: no situations in $SITDIR (none ship; cut them with tools/we_timing_harvest.sh) -- pass --sitdir or --sits" >&2; exit 2; }
   for s in ${SITS//,/ }; do
     # Fail on a bad name here: a wrong one used to run every round in ~0 s and report nothing.
     if [ -n "$REPLAYS" ]; then

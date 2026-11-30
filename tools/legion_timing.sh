@@ -47,7 +47,7 @@ PY
 }
 if [ "${1:-}" = "--check-idle" ]; then check_idle "${2:?cpu list}"; exit $?; fi
 
-A=""; B=""; CPU=5; RUNS=4; REPLAY=""; DATA=${TA_DATA:-assets/game}; CMD=""; THRESH=4.17
+A=""; B=""; CPU=5; RUNS=4; REPLAY=""; DATA=${TA_DATA:-$HOME/ta_install}; CMD=""; THRESH=4.17
 while [ $# -gt 0 ]; do
   case "$1" in
     --a) A=$2; shift 2;; --b) B=$2; shift 2;; --cpu) CPU=$2; shift 2;; --runs) RUNS=$2; shift 2;;

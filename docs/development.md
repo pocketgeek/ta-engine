@@ -231,13 +231,13 @@ tools/we_timing.sh --base <base build-o2> --cand <cand build-o2> [--rounds 2] [-
 tools/we_timing.sh --base ... --cand ... --replays <dir of .tarep>   # exact mode, see below
 ```
 
-- **Situations** (`tools/scenarios/we-timing/*.scn.gz`) are worlds cut out of the four WE recordings by
+- **Situations** (`*.scn.gz` in `--sitdir`, default `tools/scenarios/we-timing/`) are worlds cut out of WE recordings by
   `tools/we_timing_harvest.sh <taclient> <replay> <tick> <out.scn.gz>` (TA_SITUATION, `src/client/situation.h`):
   every live body with its exact position, heading, hit points, speed, id and player goals, the recording's commands for
   the next 3000 ticks (`TA_SITUATION_CMDS`), clock and RNG, the explored masks and the teams. The map is named
-  (`map named Ulasem Arena`), so the files need `--data`. `R-2h-1800` and `L-2h-1800` are cut at tick 1800 (11.9k units,
-  falling through the 9.5-10.5k window), the bench ones at 1900 (just after the 60 s benchmark ramp: the ramp's spawns are
-  World::tick work a situation cannot replay). Re-cut with the o2 `taclient` of the tree whose recordings play back
+  (`map named <map>`), so the files need `--data`. None ship: the four inherited situations were cut on a Kingdoms map
+  and were deleted, so harvest new ones from TA recordings (cut a bench recording just after its 60 s benchmark ramp:
+  the ramp's spawns are World::tick work a situation cannot replay). Re-cut with the o2 `taclient` of the tree whose recordings play back
   (`legion_identity.py patch-replay` re-stamps the protocol of a current-format recording) when Legion behaviour
   changes: an L situation holds the trajectory of the build that cut it.
 - **Run shape.** Per situation, two swapped concurrent pairs (base on 0-1 + candidate on 2-3, then swapped) per round:
@@ -291,10 +291,10 @@ starts a private local `taserver` (no auth, loopback) and opens a single-player 
 that map with the player seated: the room the menu's PLAY THE MACHINE opens, but on the
 named map, with the default rules and nothing remembered. The game starts only when
 someone seats AIs and clicks START, so a scripted run in a real window waits in the room
-forever. `TA_SP_AIS=N` seats N AI opponents (the first plays `--aiside`, default
-Taros) and starts the game at once; add `TA_QUIT_TICK=<tick>` to leave when the game
+forever. `TA_SP_AIS=N` seats N AI opponents (the first plays `--aiside`) and starts
+the game at once; add `TA_QUIT_TICK=<tick>` to leave when the game
 reaches that tick. For example
-`TA_SP_AIS=1 TA_QUIT_TICK=300 build-o2/taclient game "Inner Circle" --data <dir>
+`TA_SP_AIS=1 TA_QUIT_TICK=300 build-o2/taclient game "Ashap Plateau" --data <dir>
 --winsize 1280 720` (on Windows, `set` the two variables first) loads, plays 300 ticks
 against one AI and exits.
 The `--mpai` harness (with its own `taserver`, `--server` and `--serverport`)

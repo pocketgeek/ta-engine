@@ -32,7 +32,7 @@
 # Release taclient reads no TA_* variables and has no replay/--mpai harness,
 # so those rows are SKIP for it. Sections, in run order:
 #
-#   mpai        --mpai Legion (TA_LEGION=1) and Retail on "Inner Circle": taserver
+#   mpai        --mpai Legion (TA_LEGION=1) and Retail on $TA_MAP (default "Ashap Plateau"): taserver
 #               --local --no-auth --seed 1 on a free port, client TA_HEADLESS=1
 #               with a fresh empty XDG_DATA_HOME, --time 300 (60 with --quick), each
 #               twice per build; must be reproducible run-to-run and equal across
@@ -117,7 +117,8 @@ for role in base cand; do
     [ -n "${PROTO[$role]}" ] || { echo "${SRC[$role]}: no kNetVersion" >&2; exit 2; }
 done
 [ -n "$DATA" ] || DATA=$(cache "$BASE" TA_TEST_DATA)
-[ -n "$DATA" ] || DATA=${SRC[base]}/assets/game
+[ -n "$DATA" ] || DATA=${TA_DATA:-$HOME/ta_install}
+MAP=${TA_MAP:-Ashap Plateau}
 DATA=$(cd "$DATA" && pwd) || { echo "no game data dir; pass --data" >&2; exit 2; }
 if [ $QUICK = 1 ]; then REPLAY_NAMES="L-bench R-bench"; else REPLAY_NAMES="L-bench L-2h R-bench R-2h"; fi
 MPAI_RUNS=2
@@ -228,7 +229,7 @@ mpai_game() {  # role mode run -- one server+client pair; signals only its own t
     [ -n "$spid" ] || { echo "taserver did not start" > "$log"; return 1; }
     ( exec setsid env "${renv[@]}" "${legion[@]}" XDG_DATA_HOME="$xdg" TA_HEADLESS=1 \
         SDL_VIDEODRIVER=dummy timeout -k 10 $((MPAI_TIME * 4 + 300)) taskset -c "$CORES" \
-        "$b/taclient" game "Inner Circle" --data "$DATA" --server 127.0.0.1 \
+        "$b/taclient" game "$MAP" --data "$DATA" --server 127.0.0.1 \
         --serverport "$port" --mpai --time "$MPAI_TIME" > "$log" 2>&1 ) &
     cpid=$!
     wait $cpid; cpid=

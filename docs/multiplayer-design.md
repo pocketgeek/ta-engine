@@ -1206,9 +1206,4 @@ the `gameMods` byte with the shared package's `modDigest`.
   an all-AI game watched by its host ends on the tick it is decided, a game
   whose player left moments later; the watcher's three seconds, its plate,
   both replays).
-- `tools/desync-hunt-remote.sh`: `--minutes` limits simulated match time;
-  `TA_WALL_TIMEOUT=3600` grants each client up to one real hour for a dense
-  stress run (the default is simulated seconds plus 300). The same tick,
-  completion and hash checks apply. `--only` retains each scenario's full-table
-  seed so targeted retries reproduce its original map/start seed.
 - The `--shot`/`--time` smoke harness covers the offline client paths.

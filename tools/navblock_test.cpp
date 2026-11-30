@@ -32,7 +32,6 @@
 #include "tnt/tnt.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -41,21 +40,14 @@ using namespace ta;
 
 namespace {
 int failures = 0;
-// Two Castles is the map whose road network verified the 0xFFFB feature plane, so it
-// is known to carry a real spread of features rather than bare terrain.
-const char* kMap = "maps/Two Castles.tnt";
+// Ashap Plateau (the headless harness's map) carries a real spread of blocking
+// features and metal deposits rather than bare terrain.
+const char* kMap = "Ashap Plateau";
 
 void check(bool ok, const std::string& what, const std::string& detail = "") {
     std::printf("  %s %s%s\n", ok ? "ok  " : "FAIL", what.c_str(),
                 detail.empty() ? "" : (" (" + detail + ")").c_str());
     if (!ok) ++failures;
-}
-
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-        return char(std::tolower(c));
-    });
-    return value;
 }
 
 // A cheap fingerprint of everything that decides passability: the shared obstacle
@@ -88,10 +80,10 @@ int main(int argc, char** argv) {
     reg.loadMoveInfo(vfs, "gamedata/moveinfo.tdf");
     reg.loadDir(vfs, "units/");
 
-    std::string mapPath = kMap;
-    if (!vfs.has(mapPath)) {
-        std::printf("  (no %s in this install; skipped)\n", kMap);
-        return 0;
+    const std::string mapPath = hpi::findMap(vfs, kMap);
+    if (mapPath.empty()) {
+        std::printf("FAIL: no %s in %s\n", kMap, argv[1]);
+        return 1;
     }
     tnt::Map map = tnt::Map::load(vfs.read(mapPath), mapPath);
     const int cols = map.width, rows = map.height;
@@ -135,43 +127,8 @@ int main(int argc, char** argv) {
     check(walkFingerprint(wReg, cols, rows) == walkFingerprint(wMatch, cols, rows),
           "and the same passability cell for cell");
 
-    // Lake Lokken's shallow-water TarWave05 art is explicitly blocking=0 in the
-    // shipped feature TDF. It must remain absent from the shared nav obstacle
-    // overlay, including for boat grids; blanket-blocking non-mana features made
-    // Vertrans unload routes fail on decorative wave cells.
-    std::printf("[nonblocking wave art stays out of navigation obstacles]\n");
-    const std::string lokkenPath = hpi::findMap(vfs, "Lake Lokken");
-    if (lokkenPath.empty()) {
-        std::printf("  (Lake Lokken is absent from this install; skipped)\n");
-    } else {
-        tnt::Map lokken = tnt::Map::load(vfs.read(lokkenPath), lokkenPath);
-        sim::World waveWorld;
-        waveWorld.setTerrain(lokken.heights, lokken.width, lokken.height,
-                             lokken.seaLevel, &lokken.features);
-        sim::registerMapFeatures(waveWorld, lokken, vfs, &reg);
-        const auto waveIt = std::find_if(lokken.featureNames.begin(), lokken.featureNames.end(),
-            [](const std::string& name) { return lower(name) == "tarwave05"; });
-        if (waveIt == lokken.featureNames.end()) {
-            std::printf("  (Lake Lokken has no TarWave05 cells; skipped)\n");
-        } else {
-            const size_t featureId = size_t(waveIt - lokken.featureNames.begin());
-            int waveCells = 0;
-            bool overlayClear = true;
-            const auto& obstacles = waveWorld.obstacles();
-            for (size_t i = 0; i < lokken.features.size(); ++i) {
-                if (lokken.features[i] != featureId) continue;
-                ++waveCells;
-                overlayClear &= i < obstacles.size() && obstacles[i] == 0;
-            }
-            check(waveCells > 0 && overlayClear,
-                  "TarWave05 cells do not enter the shared navigation obstacle overlay",
-                  "checked=" + std::to_string(waveCells));
-        }
-    }
-
     // ---- 3. metal deposits ---------------------------------------------------
-    // Both feature-registration paths cluster the same ore patches. (Kingdoms'
-    // lodestone carve at each mana deposit is gone with the lodestones.)
+    // Both feature-registration paths cluster the same ore patches.
     std::printf("[metal deposits]\n");
     const auto& spots = wReg.depositSpots();
     if (spots.empty()) {
@@ -182,13 +139,13 @@ int main(int argc, char** argv) {
               std::to_string(spots.size()) + " vs " + std::to_string(wMatch.depositSpots().size()));
     }
 
-    // Isolate the 2x2 tree that exposed the shifted factory-exit blocker.
+    // Isolate a 2x2 plant (MarsPlant01: footprint 2 x 2, blocking, reclaimable, energy) that exposed the shifted factory-exit blocker.
     tnt::Map isolated;
     isolated.width = isolated.height = 32;
     isolated.seaLevel = 20;
     isolated.heights.assign(32 * 32, 100);
     isolated.features.assign(32 * 32, 0xffff);
-    isolated.featureNames = {"ZonTree201"};
+    isolated.featureNames = {"MarsPlant01"};
     isolated.features[10 * 32 + 12] = 0;
     sim::World treeWorld;
     treeWorld.setTerrain(isolated.heights, 32, 32, 20, &isolated.features);
@@ -204,7 +161,7 @@ int main(int argc, char** argv) {
     {
         // Two overlapping 2x2 trees: the later one in scan order removes the
         // earlier at install (495360), and retail keeps nothing of it -- no
-        // tracked feature, no blocker (Lake Ferrix_JM loses 287 this way).
+        // tracked feature, no blocker.
         tnt::Map ghost = isolated;
         ghost.features[11 * 32 + 13] = 0;
         sim::World ghostWorld;

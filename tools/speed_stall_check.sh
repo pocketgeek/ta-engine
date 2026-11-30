@@ -8,7 +8,7 @@
 #                              [--speed TENTHS] [--by-tick N | --within-s S] [--min-rate X]
 #                              [--data DIR] [--cpus A-B] [--port N] [--seconds N] [--log DIR]
 #
-# --seat (default) plays Inner Circle --mpai against a local taserver; --watch spectates an 8-AI
+# --seat (default) plays $TA_MAP (default Ashap Plateau) --mpai against a local taserver; --watch spectates an 8-AI
 # Legion game on a generated 8-player map as the host (the user's case). The client stalls once at
 # --stall (TA_STALL_AT), the host sets --speed at tick --set (TA_SPEED_AT), and SPEEDLOG's
 # once-a-second lines give the real playout rate. PASS when a 1-second window starting after the
@@ -22,7 +22,7 @@ set -u
 BUILD=${1:-}; shift || true
 [ -n "$BUILD" ] && [ -x "$BUILD/taclient" ] || { echo "usage: $0 <debug build dir> [options]" >&2; exit 2; }
 MODE=seat; STALL=2000:1500; SET=2100; SPEED=20; BYTICK=2400; WITHIN=""; MINRATE=""
-DATA=${TA_DATA:-assets/game}; CPUS=${PACE_CPUS:-4-23}; PORT=7795; SECS=""; LOGDIR=""
+DATA=${TA_DATA:-$HOME/ta_install}; MAP=${TA_MAP:-Ashap Plateau}; CPUS=${PACE_CPUS:-4-23}; PORT=7795; SECS=""; LOGDIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --watch) MODE=watch; shift;; --seat) MODE=seat; shift;;
@@ -51,7 +51,7 @@ if [ "$MODE" = watch ]; then
     "~gen1~0a000100000000000000038001800108ffffffffff0004000000" --data "$DATA" --server 127.0.0.1 \
     --serverport "$PORT" --mphost --time "$SECS" > "$work/client.log" 2>&1
 else
-  timeout $(( SECS * 3 + 120 )) taskset -c "$CPUS" "$BUILD/taclient" game "Inner Circle" --data "$DATA" \
+  timeout $(( SECS * 3 + 120 )) taskset -c "$CPUS" "$BUILD/taclient" game "$MAP" --data "$DATA" \
     --server 127.0.0.1 --serverport "$PORT" --mpai --time "$SECS" > "$work/client.log" 2>&1
 fi
 awk -v want="$SPEED" -v minr="$MINRATE" -v bytick="$BYTICK" -v within="$WITHIN" -v mode="$MODE" '

@@ -1,5 +1,5 @@
 #!/bin/bash
-# pace_check.sh -- the IN-04 pacing run: an 8x Legion game on Inner Circle against a local taserver, the
+# pace_check.sh -- the IN-04 pacing run: an 8x Legion game on Ashap Plateau against a local taserver, the
 # human seat forming armies (TA_AUTOPLAY_FORMATION), the client logging every frame's ticks (TA_PACELOG).
 # Prints the client's PACE summary: ticks-per-frame histogram, zero-tick frames, frames at or over twice the
 # nominal count, the longest burst and its tick, p99 frame ms, inbox p99 and the 512-tick fast-forward count.
@@ -16,7 +16,7 @@
 #
 # --vsync HZ replaces the fixed frame sleep with an HZ deadline (TA_VSYNC_HZ, a fake vsync); the PRESENT line
 # then gives the displayed-time CV and freeze share at that refresh rate (WE E3.2). --retail plays Retail
-# pathfinding instead of Legion; --bench LEVEL watches the 8-AI Ulasem benchmark (TA_BENCH) instead of --map.
+# pathfinding instead of Legion; --bench LEVEL watches the 8-AI benchmark (TA_BENCH) instead of --map.
 # --slow-us N plays a slow client (TA_SIM_SLOW_US: N us of sleep per simulated tick); the PACE line's
 # backlog_p99 is then the flow-control backlog the WE S3 gate reads (40 ticks or fewer).
 #
@@ -25,7 +25,7 @@
 set -u
 BUILD=${1:-}; shift || true
 [ -n "$BUILD" ] && [ -x "$BUILD/taclient" ] || { echo "usage: $0 <debug build dir> [options]" >&2; exit 2; }
-SECS=460; CPUS=${PACE_CPUS:-22-23}; DATA=${TA_DATA:-assets/game}; SPEED=80; FRAME=50; MAP="Inner Circle"; PORT=7793
+SECS=460; CPUS=${PACE_CPUS:-22-23}; DATA=${TA_DATA:-$HOME/ta_install}; SPEED=80; FRAME=50; MAP="${TA_MAP:-Ashap Plateau}"; PORT=7793
 FORMATION=1; THREAD=1; LOGDIR=""; BUSY_OK=0; VSYNC=""; LEGION=1; BENCH=""; SLOW=""
 while [ $# -gt 0 ]; do
   case "$1" in

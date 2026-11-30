@@ -508,7 +508,7 @@ def report_mpai(report, meta, details):
                 match = MPAI_DONE.search(path.read_text(errors="replace")) if path.exists() else None
                 values[role].append(match and {"tick": int(match[1]), "hash": match[2],
                                                "units": int(match[3]), "err": match[4]})
-        check = f"--mpai {mode} Inner Circle {meta.get('mpai_time')} s x{runs}"
+        check = f"--mpai {mode} {meta.get('mpai_map', 'Ashap Plateau')} {meta.get('mpai_time')} s x{runs}"
         if skip:
             report.add("mpai", check, None, None, "SKIP", skip)
             continue

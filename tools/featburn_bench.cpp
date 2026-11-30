@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -41,7 +42,7 @@ struct RetailReplayProbe {
 
 int main(int argc,char** argv) try {
     using namespace ta;
-    std::string data="assets/game",mapName="Greenhaven",scene="nofire",mode="routine";
+    std::string data=std::string(std::getenv("HOME")?std::getenv("HOME"):".")+"/ta_install",mapName="Ashap Plateau",scene="nofire",mode="routine";
     int ticks=3000,gen=0;
     for (int i=1;i<argc;++i) {
         const std::string arg=argv[i];

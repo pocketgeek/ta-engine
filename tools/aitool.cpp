@@ -25,7 +25,7 @@ using namespace ta;
 int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: aitool <install> [map] [defensive|easy|normal|hard|absurd|absurdly-defensive|retail] [seconds]\n"); return 2; }
     std::string dataRoot = argv[1];
-    std::string map = argc >= 3 ? argv[2] : "Inner Circle";
+    std::string map = argc >= 3 ? argv[2] : "Ashap Plateau";
     std::string dstr = argc >= 4 ? argv[3] : "normal";
     int seconds = argc >= 5 ? std::atoi(argv[4]) : 180;
     ai::Difficulty diff = dstr == "defensive" ? ai::Difficulty::Defensive
@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
     sim::TypeRegistry reg;
     sim::setupRegistry(reg, vfs);
 
-    // 2-player 1v1: slot 0 = idle human (Aramon), slot 1 = the AI under test (Taros).
+    // 2-player 1v1: slot 0 = idle human (ARM), slot 1 = the AI under test (CORE by default).
     sim::World w;
     sim::MatchConfig cfg;
     cfg.vfs = &vfs;
@@ -51,11 +51,11 @@ int main(int argc, char** argv) {
     if (cfg.mapPath.empty()) { std::fprintf(stderr, "aitool: map '%s' not found\n", map.c_str()); return 1; }
     // Slot 0 = opponent (idle, or a 2nd AI under TA_2AI), slot 1 = the AI under test.
     // Only AI slots receive the difficulty income multiplier.
-    // TA_FACTION=0..4 (ara/tar/ver/zon/cre) sets the AI-under-test's faction (default
-    // 1 = Taros) so each faction's AI can be exercised.
+    // TA_FACTION=0..1 (ARM/CORE, sidedata.tdf order) sets the AI-under-test's side
+    // (default 1 = CORE) so each side's AI can be exercised.
     float mm = ai::incomeMultFor(diff);
     int fac = 1;
-    if (const char* fe = std::getenv("TA_FACTION")) fac = std::clamp(std::atoi(fe), 0, 4);
+    if (const char* fe = std::getenv("TA_FACTION")) fac = std::clamp(std::atoi(fe), 0, 1);
     cfg.slots = {{true, 0, 0, 1.0f}, {true, fac, 1, mm, true, ai::defensiveLevel(diff)}};
     if (std::getenv("TA_2AI")) { cfg.slots[0].incomeMult=mm;cfg.slots[0].automaticGates=true;
         cfg.slots[0].defensiveAi=ai::defensiveLevel(diff); }
@@ -73,20 +73,20 @@ int main(int argc, char** argv) {
     std::printf("map metal spots: %zu total, %d within 900px of the AI start\n",
                 w.depositSpots().size(), nearAi);
     // Is the enemy base reachable by ground from the AI base? (a common attack blocker)
-    const sim::UnitType* ground = reg.find("tarknigh");
+    const sim::UnitType* ground = reg.find("armpw");
     if (ground)
-        std::printf("enemy base reachable by ground (tarknigh): %s  (AI start %.0f,%.0f -> enemy %.0f,%.0f)\n",
+        std::printf("enemy base reachable by ground (armpw): %s  (AI start %.0f,%.0f -> enemy %.0f,%.0f)\n",
                     w.pathExists(ground, ex, ez, spots[1].first, spots[1].second) ? "YES" : "NO",
                     spots[1].first, spots[1].second, ex, ez);
 
-    // Controlled path test: spawn a knight at the AI base, order it straight at the
+    // Controlled path test: spawn a Peewee (armpw) at the AI base, order it straight at the
     // enemy base, and watch it travel -- isolates long-range nav from the AI logic.
     if (std::getenv("TA_PATHTEST")) {
-        const sim::UnitType* kt = reg.find("tarknigh");
+        const sim::UnitType* kt = reg.find("armpw");
         int id = w.spawn(kt, spots[1].first, spots[1].second, 0, 1);
         bool am = std::getenv("TA_PATHTEST_MOVE") == nullptr;   // default: attackMove (what the AI uses)
         if (am) w.attackMove(id, ex, ez, false); else w.order(id, ex, ez, false);
-        std::printf("PATHTEST (%s): knight %d from (%.0f,%.0f) -> (%.0f,%.0f)\n",
+        std::printf("PATHTEST (%s): armpw %d from (%.0f,%.0f) -> (%.0f,%.0f)\n",
                     am ? "attackMove" : "move", id, spots[1].first, spots[1].second, ex, ez);
         for (int t = 0; t < 90 * 30; ++t) {
             w.tick(1.0f / 30.0f);

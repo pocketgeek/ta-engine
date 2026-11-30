@@ -6,7 +6,7 @@
 # CORE (default 2); within a round the order alternates per workload. Prints one line per run.
 set -euo pipefail
 base=$1 cand=$2 data=$3 rounds=${4:-3} ticks=${5:-3000} core=${6:-2}
-workloads=("--map|Greenhaven" "--gen|1024")
+workloads=("--map|Ashap Plateau" "--gen|1024")
 for r in $(seq 1 "$rounds"); do
   for w in "${workloads[@]}"; do
     flag=${w%%|*} val=${w#*|}
