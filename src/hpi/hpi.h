@@ -254,7 +254,12 @@ public:
     bool has(const std::string& path, bool skipMapResources = false) const;
     // skipMapResources keeps generated terrain independent of downloaded map reskins.
     std::vector<uint8_t> read(const std::string& path, bool skipMapResources = false) const; // throws if absent
-    std::optional<std::vector<uint8_t>> tryRead(const std::string& path, bool skipMapResources = false) const;
+    // skipPackageFiles reads past the room's own files (setMapFiles / setModFiles, here
+    // and in every view below) to what the mounts hold: for a caller that has already
+    // looked in those files itself and refused the copy it found there. The Maps/
+    // archives stay hidden from a view with map files, as in any other read.
+    std::optional<std::vector<uint8_t>> tryRead(const std::string& path, bool skipMapResources = false,
+                                                bool skipPackageFiles = false) const;
     std::vector<std::string> list(const std::string& prefix, bool skipMapResources = false) const;    // union, deduped
     // The map `mapPath`'s own copy of `path`: the entry in the single-map archive under
     // Maps/ that holds the map (or in this view's map files), even where another

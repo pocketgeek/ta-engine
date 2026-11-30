@@ -104,6 +104,9 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
 // verified (net::maps::kMaxAiProfileBytes, the same number -- ai_profile_test checks),
 // and this keeps a package from any other source to the same rule. The script is
 // copied and tokenised once per AI seat on the server's network thread.
+// `vfs` may be a view that holds the same packages (the server's room view does, by
+// hpi::Vfs::setModFiles / setMapFiles): for a file passed over, the base read skips
+// the view's package files, so the refused copy is not handed back as the base's.
 inline constexpr size_t kMaxClassicProfileBytes = 256u << 10;
 enum class ClassicProfileLayer : uint8_t { None, Base, GameMods, Map };
 using ClassicFiles = std::map<std::string, std::vector<uint8_t>>;   // == hpi::Vfs::Files

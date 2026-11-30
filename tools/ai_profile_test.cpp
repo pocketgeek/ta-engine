@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -321,6 +322,47 @@ static void mapPackages(const char* data) {
             script = ai::classicProfileScript(plainView, "", nullptr, nullptr, &layer);
             check(!script.text.empty() && script.text != own && layer == ai::ClassicProfileLayer::Base,
                   "DEFAULT: else the base install's");
+            // AI PROFILE SIZE, over the views the server reads through (Server::tryStart:
+            // the install <- the room's game mods by setModFiles <- its map package by
+            // setMapFiles, then classicProfileFor's own view on top). The view holds the
+            // very files the layers are: one passed over must not come back from it.
+            const std::string installed = ai::classicProfileScript(hpi::Vfs(&base, true), "").text;
+            const auto big = std::make_shared<const hpi::Vfs::Files>(hpi::Vfs::Files{
+                {"ai/default.txt", std::vector<uint8_t>(ai::kMaxClassicProfileBytes + 1, uint8_t('/'))},
+                {"ai/huge.txt", std::vector<uint8_t>(ai::kMaxClassicProfileBytes + 1, uint8_t('/'))}});
+            const auto hugeOnly = std::make_shared<const hpi::Vfs::Files>(hpi::Vfs::Files{
+                {"ai/default.txt", std::vector<uint8_t>(own.begin(), own.end())}, {"ai/huge.txt", big->at("ai/huge.txt")}});
+            const auto modsShared = std::make_shared<const hpi::Vfs::Files>(mods);
+            const auto serverRead = [&](const std::shared_ptr<const hpi::Vfs::Files>& modFiles,
+                                        const std::shared_ptr<const hpi::Vfs::Files>& mapPkg, const std::string& key) {
+                hpi::Vfs modData(&base);
+                if (modFiles) modData.setModFiles(modFiles);
+                hpi::Vfs mapVfs(&modData);
+                if (mapPkg) mapVfs.setMapFiles(mapPkg);
+                const hpi::Vfs view(mapPkg ? &mapVfs : &modData, !mapPkg);
+                return ai::classicProfileScript(view, key, modFiles.get(), mapPkg.get(), &layer);
+            };
+            script = serverRead(big, big, "");
+            check(!installed.empty() && script.text == installed && layer == ai::ClassicProfileLayer::Base,
+                  "DEFAULT: oversized in the room's game mods and map package, the server's view reads the install's");
+            script = serverRead(big, nullptr, "");
+            check(script.text == installed && layer == ai::ClassicProfileLayer::Base,
+                  "DEFAULT: oversized in the room's game mods alone, the same");
+            script = serverRead(nullptr, big, "");
+            check(script.text == installed && layer == ai::ClassicProfileLayer::Base,
+                  "DEFAULT: oversized in the room's map package alone, the same");
+            script = serverRead(modsShared, big, "");
+            check(script.text == "//mod" && layer == ai::ClassicProfileLayer::GameMods,
+                  "DEFAULT: an oversized map-package profile under a game mod's: the game mod's");
+            script = serverRead(big, received->files, "");
+            check(script.text == own && layer == ai::ClassicProfileLayer::Map,
+                  "DEFAULT: an oversized game-mod profile over a map's: the map's");
+            script = serverRead(nullptr, hugeOnly, "huge");
+            check(hpi::MountSet::key(script.path) == "ai/default.txt" && script.text == own && layer == ai::ClassicProfileLayer::Map,
+                  "DEFAULT: an oversized named profile falls back to ai/default.txt, the map's own");
+            script = serverRead(nullptr, received->files, "");
+            check(script.text == own && layer == ai::ClassicProfileLayer::Map,
+                  "DEFAULT: the server's view still reads a map package's profile of an allowed size");
         }
         const auto stock = net::maps::build(vfs, "Ashap Plateau");
         bool noAi = true;

@@ -224,6 +224,7 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
                                     std::string("ai/default.txt")}) {
         if (path.empty()) continue;
         const std::string k = ta::hpi::MountSet::key(path);
+        bool passedOver = false;   // a layer's copy of `path` was over the limit
         for (auto [files, from] : {std::pair{gameModFiles, ClassicProfileLayer::GameMods},
                                    std::pair{mapFiles, ClassicProfileLayer::Map}}) {
             if (!files) continue;
@@ -233,6 +234,7 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
                 std::fprintf(stderr, "AI profile %s in %s ignored: %zu bytes, over the %zu-byte limit\n",
                              path.c_str(), from == ClassicProfileLayer::GameMods ? "the game mods" : "the map package",
                              it->second.size(), kMaxClassicProfileBytes);
+                passedOver = true;
                 continue;
             }
             out.path = path;
@@ -240,7 +242,9 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
             if (layer) *layer = from;
             return out;
         }
-        if (auto b = vfs.tryRead(path)) {
+        // `vfs` may be a room's view that holds those same packages (the server's is):
+        // read past them then, or the file just passed over comes back as the base's.
+        if (auto b = vfs.tryRead(path, false, passedOver)) {
             out.path = path;
             out.text.assign(b->begin(), b->end());
             if (layer) *layer = ClassicProfileLayer::Base;

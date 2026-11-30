@@ -866,14 +866,15 @@ void Vfs::addLayer(MountSet ms, const std::string& prefix, bool mapResources) {
 
 // Try each layer highest-precedence-first; if the requested path is under a
 // layer's virtual prefix, strip the prefix and delegate to that MountSet.
-std::optional<std::vector<uint8_t>> Vfs::tryRead(const std::string& path, bool skipMapResources) const {
+std::optional<std::vector<uint8_t>> Vfs::tryRead(const std::string& path, bool skipMapResources,
+                                                 bool skipPackageFiles) const {
     std::string kp = MountSet::key(path);
     skipMapResources = skipMapResources || skipMaps_;
-    if (mapFiles_ && !skipMapResources) {
+    if (mapFiles_ && !skipMapResources && !skipPackageFiles) {
         auto found = mapFiles_->find(kp);
         if (found != mapFiles_->end()) return found->second;
     }
-    if (modFiles_) { auto found=modFiles_->find(kp); if(found!=modFiles_->end()) return found->second; }
+    if (modFiles_ && !skipPackageFiles) { auto found=modFiles_->find(kp); if(found!=modFiles_->end()) return found->second; }
     for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
         if ((skipMapResources || mapFiles_) && it->mapResources) continue;
         if (!it->prefix.empty() && kp.compare(0, it->prefix.size(), it->prefix) != 0) continue;
@@ -887,7 +888,7 @@ std::optional<std::vector<uint8_t>> Vfs::tryRead(const std::string& path, bool s
             if (auto entry = it->second.archive->find(source)) return it->second.archive->read(*entry);
         }
     }
-    return base_ ? base_->tryRead(path, skipMapResources || bool(mapFiles_)) : std::nullopt;
+    return base_ ? base_->tryRead(path, skipMapResources || bool(mapFiles_), skipPackageFiles) : std::nullopt;
 }
 
 std::optional<std::vector<uint8_t>> Vfs::readFromMapArchive(const std::string& mapPath, const std::string& path) const {
