@@ -26,9 +26,9 @@ static int runTest(int argc,char** argv) try {
         // reach the test room; a stray ai/ file stays behind.
         ta::hpi::Vfs base;   // nothing installed: a TA map carries its tile art inside the TNT
         const auto package=ta::net::maps::importSnapshot(base,ta::u8path(argv[4]));
-        check(package->files->count("ai/taengine.txt") && package->files->at("ai/taengine.txt")==std::vector<uint8_t>({'w',' ','x',' ','0','\n'}),"test room lost ai/taengine.txt");
+        check(package->files->count("ai/default.txt") && package->files->at("ai/default.txt")==std::vector<uint8_t>({'w',' ','x',' ','0','\n'}),"test room lost ai/default.txt");
         check(package->files->count("ai/islands.txt"),"test room lost the map's own DEFAULT profile");
-        check(!package->files->count("ai/notes.txt"),"a stray ai/ file travelled into the test room");
+        check(!package->files->count("ai/notes.txt") && !package->files->count("ai/taengine.txt"),"a stray ai/ file travelled into the test room");
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         return 0;
     }
@@ -64,7 +64,7 @@ static int runTest(int argc,char** argv) try {
     map.tileCount=1;map.tileGfx.assign(1024,7);map.tileIndex.assign(256,0);
     ta::tnt::Scenario metadata;metadata.aiProfile="islands";
     const auto files=cart::documentFiles(map,metadata, {},{}, {},
-        {{"ai/taengine.txt",{'w',' ','x',' ','0','\n'}},{"ai/islands.txt",{'l','i','m','i','t',' ','f','l','y',' ','2','\n'}},{"ai/notes.txt",{'p','l','a','n','\n'}}},"Snapshot");
+        {{"ai/default.txt",{'w',' ','x',' ','0','\n'}},{"ai/taengine.txt",{'w',' ','y',' ','0','\n'}},{"ai/islands.txt",{'l','i','m','i','t',' ','f','l','y',' ','2','\n'}},{"ai/notes.txt",{'p','l','a','n','\n'}}},"Snapshot");
     const auto root=fs::temp_directory_path()/ta::u8path("data spaces ü & $");
     std::string error;
     check(!test.start(root/"nonexistent",root,files,error) && !error.empty() && !test.running(),"missing executable did not fail cleanly");

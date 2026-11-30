@@ -43,10 +43,9 @@ std::set<std::string> companionPaths(const std::string& path) {
 // [Map Data] key, any extension dropped), else ai/default.txt: the server takes it
 // from the room's map package (a game mod's copy wins, ai/classicprofile.h), so when
 // the map's own archive carries one it travels here -- that archive's copy, whichever
-// installed map wins the path in the mount. ai/taengine.txt travels the same way but
-// no game reads it (the file of the engine's old per-level profiles).
+// installed map wins the path in the mount.
 std::set<std::string> aiProfilePaths(const hpi::Vfs::Files& files, const std::string& mapPath) {
-    std::set<std::string> result{"ai/default.txt", "ai/taengine.txt"};
+    std::set<std::string> result{"ai/default.txt"};
     const auto ota = files.find(vpath::replaceExtension(mapPath, ".ota"));
     if (ota == files.end()) return result;
     std::string key;

@@ -194,12 +194,11 @@ static void mapPackages(const char* data) {
             if (e.is_regular_file() && isHpi(e.path())) linkOrCopy(fs::absolute(e.path()), root / e.path().filename());
         const auto base = hpi::mountRetailRoot(data);
         const std::string own = "// the map's own profile\nlimit corllt 0\n";
-        // The map archive also carries ai/taengine.txt (a name the package still lists),
-        // and other files in ai/.
-        std::vector<std::pair<std::string, std::string>> entries{{"ai/default.txt", own},
-                                                                 {"ai/taengine.txt", "limit corllt 0\n"}};
-        for (const char* f : {"ai/d.txt", "ai/e.txt", "ai/n.txt", "ai/h.txt", "ai/a.txt", "ai/ad.txt"})
-            entries.push_back({f, "limit corllt 1\n"});
+        // The map archive also carries other files in ai/ (ai/taengine.txt was once on
+        // the package's list: the file of the engine's old per-level profiles).
+        std::vector<std::pair<std::string, std::string>> entries{{"ai/default.txt", own}};
+        const char* const others[] = {"ai/taengine.txt", "ai/d.txt", "ai/e.txt", "ai/n.txt", "ai/h.txt", "ai/a.txt", "ai/ad.txt"};
+        for (const char* f : others) entries.push_back({f, "limit corllt 1\n"});
         for (const char* ext : {".tnt", ".ota", ".crt", ".txt"})
             if (auto b = base.tryRead(std::string("maps/Ashap Plateau") + ext))
                 entries.push_back({std::string("kmap/AI Circle") + ext, std::string(b->begin(), b->end())});
@@ -209,11 +208,9 @@ static void mapPackages(const char* data) {
         check(pkg->files->count("ai/default.txt") &&
               std::string(pkg->files->at("ai/default.txt").begin(), pkg->files->at("ai/default.txt").end()) == own,
               "a map archive's own ai/default.txt travels in its package");
-        check(pkg->files->count("ai/taengine.txt") == 1, "so does its ai/taengine.txt (the name the package accepts)");
         bool noOld = true;
-        for (const char* f : {"ai/d.txt", "ai/e.txt", "ai/n.txt", "ai/h.txt", "ai/a.txt", "ai/ad.txt"})
-            noOld = noOld && !pkg->files->count(f);
-        check(noOld, "other files in ai/ (ai/d.txt ... ai/ad.txt) stay out of the package");
+        for (const char* f : others) noOld = noOld && !pkg->files->count(f);
+        check(noOld, "other files in ai/ (ai/taengine.txt, ai/d.txt ... ai/ad.txt) stay out of the package");
         {
             const auto received = net::maps::decode(pkg->bytes, pkg->digest);
             const auto* mapFiles = received->files.get();
@@ -285,7 +282,7 @@ static void mapPackages(const char* data) {
         const auto plain = ai::classicProfileScript(noMaps, "");
         check(!plain.text.empty() && plain.text != own, "a view without the map package skips Maps/ archives' AI files");
         // The same package with an AI file the .ota does not choose (ai/n.txt too).
-        for (const char* extra : {"ai/other.txt", "ai/n.txt"}) {
+        for (const char* extra : {"ai/other.txt", "ai/n.txt", "ai/taengine.txt"}) {
             auto files = *received->files;
             files[extra] = {'x'};
             net::Writer w; w.u32(2); w.str(received->mapPath); w.u32(uint32_t(files.size()));
@@ -313,7 +310,7 @@ static void mapPackages(const char* data) {
     fs::remove_all(root, ec);
 }
 
-// Two installed single-map archives that carry the same AI file names (ai/taengine.txt and
+// Two installed single-map archives that carry the same AI file names (ai/default.txt and
 // the same ai/<aiprofile>.txt), stamped with date 0 as the Cartographer writes them:
 // the Maps/ mount gives only one archive each path, yet each map's package carries
 // the file from ITS OWN archive. A ticked game mod's copy does not change what a map's
@@ -333,7 +330,7 @@ static void mapClash(const char* data) {
         const auto otaText = scenario.write();
         for (const char* name : {"Clash A", "Clash B"}) {
             std::vector<std::pair<std::string, std::string>> entries{
-                {"ai/taengine.txt", std::string("// ") + name + "'s levels\nlimit corllt 0\n"},
+                {"ai/default.txt", std::string("// ") + name + "'s standard\nlimit corllt 0\n"},
                 {"ai/islands.txt", std::string("// ") + name + "'s DEFAULT\nlimit corllt 0\n"},
                 {std::string("kmap/") + name + ".ota", otaText}};
             for (const char* ext : {".tnt", ".crt", ".txt"})
@@ -352,7 +349,7 @@ static void mapClash(const char* data) {
                 const auto own = [&](const char* path, const char* what) {
                     return files.count(path) && text(files.at(path)) == std::string("// ") + name + "'s " + what + "\nlimit corllt 0\n";
                 };
-                check(own("ai/taengine.txt", "levels"), std::string(name) + "'s package carries its own ai/taengine.txt" + how);
+                check(own("ai/default.txt", "standard"), std::string(name) + "'s package carries its own ai/default.txt" + how);
                 check(own("ai/islands.txt", "DEFAULT"), std::string(name) + "'s package carries its own ai/islands.txt" + how);
                 if (modded) {
                     const auto received = net::maps::decode(pkg->bytes, pkg->digest);

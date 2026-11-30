@@ -21,14 +21,14 @@ int main() {
     };
     const std::string unit = "[UNITINFO]\n{\nUnitName=modded;\nMaxDamage=5;\n}\n";
     const char* packFiles[] = {"sounds/tick.wav", "sounds/always.wav", "units/tick.fbi", "units/always.fbi",
-                               "ai/default.txt", "ai/taengine.txt"};
+                               "ai/default.txt", "ai/islands.txt"};
     try {
         put("mods/cosmetic/Tick/sounds/tick.wav", "c");
         put("mods/cosmetic/always_enabled/AlwaysC/sounds/always.wav", "ca");
         put("mods/game/Tick/units/tick.fbi", unit);
         put("mods/game/Tick/ai/default.txt", "ai");
         put("mods/game/always_enabled/AlwaysG/units/always.fbi", unit);
-        put("mods/game/always_enabled/AlwaysG/ai/taengine.txt", "ai");
+        put("mods/game/always_enabled/AlwaysG/ai/islands.txt", "ai");
         const std::vector<std::string> tickedCosmetic{"Tick"};
         const uint64_t retailHash = hpi::gameplayHash(hpi::mountRetailRoot(root));
 
