@@ -941,7 +941,7 @@ std::string gen1Text() {
                p.widthCells = p.heightCells = 256;
                p.waterDensity = 0;
                p.reliefDensity = 0;
-               p.plateauDensity = p.mountainDensity = p.townDensity = 0;
+               p.formatVer = 10;   // the map this sample has always named
                return p;
            }()) +
            "\ntype inf mover 2 2500 10 1.8\ngroup A 0 inf 48 rect 40 40 70 70\ngroup B 1 inf 48 rect 180 180 210 210\n"

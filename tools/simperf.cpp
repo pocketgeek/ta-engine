@@ -75,10 +75,11 @@ int main(int argc,char** argv) try {
         vfs=hpi::mountRetailRoot(data);
         sim::setupRegistry(registry,vfs);
         mapgen::Params map;
-        // Flat and empty: no water, trees, rocks, relief, kits or neutral mana.
+        // Flat and empty: no water, trees, rocks or relief, the fewest deposits. Recipe
+        // version 10: the map the earlier numbers were measured on.
+        map.formatVer=10;
         map.widthCells=map.heightCells=768;map.players=8;
-        map.waterDensity=map.treeDensity=map.rockDensity=map.reliefDensity=map.manaDensity=0;
-        map.plateauDensity=map.mountainDensity=map.townDensity=0;
+        map.waterDensity=map.treeDensity=map.rockDensity=map.reliefDensity=map.metalDensity=0;
         sim::MatchConfig config;
         config.vfs=&vfs;
         config.mapPath=mapName.empty() ? mapgen::encodeMapId(map) : hpi::findMap(vfs,mapName);

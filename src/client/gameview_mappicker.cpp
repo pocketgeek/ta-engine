@@ -254,7 +254,7 @@ int seatedHumans(const ta::net::RoomView& room) {
         slider(0, "HILLS", genParams_.reliefDensity, px, py);
         slider(1, "WATER", genParams_.waterDensity, px + kHalfW + kGap, py);
         py += kSliderRow;
-        slider(2, "METAL", genParams_.manaDensity, px, py);
+        slider(2, "METAL", genParams_.metalDensity, px, py);
         slider(3, "TREES", genParams_.treeDensity, px + kHalfW + kGap, py);
         py += kSliderRow;
         slider(4, "ROCKS", genParams_.rockDensity, px, py);

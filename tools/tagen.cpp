@@ -6,7 +6,8 @@
 // map name, the map's hash (as mapgen_test folds it) and what the recipe's sliders
 // change: the sea (its share, how much of the map edge it holds, the separate land
 // masses), the relief and the features by name.
-// key=value sets a recipe field: players, w, h (cells), hills, water, metal, trees, rocks.
+// key=value sets a recipe field: players, w, h (cells), hills, water, shoreline, islands,
+// metal, trees, rocks, ver (the recipe version: 11, or 10 for the map an older build made).
 #include "hpi/hpi.h"
 #include "terrain/terrain.h"
 #include "tnt/mapgen.h"
@@ -41,7 +42,10 @@ bool setField(ta::mapgen::Params& p, const std::string& key, long value) {
     else if (key == "h") p.heightCells = uint16_t(value);
     else if (key == "hills") p.reliefDensity = uint8_t(value);
     else if (key == "water") p.waterDensity = uint8_t(value);
-    else if (key == "metal") p.manaDensity = uint8_t(value);
+    else if (key == "metal") p.metalDensity = uint8_t(value);
+    else if (key == "shoreline") p.shoreline = uint8_t(value);
+    else if (key == "islands") p.islands = uint8_t(value);
+    else if (key == "ver") p.formatVer = uint16_t(value);
     else if (key == "trees") p.treeDensity = uint8_t(value);
     else if (key == "rocks") p.rockDensity = uint8_t(value);
     else return false;

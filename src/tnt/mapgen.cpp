@@ -29,6 +29,76 @@ int surfaceMetal(uint8_t world) {
     }
 }
 
+namespace {
+// The worlds' sliders (mapgen.h): a bit per Slider.
+constexpr unsigned bit(Slider s) { return 1u << unsigned(s); }
+constexpr unsigned kSea = bit(Slider::Water) | bit(Slider::Shoreline) | bit(Slider::Islands);
+constexpr unsigned kWorldSliders[kMapTypes] = {
+    bit(Slider::Hills) | kSea | bit(Slider::Metal) | bit(Slider::Trees) | bit(Slider::Rocks),   // Green
+    bit(Slider::Hills) | kSea | bit(Slider::Metal) | bit(Slider::Rocks),   // Mars: its plants are no trees
+    bit(Slider::Hills) | kSea | bit(Slider::Metal) | bit(Slider::Trees),   // Archipelago: no rocks
+    kSea | bit(Slider::Metal),                                             // Metal: one flat land section, no trees or rocks
+    bit(Slider::Hills) | bit(Slider::Metal) | bit(Slider::Rocks),          // Moon: no coast sections, so no sea
+    bit(Slider::Hills) | kSea | bit(Slider::Metal) | bit(Slider::Rocks),   // Lava: its sea is lava
+};
+}  // namespace
+
+bool worldHas(uint8_t world, Slider s) {
+    return int(s) < kSliders && (kWorldSliders[world < kMapTypes ? world : 0] >> unsigned(s) & 1);
+}
+
+const char* sliderLabel(uint8_t world, Slider s) {
+    switch (s) {
+        case Slider::Hills: return "HILLS";
+        case Slider::Water: return lavaWorld(world) ? "LAVA" : "WATER";
+        case Slider::Shoreline: return "SHORELINE";
+        case Slider::Islands: return "ISLANDS";
+        case Slider::Metal: return world == MapType::Metal ? "SCRAP" : "METAL";
+        case Slider::Trees: return "TREES";
+        case Slider::Rocks: return "ROCKS";
+        default: return "";
+    }
+}
+
+uint8_t& sliderValue(Params& p, Slider s) {
+    switch (s) {
+        case Slider::Hills: return p.reliefDensity;
+        case Slider::Water: return p.waterDensity;
+        case Slider::Shoreline: return p.shoreline;
+        case Slider::Islands: return p.islands;
+        case Slider::Metal: return p.metalDensity;
+        case Slider::Trees: return p.treeDensity;
+        default: return p.rockDensity;
+    }
+}
+uint8_t sliderValue(const Params& p, Slider s) { return sliderValue(const_cast<Params&>(p), s); }
+
+bool sliderActive(const Params& p, Slider s) {
+    if (!worldHas(p.mapType, s)) return false;
+    return (s != Slider::Shoreline && s != Slider::Islands) || p.waterDensity > 0;
+}
+
+const char* sliderLevel(Slider s, uint8_t value) {
+    const int step = value < 86 ? 0 : value < 171 ? 1 : 2;
+    if (s == Slider::Shoreline) return step == 0 ? "LAKES" : step == 1 ? "MIXED" : "COAST";
+    if (value == 0 && s != Slider::Metal) return "NONE";
+    return step == 0 ? "LOW" : step == 1 ? "MED" : "HIGH";
+}
+
+SeaDefaults seaDefaults(uint8_t world) {
+    if (world == Archipelago) return {200, 128, 160};
+    return {0, 128, 0};
+}
+
+void changeWorld(Params& p, uint8_t world) {
+    const SeaDefaults was = seaDefaults(p.mapType);
+    const bool untouched = p.waterDensity == was.water && p.shoreline == was.shoreline && p.islands == was.islands;
+    p.mapType = world < kMapTypes ? world : uint8_t(Green);
+    if (!untouched) return;
+    const SeaDefaults now = seaDefaults(p.mapType);
+    p.waterDensity = now.water; p.shoreline = now.shoreline; p.islands = now.islands;
+}
+
 Params sanitize(Params p) {
     std::string name;
     for (unsigned char c : p.name) {
@@ -46,6 +116,7 @@ Params sanitize(Params p) {
     p.widthCells = fix(p.widthCells);
     p.heightCells = fix(p.heightCells);
     p.players = uint8_t(std::clamp<int>(p.players, 2, kMaxPlayers));
+    if (p.formatVer != 10) p.formatVer = 11;
     return p;
 }
 
@@ -82,37 +153,43 @@ bool isGeneratedMapId(const std::string& id) {
     return id.size() >= 6 && id.compare(0, 6, kMagic) == 0;
 }
 
+// The payload, by recipe version (little-endian; the name, 0..24 bytes, follows):
+//   both: u16 version, u64 seed, u8 world, u16 width, u16 height, u8 players,
+//         u8 trees, u8 rocks, u8 metal, u8 water, u8 hills
+//   v11:  u8 shoreline, u8 islands                       (23 fixed bytes)
+//   v10:  five bytes no TA generator read (Params::v10tail)   (26 fixed bytes)
 std::string encodeMapId(const Params& pin) {
     Params p = sanitize(pin);
     std::string b;
-    put16(b, Params{}.formatVer);   // only the current layout is written
+    put16(b, p.formatVer);
     put64(b, p.seed);
     b.push_back(char(p.mapType));
     put16(b, p.widthCells); put16(b, p.heightCells);
     b.push_back(char(p.players));
     b.push_back(char(p.treeDensity));
     b.push_back(char(p.rockDensity));
-    b.push_back(char(p.manaDensity));
+    b.push_back(char(p.metalDensity));
     b.push_back(char(p.waterDensity));
     b.push_back(char(p.reliefDensity));
-    b.push_back(char(p.layout));
-    b.push_back(char(p.manaScatter));
-    b.push_back(char(p.plateauDensity));   // v10 kits, before the variable-length name
-    b.push_back(char(p.mountainDensity));
-    b.push_back(char(p.townDensity));
+    if (p.formatVer == 10) {
+        for (uint8_t v : p.v10tail) b.push_back(char(v));
+    } else {
+        b.push_back(char(p.shoreline));
+        b.push_back(char(p.islands));
+    }
     b += p.name;
     return std::string(kMagic) + toHex(b);
 }
 
 namespace {
 // The fixed fields encodeMapId writes, before the 0..24-byte name.
-constexpr size_t kFixedBytes = 26;
+constexpr size_t kFixedBytesV10 = 26, kFixedBytesV11 = 23;
 
-// The Params of a well-formed id: the magic, the current version and its exact payload.
+// The Params of a well-formed id: the magic, a known version and its exact payload.
 std::optional<Params> tryDecode(const std::string& id) {
     if (!isGeneratedMapId(id) || (id.size() - 6) % 2) return std::nullopt;
     const size_t bytes = (id.size() - 6) / 2;
-    if (bytes < kFixedBytes || bytes > kFixedBytes + 24) return std::nullopt;
+    if (bytes < 2 || bytes > kFixedBytesV10 + 24) return std::nullopt;
     std::string raw;
     for (size_t i = 6; i + 1 < id.size(); i += 2) {
         int hi = hexNib(id[i]), lo = hexNib(id[i + 1]);
@@ -122,7 +199,10 @@ std::optional<Params> tryDecode(const std::string& id) {
     auto u8 = [&](size_t o) { return uint8_t(raw[o]); };
     auto u16 = [&](size_t o) { return uint16_t(u8(o) | (u8(o + 1) << 8)); };
     Params p;
-    if (u16(0) != p.formatVer) return std::nullopt;
+    p.formatVer = u16(0);
+    if (p.formatVer != 10 && p.formatVer != 11) return std::nullopt;
+    const size_t fixed = p.formatVer == 10 ? kFixedBytesV10 : kFixedBytesV11;
+    if (bytes < fixed || bytes > fixed + 24) return std::nullopt;
     uint64_t s = 0; for (int i = 0; i < 8; ++i) s |= uint64_t(u8(2 + i)) << (8 * i);
     p.seed = s;
     p.mapType = u8(10);
@@ -130,13 +210,17 @@ std::optional<Params> tryDecode(const std::string& id) {
     p.players = u8(15);
     p.treeDensity = u8(16);
     p.rockDensity = u8(17);
-    p.manaDensity = u8(18);
+    p.metalDensity = u8(18);
     p.waterDensity = u8(19);
     p.reliefDensity = u8(20);
-    p.layout = u8(21);
-    p.manaScatter = u8(22);
-    p.plateauDensity = u8(23); p.mountainDensity = u8(24); p.townDensity = u8(25);
-    p.name = raw.substr(kFixedBytes);
+    if (p.formatVer == 10) {
+        for (size_t i = 0; i < 5; ++i) p.v10tail[i] = u8(21 + i);
+        p.shoreline = 128; p.islands = 0;   // what a version-10 map is: no bias, no islands
+    } else {
+        p.shoreline = u8(21);
+        p.islands = u8(22);
+    }
+    p.name = raw.substr(fixed);
     return sanitize(p);
 }
 }  // namespace
@@ -149,7 +233,7 @@ Params decodeMapId(const std::string& id) {
 Params parseMapId(const std::string& id) {
     if (auto p = tryDecode(id)) return *p;
     throw std::runtime_error("unknown random-map recipe (this build makes version " +
-                             std::to_string(Params{}.formatVer) + "); generate a new map");
+                             std::to_string(Params{}.formatVer) + " and reads 10); generate a new map");
 }
 
 std::string friendlyLabel(const Params& pin) {

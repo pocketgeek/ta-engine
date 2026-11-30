@@ -1,12 +1,16 @@
 // mapgen_test [<install-dir>]: the random-map generator (tnt/mapgen.cpp, mapgen_ta.cpp).
 //
-// Asset-free: the "~gen1~" recipe round-trips every field, sanitize clamps, a malformed
-// or other-version id is refused by parseMapId (decodeMapId gives defaults),
-// friendlyLabel reads "Random WxH NP <World>", and generate refuses data without TA
-// terrain sections.
+// Asset-free: the "~gen1~" recipe round-trips every field in version 11 (SHORELINE and
+// ISLANDS included); a version-10 id still parses, as version 10, and encodes back to
+// itself; sanitize clamps; a malformed or other-version id is refused by parseMapId
+// (decodeMapId gives defaults); the worlds' slider table (which sliders a world has,
+// their names and level words, the sea a world starts with); friendlyLabel reads
+// "Random WxH NP <World>"; and generate refuses data without TA terrain sections.
 // With an install: every world builds; the map's size matches the params; the starts
-// are in bounds and distinct; ore features are placed (but on Metal, which has none); equal seeds give identical
-// maps and different seeds different ones.
+// are in bounds and distinct; metal features are placed; equal seeds give identical
+// maps and different seeds different ones; every slider a world shows changes its map
+// the way its name says (and one it does not show changes nothing); a version-10
+// recipe ignores SHORELINE and ISLANDS.
 #include "tnt/mapgen.h"
 #include "hpi/hpi.h"
 
@@ -14,6 +18,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -40,23 +45,48 @@ void recipes() {
     Params p;
     p.seed = 0x0123456789abcdefULL; p.name = "Test Map"; p.mapType = Moon;
     p.widthCells = 12 * 32; p.heightCells = 20 * 32; p.players = 5;
-    p.treeDensity = 1; p.rockDensity = 2; p.manaDensity = 3; p.waterDensity = 4; p.layout = 5;
-    p.reliefDensity = 6; p.manaScatter = 7; p.plateauDensity = 8; p.mountainDensity = 9; p.townDensity = 10;
+    p.treeDensity = 1; p.rockDensity = 2; p.metalDensity = 3; p.waterDensity = 4;
+    p.reliefDensity = 6; p.shoreline = 7; p.islands = 8;
     const std::string id = encodeMapId(p);
     check(isGeneratedMapId(id), "an encoded id is a generated-map id");
     check(!isGeneratedMapId("Ashap Plateau"), "a map name is not a generated-map id");
     const Params q = parseMapId(id);
     check(q.seed == p.seed && q.name == p.name && q.mapType == p.mapType && q.widthCells == p.widthCells &&
           q.heightCells == p.heightCells && q.players == p.players && q.treeDensity == 1 && q.rockDensity == 2 &&
-          q.manaDensity == 3 && q.waterDensity == 4 && q.layout == 5 && q.reliefDensity == 6 && q.manaScatter == 7 &&
-          q.plateauDensity == 8 && q.mountainDensity == 9 && q.townDensity == 10,
+          q.metalDensity == 3 && q.waterDensity == 4 && q.reliefDensity == 6 && q.shoreline == 7 && q.islands == 8 &&
+          q.formatVer == 11,
           "encode/decode round-trips every recipe field");
     check(encodeMapId(q) == id, "a decoded recipe re-encodes to the same id");
-    // A version-10 id written before the Kingdoms generator was removed still parses.
-    const std::string old = "~gen1~0a00f0a981b8b476a2cb010008000808ffffff67ff03000000004a616e6b204d617a65207631";
-    bool parsed = true;
-    try { (void)parseMapId(old); } catch (const std::exception&) { parsed = false; }
-    check(parsed, "an existing version-10 id parses");
+    check(id.rfind("~gen1~0b00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
+          "this build writes version 11: 23 fixed bytes and the name");
+    // Version-10 ids (older builds wrote them into saved rooms, settings and map recipes)
+    // still parse, as version 10 -- no SHORELINE bias, no ISLANDS -- and encode back to
+    // themselves, their five unread bytes included.
+    for (const std::string old : {"~gen1~0a00f0a981b8b476a2cb010008000808ffffff67ff03000000004a616e6b204d617a65207631",
+                                  "~gen1~0a00010000000000000003000800080200ffff00390000603040"}) {
+        try {
+            const Params o = parseMapId(old);
+            check(o.formatVer == 10 && o.shoreline == 128 && o.islands == 0, "a version-10 id decodes as version 10: " + old);
+            check(encodeMapId(o) == old, "a version-10 id encodes back to itself: " + old);
+        } catch (const std::exception&) { check(false, "an existing version-10 id parses: " + old); }
+    }
+    const Params o = parseMapId("~gen1~0a00010000000000000003000800080200ffff00390000603040");
+    check(o.seed == 1 && o.mapType == Metal && o.widthCells == 2048 && o.players == 2 && o.treeDensity == 0 &&
+          o.rockDensity == 255 && o.metalDensity == 255 && o.waterDensity == 0 && o.reliefDensity == 0x39,
+          "a version-10 id's fields are where they were");
+    // Each version has its own fixed length: an id a byte short of it is malformed.
+    for (const char* cut : {"~gen1~0a00010000000000000003000800080200ffff0039000060",   // version 10, 25 bytes
+                            "~gen1~0b00010000000000000003000800080200ffff003980"}) {    // version 11, 22 bytes
+        bool refusedShort = false;
+        try { (void)parseMapId(cut); } catch (const std::runtime_error&) { refusedShort = true; }
+        check(refusedShort, std::string("an id short of its version's fields is refused: ") + cut);
+    }
+    check(parseMapId("~gen1~0b00010000000000000003000800080200ffff00398000").formatVer == 11,
+          "a version-11 id of exactly its 23 fixed bytes parses");
+    Params stale; stale.formatVer = 9;
+    check(sanitize(stale).formatVer == 11, "sanitize makes an unknown recipe version this build's");
+    stale.formatVer = 10;
+    check(sanitize(stale).formatVer == 10, "sanitize keeps version 10");
 
     bool refused = false;
     try { (void)parseMapId("~gen1~09000100000000000000038001800108ffffffffff0004"); }
@@ -87,11 +117,129 @@ void recipes() {
     check(std::string(worldTitle(Archipelago)) == "ARCHIPELAGO" && std::string(worldKey(Metal)) == "metal",
           "world titles and keys are TA's");
 
+    // The worlds' sliders: what each world has, under its own names.
+    const auto has = [](uint8_t world) {
+        std::string list;
+        for (const Slider sl : kSliderOrder)
+            if (worldHas(world, sl)) list += std::string(list.empty() ? "" : " ") + sliderLabel(world, sl);
+        return list;
+    };
+    check(has(Green) == "HILLS WATER SHORELINE ISLANDS METAL TREES ROCKS", "Green's sliders: " + has(Green));
+    check(has(Mars) == "HILLS WATER SHORELINE ISLANDS METAL ROCKS", "Mars's sliders: " + has(Mars));
+    check(has(Archipelago) == "HILLS WATER SHORELINE ISLANDS METAL TREES", "Archipelago's sliders: " + has(Archipelago));
+    check(has(Metal) == "WATER SHORELINE ISLANDS SCRAP", "Metal's sliders: " + has(Metal));
+    check(has(Moon) == "HILLS METAL ROCKS", "the Moon's sliders: " + has(Moon));
+    check(has(Lava) == "HILLS LAVA SHORELINE ISLANDS METAL ROCKS", "Lava's sliders: " + has(Lava));
+    check(std::string(sliderLevel(Slider::Trees, 0)) == "NONE" && std::string(sliderLevel(Slider::Trees, 85)) == "LOW" &&
+          std::string(sliderLevel(Slider::Trees, 170)) == "MED" && std::string(sliderLevel(Slider::Trees, 255)) == "HIGH",
+          "a slider's level words");
+    check(std::string(sliderLevel(Slider::Metal, 0)) == "LOW", "METAL at 0 is LOW, not NONE: deposits are always placed");
+    check(std::string(sliderLevel(Slider::Shoreline, 0)) == "LAKES" && std::string(sliderLevel(Slider::Shoreline, 128)) == "MIXED" &&
+          std::string(sliderLevel(Slider::Shoreline, 255)) == "COAST", "SHORELINE reads LAKES / MIXED / COAST");
+    Params dry;   // Green, no sea
+    check(!sliderActive(dry, Slider::Shoreline) && !sliderActive(dry, Slider::Islands) && sliderActive(dry, Slider::Water) &&
+          sliderActive(dry, Slider::Hills), "SHORELINE and ISLANDS are off while WATER is 0");
+    dry.waterDensity = 1;
+    check(sliderActive(dry, Slider::Shoreline) && sliderActive(dry, Slider::Islands), "any WATER turns them on");
+    dry.mapType = Moon;
+    check(!sliderActive(dry, Slider::Water) && !sliderActive(dry, Slider::Shoreline), "the Moon has no sea sliders");
+    for (const Slider sl : kSliderOrder) {
+        Params v; sliderValue(v, sl) = 77;
+        check(sliderValue(static_cast<const Params&>(v), sl) == 77, "sliderValue reads what it wrote");
+    }
+    // A world change brings the new world's own sea, unless the player set one.
+    Params cycle;
+    changeWorld(cycle, Archipelago);
+    check(cycle.mapType == Archipelago && cycle.waterDensity == 200 && cycle.shoreline == 128 && cycle.islands == 160,
+          "Archipelago starts mostly sea, with islands");
+    changeWorld(cycle, Mars);
+    check(cycle.mapType == Mars && cycle.waterDensity == 0 && cycle.islands == 0, "leaving it untouched goes back to dry");
+    cycle.waterDensity = 90;
+    changeWorld(cycle, Archipelago);
+    check(cycle.waterDensity == 90 && cycle.islands == 0, "a sea the player set is kept across worlds");
+
     ta::hpi::Vfs empty;
     bool threw = false;
     try { (void)generate(Params{}, empty); }
     catch (const std::runtime_error& e) { threw = std::string(e.what()).find("sections") != std::string::npos; }
     check(threw, "generate refuses data with no TA terrain sections, saying why");
+}
+
+// What the sliders are for, measured on a map.
+struct Measure { size_t sea = 0, edgeSea = 0, masses = 0, features = 0; uint64_t stray = 0; };
+Measure measure(const ta::mapgen::Result& r) {
+    const auto& m = r.map;
+    const int w = m.width, h = m.height;
+    Measure out;
+    const auto sea = [&](int x, int z) { return m.seaLevel > 0 && m.heights[size_t(z) * w + x] <= m.seaLevel; };
+    size_t counts[256] = {};
+    for (int z = 0; z < h; ++z)
+        for (int x = 0; x < w; ++x) {
+            const bool s = sea(x, z);
+            out.sea += s;
+            out.edgeSea += s && (x == 0 || z == 0 || x == w - 1 || z == h - 1);
+            if (!s) ++counts[m.heights[size_t(z) * w + x]];
+        }
+    // The land's commonest height, and how far the land strays from it in all.
+    int mode = 0;
+    for (int v = 1; v < 256; ++v) if (counts[v] > counts[mode]) mode = v;
+    for (int v = 0; v < 256; ++v) out.stray += uint64_t(v > mode ? v - mode : mode - v) * counts[v];
+    // Land masses of a section's worth (256 cells) or more, 4-connected.
+    std::vector<uint8_t> seen(size_t(w) * h, 0);
+    std::vector<int> stack;
+    for (int z = 0; z < h; ++z)
+        for (int x = 0; x < w; ++x) {
+            if (sea(x, z) || seen[size_t(z) * w + x]) continue;
+            size_t n = 0;
+            stack.push_back(z * w + x); seen[size_t(z) * w + x] = 1;
+            while (!stack.empty()) {
+                const int at = stack.back(); stack.pop_back(); ++n;
+                const int cx = at % w, cz = at / w;
+                const int nb[4][2] = {{cx - 1, cz}, {cx + 1, cz}, {cx, cz - 1}, {cx, cz + 1}};
+                for (const auto& q : nb) {
+                    if (q[0] < 0 || q[1] < 0 || q[0] >= w || q[1] >= h || sea(q[0], q[1]) || seen[size_t(q[1]) * w + q[0]]) continue;
+                    seen[size_t(q[1]) * w + q[0]] = 1; stack.push_back(q[1] * w + q[0]);
+                }
+            }
+            out.masses += n >= 256;
+        }
+    for (auto f : m.features) out.features += f != 0xFFFF;
+    return out;
+}
+
+// Every slider a world shows changes its map, the way its name says; one it does not
+// show changes nothing (so no menu offers a dead slider, or hides a live one). On a
+// 16 x 16 section map for two, with a sea for SHORELINE and ISLANDS to shape.
+void sliders(const ta::hpi::Vfs& vfs) {
+    using namespace ta::mapgen;
+    for (uint8_t world = 0; world < kMapTypes; ++world) {
+        for (const Slider sl : kSliderOrder) {
+            const std::string tag = std::string(worldTitle(world)) + " " + sliderLabel(Green, sl) + ": ";
+            Params p;
+            p.mapType = world; p.seed = 7; p.players = 2; p.widthCells = p.heightCells = 16 * 32;
+            p.waterDensity = 200;
+            Params lo = p, hi = p;
+            sliderValue(lo, sl) = 0; sliderValue(hi, sl) = 255;
+            Result a, b;
+            try { a = generate(lo, vfs); b = generate(hi, vfs); }
+            catch (const std::exception& e) { check(false, tag + "generate threw: " + e.what()); continue; }
+            const bool differ = hash(a) != hash(b);
+            check(differ == worldHas(world, sl), tag + (differ ? "changes the map of a world that does not show it"
+                                                               : "is shown but changes nothing"));
+            if (!differ || !worldHas(world, sl)) continue;
+            const Measure x = measure(a), y = measure(b);
+            switch (sl) {
+                case Slider::Hills: check(y.stray > x.stray, tag + "more relief at the top"); break;
+                case Slider::Water: check(x.sea == 0 && y.sea > 0, tag + "none is dry, the top has a sea"); break;
+                case Slider::Shoreline: check(y.edgeSea > x.edgeSea, tag + "more of the map edge is sea at COAST than at LAKES"); break;
+                case Slider::Islands: check(y.masses > x.masses, tag + "more separate land masses at the top"); break;
+                default: check(y.features > x.features, tag + "more features at the top"); break;
+            }
+            std::printf("%ssea %zu -> %zu, edge sea %zu -> %zu, land masses %zu -> %zu, relief %llu -> %llu, features %zu -> %zu\n",
+                        tag.c_str(), x.sea, y.sea, x.edgeSea, y.edgeSea, x.masses, y.masses,
+                        static_cast<unsigned long long>(x.stray), static_cast<unsigned long long>(y.stray), x.features, y.features);
+        }
+    }
 }
 
 void generated(const char* install) {
@@ -123,12 +271,12 @@ void generated(const char* install) {
             distinct.insert({x, z});
         }
         check(distinct.size() == r.starts.size(), tag + "starts are distinct");
-        int ore = 0;
-        for (auto f : m.features) if (f != 0xFFFF) { ++ore; check(f < m.featureNames.size(), tag + "feature index names a feature"); }
-        // Metal ships no indestructible ore feature (features/metal has pipes and towers,
-        // reclaimable), so its maps carry none.
-        if (world != Metal) check(ore > 0 && !m.featureNames.empty(), tag + "ore features are placed");
-        std::printf("%s%dx%d cells, %d tiles, %d ore, %zu starts\n", tag.c_str(), m.width, m.height, m.tileCount, ore,
+        int placed = 0;
+        for (auto f : m.features) if (f != 0xFFFF) { ++placed; check(f < m.featureNames.size(), tag + "feature index names a feature"); }
+        // Every world gets its metal: deposits, or on Metal (which ships no indestructible
+        // ore feature) its reclaimable towers and pipes.
+        check(placed > 0 && !m.featureNames.empty(), tag + "metal features are placed");
+        std::printf("%s%dx%d cells, %d tiles, %d features, %zu starts\n", tag.c_str(), m.width, m.height, m.tileCount, placed,
                     r.starts.size());
 
         const uint64_t first = hash(r);
@@ -136,7 +284,14 @@ void generated(const char* install) {
         check(first == hash(generate(parseMapId(encodeMapId(p)), vfs)), tag + "the encoded id builds the same map");
         Params other = p; other.seed += 1;
         check(first != hash(generate(other, vfs)), tag + "another seed builds another map");
+        // The same recipe as an older build's version 10 is its own map, also through its id.
+        Params v10 = p; v10.formatVer = 10; v10.waterDensity = 200;
+        const uint64_t old = hash(generate(v10, vfs));
+        check(old == hash(generate(parseMapId(encodeMapId(v10)), vfs)), tag + "a version-10 id builds the version-10 map");
+        Params shaped = v10; shaped.shoreline = 0; shaped.islands = 255;
+        check(old == hash(generate(shaped, vfs)), tag + "version 10 has no SHORELINE or ISLANDS");
     }
+    sliders(vfs);
     // The largest size and most players still build.
     Params big; big.widthCells = big.heightCells = 64 * 32; big.players = 8; big.mapType = Green;
     try {
