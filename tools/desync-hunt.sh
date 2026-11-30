@@ -89,7 +89,7 @@ SPEED_DEFAULT="TA_SPEED=40"
 # "never shorter".
 #
 # Two runs below deliberately set it back to 0: the monarch-death win condition is sim
-# logic in its own right (updateOutcome reading hadMonarch_), and a spectator whose game
+# logic in its own right (updateOutcome reading hadCommander_), and a spectator whose game
 # ended once wedged the referee, so "the game concludes" must stay covered.
 MONARCH_DEFAULT="TA_MONARCH_EXPENDABLE=1"
 

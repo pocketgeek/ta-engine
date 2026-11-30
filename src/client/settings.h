@@ -238,7 +238,7 @@ struct Settings {
     // They only seed a room: the authoritative rules live in GameOptions/MatchConfig.
     struct RoomPrefs {
         bool doubleSight = false, speedUnlock = false;
-        bool monarchExpendable = false;
+        bool commanderExpendable = false;
         bool allowSpectators = true;   // multiplayer only (single player rooms are private)
         bool powerCodes = false;       // off, as in retail
         bool losTrue = true;           // LINE OF SIGHT: TRUE, retail's SkirmishLOSType / MultiLOSType default

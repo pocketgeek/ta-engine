@@ -81,7 +81,8 @@ sim::PathfindingMode pathModeValue(const std::string& val) {
 void parseRoomPref(RoomPrefs& p, const std::string& field, const std::string& val) {
     if      (field == "doubleSight")       p.doubleSight = boolValue(val);
     else if (field == "speedUnlock")       p.speedUnlock = boolValue(val);
-    else if (field == "monarchExpendable") p.monarchExpendable = boolValue(val);
+    // (The saved name keeps the old "monarchExpendable" so existing settings load.)
+    else if (field == "monarchExpendable") p.commanderExpendable = boolValue(val);
     else if (field == "allowSpectators")   p.allowSpectators = boolValue(val);
     else if (field == "powerCodes")        p.powerCodes = boolValue(val);
     else if (field == "losTrue")           p.losTrue = boolValue(val);
@@ -101,7 +102,7 @@ void parseRoomPref(RoomPrefs& p, const std::string& field, const std::string& va
 void writeRoomPrefs(std::ostream& o, const std::string& prefix, const RoomPrefs& p) {
     o << prefix << ".doubleSight = " << p.doubleSight << "\n";
     o << prefix << ".speedUnlock = " << p.speedUnlock << "\n";
-    o << prefix << ".monarchExpendable = " << p.monarchExpendable << "\n";
+    o << prefix << ".monarchExpendable = " << p.commanderExpendable << "\n";
     o << prefix << ".allowSpectators = " << p.allowSpectators << "\n";
     o << prefix << ".powerCodes = " << p.powerCodes << "\n";
     o << prefix << ".losTrue = " << p.losTrue << "\n";

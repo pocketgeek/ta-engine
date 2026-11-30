@@ -974,8 +974,10 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   the "aramon" feature-world defaults; Monarch names are Commander
   (CommanderAlert, SelectCommander, startAtCommander; the saved hotkey keeps
   "select.monarch"), and the user-facing Kingdoms text (data folder help,
-  sound help). Retained: KINGDOMS.icd citations in comments and the
-  monarchExpendable wire / settings name.
+  sound help). Retained: KINGDOMS.icd citations in comments, and the
+  commander-expendable option's saved names (the settings key and room-script
+  rule "monarchExpendable", the dev variable TA_MONARCH_EXPENDABLE); its C++
+  identifiers are commanderExpendable.
 - tdf orderedChildren lists a duplicate section where it stood (it listed
   the first definition's slot with the later one's body).
 - Unbuilt tools/ sources: ported and registered -- site_decay (rewritten for

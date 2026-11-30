@@ -1120,7 +1120,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // an appear time uniformly in AppearTimeMin..Max (shipped: 30..60 minutes, stored
     // as a 16-bit second count at 0x64117a). A missing file falls back to the same
     world.setUnitCap(cfg.unitCap);
-    world.setMonarchExpendable(cfg.monarchExpendable);
+    world.setCommanderExpendable(cfg.commanderExpendable);
     world.setDoubleSight(cfg.doubleSight);
     world.setPowerCodes(cfg.powerCodes, cfg.powerMapRevealed);
     world.setRoomVision(cfg.roomMapRevealed, cfg.roomLosOff);
@@ -1459,7 +1459,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     //
     // Keep the authored spot when the Monarch actually fits it, so valid maps place
     // exactly as before; snap only when it does not.
-    auto placeMonarch = [&](const UnitType* t, float& ux, float& uz) {
+    auto placeCommander = [&](const UnitType* t, float& ux, float& uz) {
         if (!t || t->canFly) return;
         const int foot = std::clamp(std::max(t->footX, t->footZ), 1, 15);
         const NavGrid& g = world.navFor(t);
@@ -1472,11 +1472,11 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     const int kBenchSpawns = benchmarkSpawns(cfg.benchmark);   // 0 when off
     // Reserve every monarch before an earlier player's stress army can consume
     // the remaining ground cells on a cramped map.
-    std::vector<std::pair<float,float>> monarchPositions(cfg.slots.size());
+    std::vector<std::pair<float,float>> commanderPositions(cfg.slots.size());
     for (size_t i=0;i<cfg.slots.size();++i) if (cfg.slots[i].used) {
         auto [x,z]=spots[size_t(slotSpot[i])];
-        placeMonarch(reg.find(ta::sides::commander(cfg.slots[i].faction)),x,z);
-        monarchPositions[i]={x,z};
+        placeCommander(reg.find(ta::sides::commander(cfg.slots[i].faction)),x,z);
+        commanderPositions[i]={x,z};
     }
     std::vector<BenchStage> benchPlan;
     if (kBenchSpawns > 0) {
@@ -1502,7 +1502,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     for (int i = 0; i < int(cfg.slots.size()); ++i) {
         if (!cfg.slots[i].used) continue;
         const UnitType* monarch = reg.find(ta::sides::commander(cfg.slots[i].faction));
-        auto [mx,mz]=monarchPositions[size_t(i)];
+        auto [mx,mz]=commanderPositions[size_t(i)];
         // AFTER the snap, not before: this list is what the caller opens the camera on
         // (and what the server records as the slot's position), so recording the raw
         // spot would point the opening view at the lake the Monarch was just moved out
@@ -1515,9 +1515,8 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
 #ifndef NDEBUG
         // Harness fixture (TA_START_FLYERS=N, at most 16): every player also
         // starts with N finished flying builders of its side (every other one at
-        // half health), round-robin by type (Aramon arafly, Taros tarprie2/
-        // tarpries; Zhon's, zonhunt, is its Monarch and so skipped, and Veruna
-        // and Creon have none), in rows just north of its Monarch, so
+        // half health), round-robin by type (the side's construction aircraft),
+        // in rows just north of its Commander, so
         // autoplay runs put flying guards to work (VTOL_Follow's help, repair
         // and orbit) from the first minute. A shared input to the lockstep
         // setup, as TA_GODS: set it for EVERY peer in the run, the server too.

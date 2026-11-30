@@ -313,7 +313,7 @@ int main(int argc,char** argv) try {
         auto boat=fighter("boat");boat.canTransport=true;boat.transportCap=4;boat.transportSizeCap=16;
         ta::testfixture::giveCarrierScript(boat,150);
         for (const int carried:{0,1}) for (const int expendable:{0,1}) {
-            World w;terrain(w);w.setMonarchExpendable(expendable!=0);
+            World w;terrain(w);w.setCommanderExpendable(expendable!=0);
             const int m=w.spawn(&monarch,400,400,0,0),a=w.spawn(&t,500,400,0,0),b=w.spawn(&t,600,400,0,0);
             const int e=w.spawn(&t,900,900,0,1);
             const int ship=carried ? w.spawn(&boat,420,400,0,0) : 0;

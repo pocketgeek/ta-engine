@@ -9868,7 +9868,7 @@ bool World::changeOwner(Unit& u, int newPlayer, MissionScript* notify) {
     u.missionEvents = 0;
     u.homeX = u.x; u.homeZ = u.z;
     u.reviveTarget = 0; u.reviveMode = 0; u.reviveWork = 0;
-    u.conjureHoverTarget = 0; u.conjureHoverGoal.reset();
+    u.buildHoverTarget = 0; u.buildHoverGoal.reset();
     u.guardHelpTick = 0; u.guardHeard = 0; u.attackedTick = 0;
     u.doorYieldFactory = 0; u.doorYieldSerial = 0;
     u.blockedTarget = 0; u.blockedShots = 0; u.repositions = 0; u.searchFailed = 0;
@@ -14169,10 +14169,10 @@ bool World::payRepair(Unit& b, Unit& t, float dt) {
 //            a tick, staying in stage 2.
 // No stage measures the distance to the target: the repair goes on wherever
 // the target or the repairer drifts. Ours keeps the hover on the stage-1
-// point (tickConjureHover). The job's Order::mission holds our stage: 0
+// point (tickBuildHover). The job's Order::mission holds our stage: 0
 // (install, after its deadline, and a landed repairer's climb to cruisealt /
 // 2 over itself first, 0x414fe1), 1 (flying to the point), and the admitted
-// work (conjureHoverTarget) is stage 2. Kingdoms' 420e60 accepted inside 2 x
+// work (buildHoverTarget) is stage 2. Kingdoms' 420e60 accepted inside 2 x
 // builddistance and re-flew the approach beyond it.
 void World::tickFlyingRepair(Unit& b, Unit& t, float dt) {
     auto endRepair = [&] {
@@ -14186,9 +14186,9 @@ void World::tickFlyingRepair(Unit& b, Unit& t, float dt) {
     if (b.orders.empty()) { repair(b.id,t.id,false); if (b.orders.empty()) { b.repairId=0; return; } }
     auto unadmit=[&] {
         stopWorkAnimation(b);
-        b.conjureHoverTarget=0;b.conjureHoverGoal.reset();
+        b.buildHoverTarget=0;b.buildHoverGoal.reset();
     };
-    const bool admitted=b.conjureHoverTarget==t.id;
+    const bool admitted=b.buildHoverTarget==t.id;
     if (admitted) {
         // Stage 2's wakes, one a tick (0x4151f1: sleep 1).
         if (moveRateMoving(t)) {
@@ -14201,7 +14201,7 @@ void World::tickFlyingRepair(Unit& b, Unit& t, float dt) {
         if (!b.orders.empty() && b.orders.front().repairTarget==t.id) b.orders.front().flightGoal.reset();
         startWorkAnimation(b,t.x,t.z);
         b.constructionHolding=true;
-        tickConjureHover(b,t,true);
+        tickBuildHover(b,t,true);
         if (payRepair(b,t,dt)) endRepair();
         return;
     }
@@ -14240,10 +14240,10 @@ void World::tickFlyingRepair(Unit& b, Unit& t, float dt) {
     // The work holds over the stage-1 point.
     const RetailFlightGoal hover{{b.orders.front().x.v,0,b.orders.front().z.v}};
     if (b.orders.front().repairTarget==t.id) b.orders.front().flightGoal.reset();
-    b.conjureHoverTarget=t.id;b.conjureHoverGoal=hover;
+    b.buildHoverTarget=t.id;b.buildHoverGoal=hover;
     startWorkAnimation(b,t.x,t.z);
     b.constructionHolding=true;
-    tickConjureHover(b,t,true);
+    tickBuildHover(b,t,true);
     if (payRepair(b,t,dt)) endRepair();
 }
 
@@ -15153,7 +15153,7 @@ void World::tickSeekGuard(Unit& u) {
 // to the front (helpApproach's point goal, accepting inside 2 x
 // builddistance), unless the arrival's own leg is still there.
 void World::restartFlyingHelp(Unit& b, const Unit& site) {
-    b.conjureHoverTarget=0;b.conjureHoverGoal.reset();
+    b.buildHoverTarget=0;b.buildHoverGoal.reset();
     b.buildStuckT=0;b.buildStuckD=INT32_MAX;   // the approach starts afresh
     // VTOL_HelpBuild stage 1 (0x4144b1): the site, radius builddistance.
     const RetailFlightGoal approach{{site.x.v,0,site.z.v},0x30,0,int16_t(std::max(0,int(b.type->buildDist)))};
@@ -15184,13 +15184,13 @@ void World::restartFlyingHelp(Unit& b, const Unit& site) {
 // under it. (Kingdoms' 41ef00 / 420e60 wandered at builddistance -/+ 7 with
 // random re-picks.) The flight controller's path is ordinary flight,
 // independent of ground navigation.
-void World::tickConjureHover(Unit& b, const Unit& site, bool repair) {
-    if (b.conjureHoverTarget!=site.id) {
-        b.conjureHoverTarget=site.id;
-        b.conjureHoverGoal.reset();
+void World::tickBuildHover(Unit& b, const Unit& site, bool repair) {
+    if (b.buildHoverTarget!=site.id) {
+        b.buildHoverTarget=site.id;
+        b.buildHoverGoal.reset();
     }
     if (repair) {
-        if (!b.conjureHoverGoal) b.conjureHoverGoal=RetailFlightGoal{{site.x.v,0,site.z.v}};
+        if (!b.buildHoverGoal) b.buildHoverGoal=RetailFlightGoal{{site.x.v,0,site.z.v}};
     } else if (tickCounter_%kRetailTaBuildHoverPeriod==0) {
         // Ours (user request): retail circles at builddistance from the site's centre
         // (0x414570), inside a big building's footprint, so a few helpers stack over
@@ -15198,20 +15198,20 @@ void World::tickConjureHover(Unit& b, const Unit& site, bool repair) {
         // plus a margin (a 6x6 plant and a Construction Aircraft: 40 -> 112 px). The
         // work needs no distance once started (VTOL_HelpBuild never measures again).
         const int edge=site.type ? 8*std::max(site.type->footX,site.type->footZ) : 0;
-        b.conjureHoverGoal=retailTaBuildHoverGoal({b.x.v,0,b.z.v},{site.x.v,0,site.z.v},
+        b.buildHoverGoal=retailTaBuildHoverGoal({b.x.v,0,b.z.v},{site.x.v,0,site.z.v},
                                                   std::max(0,int(b.type->buildDist))+edge+24);
-    } else if (!b.conjureHoverGoal) {
+    } else if (!b.buildHoverGoal) {
         RetailFlightGoal hold{{b.x.v,0,b.z.v}};
         hold.flags=0x60;
         hold.heading=uint16_t(retailDirection(Fixed::raw(satSub32(b.x.v,site.x.v)),
                                               Fixed::raw(satSub32(b.z.v,site.z.v))).v);
-        b.conjureHoverGoal=hold;
+        b.buildHoverGoal=hold;
     }
     // Keep the player's construction/production queue intact. This temporary
     // controller belongs solely to the active conjure job.
     Order hover;
     hover.buildType=site.type;
-    hover.flightGoal=b.conjureHoverGoal;
+    hover.flightGoal=b.buildHoverGoal;
     hover.x=Fixed::raw(hover.flightGoal->point.x);
     hover.z=Fixed::raw(hover.flightGoal->point.z);
     b.orders.insert(b.orders.begin(),hover);
@@ -15219,7 +15219,7 @@ void World::tickConjureHover(Unit& b, const Unit& site, bool repair) {
     // reached, but the mission keeps the flyer moving while it brakes and
     // waits to choose the next point. Keep running the body during that gap.
     tickFlightMovement(b,true);
-    b.conjureHoverGoal=b.orders.front().flightGoal;
+    b.buildHoverGoal=b.orders.front().flightGoal;
     b.orders.erase(b.orders.begin());
     notifyFlightOccupancy(b);
 }
@@ -15290,7 +15290,7 @@ void World::tickConstruction(Unit& b, float dt) {
     // helping a site someone else began must fly there first.
     const float flyingReach=b.type->buildDist;
     const bool outOfReach=b.type->canFly
-        ? b.conjureHoverTarget!=site->id && gd>=flyingReach*flyingReach
+        ? b.buildHoverTarget!=site->id && gd>=flyingReach*flyingReach
         : gd>reach*reach;
     if (outOfReach) {                                  // out of range: still walking there
         // Give-up watchdog: if the builder gets no closer (~20px, squared 400) for ~8s,
@@ -15341,7 +15341,7 @@ void World::tickConstruction(Unit& b, float dt) {
     // which resumes when the help ends (Follow_Ground 0x407f90).
     if (b.orders.empty() || (!b.orders.front().buildType && !b.orders.front().guard)) dropLeg(b);
     b.constructionHolding = true;
-    if (b.type->canFly) tickConjureHover(b,*site);
+    if (b.type->canFly) tickBuildHover(b,*site);
     else {
         b.speed = Fixed();
         // TotalA.exe MobileBuild (0x403a20): the placement stage calls
@@ -19122,7 +19122,7 @@ void World::sweepDeath(Unit& u, int taKind) {
     // its carrier's record first (killPassengers) and sweeps at its own death
     // (Kingdoms' 512610 also swept for a carrier holding one). Our scenario
     // rooms keep their own rules (Monarch Expendable does not apply there).
-    if (!monarchExpendable_ && !mission_ && !scenario_ && validUnitOwner(u.player) && u.type->commander)
+    if (!commanderExpendable_ && !mission_ && !scenario_ && validUnitOwner(u.player) && u.type->commander)
         commanderSweep(u.player);
 }
 
@@ -19272,7 +19272,7 @@ void World::tickProduction(Unit& u, float dt) {
     // Mobile conjurers use this queue too. Face the actual output position,
     // which exitSpot may have displaced, just as for a placed build site.
     if (!producer->type->isStructure() && producer->orders.empty()) {
-        if (producer->type->canFly) tickConjureHover(*producer,*site);
+        if (producer->type->canFly) tickBuildHover(*producer,*site);
         else turnBuilderToSite(*producer,*site);
     }
     if (gInstantBuild) {
@@ -19678,7 +19678,7 @@ void World::tickNavigationMovement(Unit& u,Fixed maximum) {
     }
     // Queued mobile production already advanced its hover controller this tick.
     if (u.type->canFly && u.orders.empty() && u.productionSiteId &&
-        u.conjureHoverTarget==u.productionSiteId) return;
+        u.buildHoverTarget==u.productionSiteId) return;
     // A flyer in these holds runs no flight body. They used to brake only the
     // speed, and the wait and ambush kept the velocity too: a Gryphon told to
     // wait mid-flight hung still reporting the 3.4 px/tick it flew in at, and
@@ -20114,9 +20114,9 @@ void World::tick(float dt) {
     for (size_t i = 0; i < units_.size(); ++i) {
         Unit& u = units_[i];
         u.constructionHolding=false;
-        if (u.conjureHoverTarget && u.conjureHoverTarget!=u.buildSiteId &&
-            u.conjureHoverTarget!=u.productionSiteId && u.conjureHoverTarget!=u.repairId) {
-            u.conjureHoverTarget=0;u.conjureHoverGoal.reset();
+        if (u.buildHoverTarget && u.buildHoverTarget!=u.buildSiteId &&
+            u.buildHoverTarget!=u.productionSiteId && u.buildHoverTarget!=u.repairId) {
+            u.buildHoverTarget=0;u.buildHoverGoal.reset();
         }
         if (u.alive() && u.type && u.buildSiteId) tickConstruction(u, dt);
         else if (u.alive() && u.type && u.reclaimId) tickReclaim(u);
@@ -22071,10 +22071,10 @@ uint64_t World::stateHash() const {
         if (u.reviveTarget) {
             mix(0x52455649u);mix(uint32_t(u.reviveTarget));mix(uint32_t(u.reviveWork));mix(uint8_t(u.reviveMode));
         }
-        if (u.conjureHoverTarget) {
-            mix(0x484f5645u);mix(uint32_t(u.conjureHoverTarget));
-            if (u.conjureHoverGoal) {
-                const auto& g=*u.conjureHoverGoal;
+        if (u.buildHoverTarget) {
+            mix(0x484f5645u);mix(uint32_t(u.buildHoverTarget));
+            if (u.buildHoverGoal) {
+                const auto& g=*u.buildHoverGoal;
                 mix(uint32_t(g.point.x));mix(uint32_t(g.point.y));mix(uint32_t(g.point.z));
                 mix(g.flags);mix(g.heading);mix(uint16_t(g.radius));
             }
@@ -22413,7 +22413,7 @@ void World::clearScenarioState() {
     }
     scenario_.reset();
     forcedDefeat_.clear();
-    hadMonarch_.clear();
+    hadCommander_.clear();
     winningTeam_ = -1;
 }
 void World::setScenario(std::unique_ptr<ScenarioScript> s) {
@@ -22509,29 +22509,29 @@ int World::updateOutcome() {
     // so all peers conclude win/defeat on the same tick.
     std::vector<int> aliveByPlayer(players_.size(), 0);
     // Living Monarch (commander unit) per player, for the monarch-loss rule.
-    std::vector<int> monarchByPlayer(players_.size(), 0);
+    std::vector<int> commanderByPlayer(players_.size(), 0);
     TA_PASS();
     for (const auto& u : units_)
         if (u.alive() && u.type &&
             u.player >= 0 && u.player < numPlayers()) {
             ++aliveByPlayer[size_t(u.player)];
-            if (u.type->commander) ++monarchByPlayer[size_t(u.player)];
+            if (u.type->commander) ++commanderByPlayer[size_t(u.player)];
         }
-    if (hadMonarch_.size() != players_.size()) hadMonarch_.assign(players_.size(), 0);
+    if (hadCommander_.size() != players_.size()) hadCommander_.assign(players_.size(), 0);
     for (int p = 0; p < numPlayers(); ++p) {
-        if (monarchByPlayer[size_t(p)] > 0) hadMonarch_[size_t(p)] = 1;
+        if (commanderByPlayer[size_t(p)] > 0) hadCommander_[size_t(p)] = 1;
         // No living units OR -- when the Monarch is NOT expendable -- a player who
         // once fielded a Monarch has now lost it. Both are deterministic and computed
         // identically on every peer + the referee, so win/defeat agree in lockstep.
-        bool monarchDead = !monarchExpendable_ && hadMonarch_[size_t(p)] &&
-                           monarchByPlayer[size_t(p)] == 0;
+        bool commanderDead = !commanderExpendable_ && hadCommander_[size_t(p)] &&
+                           commanderByPlayer[size_t(p)] == 0;
         bool forced = p < int(forcedDefeat_.size()) && forcedDefeat_[size_t(p)];
         bool wasDefeated = players_[size_t(p)].defeated;
         // Retail CRT scenario virtual+0x20 bypasses stock outcome checks.
         // Empty armies can be awaiting reinforcements or custom objectives.
         players_[size_t(p)].defeated = scenario_
             ? (!scenario_->participates(p) || scenarioOutcome(p) < 0 || forced)
-            : ((aliveByPlayer[size_t(p)] == 0) || monarchDead || forced);
+            : ((aliveByPlayer[size_t(p)] == 0) || commanderDead || forced);
         // Stamp the moment of elimination once, for the end-of-game "Time" column.
         if (!wasDefeated && players_[size_t(p)].defeated) players_[size_t(p)].defeatedAt = int32_t(tickCounter_);
         players_[size_t(p)].unitCount = aliveByPlayer[size_t(p)];   // re-sync the cap count

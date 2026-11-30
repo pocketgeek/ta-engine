@@ -435,7 +435,7 @@ struct GameOptions {
     // One of 250/500/1000/2000; 2000 default. Serialised as u32.
     uint16_t unitCap = 2000;
     // When 0 (default) losing your Monarch loses the game; 1 makes it just a unit.
-    uint8_t monarchExpendable = 0;
+    uint8_t commanderExpendable = 0;
     // Stress test (SP all-AI spectate): spawn each AI at ~95% of the unit cap in its
     // faction's combat units at the start, to load-test the sim. 0 = off;
     // kStressStaged (2, what TA_STRESS asks for) spreads the fill over the first

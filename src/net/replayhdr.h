@@ -40,7 +40,7 @@ struct ReplayHeader {
     uint8_t forfeitSelfDestruct = 0;
     uint8_t gameMods = 0;          // 1 = the room ran the host's game mods (modDigest)
     uint32_t unitCap = 0;
-    uint8_t monarchExpendable = 0, stressTest = 0, randomStarts = 0;
+    uint8_t commanderExpendable = 0, stressTest = 0, randomStarts = 0;
     sim::PathfindingMode pathfindingMode = sim::PathfindingMode::Retail;
     uint8_t doubleSight = 0;
     uint8_t benchmark = 0;        // benchmark intensity (0 = off)
@@ -79,7 +79,7 @@ inline void writeReplayHeader(Writer& w, const ReplayHeader& h) {
     w.u8(h.forfeitSelfDestruct);
     w.u8(h.gameMods);
     w.u32(h.unitCap);
-    w.u8(h.monarchExpendable);
+    w.u8(h.commanderExpendable);
     w.u8(h.stressTest);
     w.u32(h.seed);
     w.u8(h.randomStarts);
@@ -116,7 +116,7 @@ inline bool readReplayHeader(Reader& r, ReplayHeader& h, uint32_t& fmt, uint32_t
     h.forfeitSelfDestruct = r.u8();
     h.gameMods = r.u8();
     h.unitCap = r.u32();
-    h.monarchExpendable = r.u8();
+    h.commanderExpendable = r.u8();
     h.stressTest = r.u8();
     h.seed = r.u32();
     h.randomStarts = r.u8();

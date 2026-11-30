@@ -32,7 +32,7 @@ static ReplayHeader sample() {
     h.forfeitSelfDestruct = 1;
     h.gameMods = 1;
     h.unitCap = 1234;
-    h.monarchExpendable = 1;
+    h.commanderExpendable = 1;
     h.stressTest = 1;
     h.randomStarts = 2;   // BY SLOT
     h.doubleSight = 1;
@@ -78,7 +78,7 @@ int main() {
         check(out.benchmark == in.benchmark, "benchmark intensity (the staged spawns)");
         check(out.dataHash == in.dataHash, "gameplay data hash");
         check(out.unitCap == in.unitCap, "unitCap");
-        check(out.monarchExpendable == in.monarchExpendable, "monarchExpendable");
+        check(out.commanderExpendable == in.commanderExpendable, "commanderExpendable");
         check(out.stressTest == in.stressTest, "stressTest");
         check(out.gameMods == in.gameMods, "gameMods");
         check(out.mapScenario == in.mapScenario, "MAP SCENARIO");

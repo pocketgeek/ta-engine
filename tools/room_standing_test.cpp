@@ -130,7 +130,7 @@ int main() {
     }
     {   // monarch
         Room room(2, {0, 1});
-        room.world.setMonarchExpendable(false);
+        room.world.setCommanderExpendable(false);
         room.world.spawn(&monarch, 100, 100, 0, 0);
         room.world.spawn(&fighter, 140, 100, 0, 0);
         const int king = room.world.spawn(&monarch, 600, 600, 0, 1);

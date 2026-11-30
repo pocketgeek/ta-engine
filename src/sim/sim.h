@@ -1229,7 +1229,7 @@ struct alignas(64) Unit {
     // 16.16 count of a 300,000-tick build either.
     int32_t buildProgress = 0;
     int justBuilt = 0;         // unit id produced this tick (viewer hook), else 0
-    int conjureHoverTarget = 0;
+    int buildHoverTarget = 0;
     // TICKS, not seconds -- retail stores a reload as an integer count and only
     // multiplies by 1/30 to PRINT it. Confirmed by emulating the display path
     // (0x4fbfb2: mov 0x9c(%esi),%cx; fildl; fmull 0x5f25d8 where 0x5f25d8 == 1/30):
@@ -1480,7 +1480,7 @@ struct alignas(64) Unit {
     // Cumulative cosmetic work events (falling/rising), excluded from stateHash.
     // Counters preserve completion events when a published snapshot skips ticks.
     std::array<uint32_t,2> constructionEmissions{};
-    HeapOptional<RetailFlightGoal> conjureHoverGoal;
+    HeapOptional<RetailFlightGoal> buildHoverGoal;
     std::vector<int> cargo;
     // BUILD stage 2's refusal sleep (401df4): the tick a factory whose output
     // site was refused may test it again; also a rallied mobile producer's next
@@ -1721,7 +1721,7 @@ TA_UNIT_LINE(tickStartHeadingBam, 1);
 TA_UNIT_LINE(orders, 2); TA_UNIT_LINE(buildQueue, 2); TA_UNIT_LINE(repeatType, 2);
 TA_UNIT_LINE(buildSiteId, 2); TA_UNIT_LINE(reclaimId, 2);
 TA_UNIT_LINE(repairId, 3); TA_UNIT_LINE(productionSiteId, 3); TA_UNIT_LINE(buildProgress, 3);
-TA_UNIT_LINE(justBuilt, 3); TA_UNIT_LINE(conjureHoverTarget, 3); TA_UNIT_LINE(reloads, 3);
+TA_UNIT_LINE(justBuilt, 3); TA_UNIT_LINE(buildHoverTarget, 3); TA_UNIT_LINE(reloads, 3);
 TA_UNIT_LINE(firedWeapons, 3); TA_UNIT_LINE(fireAnimations, 3); TA_UNIT_LINE(homeX, 3);
 TA_UNIT_LINE(homeZ, 3); TA_UNIT_LINE(routeStamp, 3); TA_UNIT_LINE(routeCrowded, 3);
 TA_UNIT_LINE(routeTraffic, 3); TA_UNIT_LINE(routeFailed, 3); TA_UNIT_LINE(routeDetour, 3);
@@ -3063,8 +3063,8 @@ public:
     bool sonarContact(int player, const Unit& u) const;
     // Monarch-expendable rule (net GameOptions): when FALSE, losing your Monarch
     // (a commander unit) loses you the game even if other units survive.
-    void setMonarchExpendable(bool e) { monarchExpendable_ = e; }
-    bool monarchExpendable() const { return monarchExpendable_; }
+    void setCommanderExpendable(bool e) { commanderExpendable_ = e; }
+    bool commanderExpendable() const { return commanderExpendable_; }
     // Keep this World's intra-tick work on the calling thread (no worker pool): the
     // sim's SimPool then runs its identical fixed chunks inline. For tests and tools;
     // the game and taserver choose a width instead (setSimWorkers).
@@ -3841,7 +3841,7 @@ private:
     // Drop a queued path search whose orders have been replaced. See the definition.
     void cancelPath(Unit& u);
     void tickConstruction(Unit& u, float dt);
-    void tickConjureHover(Unit& builder, const Unit& site, bool repair = false);
+    void tickBuildHover(Unit& builder, const Unit& site, bool repair = false);
     void tickFlyingRepair(Unit& b, Unit& target, float dt);
     bool payRepair(Unit& b, Unit& target, float dt);
     void emitConstruction(Unit& u,bool rising);
@@ -4799,7 +4799,7 @@ private:
         return v;
     }();
     int winningTeam_ = -1;
-    bool monarchExpendable_ = true;      // default: Monarch is just a unit (net option overrides)
+    bool commanderExpendable_ = true;      // default: Monarch is just a unit (net option overrides)
     // Derived, unhashed: per 8x8-cell block, the AND of navigationExplored_,
     // so fully explored blocks are skipped. Every writer of the plane keeps it
     // equal to that AND (the exploration pass per block it changes,
@@ -4824,7 +4824,7 @@ private:
     // first use; see simPool().
     LeftEmptyOnCopy<std::unique_ptr<SimPool>> pool_;
     SimPool& simPool();
-    std::vector<uint8_t> hadMonarch_;   // per-player: ever fielded a Monarch (for the loss rule)
+    std::vector<uint8_t> hadCommander_;   // per-player: ever fielded a Monarch (for the loss rule)
     bool buildRestrictionsEnabled_ = false;
     std::vector<std::string> buildRestrictions_; // lowercase, sorted, unique
     int unitCap_ = 0;                 // per-player live-unit limit (0 = unlimited)

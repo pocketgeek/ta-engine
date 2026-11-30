@@ -80,7 +80,7 @@ struct MatchConfig {
     // max(start, 200) (docs/retail-economy.md).
     float startMetal = 1000, startEnergy = 1000;
     int unitCap = 2000;             // per-player live-unit limit (0 = unlimited)
-    bool monarchExpendable = true;  // false = losing your Monarch loses the game
+    bool commanderExpendable = true;  // false = losing your Monarch loses the game
     PathfindingMode pathfindingMode = PathfindingMode::Retail;
     bool patrolRepairs = true;
     bool doubleSight = false;       // double authored sight and radar distances (not weapon range)

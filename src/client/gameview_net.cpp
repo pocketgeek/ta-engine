@@ -1619,7 +1619,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
             const char* starts = ta::devEnv("TA_RANDOM_STARTS");
             o.randomStarts = starts && std::atoi(starts) == ta::net::kStartsBySlot ? ta::net::kStartsBySlot
                            : ta::devFlag("TA_RANDOM_STARTS") ? ta::net::kStartsRandom : ta::net::kStartsFixed;
-            o.monarchExpendable = ta::devFlag("TA_MONARCH_EXPENDABLE") ? 1 : 0;
+            o.commanderExpendable = ta::devFlag("TA_MONARCH_EXPENDABLE") ? 1 : 0;
             o.forfeitSelfDestruct = ta::devFlag("TA_FORFEIT_SELFDESTRUCT") ? 1 : 0;
             o.doubleSight = ta::devFlag("TA_DOUBLE_SIGHT") ? 1 : 0;
             // The menu Benchmark's pick; every other auto launch is Retail. TA_LEGION
@@ -1657,7 +1657,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
             o.mapScenario = autoMode != 8 && ta::devFlag("TA_MAP_SCENARIO") ? 1 : 0;
             if (autoMode == 7 && skirmish_) {   // TA SKIRMISH options
                 const auto& sk = *skirmish_;
-                o.monarchExpendable = sk.commanderEnds ? 0 : 1;
+                o.commanderExpendable = sk.commanderEnds ? 0 : 1;
                 o.randomStarts = sk.fixedStarts ? ta::net::kStartsFixed : ta::net::kStartsRandom;
                 o.fogExplored = sk.lineOfSight == 0 ? 2 : (sk.mapped ? 1 : 0);
                 for (const auto& seat : sk.seats)
@@ -1889,6 +1889,7 @@ namespace {
 struct RoomScriptRule { const char* name; ta::RoomField field; };
 constexpr RoomScriptRule kRoomScriptRules[] = {
     {"doubleSight", ta::RoomField::DoubleSight},
+    // ("monarchExpendable" is the rule's old name, kept so existing room scripts run.)
     {"unitCap", ta::RoomField::UnitCap}, {"monarchExpendable", ta::RoomField::Commander},
     {"speedUnlock", ta::RoomField::SpeedUnlock}, {"fog", ta::RoomField::Fog}, {"losType", ta::RoomField::LosType},
     {"randomStarts", ta::RoomField::StartLocations}, {"pathfinding", ta::RoomField::Pathfinding},
@@ -1897,7 +1898,7 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
     switch (field) {
     case ta::RoomField::DoubleSight: return o.doubleSight;
     case ta::RoomField::UnitCap: return o.unitCap;
-    case ta::RoomField::Commander: return o.monarchExpendable;
+    case ta::RoomField::Commander: return o.commanderExpendable;
     case ta::RoomField::SpeedUnlock: return o.speedUnlock;
     case ta::RoomField::Fog: return o.fogExplored;
     case ta::RoomField::LosType: return o.losType;
@@ -1928,7 +1929,7 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
                                                                                       : ta::sim::PathfindingMode::Retail;
         o.speedUnlock = p.speedUnlock ? 1 : 0;
         o.unitCap = p.unitCap == 250 || p.unitCap == 500 || p.unitCap == 1000 ? uint16_t(p.unitCap) : uint16_t(2000);
-        o.monarchExpendable = p.monarchExpendable ? 1 : 0;
+        o.commanderExpendable = p.commanderExpendable ? 1 : 0;
         o.powerCodes = p.powerCodes ? 1 : 0;
         o.fogExplored = uint8_t(std::clamp(p.fog, 0, 2));
         o.losType = p.losTrue ? 1 : 0;

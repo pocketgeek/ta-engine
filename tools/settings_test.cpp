@@ -140,7 +140,7 @@ int main() {
         using ta::RoomPrefs;
         room("doubleSight",       [](RoomPrefs& p) { p.doubleSight = !p.doubleSight; });
         room("speedUnlock",       [](RoomPrefs& p) { p.speedUnlock = !p.speedUnlock; });
-        room("monarchExpendable", [](RoomPrefs& p) { p.monarchExpendable = !p.monarchExpendable; });
+        room("monarchExpendable", [](RoomPrefs& p) { p.commanderExpendable = !p.commanderExpendable; });
         room("allowSpectators",   [](RoomPrefs& p) { p.allowSpectators = !p.allowSpectators; });
         room("powerCodes",        [](RoomPrefs& p) { p.powerCodes = !p.powerCodes; });
         room("pathfindingMode",   [](RoomPrefs& p) { p.pathfindingMode = ta::sim::PathfindingMode::Legion; });
@@ -959,7 +959,7 @@ int main() {
 
         // Every field, in both sets, with values that differ between the sets.
         RoomPrefs sp;
-        sp.doubleSight = sp.speedUnlock = sp.monarchExpendable = sp.powerCodes = true;
+        sp.doubleSight = sp.speedUnlock = sp.commanderExpendable = sp.powerCodes = true;
         sp.allowSpectators = false;
         sp.pathfindingMode = Mode::Legion;
         sp.unitCap = 500; sp.fog = 2; sp.randomStarts = 2;

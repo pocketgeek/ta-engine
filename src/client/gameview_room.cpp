@@ -27,7 +27,7 @@ std::string ruleValue(RoomField field, const ta::net::GameOptions& o) {
     case RoomField::DoubleSight: return onOff(o.doubleSight);
     case RoomField::UnitCap: return std::to_string(o.unitCap);
     // TA's skirmish option (SKIRMISH.GUI CommanderDeath: Game Ends / Continues).
-    case RoomField::Commander: return o.monarchExpendable ? "CONTINUES" : "GAME ENDS";
+    case RoomField::Commander: return o.commanderExpendable ? "CONTINUES" : "GAME ENDS";
     case RoomField::SpeedUnlock: return onOff(o.speedUnlock);
     case RoomField::Fog: return kFogName[std::min<int>(o.fogExplored, 2)];
     case RoomField::LosType: return o.losType ? "TRUE" : "CIRCULAR";
@@ -220,7 +220,7 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
                 const auto& d = *roomOptsDraft_;
                 const auto& o = room.opts;
                 const bool answered = d.doubleSight == o.doubleSight && d.unitCap == o.unitCap &&
-                    d.monarchExpendable == o.monarchExpendable && d.speedUnlock == o.speedUnlock &&
+                    d.commanderExpendable == o.commanderExpendable && d.speedUnlock == o.speedUnlock &&
                     d.fogExplored == o.fogExplored && d.losType == o.losType && d.randomStarts == o.randomStarts &&
                     d.pathfindingMode == o.pathfindingMode && d.powerCodes == o.powerCodes &&
                     d.allowSpectators == o.allowSpectators;
@@ -645,7 +645,7 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
         // When OFF, losing your Commander loses the game (retail commander rule); ON makes the
         // Commander just another unit. A scenario owns how its game ends.
         if (scenario) forced(RoomField::Commander, "SCENARIO");
-        else toggle(RoomField::Commander, o.monarchExpendable);
+        else toggle(RoomField::Commander, o.commanderExpendable);
         toggle(RoomField::SpeedUnlock, o.speedUnlock);
         // FOG OF WAR: display-only (never hashed); every peer applies the same rule.
         if (watching) forced(RoomField::Fog, "FULL VISION");
@@ -781,7 +781,7 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
         if (roomChosenSet_) {
             const auto& c = roomChosen_;
             o.doubleSight = c.doubleSight; o.unitCap = c.unitCap;
-            o.monarchExpendable = c.monarchExpendable; o.speedUnlock = c.speedUnlock; o.fogExplored = c.fogExplored;
+            o.commanderExpendable = c.commanderExpendable; o.speedUnlock = c.speedUnlock; o.fogExplored = c.fogExplored;
             o.losType = c.losType;
             o.randomStarts = c.randomStarts; o.pathfindingMode = c.pathfindingMode; o.powerCodes = c.powerCodes;
             o.allowSpectators = c.allowSpectators;
@@ -827,7 +827,7 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
         switch (field) {
         case RoomField::DoubleSight: c.doubleSight = uint8_t(value); break;
         case RoomField::UnitCap: c.unitCap = uint16_t(value); break;
-        case RoomField::Commander: c.monarchExpendable = uint8_t(value); break;
+        case RoomField::Commander: c.commanderExpendable = uint8_t(value); break;
         case RoomField::SpeedUnlock: c.speedUnlock = uint8_t(value); break;
         case RoomField::Fog: c.fogExplored = uint8_t(value); break;
         case RoomField::LosType: c.losType = uint8_t(value); break;
@@ -956,7 +956,7 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
         switch (field) {
         case RoomField::DoubleSight: p.doubleSight = c.doubleSight != 0; break;
         case RoomField::UnitCap: p.unitCap = c.unitCap; break;
-        case RoomField::Commander: p.monarchExpendable = c.monarchExpendable != 0; break;
+        case RoomField::Commander: p.commanderExpendable = c.commanderExpendable != 0; break;
         case RoomField::SpeedUnlock: p.speedUnlock = c.speedUnlock != 0; break;
         case RoomField::Fog: p.fog = std::min<int>(c.fogExplored, 2); break;
         case RoomField::LosType: p.losTrue = c.losType != 0; break;

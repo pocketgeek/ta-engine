@@ -11,7 +11,7 @@ static_assert(kMaxSlots == sim::kMaxPlayers, "a room seat is a sim player");
 sim::MatchConfig matchConfigFor(const GameOptions& o, const SlotInfo* slots, uint32_t seed, bool mission) {
     sim::MatchConfig cfg;
     cfg.unitCap = o.unitCap;
-    cfg.monarchExpendable = o.monarchExpendable != 0;
+    cfg.commanderExpendable = o.commanderExpendable != 0;
     cfg.doubleSight = !mission && o.doubleSight != 0;
     cfg.pathfindingMode = mission ? sim::PathfindingMode::Retail : o.pathfindingMode;
     cfg.stressTest = o.stressTest != 0;
@@ -50,7 +50,7 @@ ReplayHeader replayHeaderFor(const GameOptions& o, const std::string& mapId, con
     h.forfeitSelfDestruct = o.forfeitSelfDestruct;
     h.gameMods = o.gameMods;
     h.unitCap = o.unitCap;
-    h.monarchExpendable = o.monarchExpendable;
+    h.commanderExpendable = o.commanderExpendable;
     h.doubleSight = o.doubleSight;
     h.pathfindingMode = o.pathfindingMode;
     h.stressTest = o.stressTest;
@@ -79,7 +79,7 @@ void matchInputsFrom(const ReplayHeader& h, GameOptions& o, SlotInfo* slots) {
     o.forfeitSelfDestruct = h.forfeitSelfDestruct;
     o.gameMods = h.gameMods;
     o.unitCap = uint16_t(h.unitCap);
-    o.monarchExpendable = h.monarchExpendable;
+    o.commanderExpendable = h.commanderExpendable;
     o.doubleSight = h.doubleSight;
     o.pathfindingMode = h.pathfindingMode;
     o.stressTest = h.stressTest;

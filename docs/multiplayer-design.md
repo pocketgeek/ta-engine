@@ -1079,7 +1079,7 @@ retail` or `legion` for direct comparisons.
 
 `GameOptions` is 19 bytes on the wire, in this order: crusades,
 forfeitSelfDestruct, gameMods, speed, speedUnlock, unitCap (u32),
-monarchExpendable, stressTest, fogExplored, benchmark, randomStarts,
+commanderExpendable, stressTest, fogExplored, benchmark, randomStarts,
 doubleSight, the pathfinding mode, allowSpectators, mapScenario and powerCodes.
 `CreateGame`, `SetGameOptions`, `LobbyState` and `GameStarting` carry it, and
 each `GameList` entry ends with the room's allowSpectators byte. In a running

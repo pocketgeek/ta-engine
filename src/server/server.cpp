@@ -801,7 +801,7 @@ static std::string optionsChanged(const GameOptions& a, const GameOptions& b) {
     field(a.gameMods != b.gameMods, "mods");
     field(a.speedUnlock != b.speedUnlock, "speedunlock");
     field(a.unitCap != b.unitCap, "cap");
-    field(a.monarchExpendable != b.monarchExpendable, "monarch");
+    field(a.commanderExpendable != b.commanderExpendable, "monarch");
     field(a.stressTest != b.stressTest, "stress");
     field(a.randomStarts != b.randomStarts, "starts");
     field(a.fogExplored != b.fogExplored, "fog");
@@ -1565,7 +1565,7 @@ void Server::lobbyMsg(Client& c, const Frame& f) {
             if(o.benchmark)o.gameMods=0;          // nor the Benchmark: plain retail data
             if (o.speed < 1) o.speed = 10;
             o.unitCap = clampUnitCap(o.unitCap);
-            o.monarchExpendable = o.monarchExpendable ? 1 : 0;
+            o.commanderExpendable = o.commanderExpendable ? 1 : 0;
             o.stressTest = std::min<uint8_t>(o.stressTest, kStressStaged);   // 0/1/2, see GameOptions
             // THREE-state, not a bool: 0 = not explored, 1 = explored, 2 = full
             // vision. Decoding it as `? 1 : 0` silently folded FULL VISION back to
@@ -2773,7 +2773,7 @@ void Server::gameMsg(Client& c, const Frame& f) {
             GameOptions o; get(rd, o);
             if (!ta::sim::validPathfindingMode(uint8_t(o.pathfindingMode))) { sendReject(c,"invalid pathfinding mode"); return; }
             // Sanitise the raw options (gameMods and speed are handled below).
-            o.unitCap = clampUnitCap(o.unitCap); o.monarchExpendable = o.monarchExpendable ? 1 : 0;
+            o.unitCap = clampUnitCap(o.unitCap); o.commanderExpendable = o.commanderExpendable ? 1 : 0;
             o.stressTest = std::min<uint8_t>(o.stressTest, kStressStaged);
             o.fogExplored = std::min<uint8_t>(o.fogExplored, 2);   // 0/1/2, see CreateGame
             o.randomStarts = normalizeStartMode(o.randomStarts);   // as CreateGame

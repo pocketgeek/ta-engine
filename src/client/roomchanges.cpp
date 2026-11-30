@@ -42,7 +42,7 @@ RoomChanges roomChanges(const net::RoomView& before, const net::RoomView& after)
     changed(RoomField::Scenario, a.mapScenario != b.mapScenario);
     changed(RoomField::DoubleSight, a.doubleSight != b.doubleSight);
     changed(RoomField::UnitCap, a.unitCap != b.unitCap);
-    changed(RoomField::Commander, a.monarchExpendable != b.monarchExpendable);
+    changed(RoomField::Commander, a.commanderExpendable != b.commanderExpendable);
     changed(RoomField::SpeedUnlock, a.speedUnlock != b.speedUnlock);
     changed(RoomField::Fog, a.fogExplored != b.fogExplored);
     changed(RoomField::LosType, a.losType != b.losType);
