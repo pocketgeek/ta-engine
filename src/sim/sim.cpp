@@ -259,27 +259,12 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.targetingUpgrade = (info->intOr("istargetingupgrade", 0) & 1) != 0;
             t.buildTime = float(info->numberOr("buildtime", 0));
             t.workerTime = float(info->numberOr("workertime", 1));
-            t.footX = info->intOr("footprintx", 1);
-            t.footZ = info->intOr("footprintz", 1);
-            // YardMap (TotalA.exe 0x42cf3e): only for bmcode 0; characters outside
-            // ". C G O Y c f o w y" are skipped without using a cell; a short map
-            // repeats its last valid character; extra characters are ignored.
-            // (46 shipped buildings have a map of the wrong length.)
-            if (info->intOr("bmcode", 0) == 0) {
-                const std::string raw = info->valueOr("yardmap", "");
-                const std::string valid = ".CGOYcfowy";
-                std::string ym;
-                const size_t cells = size_t(std::max(0, t.footX)) * size_t(std::max(0, t.footZ));
-                char last = 0;
-                for (char c : raw) {
-                    if (valid.find(c) == std::string::npos) continue;
-                    if (ym.size() < cells) ym.push_back(c);
-                    last = c;
-                }
-                if (last) while (ym.size() < cells) ym.push_back(last);
-                if (ym.size() == cells) t.yardMap = ym;
-            }
-
+            // Held to 1..kMaxFootprint (an engine bound on untrusted unit data, not a
+            // retail rule; the largest shipped footprint is 12 x 14): a negative
+            // footprint wrapped the cell counts sized from it, a huge one padded the
+            // yard map and every body search to footX*footZ cells.
+            t.footX = std::clamp(info->intOr("footprintx", 1), 1, kMaxFootprint);
+            t.footZ = std::clamp(info->intOr("footprintz", 1), 1, kMaxFootprint);
             // TA marks a transport with canload (flagsB bit 8, docs/retail-data.md).
             // Its only other transport keys are two bytes (TotalA.exe 0x42c251/
             // 0x42c266 -> type +0x22a/+0x22b): transportsize, the largest passenger
@@ -445,8 +430,31 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
                 t.badMaxWaterDepth=mci->second.badMaxWaterDepth;t.badMinWaterDepth=mci->second.badMinWaterDepth;
                 // The movement class WINS over the FBI, which is retail's precedence
                 // and is safe here: no shipped unit declares both.
-                if (mci->second.footX > 0) t.footX = mci->second.footX;
-                if (mci->second.footZ > 0) t.footZ = mci->second.footZ;
+                if (mci->second.footX > 0) t.footX = std::min(mci->second.footX, kMaxFootprint);
+                if (mci->second.footZ > 0) t.footZ = std::min(mci->second.footZ, kMaxFootprint);
+            }
+            // YardMap (TotalA.exe 0x42cf3e): only for bmcode 0; characters outside
+            // ". C G O Y c f o w y" are skipped without using a cell; a short map
+            // repeats its last valid character; extra characters are ignored.
+            // (46 shipped buildings have a map of the wrong length.)
+            // Sized here, below the movement class's footprint override, so the map
+            // is always empty or exactly the FINAL footX*footZ long: every reader
+            // indexes it dz*footX+dx over the final footprint (a modded FBI naming
+            // both a yardmap and a larger class read past the string, or threw from
+            // .at() inside the tick).
+            if (info->intOr("bmcode", 0) == 0) {
+                const std::string raw = info->valueOr("yardmap", "");
+                const std::string valid = ".CGOYcfowy";
+                std::string ym;
+                const size_t cells = size_t(t.footX) * size_t(t.footZ);
+                char last = 0;
+                for (char c : raw) {
+                    if (valid.find(c) == std::string::npos) continue;
+                    if (ym.size() < cells) ym.push_back(c);
+                    last = c;
+                }
+                if (last) while (ym.size() < cells) ym.push_back(last);
+                if (ym.size() == cells) t.yardMap = ym;
             }
             // TotalA.exe has no unit "domain": what a mover may cross is the class
             // grade test 0x47de60 (docs/retail-pathfinding.md §1.3), which blocks

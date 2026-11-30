@@ -234,6 +234,10 @@ struct Weapon {
     float damageVs(const UnitType* t) const;
 };
 
+// The largest footprint side a unit file may declare (TypeRegistry::loadDir clamps
+// to it). An engine bound on untrusted data, not a retail rule: the largest shipped
+// footprint is 12 x 14 cells.
+inline constexpr int kMaxFootprint = 64;
 struct UnitType {
     std::string id;        // lowercase objectname, e.g. "araarch"
     uint16_t orientation=0,buildAngle=0; // original spawn-heading range in BAM
@@ -294,8 +298,8 @@ struct UnitType {
     bool isAirBase = false, antiWeapons = false, targetingUpgrade = false;
     float buildTime = 0;    // work units; seconds = buildTime / builder workerTime
     float workerTime = 1;
-    int footX = 1, footZ = 1;
-    std::string yardMap;      // footX*footZ chars; 'o' blocks, '.'/'c' passable
+    int footX = 1, footZ = 1; // cells, 1..kMaxFootprint from a unit file (the class's when it has one)
+    std::string yardMap;      // empty, or exactly footX*footZ chars; 'o' blocks, '.'/'c' passable
     // Lowercased general category tokens (FBI category/damagecategory/tedclass).
     // Weapon overrides use the separate single damageCategory below.
     std::vector<std::string> categories;
