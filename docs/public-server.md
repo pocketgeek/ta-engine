@@ -305,7 +305,7 @@ clients.
 | `--max-running-games` | 4 | Concurrent referee simulations |
 | `--max-accounts` | 10,000 | New registrations; existing logins remain available |
 | `--map-memory-mib` | 512 | Reserved uploads plus retained room packages; includes canonical and decoded file bytes |
-| `--map-storage-mib` | 4,096 | Download cache and saved generated maps together |
+| `--map-storage-mib` | 4,096 | Download cache (and, on a player's own single-player server, saved generated maps) |
 | `--replay-memory-mib` | 256 | Estimated replay history memory per game |
 | `--replay-storage-mib` | 4,096 | Each replay archive directory |
 | `--sim-threads` | `auto` | CPU threads the running games' simulations share |
@@ -383,8 +383,12 @@ budget from every other room; the largest package a server accepts is therefore 
 quarter of it (128 MiB by default: raise the option for larger game-mod packs),
 and never more than 256 MiB. A player's own single-player or LAN server has no
 such share. New disk writes are rejected at quota; old maps/replays are
-not silently deleted. Existing downloaded maps remain selectable. Uploaded maps and
-game mods and saved generated maps go in `--map-cache-dir`; without it, in
+not silently deleted. A map or game-mod package that cannot be cached at the quota
+is still verified and played (the log says `verified but not cached`); its next
+host uploads it again. Existing downloaded maps remain selectable. A public or LAN
+server does not save random maps at all: the referee builds one from its id and
+every client keeps its own copy. Uploaded maps and
+game mods go in `--map-cache-dir`; without it, in
 `TAengine/taserver` in the service account's per-user data folder (`$XDG_DATA_HOME`
 or `~/.local/share` on Linux, `%APPDATA%` on Windows, `~/Library/Application Support`
 on macOS). The `--data` folder is only

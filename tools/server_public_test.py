@@ -148,6 +148,21 @@ def main():
                     offer(q);q.send('Ping');q.receive('Pong')
                     assert (root/'log').read_text().count('refused game-mod upload from client')==2,'refused uploads are not rate-limited'
                 p.send('Ping');p.receive('Pong');assert process.poll() is None
+        # A full disk quota means "not cached", never a refused map: the package (3.7 MiB
+        # against a 1 MiB quota) is verified, kept in memory and played.
+        full=root/'full';full.mkdir()
+        with server(a.server.resolve(),a.data.resolve(),root,'--map-storage-mib','1','--map-cache-dir',str(full)) as (port,h,process):
+            with contextlib.closing(login(port,h,'Alice')) as p:
+                create(p,map_id='Ashap Plateau');rid=room(p)
+                data=stock.read_bytes()
+                p.send('MapOffer',struct.pack('<I',rid)+auth.field('Ashap Plateau')+auth.field(digest)+struct.pack('<I',len(data)))
+                request=p.receive('MapRequest');assert request.num('<I')==rid;request.field();xfer=request.num('<I')
+                for offset in range(0,len(data),65536):
+                    p.send('MapChunk',struct.pack('<III',rid,xfer,offset)+data[offset:offset+65536])
+                verified=p.receive('MapOffer');assert verified.num('<I')==rid and verified.field()==b'Ashap Plateau' and verified.field()==digest.encode()
+                assert not p.pending[auth.MSG['MapError']],'a map the server could not cache was refused'
+                assert not (full/'MapCache'/(digest+'.tamap')).exists() and 'verified but not cached' in (root/'log').read_text()
+                p.send('Ping');p.receive('Pong');assert process.poll() is None
         with server(a.server.resolve(),a.data.resolve(),root,'--closed-registration') as (port,h,process):
             with contextlib.closing(login(port,h,'Alice')) as p:
                 p.send('ListGames');assert p.receive('GameList').num('<I')==0

@@ -2029,9 +2029,18 @@ void Server::validatePackage(Client& c,Room& room,bool mods,bool cache) {
             package=mods?ta::net::mods::decode(std::move(bytes),digest):ta::net::maps::decode(std::move(bytes),digest,token);
         }
         if(token.stop_requested())throw std::runtime_error("map validation cancelled");
+        // The server's cached copy is a convenience (the next host of this package uploads
+        // nothing). The package is verified and in memory: a full --map-storage-mib quota
+        // or a disk error means "not cached", never a refused map -- nothing here deletes
+        // old cache files, so a quota once full would otherwise refuse every package the
+        // server has not seen, for every host, until someone cleaned the directory.
         if(package && !cache) {
-            if(mods)ta::net::mods::saveCache(root,*package,quota);
-            else ta::net::maps::saveCache(root,*package,quota);
+            try {
+                if(mods)ta::net::mods::saveCache(root,*package,quota);
+                else ta::net::maps::saveCache(root,*package,quota);
+            } catch(const std::exception& e) {
+                std::fprintf(stderr,"%s package %s verified but not cached: %s\n",mods?"game-mod":"map",digest.c_str(),e.what());
+            }
         }
         return package;
     });
@@ -2351,11 +2360,17 @@ void Server::tryStart(Client& c) {
                      r->id, r->mapId.c_str());
         return;
     }
-    if (!wantMission && ta::mapgen::isGeneratedMapId(r->mapId)) {
+    // A random map is saved as a reusable .kmp only by a player's own single-player
+    // server, which shares its client's data root (the map picker lists it), and only as
+    // a convenience: the referee builds the map from its id (setupMatch) and reads no
+    // file. A public or LAN server saves nothing -- every client saves its own copy at
+    // GameStarting (net/client.cpp) -- because the save generated, packed and wrote the
+    // whole map a second time on this thread, which serves every socket, into a quota
+    // nothing ever empties: once full, START of every new random map was refused.
+    if (!wantMission && ta::mapgen::isGeneratedMapId(r->mapId) && privateSinglePlayer()) {
         try { ta::net::maps::saveGenerated(ta::u8path(mapRoot_), dataSet.vfs, r->mapId,limits_.mapDisk); }
         catch (const std::exception& e) {
-            Writer w; w.u32(r->id); w.str(std::string("cannot save generated map: ") + e.what());
-            c.conn.send(Msg::MapError, w); return;
+            std::fprintf(stderr, "game %u: generated map not saved -- %s\n", r->id, e.what());
         }
     }
     // THE START IS ALL OR NOTHING. From here the room counts as running (the sim-thread
@@ -4083,8 +4098,8 @@ int Server::run() {
     return 0;
 }
 
-// Where map and game-mod uploads (MapCache/, ModCache/) and saved generated maps
-// (Maps/) go without --map-cache-dir: a per-user folder, never the game data folder
+// Where map and game-mod uploads (MapCache/, ModCache/) and, on a player's own
+// single-player server, saved generated maps (Maps/) go without --map-cache-dir: a per-user folder, never the game data folder
 // (--data is only read). XDG_DATA_HOME wins on every platform, as for the game.
 std::string defaultMapCacheDir() {
     namespace fs = std::filesystem;
@@ -4244,9 +4259,9 @@ static int serverMain(int argc, char** argv) {
                         "  --data is REQUIRED when hosting: it is what the referee sim and the\n"
                         "  server-hosted AI players read; every game runs both.\n"
                         "  --replaydir writes a .tarep replay file per finished game.\n"
-                        "  --map-cache-dir holds uploaded maps and game mods and saved generated\n"
-                        "  maps (default: TAengine/taserver in the per-user data folder, e.g.\n"
-                        "  ~/.local/share). The --data folder is never written.\n"
+                        "  --map-cache-dir holds uploaded maps and game mods (default:\n"
+                        "  TAengine/taserver in the per-user data folder, e.g. ~/.local/share).\n"
+                        "  The --data folder is never written.\n"
                         "  --sim-threads is how many CPU threads the running games' simulations\n"
                         "  share: auto (the default: every CPU thread the server may use) or a\n"
                         "  number from 1 (a number above those CPU threads means all of them).\n"
