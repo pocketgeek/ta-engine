@@ -26,7 +26,8 @@
 #   TA_NIGHTLY_WORKTREE  default $REPO/.claude/worktrees/legion-nightly
 #   TA_NIGHTLY_REF       default origin/main (fetched first; set a local ref to skip the fetch)
 #   TA_NIGHTLY_CORES     taskset list, default 16-23
-#   TA_NIGHTLY_DATA      retail install for the data-gated scenarios, default $REPO/assets/game
+#   TA_NIGHTLY_DATA      retail install for the data-gated scenarios and tests, default ~/ta_install
+#                         (not a directory: those scenarios skip and the tests are not registered)
 #   TA_NIGHTLY_OUT       default ~/.local/share/ta-legion-nightly
 #   TA_NIGHTLY_KEEP      reports kept, default 30
 #   TA_NIGHTLY_BASELINE  baseline.json to gate on (default: the worktree's tools/scenarios/baseline.json)
@@ -46,7 +47,7 @@ REPO=${TA_NIGHTLY_REPO:-/home/pocket_geek/TA}
 WT=${TA_NIGHTLY_WORKTREE:-$REPO/.claude/worktrees/legion-nightly}
 REF=${TA_NIGHTLY_REF:-origin/main}
 CORES=${TA_NIGHTLY_CORES:-16-23}
-DATA=${TA_NIGHTLY_DATA:-$REPO/assets/game}
+DATA=${TA_NIGHTLY_DATA:-$HOME/ta_install}
 OUT_ROOT=${TA_NIGHTLY_OUT:-$HOME/.local/share/ta-legion-nightly}
 KEEP=${TA_NIGHTLY_KEEP:-30}
 STAGE_TIMEOUT=${TA_NIGHTLY_STAGE_TIMEOUT:-3600}
@@ -157,12 +158,16 @@ fi
 COMMIT=$(cat "$OUT/commit")
 
 # ------------------------------------------------------------------- builds
+# TA_TEST_DATA registers the data-gated tests for any non-empty path, and legion_scenario fails
+# (it does not skip) on a --data folder with no install in it: an absent install is passed as the
+# empty path, which also clears the value a kept build directory has cached.
 build() {   # DIR BUILD_TYPE CXX_FLAGS TARGETS...
-    local dir=$1 type=$2 flags=$3; shift 3
+    local dir=$1 type=$2 flags=$3 data=; shift 3
+    [ -d "$DATA" ] && data=$DATA
     cmake -S "$WT" -B "$dir" -G Ninja \
         -DTA_STATIC_DEPS_PREFIX=/home/pocket_geek/TA/third_party/static-deps \
         -DTA_FFMPEG_PREFIX=/home/pocket_geek/TA/third_party/ffmpeg-bink \
-        -DTA_TEST_DATA="$DATA" -DCMAKE_BUILD_TYPE="$type" -DCMAKE_CXX_FLAGS="$flags" &&
+        -DTA_TEST_DATA="$data" -DCMAKE_BUILD_TYPE="$type" -DCMAKE_CXX_FLAGS="$flags" &&
         cmake --build "$dir" -j"$JOBS" --target "$@"
 }
 BODY="$(declare -f build); WT='$WT'; DATA='$DATA'; JOBS=$JOBS"
