@@ -590,6 +590,7 @@ private:
     uint32_t resumeIters_ = 0;
     bool haveResumeKeys_ = false;
     void forgetResume();
+    void protocolViolation(const std::string& what);
     bool expectingSpectate_ = false;
     bool paused_ = false;
     std::map<uint32_t, Bundle> bundles_;

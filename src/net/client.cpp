@@ -59,6 +59,16 @@ MpClient::~MpClient() {
     forgetResume();
 }
 
+// The server sent something no server of this protocol sends, and that cannot be
+// skipped: hang up with the reason, and do not come back to it.
+void MpClient::protocolViolation(const std::string& what) {
+    err_ = "protocol error: " + what;
+    std::fprintf(stderr, "%s\n", err_.c_str());
+    conn_.closeNow();
+    state_ = State::Done;
+    forgetResume();
+}
+
 void MpClient::forgetResume() {
     crypto::wipe(resumeKeys_.clientKey.data(), resumeKeys_.clientKey.size());
     crypto::wipe(resumeKeys_.serverKey.data(), resumeKeys_.serverKey.size());
@@ -626,6 +636,9 @@ void MpClient::onFrame(const Frame& f) {
                     break;
                 }
             }
+            // The seat is an index into the room's slot table for everything that reads
+            // mySlot: a seat (below kMaxSlots) or kWatchSeat, as Reseated already requires.
+            if (ok && slot != kWatchSeat && slot >= kMaxSlots) { protocolViolation("the server gave seat " + std::to_string(slot)); break; }
             if (ok) {
                 joinError_.clear();
                 // A seat move (Msg::MoveSeat) in this room: mirror the server's swap
@@ -642,8 +655,8 @@ void MpClient::onFrame(const Frame& f) {
                 }
                 room_.roomRev = rev;
                 // 0xFF = watching: the host created the game as a slot-less spectator, or left its seat.
-                room_.mySlot = (slot == 0xFF) ? -1 : int(slot);
-                spectator_ = (slot == 0xFF);
+                room_.mySlot = (slot == kWatchSeat) ? -1 : int(slot);
+                spectator_ = (slot == kWatchSeat);
                 state_ = State::InRoom;
             }
             break;
@@ -741,6 +754,11 @@ void MpClient::onFrame(const Frame& f) {
         case Msg::GameStarting: {
             RoomView check; Reader header(f.payload.data(), f.payload.size()); readSlots(header, check);
             if (header.ok && state_ == State::InRoom && room_.id && check.id != room_.id) break;   // not this room's
+            // The seat byte follows the table. Checked before anything of this start is
+            // applied: a game is not entered on a seat that is no slot (see JoinResult).
+            if (const uint8_t seat = header.u8(); header.ok && seat != kWatchSeat && seat >= kMaxSlots) {
+                protocolViolation("the server started the game on seat " + std::to_string(seat)); break;
+            }
             roomRequestPending_=false;
             if (header.ok && ((check.opts.gameMods && modReadyRoom_!=check.id) || (check.mission.empty() && !mapgen::isGeneratedMapId(check.mapId) && mapReadyRoom_ != check.id))) {
                 pendingMapStart_ = f; return;

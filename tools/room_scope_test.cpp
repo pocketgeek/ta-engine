@@ -390,6 +390,65 @@ void heldWatchCase(const std::filesystem::path& scratch) {
     const bool first = client.takeBundle(0, bundle), second = client.takeBundle(1, bundle), third = client.takeBundle(2, bundle);
     check(first && !second && !third, "the game after a held watch taken back played the watched game's bundles as its ticks");
 }
+// SEAT INDEX: the seat a server gives (JoinResult, GameStarting) indexes the room's
+// slot table on the client. One that is neither a slot nor kWatchSeat ends the
+// connection as a protocol error, with nothing of the message applied.
+void seatCases(const std::filesystem::path& scratch) {
+    // Send the frames and poll until the client has hung up (no Pong will come).
+    const auto hangsUp = [](Server& server, net::MpClient& client, const Frames& frames) {
+        for (const auto& [kind, w] : frames) server.conn.send(kind, w);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (client.state() != S::Done && std::chrono::steady_clock::now() < deadline) {
+            server.conn.flushWrite(); client.poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return client.state() == S::Done;
+    };
+    net::GameOptions opts; opts.gameMods = 0;
+    for (const uint8_t seat : {uint8_t(net::kMaxSlots), uint8_t(200), uint8_t(254)}) {
+        Server server; net::MpClient client;
+        client.setMapRoot(scratch / "data"); client.setCacheRoot(scratch / "cache");
+        check(client.connect("127.0.0.1", server.port, "Player"), "connect");
+        server.accept(client);
+        welcome(server, client);
+        client.createGame("Seat", "", "", opts, 2, false, false, "mission");
+        server.sent(client);
+        check(hangsUp(server, client, {{net::Msg::JoinResult, joinResult(true, seat, "", 1)}}),
+              "a JoinResult with a seat past the slot table ends the connection");
+        check(client.room().mySlot < net::kMaxSlots && client.error().find("protocol error") != std::string::npos &&
+                  !client.canReconnect(), "the bad seat was never the client's seat; the error says protocol error");
+    }
+    for (const uint8_t seat : {uint8_t(net::kMaxSlots), uint8_t(254)}) {
+        Server server; net::MpClient client;
+        client.setMapRoot(scratch / "data"); client.setCacheRoot(scratch / "cache");
+        check(client.connect("127.0.0.1", server.port, "Player"), "connect");
+        server.accept(client);
+        welcome(server, client);
+        client.createGame("Seat", "", "", opts, 2, false, false, "mission");
+        server.sent(client);
+        server.send(client, {{net::Msg::JoinResult, joinResult(true, 0, "", 1)},
+                             {net::Msg::LobbyState, lobbyState(room(9, "Seat", 5, 1, 0))}});
+        check(client.state() == S::InRoom && client.room().mySlot == 0, "seated");
+        check(hangsUp(server, client, {{net::Msg::GameStarting, gameStarting(room(9, "Seat", 5, 1, 0), seat)}}),
+              "a GameStarting with a seat past the slot table ends the connection");
+        check(!client.starting() && client.room().mySlot == 0 && client.error().find("protocol error") != std::string::npos,
+              "no game was entered on the bad seat");
+    }
+    // The two values a server does send: a slot, and the watcher's seat.
+    {
+        Server server; net::MpClient client;
+        client.setMapRoot(scratch / "data"); client.setCacheRoot(scratch / "cache");
+        check(client.connect("127.0.0.1", server.port, "Player"), "connect");
+        server.accept(client);
+        welcome(server, client);
+        client.createGame("Seat", "", "", opts, 2, false, false, "mission");
+        server.sent(client);
+        server.send(client, {{net::Msg::JoinResult, joinResult(true, uint8_t(net::kMaxSlots - 1), "", 1)}});
+        check(client.state() == S::InRoom && client.room().mySlot == net::kMaxSlots - 1, "the last slot is a seat");
+        server.send(client, {{net::Msg::JoinResult, joinResult(true, net::kWatchSeat, "", 1)}});
+        check(client.state() == S::InRoom && client.room().mySlot == -1 && client.isSpectator(), "the watch seat is no slot");
+    }
+}
 }  // namespace
 
 int main() {
@@ -398,7 +457,7 @@ int main() {
         ("ta-room-scope-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(scratch / "data");
     std::filesystem::create_directories(scratch / "cache");
-    for (const auto& run : {lobbyCases, watchCase, heldWatchCase}) {
+    for (const auto& run : {lobbyCases, watchCase, heldWatchCase, seatCases}) {
         try { run(scratch); }
         catch (const std::exception& e) { std::printf("  FAIL %s\n", e.what()); ++failures; }
     }
