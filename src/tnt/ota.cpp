@@ -21,6 +21,8 @@ std::string legacyText(const std::string& text) {
         else out += char(c);
     }
     while (!out.empty() && (out.back() == ' ' || out.back() == ';')) out.pop_back();
+    // A TA value ends at its first ';' (src/tdf), so one inside the text would cut it short.
+    std::replace(out.begin(), out.end(), ';', ',');
     auto first = out.find_first_not_of(' ');
     return first == std::string::npos ? std::string{} : out.substr(first);
 }

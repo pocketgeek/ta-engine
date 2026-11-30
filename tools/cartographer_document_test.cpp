@@ -177,11 +177,11 @@ static void symmetryTests() {
     check(copy.name.empty() && units[0].name=="Hero" && copy.x==12*16+8 && copy.angle==270,"copies drop unique names and mirror facing");
     check(copy.player==1,"copy belongs to the owner of the mirrored start");
     auto map2=blankMap(8,4);std::vector<ta::tnt::StartPos> noStarts;std::vector<cart::PlacedUnit> noUnits;
-    // Eight starts on one side leave no number for their mirrors.
-    std::vector<ta::tnt::StartPos> crowded;for(int n=1;n<=8;++n)crowded.push_back({n,1+(n-1)%4,n<=4?1:3});
+    // TA's ten starts on one side leave no number for their mirrors.
+    std::vector<ta::tnt::StartPos> crowded;for(int n=1;n<=10;++n)crowded.push_back({n,1+(n-1)%4,n<=4?1:n<=8?3:2});
     ta::crt::Scenario empty;
     const auto full=cart::symmetrize(map2,crowded,empty,noUnits,request,{},nullptr);
-    check(full.skippedStarts==8 && crowded.size()==8,"mirrored starts beyond eight are skipped");
+    check(full.skippedStarts==10 && crowded.size()==10,"mirrored starts beyond ten are skipped");
     // Selection source: the image replaces an unselected unit under it.
     std::vector<cart::PlacedUnit> picked(2);
     picked[0].type="ARCH";picked[0].x=2*16+8;picked[0].z=8;picked[1].type="WALL";picked[1].x=13*16+8;picked[1].z=8;
@@ -530,7 +530,7 @@ int main() {
             check(rejected,"damaged scenario must not silently become an empty editable map");
             check(cart::loadScenario(vfs,"kmap/absent.crt").version!=0,"optional absent scenario remains supported");
         }
-        ta::crt::Scenario scenario;scenario.players.resize(9);
+        ta::crt::Scenario scenario;scenario.players.resize(ta::crt::kBanks);   // All Players + TA's ten
         ta::crt::RuleGroup group;group.conditions.push_back({});group.actions.push_back({});
         scenario.players[0].push_back(group);
         const auto unnamedCrt=ta::crt::write(scenario);
@@ -550,7 +550,7 @@ int main() {
         ta::hpi::Vfs namedVfs;auto namedFiles=std::make_shared<ta::hpi::Vfs::Files>();
         (*namedFiles)["review.crt"]=read(root/"Review.crt");(*namedFiles)["review.editor"]=read(root/"Review.editor");namedVfs.setMapFiles(namedFiles);
         check(cart::loadScenario(namedVfs,"review.crt").players[0][0].editorName=="Victory","normal scenario loading restores names");
-        check(crt.players.size()==9 && crt.players[0].size()==1,"rule-only scenario saved");
+        check(crt.players.size()==ta::crt::kBanks && crt.players[0].size()==1,"rule-only scenario saved");
         auto ota=read(root/"Review.ota");
         check(ta::tnt::Scenario::parse(std::string(ota.begin(),ota.end())).hasScenario,"scenario metadata follows content");
         check(!meta.hasScenario,"saving does not mutate document metadata");

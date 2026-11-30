@@ -3285,6 +3285,11 @@ if(TA_BUILD_CLIENT)
     endif()
 
             
+    add_executable(cartographer_document_test tools/cartographer_document_test.cpp
+      src/cartographer/recovery.cpp src/cartographer/document.cpp src/cartographer/history.cpp src/cartographer/units.cpp src/cartographer/sections.cpp src/cartographer/preferences.cpp src/cartographer/sectiongroups.cpp
+      src/cartographer/symmetry.cpp src/cartographer/regions.cpp src/cartographer/triggers.cpp)
+    target_link_libraries(cartographer_document_test PRIVATE ta-formats)
+    add_test(NAME cartographer_document COMMAND cartographer_document_test)
     add_executable(cartographer_savejob_test tools/cartographer_savejob_test.cpp
       src/cartographer/savejob.cpp src/cartographer/document.cpp src/cartographer/newmap.cpp
       src/cartographer/sections.cpp src/cartographer/units.cpp)
