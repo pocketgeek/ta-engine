@@ -162,9 +162,61 @@ static void retailOpenings(const char* root) {
     check(a.hash==b.hash,"the same opening twice is the same game (lockstep)");
 }
 
+// A smart level's water-building search on a map smaller than its 4096 px limit
+// (TaRetailBrain::kWaterScanMax). The map, 2048 px a side, has water deep enough for
+// a shipyard -- one cell of it, so the type is not ruled out for the game
+// (blockDryTypes) -- and no site anywhere. findSite widens the radius to the map's
+// longer side and no further, so from there a failed search has nothing new to look
+// at: the type's wait must double (1, 2, 4... minutes), as it does on a big map at the
+// limit. It stayed a flat minute, the whole map walked again each time, because
+// "searched out" was only ever read as "the radius reached 4096".
+//
+// The base is one with nothing more pressing to build (two extractors, power, two
+// factories, 7 metal a second), so its construction aircraft pick the shipyard
+// whenever it is free (chooseSmart). The world stands still and the AI's orders are
+// dropped: only the brain's own clock runs, and its builders stay idle.
+static void waterBackoff(const char* root) {
+    auto vfs=hpi::mountRetailRoot(root);
+    sim::TypeRegistry reg;sim::setupRegistry(reg,vfs);
+    sim::World w;
+    std::vector<uint8_t> heights(128*128,40);
+    heights[size_t(8)*128+8]=0;
+    w.setTerrain(std::move(heights),128,128,32);
+    w.buildNavClasses(reg);w.setPathService(true);
+    w.spawn(reg.find("armlab"),700.f,700.f,std::nullopt,0);
+    w.spawn(reg.find("armvp"),1100.f,700.f,std::nullopt,0);
+    w.spawn(reg.find("armmex"),600.f,1000.f,std::nullopt,0);
+    w.spawn(reg.find("armmex"),700.f,1000.f,std::nullopt,0);
+    w.spawn(reg.find("armsolar"),1300.f,1000.f,std::nullopt,0);
+    for (int i=0;i<2;++i) w.spawn(reg.find("armca"),800.f+float(i)*80.f,1100.f,std::nullopt,0);
+    w.setStartResources(0,100000.f,100000.f);
+    for (int i=0;i<30;++i) w.tick(1.f/30.f);
+    ai::Controller controller(0,reg,0x1234,ai::Difficulty::Normal);
+    const auto* brain=controller.retailBrain();
+    std::vector<uint32_t> waits;   // each failed shipyard search: how long the type then waits
+    uint32_t until=0;
+    for (uint32_t tick=0;tick<12*60*30;++tick) {
+        auto& books=w.player(0).books;
+        books.income[0]=1000;books.income[1]=7;
+        controller.tick(w,tick,[](const net::Command&) {});
+        const uint32_t u=brain->noSiteUntilOf("armsy");
+        if (u==until) continue;
+        until=u;
+        waits.push_back(u-tick);
+    }
+    std::string seq;
+    for (uint32_t x:waits) seq+=(seq.empty()?"":", ")+std::to_string(x);
+    std::printf("  shipyard searches failed %zu times, waits in ticks: %s\n",waits.size(),seq.c_str());
+    check(waits.size()>=3 && waits.front()==1800,
+          "a smart builder on a small map with no shipyard site looks for one, fails, and the type waits a minute");
+    check(std::is_sorted(waits.begin(),waits.end()) && !waits.empty() && waits.back()>=4*1800,
+          "the wait doubles once the search has covered the map (was a flat minute on maps under 4096 px)");
+}
+
 int main(int argc,char** argv) {
     levelWiring();
     if (argc>1) retailOpenings(argv[1]);
+    if (argc>1) waterBackoff(argv[1]);
     std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
     return fails ? 1 : 0;
 }

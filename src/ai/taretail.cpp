@@ -240,6 +240,10 @@ int TaRetailBrain::limitOf(const std::string& u) const {
     for (size_t i = 0; i < types_.size(); ++i) if (types_[i]->id == lower(u)) return limit_[i];
     return -2;
 }
+uint32_t TaRetailBrain::noSiteUntilOf(const std::string& u) const {
+    for (size_t i = 0; i < types_.size() && i < noSiteUntil_.size(); ++i) if (types_[i]->id == lower(u)) return noSiteUntil_[i];
+    return 0;
+}
 
 // One profile line (docs/retail-ai.md section 1 grammar).
 void TaRetailBrain::applyProfileLine(const std::vector<std::string>& tok, bool& planOn, bool fbiLine) {
@@ -1086,13 +1090,16 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         for (int more = 0; smart_ && !sited && more < 4; ++more)
             sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), t, sx, sz);
         // A water building's scan stops at kWaterScanMax: its radius is not kept wider.
+        // findSite stops widening at the map's longer side, so on a map smaller than
+        // kWaterScanMax that is as far as the scan ever gets: searched out there too.
         const bool water = smart_ && waterOnly(*t);
+        const float waterReach = std::min(kWaterScanMax, std::max(W, H));
         if (water) R_ = std::min(R_, kWaterScanMax);
         if (smart_ && ti < typeR_.size()) typeR_[ti] = R_;
         if (!sited) {
             if (kLog) std::fprintf(stderr, "ai p%d t%u: no site for %s (R %.0f)\n", player_, now, t->id.c_str(), R_);
             // Smart: not that type again for a minute (an underwater extractor on dry land).
-            if (smart_) siteFailed(ti, water, R_ >= kWaterScanMax);
+            if (smart_) siteFailed(ti, water, R_ >= waterReach);
             continue;
         }
         if (water && ti < waterFails_.size()) waterFails_[ti] = 0;

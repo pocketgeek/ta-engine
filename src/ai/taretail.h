@@ -51,6 +51,9 @@ public:
     // Read-only, for tests and the roster dump.
     int weightOf(const std::string& unit) const;
     int limitOf(const std::string& unit) const;
+    // The tick until which a type that found no site is not picked again (0: free,
+    // UINT32_MAX: never on this map).
+    uint32_t noSiteUntilOf(const std::string& unit) const;
 
 private:
     struct Squad { std::vector<int> units; int state = 0; };
@@ -179,7 +182,8 @@ private:
     //    water than the map's deepest cell holds) are blocked for the game.
     //  - scan_: within one think, a repeated search from the same centre goes on from
     //    the ring the last one stopped at instead of from the centre again.
-    //  - The scan stops at kWaterScanMax px. A type that found nothing out to there
+    //  - The scan stops at kWaterScanMax px, or at the map's longer side where that is
+    //    less (findSite widens no further). A type that found nothing out to there
     //    waits 1, 2, 4, 8, 16 minutes (waterFails_), not a flat one.
     static constexpr float kWaterScanMax = 4096.0f;
     void blockDryTypes(const ta::sim::World& world);
