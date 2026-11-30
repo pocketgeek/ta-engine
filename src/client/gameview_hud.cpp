@@ -829,7 +829,7 @@
         return nullptr;
     }
 
-    std::vector<std::string> GameView::conjureMenu(const std::string& builderType) const {
+    std::vector<std::string> GameView::buildMenu(const std::string& builderType) const {
         const auto& all = registry_.buildable(builderType);
         std::vector<std::string> out;
         // The mission's whitelist binds the campaign player, not the AI a watcher has on show.
@@ -1152,7 +1152,7 @@
         SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
         // Mission-filtered; an entry naming no known type takes no slot.
         std::vector<const ta::sim::UnitType*> menu;
-        for (const auto& id : conjureMenu(b->type->id))
+        for (const auto& id : buildMenu(b->type->id))
             if (const auto* bt = registry_.find(id)) menu.push_back(bt);
         const std::string& stock = stockButtonOf(b->type->id);
         const int n = int(menu.size()) + (stock.empty() ? 0 : 1);
@@ -1828,10 +1828,8 @@ void GameView::drawGiveUnitsMenu(int winW, int winH) {
         const float textH = 16.0f * s;
         const float fs = textH / h1;          // font scale
         const float lineH = rowH(s), pad = std::round(8 * s), indent = std::round(14 * s);
-        // The drop shadow follows the box scale (1 px at 100%, 2 px from 200%); the GAF
-        // fallback keeps its font-relative one.
-        const float shadow = std::is_same_v<Face, Font> ? std::max(1.0f, std::round(fs * 0.6f))
-                                                        : std::max(1.0f, std::round(0.8f * s));
+        // The drop shadow follows the box scale (1 px at 100%, 2 px from 200%).
+        const float shadow = std::max(1.0f, std::round(0.8f * s));
         const float wrapW = std::max(80.0f, std::min(areaW - 2 * margin, 760 * s) - 2 * pad);
         auto width = [&](const std::string& t) { return float(font.width(t, fs)); };
 

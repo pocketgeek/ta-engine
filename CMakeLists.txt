@@ -2181,7 +2181,7 @@ if(TA_BUILD_CLIENT)
                 -P "${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake"
         DEPENDS "${_ta_chatfont_ttf}" "${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake"
         COMMENT "Embedding the interface font" VERBATIM)
-    add_library(ta-uifont STATIC src/client/uifont.cpp src/client/uitext.cpp src/client/font.cpp
+    add_library(ta-uifont STATIC src/client/uifont.cpp src/client/uitext.cpp
         "${TA_CHATFONTS_INC}")
     target_include_directories(ta-uifont PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_include_directories(ta-uifont SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/src/vendor/stb")

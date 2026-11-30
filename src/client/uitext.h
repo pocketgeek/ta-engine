@@ -3,15 +3,13 @@
 // The interface's plain text, in the UI FONT the player chose (Options > Interface):
 //
 //   MODERN  (the default) -- Noto Sans Bold (client/uifont.h), the chat box's face;
-//   CLASSIC -- the fonts the client always had: the 5x7 block font (client/blockfont.h)
-//              and the retail text faces (bodfontbody, the Times GAFs).
+//   CLASSIC -- the 5x7 block font (client/blockfont.h).
 //
-// Fonts are routed by ROLE, never by file: every caller of uiText()/uiTextWidth() (the
-// block-font role: lobby, rooms, menus, Options, dialogs, HUD readouts) and every Font
-// loaded with FontRole::Text (client/font.h) follows the style; a Font loaded as
-// FontRole::Art (font48, Lombardic, decorativesm, bodfontdecor) is retail lettering and
-// never changes. The style is read at draw time, so switching it is live: the next
-// frame lays out and draws in the other face.
+// Every caller of uiText()/uiTextWidth() (lobby, rooms, menus, Options, dialogs, HUD
+// readouts) follows the style. TA's own lettering -- the .GUI screens' GAF fonts and
+// the .FNT console face (TaFont, client/taguiview.h) -- is retail art and never
+// changes. The style is read at draw time, so switching it is live: the next frame
+// lays out and draws in the other face.
 //
 // Sizes. `px` is the size of one block-font cell pixel, as it always was: the caps are
 // 7 * px tall, from `y` down to the baseline at y + 7 * px, in both styles, so a layout
@@ -63,7 +61,7 @@ std::string uiTextFitStart(const std::string& s, float px, float maxW);
 std::vector<std::string> uiTextWrap(const std::string& s, float px, float maxW);
 
 // MODERN's TrueType size for a cap height in pixels: the UiFont scale whose 'H' is
-// capPx tall (quarter-pixel steps, as the face sets them). Shared with Font's text role.
+// capPx tall (quarter-pixel steps, as the face sets them).
 float uiFontScaleForCap(float capPx);
 
 // Free the TrueType glyph sheets (renderer reset / session teardown / exit).

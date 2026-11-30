@@ -1192,8 +1192,8 @@
         const auto& u=world_.units()[slot];
         UnitR& s=fb.units[slot];
         if(s.id!=u.id)s=UnitR{};
-        const int conjureSiteId=u.buildSiteId ? u.buildSiteId : u.productionSiteId;
-        captureSlots_[slot]={u.id,conjureSiteId,u.type!=nullptr,false,u.type && u.type->canFly};
+        const int siteId=u.buildSiteId ? u.buildSiteId : u.productionSiteId;
+        captureSlots_[slot]={u.id,siteId,u.type!=nullptr,false,u.type && u.type->canFly};
         if (!u.type) { s.seeded = false; s.type = nullptr; return; }
         s.conjuring=false;   // the serial tail sets it for the few units that have a site
         // Render-read fields, captured for ALL units (alive + dead-recent: the death

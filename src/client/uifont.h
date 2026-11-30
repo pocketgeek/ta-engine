@@ -4,11 +4,10 @@
 // (res/chat-font, SIL OFL 1.1 -- CHAT-FONT-LICENSE.txt) and rasterized by stb_truetype
 // (src/vendor/stb) at the exact pixel size drawn. The in-game chat box always uses it;
 // with UI FONT = MODERN (client/uitext.h) every plain interface text does too. It
-// replaced the retail bold Times GAF in the chat box, which players found hard to read.
 //
-// Its interface is the slice of Font's that text drawing uses -- width(), vbounds()
-// and drawSolid(), with the same meaning of `scale` (the face is set 16 px tall, ascent
-// to descent, at scale 1) and `y` (the top of the line; the baseline sits ascent below).
+// Its interface is what text drawing uses -- width(), vbounds() and drawSolid() --
+// with `scale` 1 the face set 16 px tall, ascent to descent, and `y` the top of the
+// line (the baseline sits ascent below).
 //
 // Pixels. Glyphs are rasterized for DEVICE pixels: `scale` is in the renderer's
 // logical units, and under a render scale (the lobby and the menus draw through

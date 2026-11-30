@@ -77,7 +77,6 @@
 #include "client/featureindex.h"
 #include "client/unitindex.h"
 #include "client/unittypetable.h"
-#include "client/font.h"      // GAF bitmap font (extracted leaf class)
 #include "client/uifont.h"    // the embedded TrueType face (chat box, MODERN UI FONT)
 #include "client/uitext.h"    // plain interface text in the chosen UI FONT
 #include "client/mapview.h"   // terrain pan/zoom + async chunk compositor (extracted leaf)
@@ -4311,12 +4310,12 @@ private:
     ta::guisound::Table guiSounds_;   // gamedata/allsound.tdf, read on first use
     std::string lastGuiSound_, lastGuiWav_;   // the last request (entry, WAV), for checks
 
-    // The conjure/build menu for a builder type, filtered by the active mission's unit
+    // The build menu for a builder type, filtered by the active mission's unit
     // whitelist (missions/<stem>.tdf) when one is loaded -- so a campaign mission only
     // offers the units it allows. An empty whitelist means no restriction.
-    std::vector<std::string> conjureMenu(const std::string& builderType) const;
+    std::vector<std::string> buildMenu(const std::string& builderType) const;
 
-    // Returns true if a click hit (and was handled by) a conjure/build icon. The icons
+    // Returns true if a click hit (and was handled by) a build icon. The icons
     // sit above the info bar (not inside it), so this is hit-tested independently of the
     // bottom-bar region -- placement arms for structures/mobile conjurers, else it
     // trains/unqueues at a building (Ctrl toggles infinite, Shift/Ctrl+Shift = 5/10).

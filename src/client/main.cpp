@@ -54,7 +54,6 @@
 #include "version.h"
 #include "client/cursors.h"
 #include "client/dirpicker.h"   // first-run data-dir folder picker
-#include "client/font.h"      // GAF bitmap font (extracted leaf class)
 #include "client/mapview.h"   // terrain pan/zoom + async chunk compositor (extracted leaf)
 #include "client/modelmath.h"   // Tri/Xform/scriptRot (shared by GameView + model viewer)
 #include "client/modelview.h"   // standalone 3DO model viewer (extracted leaf)
@@ -277,8 +276,6 @@ void screenshot(SDL_Renderer* ren, int w, int h, const std::string& path) {
 // ModelView (standalone 3DO viewer) moved to client/modelview.h + modelview.cpp.
 
 // SoundBank + SoundClasses moved to client/sound.h (header-only verbatim move).
-
-// Font (GAF bitmap font) moved to client/font.h + font.cpp.
 
 // ThreadPool moved to client/threadpool.h.
 
