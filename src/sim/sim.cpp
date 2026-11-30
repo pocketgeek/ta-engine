@@ -8475,18 +8475,24 @@ std::optional<Order> World::retailBuiltAttack(const Unit& u,int targetId,bool au
 // emulated retail quirk, kept on purpose.
 void World::tickFireSweep(int player) {
     Player& owner=players_[size_t(player)];
-    std::vector<int> pool;
+    // The restored pool is listed here; the ordinary one is the tick's own list,
+    // read in place so its storage outlives the call (swapped into a local it was
+    // freed every tick and regrown from nothing by the next tick's push_backs).
+    std::vector<int> restored;
+    std::vector<int>* list=&restored;
     int capacity=0;
     if (retailAllocation_ && retailEntityPools_) {
         const auto [first,count]=(*retailEntityPools_)[size_t(player)];
         capacity=count;
-        pool.resize(size_t(std::max(0,count)));
-        for (int i=0;i<count;++i) pool[size_t(i)]=first+i;
+        restored.resize(size_t(std::max(0,count)));
+        for (int i=0;i<count;++i) restored[size_t(i)]=first+i;
     } else {
         capacity=unitCap_>0 ? unitCap_ : kRetailSweepPool;
-        if (size_t(player)<sweepIds_.size()) pool.swap(sweepIds_[size_t(player)]);
-        std::sort(pool.begin(),pool.end());
+        if (size_t(player)<sweepIds_.size()) list=&sweepIds_[size_t(player)];
+        // units_ is id-ordered, so the list already is; sorted only if it ever is not.
+        if (!std::is_sorted(list->begin(),list->end())) std::sort(list->begin(),list->end());
     }
+    const std::vector<int>& pool=*list;
     if (pool.empty()) return;
     const int budget=capacity/30+1;
     const bool aiOwner=computerOwned(player);
@@ -21172,11 +21178,12 @@ void World::tick(float dt) {
     refreshAirPadCaches();
     // Restored priority caches use the current World economy and unit lifecycle.
     // Other availability queries continue to read live World state.
+    // The fire-at-will sweep's per-player slot ranges: each seat's units in id
+    // order (units_ is id-ordered). Emptied every tick (the storage is kept), so
+    // a tick that does not refill them sweeps nothing.
+    for (auto& ids:sweepIds_) ids.clear();
     if (!retailAllocation_) {
-        // The fire-at-will sweep's per-player slot ranges: each seat's units
-        // in id order (units_ is id-ordered).
         sweepIds_.resize(players_.size());
-        for (auto& ids:sweepIds_) ids.clear();
         for (const auto& member:units_)
             if (member.alive() && member.player>=0 && size_t(member.player)<sweepIds_.size())
                 sweepIds_[size_t(member.player)].push_back(member.id);
