@@ -821,11 +821,16 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
         squadOf_[size_t(u.id)] = sq;
         squads_[size_t(sq)].units.push_back(u.id);
     }
-    // Drop the dead.
+    // Drop the dead (and the captured), and what was kept about them: unit ids are
+    // never reused, so an entry left behind stayed for the whole game. (defending_
+    // prunes itself in taskDefend.)
     for (auto& s : squads_)
         std::erase_if(s.units, [&](int id) {
             const sim::Unit* u = world.unit(id);
-            return !u || !u->alive() || u->player != player_;
+            if (u && u->alive() && u->player == player_) return false;
+            strikeGiven_.erase(id);
+            issued_.erase(id);
+            return true;
         });
 }
 
@@ -928,6 +933,8 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
     auto sink = [&](const net::Command& c) { ordered.push_back(int(c.unitId)); sinkOut(c); };
     static const bool kLogB = std::getenv("TA_AILOG") != nullptr;
     if (kLogB) std::fprintf(stderr, "ai p%d t%u: builders %zu\n", player_, now, squads_[4].units.size());
+    // Avoided spots that have run out (findSite reads the expiry itself: tidiness).
+    std::erase_if(badSites_, [&](const auto& b) { return now >= uint32_t(b[2]); });
     for (int id : squads_[4].units) {   // pass 1: build
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !builds(reg_, *u->type)) continue;
@@ -946,7 +953,6 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
                     badSites_.push_back({is.x, is.z, float(now + 5400)});   // the spot only, not the type
                     if (kLogB) std::fprintf(stderr, "ai p%d t%u: %s at %.0f,%.0f never began: avoided\n", player_, now, is.type->id.c_str(), is.x, is.z);
                 }
-                badSites_.erase(std::remove_if(badSites_.begin(), badSites_.end(), [&](const auto& b) { return now >= uint32_t(b[2]); }), badSites_.end());
             }
         if (u->type->commander && (buildCapable_ >= 5 || now < cmdHoldUntil_)) {
             // Smart: the Commander still builds the first shipyard (a water factory) once
@@ -1275,7 +1281,14 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
         cx /= float(hi - lo); cz /= float(hi - lo);
         const int target = nearestEnemy(world, cx, cz);
         const sim::Unit* t = target ? world.unit(target) : nullptr;
-        if (!t) continue;
+        // Every way out below settles the unit's entry in strikeGiven_ -- the target it
+        // is left on, or none. An entry left naming a dead target kept tick()'s "lost a
+        // target" check true, and this whole retarget ran again every 30 ticks until
+        // the next full strike.
+        if (!t) {   // no enemy left for this band
+            for (size_t i = lo; i < hi; ++i) strikeGiven_.erase(ms[i].id);
+            continue;
+        }
         const float best = std::hypot(t->x.toFloat() - cx, t->z.toFloat() - cz);
         for (size_t i = lo; i < hi; ++i) {
             const sim::Unit* u = world.unit(ms[i].id);
@@ -1292,8 +1305,8 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
                     const double dx = o.x.toFloat() - u->x.toFloat(), dz = o.z.toFloat() - u->z.toFloat(), d = dx * dx + dz * dz;
                     if (d < bd) { bd = d; mine = o.id; }
                 }
-                if (!mine) continue;
-                if (attackingTarget(world, *u, player_) == mine) continue;
+                if (!mine) { strikeGiven_.erase(ms[i].id); continue; }
+                if (attackingTarget(world, *u, player_) == mine) { strikeGiven_[ms[i].id] = mine; continue; }
                 net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = mine;
                 sink(c);
                 strikeGiven_[ms[i].id] = mine;
@@ -1306,7 +1319,10 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
             }
             if (const int cur = attackingTarget(world, *u, player_)) {
                 const sim::Unit* c = world.unit(cur);
-                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f) continue;
+                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f) {
+                    strikeGiven_[ms[i].id] = cur;   // it keeps the target it is on
+                    continue;
+                }
             }
             net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = target;
             sink(c);
