@@ -64,6 +64,19 @@ def main():
     if a.hpitool:
         usage(a.hpitool, "hpitool extract without outdir", "extract", "x.hpi")
         usage(a.hpitool, "hpitool unknown command", "bogus", "x.hpi")
+        classic = os.path.join(a.data, "totala1.hpi") if a.data else ""
+        if os.path.isfile(classic):
+            # A classic (version 1) archive's header under its own labels: its three fields
+            # read as a v2 header's five gave a "name block" of gigabytes, and the line
+            # after it ran into "size:".
+            r = run([a.hpitool, "inspect", classic])
+            lines = r.stdout.splitlines()
+            check("hpitool inspect labels a classic archive's header",
+                  r.returncode == 0 and "(classic Total Annihilation)" in r.stdout and "name block" not in r.stdout
+                  and any(l.startswith("directory:  0x00000014..0x") for l in lines)
+                  and any(l.startswith("header key: 0x") for l in lines)
+                  and any(l == "size:       %d bytes" % os.path.getsize(classic) for l in lines),
+                  f"rc={r.returncode} out={r.stdout!r}")
 
     if a.guitool:
         usage(a.guitool, "guitool without an output", "dir", "mainmenu")

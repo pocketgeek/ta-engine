@@ -620,10 +620,23 @@ std::string describe(const HeaderInfo& info) {
         default:         out << " (unknown)"; break;
     }
     out << "\n";
-    std::snprintf(buf, sizeof buf,
-                  "dir block:  0x%08x (%u bytes)\nname block: 0x%08x (%u bytes)\ndata start: 0x%08x\n",
-                  info.dirBlock, info.dirSize, info.nameBlock, info.nameSize, info.dataStart);
-    out << buf;
+    char fields[192];
+    if (info.version == 0x00010000) {
+        // HPIHEADER1 is three fields, not HPIHEADER2's five (hpi.h): the directory's
+        // end, the key and the directory's start sit where a v2 archive has its
+        // directory block's offset and size and its name block's offset. Under the v2
+        // labels a classic archive showed a "name block" of 3.9 GB, read out of its
+        // encrypted directory.
+        const uint32_t dirEnd = info.dirBlock, headerKey = info.dirSize, dirStart = info.nameBlock;
+        std::snprintf(fields, sizeof fields,
+                      "directory:  0x%08x..0x%08x (%u bytes)\nheader key: 0x%08x (%s)\n", dirStart, dirEnd,
+                      dirEnd >= dirStart ? dirEnd - dirStart : 0u, headerKey, headerKey ? "encrypted" : "not encrypted");
+    } else {
+        std::snprintf(fields, sizeof fields,
+                      "dir block:  0x%08x (%u bytes)\nname block: 0x%08x (%u bytes)\ndata start: 0x%08x\n",
+                      info.dirBlock, info.dirSize, info.nameBlock, info.nameSize, info.dataStart);
+    }
+    out << fields;
     out << "size:       " << info.fileSize << " bytes\n";
     return out.str();
 }
