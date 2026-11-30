@@ -581,16 +581,16 @@ std::unordered_map<std::string, FeatDef> loadFeatureDefs(const hpi::Vfs& vfs) {
                     std::transform(cat.begin(), cat.end(), cat.begin(), ::tolower);
                     // Lone scenery Legion's pinwheel ignores (RetailMapFeatureType::treeOrRock).
                     d.treeOrRock = cat == "trees" || cat == "plant" || cat == "plants" || cat == "rocks";
-                    d.blocking = int(node.numberOr("blocking", 0));
-                    d.fx = int(node.numberOr("footprintx", 1));
-                    d.fz = int(node.numberOr("footprintz", 1));
-                    d.reclaimable = int(node.numberOr("reclaimable", 0));
-                    d.autoReclaimable = (int32_t(node.numberOr("autoreclaimable", 1)) & 1) != 0;
-                    d.projectileHeight = uint8_t(int(node.numberOr("height", 0)));
+                    d.blocking = node.intOr("blocking", 0);
+                    d.fx = node.intOr("footprintx", 1);
+                    d.fz = node.intOr("footprintz", 1);
+                    d.reclaimable = node.intOr("reclaimable", 0);
+                    d.autoReclaimable = (node.intOr("autoreclaimable", 1) & 1) != 0;
+                    d.projectileHeight = uint8_t(node.intOr("height", 0));
                     // TA: metal/energy read as int & 0xffff, then float (0x422e40).
-                    d.energy = float(int32_t(node.numberOr("energy", 0)) & 0xffff);
-                    d.metal = float(int32_t(node.numberOr("metal", 0)) & 0xffff);
-                    d.indestructible = (int32_t(node.numberOr("indestructible", 0)) & 1) != 0;
+                    d.energy = float(node.intOr("energy", 0) & 0xffff);
+                    d.metal = float(node.intOr("metal", 0) & 0xffff);
+                    d.indestructible = (node.intOr("indestructible", 0) & 1) != 0;
                     // TA: the "deposit" features are the ore patches -- indestructible
                     // features carrying metal (docs/retail-ai.md: the AI sends extractors
                     // to them; docs/retail-economy.md section 6: they set the cell metal).
@@ -599,12 +599,12 @@ std::unordered_map<std::string, FeatDef> loadFeatureDefs(const hpi::Vfs& vfs) {
                     d.burnTicks = burnTiming.duration(node);
                     d.hasBurnAnim = d.burnTicks != 0;
                     d.dieTicks = burnTiming.dieDuration(node);
-                    d.spreadChance = int(node.numberOr("spreadchance", 0));
-                    d.sparkTicks = int(node.numberOr("sparktime", 0) * 30);
+                    d.spreadChance = node.intOr("spreadchance", 0);
+                    d.sparkTicks = truncSat32(node.numberOr("sparktime", 0) * 30);
                     d.burnt = node.valueOr("featureburnt", "");
                     std::transform(d.burnt.begin(), d.burnt.end(), d.burnt.begin(), ::tolower);
                     // 494337..494353: _ftol(decomposetime * 30.0), its low 16 bits.
-                    d.decomposeTicks = int(node.numberOr("decomposetime", 0) * 30) & 0xffff;
+                    d.decomposeTicks = truncSat32(node.numberOr("decomposetime", 0) * 30) & 0xffff;
                     d.resurrectable = node.numberOr("resurrectable", 0) != 0;
 
                     d.object = node.valueOr("object", "");
@@ -851,12 +851,12 @@ static void loadLosTables(const hpi::Vfs& vfs) {
         const auto data = vfs.read(path);
         const auto root = tdf::parseText(std::string(data.begin(), data.end()), path);
         const tdf::Node* info = root.child("tableinfo");
-        const int count = info ? std::max(0, int(info->numberOr("numtables", 0))) : 0;
+        const int count = info ? std::max(0, info->intOr("numtables", 0)) : 0;
         tables.resize(size_t(count));
         for (int t = 0; t < count; ++t) {
             const tdf::Node* node = root.child("table" + std::to_string(t + 1));
             if (!node) continue;
-            const int n = std::max(0, int(node->numberOr("numlines", 0)));
+            const int n = std::max(0, node->intOr("numlines", 0));
             RetailLosTable& table = tables[size_t(t)];
             table.assign(size_t(n) * 4, {});
             for (int i = 0; i < n; ++i) {
@@ -897,7 +897,7 @@ static void setupMeteorStorm(World& world, const TypeRegistry& reg, const hpi::V
     World::MeteorConfig c;
     c.armed = !weapon.empty();
     if (c.armed) {
-        c.radius = int32_t(schema->numberOr("meteorradius", 0));
+        c.radius = schema->intOr("meteorradius", 0);
         c.density = float(schema->numberOr("meteordensity", 0));
         c.duration = float(schema->numberOr("meteorduration", 0));
         c.interval = float(schema->numberOr("meteorinterval", 0));
@@ -911,7 +911,7 @@ static void setupMeteorStorm(World& world, const TypeRegistry& reg, const hpi::V
             if (const tdf::Node* d = root.child("default")) {
                 weapon = d->valueOr("meteorweapon", "");
                 if (weapon.size() > 31) weapon.resize(31);
-                c.radius = int32_t(d->numberOr("meteorradius", 0));
+                c.radius = d->intOr("meteorradius", 0);
                 c.density = float(d->numberOr("meteordensity", 0));
                 c.duration = float(d->numberOr("meteorduration", 0));
                 c.interval = float(d->numberOr("meteorinterval", 0));
@@ -998,12 +998,12 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                         const int diff = std::abs(starts - players);
                         if (diff < bestDiff) { bestDiff = diff; best = sc; }
                     }
-                    world.setSurfaceMetal(best ? int(best->numberOr("surfacemetal", 0)) : 0);
+                    world.setSurfaceMetal(best ? best->intOr("surfacemetal", 0) : 0);
                     setupMeteorStorm(world, reg, vfs, best);
                     meteorSet = true;
                 }
-                windMin = int(gh->numberOr("minwindspeed", 100));
-                windMax = int(gh->numberOr("maxwindspeed", 2000));
+                windMin = gh->intOr("minwindspeed", 100);
+                windMax = gh->intOr("maxwindspeed", 2000);
                 mapGravity = gh->numberOr("gravity", 112.0);
                 noSeaLevelTrigger = gh->numberOr("nosealeveltrigger", 0) != 0;
                 const auto restriction = gh->valueOr("useonlyunits", "");
@@ -1706,7 +1706,7 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
     }
     if (!schema) { std::fprintf(stderr, "setupTaMission: %s has no schema\n", base.c_str()); return false; }
     world.setBallisticGravityRaw(retailBallisticGravityRaw(gh->numberOr("gravity", 112.0)));
-    world.setMapGravity(int32_t(gh->numberOr("gravity", 112.0)));
+    world.setMapGravity(gh->intOr("gravity", 112.0));
     world.setPowerCodes(false);
     // TotalA.exe 0x4363d9 / 0x497468: mapping=1 is the shroud ON, lineofsight=0 LOS off.
     world.setRoomVision(gh->numberOr("mapping", 1) == 0, gh->numberOr("lineofsight", 1) == 0);
@@ -1717,7 +1717,7 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
         int votes[2][8] = {};
         for (const auto& key : units->childOrder) {
             const tdf::Node& u = units->children.at(key);
-            int p = int(u.numberOr("player", 1)); if (p == 0) p = 1;
+            int p = u.intOr("player", 1); if (p == 0) p = 1;
             if (p < 1 || p > 2) continue;
             std::string name = u.valueOr("unitname", "");
             std::transform(name.begin(), name.end(), name.begin(), ::tolower);
@@ -1740,14 +1740,14 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
     cfg.pathfindingMode = PathfindingMode::Retail;
     cfg.loadCrt = false;
     cfg.slots = slots;
-    cfg.unitCap = int(gh->numberOr("maxunits", 200));
+    cfg.unitCap = gh->intOr("maxunits", 200);
     cfg.trueLos = true;   // TotalA.exe 0x4363d9: a campaign plays True line of sight
     setupMatch(world, reg, cfg);
-    world.setSurfaceMetal(int(schema->numberOr("surfacemetal", 0)));
+    world.setSurfaceMetal(schema->intOr("surfacemetal", 0));
     setupMeteorStorm(world, reg, vfs, schema);
     world.setStartResources(0, float(schema->numberOr("humanenergy", 1000)), float(schema->numberOr("humanmetal", 1000)));
     world.setStartResources(1, float(schema->numberOr("computerenergy", 1000)), float(schema->numberOr("computermetal", 1000)));
-    if (gh->numberOr("waterdoesdamage", 0) != 0) world.setWaterDamage(int32_t(gh->numberOr("waterdamage", 0)));
+    if (gh->numberOr("waterdoesdamage", 0) != 0) world.setWaterDamage(gh->intOr("waterdamage", 0));
     // The computer's income by difficulty, as in a skirmish: TotalA.exe scales every
     // resource credit to a type-2 player's units Easy x0.5, Medium x0.7, Hard x1.0
     // (constants 0x4fc480/0x4fc488, production loop 0x401360; docs/retail-ai.md
@@ -1784,7 +1784,7 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
             placements.push_back({u.valueOr("ident", ""), name, 0});
             const UnitType* t = reg.find(name);
             if (!t) continue;   // 0x488a50: unknown type, slot stays null
-            int p = int(u.numberOr("player", 1)); if (p == 0) p = 1;
+            int p = u.intOr("player", 1); if (p == 0) p = 1;
             const int player = std::clamp(p - 1, 0, 1);
             // 0x436c30: XPos/ZPos are pixels; the unit is created fully built there.
             const float x = float(u.numberOr("xpos", 0)), z = float(u.numberOr("zpos", 0));
@@ -1794,11 +1794,11 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
             placements.back().unitId = id;
             if (auto* su = world.unit(id)) {
                 // Angle: degrees * 65536 / 360 (0x436c30).
-                const uint16_t angle = uint16_t(int32_t(u.numberOr("angle", 0) * 65536.0 / 360.0));
+                const uint16_t angle = uint16_t(truncSat32(u.numberOr("angle", 0) * 65536.0 / 360.0));
                 su->heading = retailHeadingToPort(angle);
                 su->tickStartHeadingBam = uint16_t(su->heading.v);
                 if (t->canFly) su->flightNavigation.heading = angle;
-                const int16_t health = int16_t(u.numberOr("healthpercentage", 100));
+                const int16_t health = int16_t(u.intOr("healthpercentage", 100));
                 su->hp = Fixed::fromInt(MissionScript::percentHp(*t, health));
                 world.finishAsFeature(id);
             }

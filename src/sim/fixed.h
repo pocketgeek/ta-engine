@@ -44,6 +44,12 @@ inline int32_t truncSat32(double d) {
     if (d <= -2147483648.0) return INT32_MIN;
     return int32_t(d);
 }
+inline int64_t truncSat64(double d) {
+    if (!(d == d)) return 0;
+    if (d >= 9223372036854775808.0) return INT64_MAX;
+    if (d <= -9223372036854775808.0) return INT64_MIN;
+    return int64_t(d);
+}
 inline int32_t roundSat32(double d) {
     if (!(d == d)) return 0;
     if (d >= 2147483647.0) return INT32_MAX;

@@ -146,8 +146,8 @@ std::string upperStr(std::string s) {
                                         "ENERGYMAX", "METAL0", "ENERGY0", "METALPRODUCED", "METALCONSUMED",
                                         "ENERGYPRODUCED", "ENERGYCONSUMED"})
                     if (const auto* r = n->child(key))
-                        taBarRects_[key] = SDL_Rect{int(r->numberOr("x1", 0)), int(r->numberOr("y1", 0)),
-                                                    int(r->numberOr("x2", 0)), int(r->numberOr("y2", 0))};
+                        taBarRects_[key] = SDL_Rect{r->intOr("x1", 0), r->intOr("y1", 0),
+                                                    r->intOr("x2", 0), r->intOr("y2", 0)};
             }
         } catch (...) {}
         taConsole_ = std::make_unique<ta::TaFont>();

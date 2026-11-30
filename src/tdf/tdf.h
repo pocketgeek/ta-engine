@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include "util/stoptoken.h"
@@ -29,6 +30,12 @@ struct Node {
     const std::string* value(const std::string& key) const;      // nullptr if absent
     std::string valueOr(const std::string& key, const std::string& def) const;
     double numberOr(const std::string& key, double def) const;
+    // numberOr as an integer, truncated toward zero. Use this, never int(numberOr()):
+    // a number outside int range ("1e99", "inf") or NaN makes that cast undefined,
+    // and it then differs by CPU (x86 gives INT32_MIN, ARM saturates) -- the same
+    // file would load differently on two peers. This saturates at the int32 limits
+    // and reads NaN as 0 (sim::truncSat32); in range it is exactly the cast.
+    int32_t intOr(const std::string& key, double def) const;
     const Node* child(const std::string& name) const;            // nullptr if absent
     std::vector<std::pair<std::string_view,const Node*>> orderedChildren() const;
 };

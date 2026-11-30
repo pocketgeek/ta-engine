@@ -634,8 +634,8 @@ Result generateTa(const Params& p, const hpi::Vfs& vfs) {
                 std::string cat = f->valueOr("category", ""), low = name;
                 for (char& c : cat) c = char(std::tolower(static_cast<unsigned char>(c)));
                 for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
-                const Feat ft{name, std::clamp(int(f->numberOr("footprintx", 1)), 1, 8),
-                              std::clamp(int(f->numberOr("footprintz", 1)), 1, 8)};
+                const Feat ft{name, std::clamp(f->intOr("footprintx", 1), 1, 8),
+                              std::clamp(f->intOr("footprintz", 1), 1, 8)};
                 const bool metal = f->numberOr("metal", 0) > 0, hard = f->numberOr("indestructible", 0) != 0;
                 if (metal && hard && low.find("glyph") == std::string::npos)
                     (low.find("aquaore") != std::string::npos ? aqua : patches).push_back(ft);

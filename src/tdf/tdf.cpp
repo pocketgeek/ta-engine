@@ -1,4 +1,5 @@
 #include "tdf/tdf.h"
+#include "sim/fixed.h"   // truncSat32: the one defined double -> int32 rule
 
 #include <cctype>
 #include <cstdlib>
@@ -201,6 +202,10 @@ double Node::numberOr(const std::string& key, double def) const {
     char* end = nullptr;
     double x = std::strtod(v->c_str(), &end);
     return end == v->c_str() ? def : x;
+}
+
+int32_t Node::intOr(const std::string& key, double def) const {
+    return ta::sim::truncSat32(numberOr(key, def));
 }
 
 const Node* Node::child(const std::string& name) const {

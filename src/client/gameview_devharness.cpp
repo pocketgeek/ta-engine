@@ -1881,7 +1881,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             loadFeatureDefs();
             const auto heightOf=[&](const char* name) {
                 const auto it=featureDefs_.find(name);
-                return it==featureDefs_.end() ? -1 : int(it->second.numberOr("height",0));
+                return it==featureDefs_.end() ? -1 : it->second.intOr("height",0);
             };
             check(heightOf("tree1")>=hu::kLowFeatureHeight && heightOf("smudge01")==0,
                   "fixture features: a tall tree and a flat smudge");

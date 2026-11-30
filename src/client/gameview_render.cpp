@@ -6185,8 +6185,8 @@
         inst.shadow = a->shadow;
         inst.w = a->w; inst.h = a->h; inst.xoff = a->xoff; inst.yoff = a->yoff;
         inst.sw = a->sw; inst.sh = a->sh; inst.sxoff = a->sxoff; inst.syoff = a->syoff;
-        inst.fx = int(di->second.numberOr("footprintx", 1));
-        inst.fz = int(di->second.numberOr("footprintz", 1));
+        inst.fx = di->second.intOr("footprintx", 1);
+        inst.fz = di->second.intOr("footprintz", 1);
         inst.x = float(cx * 16 + inst.fx * 8);
         inst.z = float(cz * 16 + inst.fz * 8);
         inst.name = key;
@@ -6195,8 +6195,8 @@
         std::string cat = di->second.valueOr("category", "");
         std::transform(cat.begin(), cat.end(), cat.begin(), ::tolower);
         inst.tree = (cat == "trees");
-        inst.low = ta::hiddenunits::lowFeature(int(di->second.numberOr("height", 0)));
-        inst.tdfHeight = uint8_t(int(di->second.numberOr("height", 0)));
+        inst.low = ta::hiddenunits::lowFeature(di->second.intOr("height", 0));
+        inst.tdfHeight = uint8_t(di->second.intOr("height", 0));
         inst.noDrawUnderGray = di->second.numberOr("nodrawundergray", 0) != 0;
         features_.push_back(inst);
         featureIndexDirty_=true;
@@ -6222,8 +6222,8 @@
         fi.tree = fi.simType == fi.treeType;   // a burnt stump/smudge doesn't sway
         auto di = featureDefs_.find(name);
         fi.low = di != featureDefs_.end() &&
-                 ta::hiddenunits::lowFeature(int(di->second.numberOr("height", 0)));
-        fi.tdfHeight = di != featureDefs_.end() ? uint8_t(int(di->second.numberOr("height", 0))) : 0;
+                 ta::hiddenunits::lowFeature(di->second.intOr("height", 0));
+        fi.tdfHeight = di != featureDefs_.end() ? uint8_t(di->second.intOr("height", 0)) : 0;
         fi.noDrawUnderGray = di != featureDefs_.end() && di->second.numberOr("nodrawundergray", 0) != 0;
         FeatArt* a = di != featureDefs_.end() ? featureArtFor(di->second) : nullptr;
         if (!a) { fi.tex = nullptr; fi.frames = nullptr; fi.art = nullptr;

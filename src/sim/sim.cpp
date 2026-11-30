@@ -129,22 +129,22 @@ void TypeRegistry::loadMoveInfo(const hpi::Vfs& vfs, const std::string& path) {
             std::string name = lower(c.valueOr("Name", ""));
             if (name.empty()) continue;
             MoveClass m;
-            m.footX = int(c.numberOr("FootprintX", 0));
-            m.footZ = int(c.numberOr("FootprintZ", 0));
+            m.footX = c.intOr("FootprintX", 0);
+            m.footZ = c.intOr("FootprintZ", 0);
             m.maxSlope = float(c.numberOr("MaxSlope", 255));
             m.maxWaterSlope = float(c.numberOr("MaxWaterSlope", 255));
             m.maxWaterDepth = float(c.numberOr("MaxWaterDepth", 255));
             m.minWaterDepth = float(c.numberOr("MinWaterDepth", 0));
             m.transportLandEligible=c.numberOr("MinWaterDepth",-10000)<0;
-            m.badSlope=int(c.numberOr("BadSlope",m.maxSlope/2));
-            m.badWaterSlope=std::min(int(c.numberOr("BadWaterSlope",m.maxWaterSlope/2)),int(m.maxWaterSlope));
+            m.badSlope=c.intOr("BadSlope",m.maxSlope/2);
+            m.badWaterSlope=std::min(c.intOr("BadWaterSlope",m.maxWaterSlope/2),int(m.maxWaterSlope));
             m.maxSlope=std::min(m.maxSlope,m.maxWaterSlope);
             m.badSlope=std::min(m.badSlope,m.maxSlope);
-            m.badMaxWaterDepth=int(c.numberOr("BadMaxWaterDepth",32768));
-            m.badMinWaterDepth=int(c.numberOr("BadMinWaterDepth",32768));
-            m.retailMaxWaterDepth=int16_t(int(c.numberOr("MaxWaterDepth",10000)));
-            m.retailMinWaterDepth=int16_t(int(c.numberOr("MinWaterDepth",-10000)));
-            m.retailMaxSlope=uint8_t(int(c.numberOr("MaxSlope",255)));
+            m.badMaxWaterDepth=c.intOr("BadMaxWaterDepth",32768);
+            m.badMinWaterDepth=c.intOr("BadMinWaterDepth",32768);
+            m.retailMaxWaterDepth=int16_t(c.intOr("MaxWaterDepth",10000));
+            m.retailMinWaterDepth=int16_t(c.intOr("MinWaterDepth",-10000));
+            m.retailMaxSlope=uint8_t(c.intOr("MaxSlope",255));
             moveClasses_[name] = m;
         }
     } catch (const std::exception&) {}   // no MOVEINFO -> units keep FBI defaults
@@ -198,16 +198,16 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             if (canonical) canonicalTypes_.insert(t.id);
             t.classicFbi.unitName = lower(info->valueOr("unitname", stem));
             t.name = info->valueOr("name", t.id);
-            t.orientation=uint16_t(int32_t(info->numberOr("orientation",0)));
-            t.buildAngle=uint16_t(int32_t(info->numberOr("buildangle",0)));
+            t.orientation=uint16_t(info->intOr("orientation",0));
+            t.buildAngle=uint16_t(info->intOr("buildangle",0));
             t.side = info->valueOr("side", "");
             // Buildings often declare canmove=1; bmcode (0 = building,
             // 1 = mobile unit) is the authoritative mobility flag.
             t.canMove = info->numberOr("canmove", 0) != 0 &&
                         info->numberOr("bmcode", 1) != 0;
-            t.buildMovementCode=uint8_t(int32_t(info->numberOr("bmcode",0)));   // retail's default, as below
-            t.classicFbi.bmcode=int32_t(info->numberOr("bmcode",0));
-            t.classicFbi.isFeature=(int32_t(info->numberOr("isfeature",0))&1)!=0;
+            t.buildMovementCode=uint8_t(info->intOr("bmcode",0));   // retail's default, as below
+            t.classicFbi.bmcode=info->intOr("bmcode",0);
+            t.classicFbi.isFeature=(info->intOr("isfeature",0)&1)!=0;
             t.classicFbi.category=info->valueOr("category","");
             t.classicFbi.yardMap=info->valueOr("yardmap","");
             t.classicFbi.aiWeight=info->valueOr("ai_weight","");
@@ -228,7 +228,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             float tr = float(info->numberOr("turnrate", 500));
             t.turnRate = int32_t(tr);   // bam/tick, exactly as the FBI holds it
             // Native +0x190 is an unsigned word, with zero for an omitted key.
-            t.turnInPlaceRate = uint16_t(int32_t(info->numberOr("turninplacerate", 0)));
+            t.turnInPlaceRate = uint16_t(info->intOr("turninplacerate", 0));
             // Native HP is a signed 16-bit word (shipped data tops out at 29999);
             // cap a modded maxdamage there so every Fixed::fromInt(maxHp) on the
             // HP, heal and repair paths stays inside 16.16's whole-number range.
@@ -236,36 +236,36 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.isBuilder = info->numberOr("builder", 0) != 0;
             t.commander = info->numberOr("commander", 0) != 0;   // the Monarch
             // Integer-then-float (atol): 12.9 -> 12.
-            t.buildCostMetal = float(int32_t(info->numberOr("buildcostmetal", 0)));
-            t.buildCostEnergy = float(int32_t(info->numberOr("buildcostenergy", 0)));
+            t.buildCostMetal = float(info->intOr("buildcostmetal", 0));
+            t.buildCostEnergy = float(info->intOr("buildcostenergy", 0));
             t.energyMake = float(info->numberOr("energymake", 0));
             t.energyUse = float(info->numberOr("energyuse", 0));
             t.metalMake = float(info->numberOr("metalmake", 0));
             t.extractsMetal = float(info->numberOr("extractsmetal", 0));
-            t.makesMetal = uint8_t(int32_t(info->numberOr("makesmetal", 0)));
+            t.makesMetal = uint8_t(info->intOr("makesmetal", 0));
             t.windGenerator = float(info->numberOr("windgenerator", 0));
             t.tidalGenerator = float(info->numberOr("tidalgenerator", 0));
             t.energyStorage = float(info->numberOr("energystorage", 0));
             t.metalStorage = float(info->numberOr("metalstorage", 0));
-            t.sonar = int16_t(int32_t(info->numberOr("sonardistance", 0)));
-            t.radarJam = int16_t(int32_t(info->numberOr("radardistancejam", 0)));
-            t.sonarJam = int16_t(int32_t(info->numberOr("sonardistancejam", 0)));
-            t.stealth = (int32_t(info->numberOr("stealth", 0)) & 1) != 0;
-            t.canDgun = (int32_t(info->numberOr("candgun", 0)) & 1) != 0;
-            t.showPlayerName = (int32_t(info->numberOr("showplayername", 0)) & 1) != 0;
-            t.downloadable = (int32_t(info->numberOr("downloadable", 0)) & 1) != 0;
-            t.isAirBase = (int32_t(info->numberOr("isairbase", 0)) & 1) != 0;
-            t.antiWeapons = (int32_t(info->numberOr("antiweapons", 0)) & 1) != 0;
-            t.targetingUpgrade = (int32_t(info->numberOr("istargetingupgrade", 0)) & 1) != 0;
+            t.sonar = int16_t(info->intOr("sonardistance", 0));
+            t.radarJam = int16_t(info->intOr("radardistancejam", 0));
+            t.sonarJam = int16_t(info->intOr("sonardistancejam", 0));
+            t.stealth = (info->intOr("stealth", 0) & 1) != 0;
+            t.canDgun = (info->intOr("candgun", 0) & 1) != 0;
+            t.showPlayerName = (info->intOr("showplayername", 0) & 1) != 0;
+            t.downloadable = (info->intOr("downloadable", 0) & 1) != 0;
+            t.isAirBase = (info->intOr("isairbase", 0) & 1) != 0;
+            t.antiWeapons = (info->intOr("antiweapons", 0) & 1) != 0;
+            t.targetingUpgrade = (info->intOr("istargetingupgrade", 0) & 1) != 0;
             t.buildTime = float(info->numberOr("buildtime", 0));
             t.workerTime = float(info->numberOr("workertime", 1));
-            t.footX = int(info->numberOr("footprintx", 1));
-            t.footZ = int(info->numberOr("footprintz", 1));
+            t.footX = info->intOr("footprintx", 1);
+            t.footZ = info->intOr("footprintz", 1);
             // YardMap (TotalA.exe 0x42cf3e): only for bmcode 0; characters outside
             // ". C G O Y c f o w y" are skipped without using a cell; a short map
             // repeats its last valid character; extra characters are ignored.
             // (46 shipped buildings have a map of the wrong length.)
-            if (int32_t(info->numberOr("bmcode", 0)) == 0) {
+            if (info->intOr("bmcode", 0) == 0) {
                 const std::string raw = info->valueOr("yardmap", "");
                 const std::string valid = ".CGOYcfowy";
                 std::string ym;
@@ -287,10 +287,10 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // no cantransport, transportsizecapacity, transportdistance or
             // transportedsize string: there is no size budget (transportSizeCap 0)
             // and the transfer reach comes from the script (transportDist below).
-            t.canTransport = (int(info->numberOr("canload", 0)) & 1) != 0;
-            t.transportCap = uint8_t(int32_t(info->numberOr("transportcapacity",0)));
+            t.canTransport = (info->intOr("canload", 0) & 1) != 0;
+            t.transportCap = uint8_t(info->intOr("transportcapacity",0));
             t.transportSizeCap = 0;
-            t.maxTransportSize = uint8_t(int32_t(info->numberOr("transportsize",0)));
+            t.maxTransportSize = uint8_t(info->intOr("transportsize",0));
             t.transportDist = 0;
             t.buildDist = float(info->numberOr("builddistance", 0));
             t.soundClass = lower(info->valueOr("soundcategory",
@@ -298,8 +298,8 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.sight = float(info->numberOr("sightdistance", 180));
             t.corpse = lower(info->valueOr("corpse", ""));
 
-            t.corpseAdjX = int(info->numberOr("corpseadjustx", 0));
-            t.corpseAdjZ = int(info->numberOr("corpseadjustz", 0));
+            t.corpseAdjX = info->intOr("corpseadjustx", 0);
+            t.corpseAdjZ = info->intOr("corpseadjustz", 0);
 
             t.shadowArt = lower(info->valueOr("shadowart", ""));
             t.noShadow = info->numberOr("noshadow", 0) != 0;
@@ -307,7 +307,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.amphibious = info->numberOr("amphibious", 0) != 0;
             t.upright = info->numberOr("upright", 0) != 0;
             t.canHover = info->numberOr("canhover", 0) != 0;
-            t.waterline = int(info->numberOr("waterline", 0));
+            t.waterline = info->intOr("waterline", 0);
             t.bodyType = lower(info->valueOr("bodytype", "default"));
             // Extended stats.
             t.healTime = float(info->numberOr("healtime", 0));
@@ -321,14 +321,14 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // UnitDef +0x260 go from 3 to 2), so a type never carries 3 and GET 46
             // answers 2 (E: 125 key combinations through 4c005d..4c00fb).
             {
-                int suo = int(info->numberOr("standingunitorder", 3)) & 3;
+                int suo = info->intOr("standingunitorder", 3) & 3;
                 t.defaultStandingOrder = uint8_t(suo == 3 ? 2 : suo);
                 if (suo == 2)      { t.defaultMove = 1; t.defaultFire = 2; }
                 else if (suo == 1) { t.defaultMove = 0; t.defaultFire = 2; }
                 else if (suo == 0) { t.defaultMove = 0; t.defaultFire = 0; }
                 else {
-                    t.defaultMove = uint8_t(int(info->numberOr("standingmoveorder", 2)) & 3);
-                    t.defaultFire = uint8_t(int(info->numberOr("standingfireorder", 2)) & 3);
+                    t.defaultMove = uint8_t(info->intOr("standingmoveorder", 2) & 3);
+                    t.defaultFire = uint8_t(info->intOr("standingfireorder", 2) & 3);
                 }
             }
             // Native 4bfc62 reads only this spelling, defaulting to 16.16 1.0.
@@ -363,33 +363,33 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // every unit in the game actually uses.
             // TotalA.exe: atol & 7, default 5 when absent (flagsB bits 20-22).
             t.selfDestructCountdown = info->value("selfdestructcountdown")
-                ? (int32_t(info->numberOr("selfdestructcountdown", 5)) & 7) : 5;
+                ? (info->intOr("selfdestructcountdown", 5) & 7) : 5;
             t.radar = float(info->numberOr("radardistance", 0));
             t.canGuard = info->numberOr("canguard", 0) != 0;
             t.canPatrol = info->numberOr("canpatrol", 0) != 0;
             // TA's key is CanReclamate (flagsB bit 10, docs/retail-data.md 2.2).
-            t.canReclaim = (int32_t(info->numberOr("canreclamate", 0)) & 1) != 0;
+            t.canReclaim = (info->intOr("canreclamate", 0) & 1) != 0;
             t.canResurrect = info->numberOr("canresurrect", 0) != 0;
             // cancapture: Kingdoms' UnitDef bit (0x4c07de) no simulation code
             // read; TotalA.exe's flagsB bit 12, which its hit response reads
             // (0x406fb4).
-            t.canCapture = (int32_t(info->numberOr("cancapture", 0)) & 1) != 0;
+            t.canCapture = (info->intOr("cancapture", 0) & 1) != 0;
             t.canCloak = info->numberOr("cancloak", 0) != 0;
             // init_cloaked's low bit is UnitDef +0x260 & 0x40 (4c0100); 511990
             // copies it to the new unit's cloak order bit (+0x130 & 0x200, 511c77).
-            t.initCloaked = (int32_t(info->numberOr("init_cloaked", 0)) & 1) != 0;
+            t.initCloaked = (info->intOr("init_cloaked", 0) & 1) != 0;
             // TotalA.exe: cloakcost and cloakcostmoving are atol'd then stored as
             // float (0.5 -> 0); cloakcostmoving defaults to int(cloakcost);
             // mincloakdistance becomes 80 when cloakcost > 0 and it is 0 (0x42d12a).
-            t.cloakCost = float(int32_t(info->numberOr("cloakcost", 0)));
-            t.cloakCostMove = float(int32_t(info->numberOr("cloakcostmoving", t.cloakCost)));
+            t.cloakCost = float(info->intOr("cloakcost", 0));
+            t.cloakCostMove = float(info->intOr("cloakcostmoving", t.cloakCost));
             t.canCloak = t.cloakCost > 0;
-            t.minCloakDist = float(int16_t(int32_t(info->numberOr("mincloakdistance", 0))));
+            t.minCloakDist = float(int16_t(info->intOr("mincloakdistance", 0)));
             if (t.cloakCost > 0 && t.minCloakDist == 0) t.minCloakDist = 80;
             // Boolean in retail too: the parser does `and eax,1`.
 
             t.kamikaze = info->numberOr("kamikaze", 0) != 0;
-            t.kamikazeDist = int32_t(uint16_t(int(info->numberOr("kamikazedistance", 0))));
+            t.kamikazeDist = int32_t(uint16_t(info->intOr("kamikazedistance", 0)));
             t.shootMe = info->numberOr("shootme", 0) != 0;
             {
                 auto tokens=[](const std::string& text) {
@@ -409,8 +409,8 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             }
             t.onOffable = info->numberOr("onoffable", 0) != 0;
             // Display only; the parser keeps bit 0 (`and eax, 1`, 0x42c88b / 0x42c5bb).
-            t.digger = (int64_t(info->numberOr("digger", 0)) & 1) != 0;
-            t.zbuffer = (int64_t(info->numberOr("zbuffer", 0)) & 1) != 0;
+            t.digger = (truncSat64(info->numberOr("digger", 0)) & 1) != 0;
+            t.zbuffer = (truncSat64(info->numberOr("zbuffer", 0)) & 1) != 0;
             // 4c033e: UnitDef +0x260 & 0x40000, default 0. A unit is created
             // inactive (511990 zeroes +0x114) and only this activates it, at
             // a finished creation (512301) or completion (429990): the four
@@ -426,9 +426,9 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.receivesWind = info->numberOr("wind", 0) != 0 ||
                              info->numberOr("windgenerator", 0) != 0;
             t.transportLandEligible=info->numberOr("minwaterdepth",-10000)<0;
-            t.landMaxWaterDepth=int16_t(int(info->numberOr("maxwaterdepth",10000)));
-            t.landMinWaterDepth=int16_t(int(info->numberOr("minwaterdepth",-10000)));
-            t.landMaxSlope=uint8_t(int(info->numberOr("maxslope",255)));
+            t.landMaxWaterDepth=int16_t(info->intOr("maxwaterdepth",10000));
+            t.landMinWaterDepth=int16_t(info->intOr("minwaterdepth",-10000));
+            t.landMaxSlope=uint8_t(info->intOr("maxslope",255));
             std::string mc = lower(info->valueOr("movementclass", ""));
             // Inherit terrain limits from the MOVEINFO movement class (the real
             // source of slope/water limits; most FBIs don't carry their own).
@@ -476,28 +476,28 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             // since the shadow offset is alt/4 off the same number.
             t.cruiseAlt = float(info->numberOr("cruisealt", 0));
             t.hoverAttack = info->numberOr("hoverattack", 0) != 0;
-            t.hoverAttackDistance = int(info->numberOr("hoverattackdistance", 0));
-            t.hoverAttackAltitude = int(info->numberOr("hoverattackaltitude", t.cruiseAlt));
+            t.hoverAttackDistance = info->intOr("hoverattackdistance", 0);
+            t.hoverAttackAltitude = info->intOr("hoverattackaltitude", t.cruiseAlt);
             {
                 // 4c0501..4c054d: the two hover words, the distance unsigned and
                 // the altitude signed, through x87 sqrt and _ftol.
                 const uint16_t hover=uint16_t(t.hoverAttackDistance);
                 const double altitude=double(int16_t(t.hoverAttackAltitude));
                 const double reach=hover ? std::sqrt(double(hover)*hover+altitude*altitude) : 100.0;
-                t.airToAirDistance=uint16_t(int32_t(info->numberOr("airtoairdistance",double(int32_t(reach)))));
+                t.airToAirDistance=uint16_t(info->intOr("airtoairdistance",double(int32_t(reach))));
             }
             // 4c082e..4c0837: read as an integer, stored as a word.
-            t.attackRunLength = uint16_t(int32_t(info->numberOr("attackrunlength", 0)));
+            t.attackRunLength = uint16_t(info->intOr("attackrunlength", 0));
             // TotalA.exe 0x42c186: bankscale defaults to 0x10000 (1.0). TA reads
             // it only in the flight attitude (0x43d1af), so a flyer takes TA's
             // default; the 0.5 is the engine's ground tilt's (retailSupportedHeight).
             t.bankScale = Fixed::fromRetailNumber(info->numberOr("bankscale", t.canFly ? 1.0 : 0.5));
             // TA: mobilestandorders / firestandorders (flagsB bits 0, 1; atol & 1,
             // absent = 0). The engine's single stance control serves either.
-            t.canSetStance = ((int32_t(info->numberOr("mobilestandorders", 0)) |
-                               int32_t(info->numberOr("firestandorders", 0))) & 1) != 0;
+            t.canSetStance = ((info->intOr("mobilestandorders", 0) |
+                               info->intOr("firestandorders", 0)) & 1) != 0;
             {   // TotalA.exe's order word, UnitType +0x245 (0x42c8ae..0x42cac4).
-                const auto bit = [&](const char* key) { return (int32_t(info->numberOr(key, 0)) & 1) != 0; };
+                const auto bit = [&](const char* key) { return (info->intOr(key, 0) & 1) != 0; };
                 const std::pair<const char*, uint16_t> keys[] = {
                     {"mobilestandorders", UnitType::kOrderMoveState}, {"firestandorders", UnitType::kOrderFireState},
                     {"onoffable", UnitType::kOrderOnOff}, {"canstop", UnitType::kOrderStop},
@@ -511,7 +511,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
                 // 0x42ca3b..0x42ca4f: bit 9, the REPAIR button's, is a copy of bit 10
                 // (canreclamate); 0x42ca5a..0x42ca99: bit 13, CLOAK's, is cloakcost > 0.
                 if (f & UnitType::kOrderReclaim) f |= UnitType::kOrderRepair;
-                if (int32_t(info->numberOr("cloakcost", 0)) > 0) f |= UnitType::kOrderCloak;
+                if (info->intOr("cloakcost", 0) > 0) f |= UnitType::kOrderCloak;
                 // Ours: a production building guards through its output (World::guard
                 // sets a guard rally), so it takes DEFEND, G and a right-click on your
                 // own unit as Guard. Retail factories carry no canguard.
@@ -717,7 +717,7 @@ void TypeRegistry::loadBuildTree(const hpi::Vfs& vfs, const std::string& /*prefi
                 const tdf::Node* gad = root->child("GADGET" + std::to_string(g));
                 if (!gad) break;
                 const tdf::Node* common = gad->child("COMMON");
-                if (!common || int(common->numberOr("id", -1)) != 1) continue;
+                if (!common || common->intOr("id", -1) != 1) continue;
                 const std::string name = lower(common->valueOr("name", ""));
                 if (!types_.count(name)) continue;   // PREV/NEXT and other buttons
                 pages.push_back({name, page, slot++});
@@ -738,8 +738,8 @@ void TypeRegistry::loadBuildTree(const hpi::Vfs& vfs, const std::string& /*prefi
             if (bt == types_.end() || ut == types_.end()) continue;
             ut->second.downloadable = true;
             auto& pages = buildPages_[builder];
-            const int page = int(e->numberOr("menu", 2)) - 1;
-            const int slot = int(e->numberOr("button", 0));
+            const int page = e->intOr("menu", 2) - 1;
+            const int slot = e->intOr("button", 0);
             std::erase_if(pages, [&](const BuildSlot& s) { return s.unit == unit; });
             pages.push_back({unit, std::max(1, page), std::clamp(slot, 0, 5)});
         }

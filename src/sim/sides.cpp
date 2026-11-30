@@ -47,8 +47,8 @@ int load(const hpi::Vfs& vfs) {
             s.intGaf = n->valueOr("intgaf", "");
             s.font = n->valueOr("font", "");
             s.fontGui = n->valueOr("fontgui", "");
-            s.energyColor = int(n->numberOr("energycolor", 0));
-            s.metalColor = int(n->numberOr("metalcolor", 0));
+            s.energyColor = n->intOr("energycolor", 0);
+            s.metalColor = n->intOr("metalcolor", 0);
             if (s.name.empty()) break;
             out.push_back(std::move(s));
         }

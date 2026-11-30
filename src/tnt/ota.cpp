@@ -86,15 +86,15 @@ Scenario Scenario::parse(const std::string& text) {
     s.missionDescription = gh->valueOr("missiondescription", "");
     s.generatorRecipe = gh->valueOr("tageneratorrecipe", "");
     s.planet = gh->valueOr("planet", "");
-    s.tidalStrength = int(gh->numberOr("tidalstrength", s.tidalStrength));
-    s.solarStrength = int(gh->numberOr("solarstrength", s.solarStrength));
-    s.minWindSpeed = int(gh->numberOr("minwindspeed", s.minWindSpeed));
-    s.maxWindSpeed = int(gh->numberOr("maxwindspeed", s.maxWindSpeed));
-    s.gravity = int(gh->numberOr("gravity", s.gravity));
-    s.lavaWorld = int(gh->numberOr("lavaworld", s.lavaWorld));
-    s.killMul = int(gh->numberOr("killmul", s.killMul));
+    s.tidalStrength = gh->intOr("tidalstrength", s.tidalStrength);
+    s.solarStrength = gh->intOr("solarstrength", s.solarStrength);
+    s.minWindSpeed = gh->intOr("minwindspeed", s.minWindSpeed);
+    s.maxWindSpeed = gh->intOr("maxwindspeed", s.maxWindSpeed);
+    s.gravity = gh->intOr("gravity", s.gravity);
+    s.lavaWorld = gh->intOr("lavaworld", s.lavaWorld);
+    s.killMul = gh->intOr("killmul", s.killMul);
     s.useOnlyUnits = gh->valueOr("useonlyunits", "");
-    s.numPlayers = int(gh->numberOr("numplayers", 0));
+    s.numPlayers = gh->intOr("numplayers", 0);
     s.hasScenario = gh->numberOr("hasscenario", 0) != 0;
     // size = "W x H" (Units)
     if (const std::string* sz = gh->value("size"))
@@ -134,12 +134,12 @@ Scenario Scenario::parse(const std::string& text) {
     if (const ta::tdf::Node* sc = gh->child("schema 0")) {
         s.mapType = sc->valueOr("type", s.mapType);
         s.aiProfile = sc->valueOr("aiprofile", s.aiProfile);
-        s.surfaceMetal = int(sc->numberOr("surfacemetal", s.surfaceMetal));
-        s.mohoMetal = int(sc->numberOr("mohometal", s.mohoMetal));
-        s.humanMetal = int(sc->numberOr("humanmetal", s.humanMetal));
-        s.computerMetal = int(sc->numberOr("computermetal", s.computerMetal));
-        s.humanEnergy = int(sc->numberOr("humanenergy", s.humanEnergy));
-        s.computerEnergy = int(sc->numberOr("computerenergy", s.computerEnergy));
+        s.surfaceMetal = sc->intOr("surfacemetal", s.surfaceMetal);
+        s.mohoMetal = sc->intOr("mohometal", s.mohoMetal);
+        s.humanMetal = sc->intOr("humanmetal", s.humanMetal);
+        s.computerMetal = sc->intOr("computermetal", s.computerMetal);
+        s.humanEnergy = sc->intOr("humanenergy", s.humanEnergy);
+        s.computerEnergy = sc->intOr("computerenergy", s.computerEnergy);
         if (const ta::tdf::Node* sp = sc->child("specials"))
             for (const std::string& nm : sp->childOrder) {
                 const ta::tdf::Node* one = sp->child(nm);
@@ -148,8 +148,8 @@ Scenario Scenario::parse(const std::string& text) {
                 if (what.rfind("StartPos", 0) != 0 && what.rfind("startpos", 0) != 0) continue;
                 StartPos p;
                 p.number = std::atoi(what.c_str() + 8);
-                p.xpos = int(one->numberOr("xpos", 0)) / 16;
-                p.zpos = int(one->numberOr("zpos", 0)) / 16;
+                p.xpos = one->intOr("xpos", 0) / 16;
+                p.zpos = one->intOr("zpos", 0) / 16;
                 s.starts.push_back(p);
             }
     }
@@ -167,8 +167,8 @@ Scenario Scenario::parse(const std::string& text) {
                     continue;
                 StartPos p;
                 p.number = std::atoi(what.c_str() + 8);
-                p.xpos = int(one->numberOr("xpos", 0));
-                p.zpos = int(one->numberOr("zpos", 0));
+                p.xpos = one->intOr("xpos", 0);
+                p.zpos = one->intOr("zpos", 0);
                 s.starts.push_back(p);
             }
         }

@@ -606,7 +606,7 @@ std::string defaultGameName(const std::string& player) {
                     const auto* gh = root.child("globalheader");
                     if (gh) {
                         missionName = gh->valueOr("missionname", "");
-                        mi.players = int(gh->numberOr("numplayers", 0));
+                        mi.players = gh->intOr("numplayers", 0);
                         std::string sz = gh->valueOr("size", "");   // e.g. "16 x 16"
                         int a = 0, c = 0;
                         if (std::sscanf(sz.c_str(), "%d x %d", &a, &c) == 2) { mi.sizeW = a; mi.sizeH = c; }
