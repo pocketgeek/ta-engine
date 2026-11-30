@@ -5902,21 +5902,15 @@
         } catch (const std::exception&) {}
     }
 
-    const ta::gaf::Palette* GameView::featurePalette(std::string world) {
-        std::transform(world.begin(), world.end(), world.begin(), ::tolower);
-        auto it = featurePals_.find(world);
-        if (it != featurePals_.end()) return &it->second;
-        // Total Annihilation draws every feature through the one game palette
-        // (palettes/palette.pal); per-world PCX palettes are a mod/legacy fallback.
-        const std::string cands[] = {std::string("palette.pal"), world + "_features.pcx", world + ".pcx"};
-        for (const std::string& cand : cands) {
-            try {
-                std::string pp = "palettes/" + cand;
-                return &featurePals_
-                            .emplace(world, ta::gaf::Palette::fromBytes(vread(pp), pp))
-                            .first->second;
-            } catch (const std::exception&) {}
-        }
+    // Total Annihilation draws every feature through the one game palette
+    // (palettes/palette.pal). A failed read is not remembered: the next call tries again.
+    const ta::gaf::Palette* GameView::featurePalette() {
+        if (featurePal_) return &*featurePal_;
+        try {
+            const std::string pp = "palettes/palette.pal";
+            featurePal_ = ta::gaf::Palette::fromBytes(vread(pp), pp);
+            return &*featurePal_;
+        } catch (const std::exception&) {}
         return nullptr;
     }
 
@@ -6071,17 +6065,16 @@
         std::string seq = def.valueOr(seqKey, "");
         std::string seqShad = def.valueOr(shadKey, "");
         if (seq.empty()) return nullptr;   // e.g. a def without seqnameburn
-        const std::string world = def.valueOr("world", "");
         const bool burn = std::string_view(seqKey) == "seqnameburn";
         // seqnamedie and seqnamedieshad load nonlooping (493eff, 493f4f).
         const bool die = std::string_view(seqKey) == "seqnamedie";
         const bool animate = burn || die || def.numberOr("animating", 0) != 0;
-        const std::array<std::string, 6> key{file, seq, seqShad, world,
+        const std::array<std::string, 5> key{file, seq, seqShad,
                                            animate ? "1" : "0", burn ? "1" : die ? "2" : "0"};
         auto it = featureArt_.find(key);
         if (it != featureArt_.end()) return it->second.tex ? &it->second : nullptr;
         FeatArt a{};
-        const auto* pal = featurePalette(world);
+        const auto* pal = featurePalette();
         if (pal) {
             try {
                 std::string f = file;

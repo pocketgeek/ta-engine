@@ -3645,7 +3645,7 @@
         destroyGpuTextures();anims_.clear();cobCache_.clear();visuals_.clear();
         atlasRect_.clear();atlasLaidOut_=false;modelTextureAnimations_.clear();animatedTex_.clear();
         hitBoxes_.clear();ringBoxes_.clear();pickBoundsValid_=false;pickRegistered_={};
-        featureDefs_.clear();featurePals_.clear();cursorsInit_=false;
+        featureDefs_.clear();featurePal_.reset();cursorsInit_=false;
         loadTextures();
         loadInterfaceFonts();
         sounds_.reload(vfs_);soundClasses_.load(vfs_);musicMode_=0;

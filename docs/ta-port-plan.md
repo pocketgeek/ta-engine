@@ -1260,6 +1260,11 @@ for what counts as game data or what a map package may carry, not for a sim chan
   built and when one is decoded.
 - **GAF.** Encodings 4 / 5 (Kingdoms' truecolour TAF) are refused like any unknown
   encoding; `gaf::animationTiming` reads `anims/<name>.gaf` only (377).
+- **Feature palette.** Feature art is coloured through `palettes/palette.pal` and
+  nothing else, in a match (`GameView::featurePalette`) and in the Cartographer and
+  the lobby's big map preview (`cart::FeatureLibrary::decodeSprite`): the
+  `palettes/<world>_features.pcx` / `palettes/<world>.pcx` probes are gone, and with
+  them `cart::FeatureRef::world`. Display only.
 - **Data hash.** `hpi::affectsGameplay` no longer counts `*gods*.tdf` and
   `gamedata/effects/*.tdf` as gameplay data (375).
 - **Names.** `tnt::Scenario::planet` (was `kingdom`; the `kingdom=` header fallback

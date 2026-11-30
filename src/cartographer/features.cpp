@@ -41,7 +41,6 @@ void FeatureLibrary::scan(const ta::hpi::Vfs& vfs, const std::string& world) {
                 r.category = lower(n->valueOr("category", ""));
                 r.filename = lower(n->valueOr("filename", ""));
                 r.seqname = lower(n->valueOr("seqname", ""));
-                r.world = lower(n->valueOr("world", world));
                 r.footX = std::max(1, n->intOr("footprintx", 1));
                 r.footZ = std::max(1, n->intOr("footprintz", 1));
                 // Only placeable art features (skip corpses / defs with no art).
@@ -81,17 +80,14 @@ const FeatSprite* FeatureLibrary::requestSprite(const ta::hpi::Vfs& vfs,const Fe
 }
 FeatSprite FeatureLibrary::decodeSprite(const ta::hpi::Vfs& vfs,const FeatureRef& r) {
     FeatSprite fs;
-    // Palette: <world>_features.pcx, else <world>.pcx, else TA's game palette.
-    const std::string palCands[] = {r.world + "_features.pcx", r.world + ".pcx",
-                                     "palette.pal"};
+    // Total Annihilation colours every feature through the one game palette
+    // (palettes/palette.pal), as GameView::featurePalette does in a match.
     ta::gaf::Palette pal{};
     bool havePal = false;
-    for (const std::string& c : palCands) {
-        try {
-            pal = ta::gaf::Palette::fromBytes(vfs.read("palettes/" + c), c);
-            havePal = true; break;
-        } catch (const std::exception&) {}
-    }
+    try {
+        pal = ta::gaf::Palette::fromBytes(vfs.read("palettes/palette.pal"), "palette.pal");
+        havePal = true;
+    } catch (const std::exception&) {}
     if (havePal) {
         try {
             std::string gp = "anims/" + r.filename + ".gaf";

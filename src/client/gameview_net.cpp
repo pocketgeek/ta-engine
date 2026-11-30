@@ -261,7 +261,7 @@
         vfs_.setMapFiles(mp_ && mp_->mapPackage() && room.mission.empty() &&
             !ta::mapgen::isGeneratedMapId(room.mapId) ? mp_->mapPackage()->files : room.mission.empty()
                 ? std::make_shared<const ta::hpi::Vfs::Files>() : nullptr);
-        featureDefs_.clear(); featurePals_.clear();
+        featureDefs_.clear(); featurePal_.reset();
         for (auto& [name, art] : featureArt_) art.destroyTextures();
         featureArt_.clear();
         // The referee builds the match in a fresh World, and so must we. This one was set

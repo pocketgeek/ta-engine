@@ -20,7 +20,6 @@ struct FeatureRef {
     std::string category;   // e.g. trees / rocks / mana
     std::string filename;   // GAF stem (anims/<filename>.gaf)
     std::string seqname;    // sequence within the GAF
-    std::string world;      // for the palette
     int footX = 1, footZ = 1;   // footprintx/z cells from the anchor (symmetry)
 };
 

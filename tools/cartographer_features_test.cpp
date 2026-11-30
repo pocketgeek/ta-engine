@@ -20,10 +20,10 @@ int main() try {
     (*files)["anims/test.gaf"]=gaf;
     const std::string definition="[test] {\ncategory=trees;\nfilename=test;\nseqname=test_sprite;\nworld=aramon;\n}";
     (*files)["features/aramon/test.tdf"]={definition.begin(),definition.end()};
-    auto& palette=(*files)["palettes/aramon_features.pcx"];palette.resize(1024);
+    auto& palette=(*files)["palettes/palette.pal"];palette.resize(1024);
     palette[4]=210;palette[5]=45;palette[6]=90;
     hpi::Vfs vfs;vfs.setMapFiles(files);
-    cart::FeatureRef ref{"test","trees","test","test_sprite","aramon"};
+    cart::FeatureRef ref{"test","trees","test","test_sprite"};
     cart::FeatureLibrary sync,async;
     const auto expected=*sync.sprite(vfs,ref);
     check(expected.w==2 && expected.h==2 && expected.xoff==-1 && expected.yoff==3 &&
@@ -51,7 +51,7 @@ int main() try {
     auto pending=ref;pending.name="pending";async.requestSprite(vfs,pending);
     async.quiesce();check(!async.loading(),"quiesce must join before VFS replacement");
     auto replacement=std::make_shared<hpi::Vfs::Files>(*files);
-    (*replacement)["palettes/aramon_features.pcx"][4]=31;
+    (*replacement)["palettes/palette.pal"][4]=31;
     vfs.setMapFiles(replacement);async.scan(vfs,"aramon");
     check(wait(async,pending)->rgba[0]==31,"old worker result leaked after changing map assets");
     check(async.byName("TEST") && async.byName("TEST")->filename=="test","indexed feature lookup preserves case-insensitive names");

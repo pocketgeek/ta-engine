@@ -4315,12 +4315,12 @@ private:
         void destroyTextures();   // frames, shadowFrames and fadeFrames
     };
     std::map<std::string, ta::tdf::Node> featureDefs_;
-    std::map<std::string, ta::gaf::Palette> featurePals_;
-    std::map<std::array<std::string, 6>, FeatArt> featureArt_;
+    std::optional<ta::gaf::Palette> featurePal_;   // palettes/palette.pal, read on first use
+    std::map<std::array<std::string, 5>, FeatArt> featureArt_;
 
     void loadFeatureDefs();
 
-    const ta::gaf::Palette* featurePalette(std::string world);
+    const ta::gaf::Palette* featurePalette();
 
     FeatArt* featureArtFor(const ta::tdf::Node& def, const char* seqKey = "seqname",
                            const char* shadKey = "seqnameshad");
