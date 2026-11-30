@@ -81,7 +81,6 @@ bool bigGun(const sim::UnitType& t) {
 bool antiNuke(const sim::UnitType& t) {
     return !t.weapons.empty() && t.weapons[0].hasTaFlag(sim::kWStockpile) && t.weapons[0].hasTaFlag(sim::kWInterceptor);
 }
-bool builds(const sim::TypeRegistry& reg, const sim::UnitType& t) { return t.isBuilder && !reg.buildable(t.id).empty(); }
 // Retail 0x488f30: a unit's net energy (negative = it makes energy).
 float energyNet(const sim::UnitType& t, float windSpeed, float tidal) {
     if (t.energyUse != 0) return t.energyUse;
@@ -96,6 +95,11 @@ float smartEnergyNet(const sim::UnitType& t, float windSpeed, float tidal) {
     if (t.energyUse == 0 && t.energyMake > 0 && t.isStructure()) return -t.energyMake;
     return energyNet(t, windSpeed, tidal);
 }
+bool level2Builder(const sim::UnitType& u) {
+    return !u.isStructure() && u.isBuilder && std::find(u.categories.begin(), u.categories.end(), "level2") != u.categories.end();
+}
+// chooseSmart's kinds (TaRetailBrain::kindOf, Census::have).
+enum Kind { Mex, Maker, Energy, Factory, Builder, Other };
 constexpr const char* kDifficultyWord[3] = {"easy", "medium", "hard"};
 // TA_AILOG (debug builds only: util/devenv.h), read once.
 const bool kAiLog = ta::devEnv("TA_AILOG") != nullptr;
@@ -109,11 +113,13 @@ TaRetailBrain::TaRetailBrain(int player, uint32_t gameSeed, const sim::TypeRegis
     if (!seed_) seed_ = 1;
     for (const auto& [id, t] : reg_.types()) types_.push_back(&t);   // name-sorted, as retail sorts
     const size_t n = types_.size();
+    typeIx_.reserve(n);
+    for (size_t i = 0; i < n; ++i) typeIx_.emplace(types_[i], uint32_t(i));
     weight_.assign(n, 100); limit_.assign(n, -1); wlock_.assign(n, 0); llock_.assign(n, 0);
     count_.assign(n, 0); value_.assign(n, 0); base_.assign(n, 0); baseML_.assign(n, 0); baseEL_.assign(n, 0);
     noSiteUntil_.assign(n, 0);
     squadOf_.clear();
-    if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d: TA retail brain, difficulty %d\n", player, difficulty_);
+    if (kAiLog) std::fprintf(stderr, "ai p%d: TA retail brain, difficulty %d\n", player, difficulty_);
 }
 
 uint32_t TaRetailBrain::random(uint32_t n) {
@@ -122,10 +128,108 @@ uint32_t TaRetailBrain::random(uint32_t n) {
     return seed_ % n;
 }
 
+// The type's place in types_, or types_.size() for one that is not the registry's own.
+// (By pointer: this was a binary search comparing unit names, for every unit of every pass.)
 size_t TaRetailBrain::typeIndex(const sim::UnitType* t) const {
-    auto it = std::lower_bound(types_.begin(), types_.end(), t,
-                               [](const sim::UnitType* a, const sim::UnitType* b) { return a->id < b->id; });
-    return it != types_.end() && *it == t ? size_t(it - types_.begin()) : types_.size();
+    const auto it = typeIx_.find(t);
+    return it != typeIx_.end() ? size_t(it->second) : types_.size();
+}
+
+uint16_t TaRetailBrain::typeFlags(const sim::UnitType& t) const {
+    uint16_t f = 0;
+    if (!reg_.buildable(t.id).empty()) f |= kHasMenu;
+    if (waterPlatform(reg_, t)) f |= kWaterPlatform;
+    if (platformBuilder(reg_, t)) f |= kPlatformBuilder;
+    if (advancedYard(reg_, t)) f |= kAdvancedYard;
+    if (level2Builder(t)) f |= kLevel2Builder;
+    for (const auto& n : reg_.buildable(t.id))
+        if (const sim::UnitType* o = reg_.find(n); o && o->canFly) { f |= kMakesFlyers; break; }
+    return f;
+}
+
+// Once, at the first think (the registry and its build menus are fixed for a match).
+void TaRetailBrain::buildTypeInfo() {
+    const size_t n = types_.size();
+    tflags_.assign(n, 0); menu_.assign(n, {}); side_.assign(n, {});
+    for (size_t i = 0; i < n; ++i) {
+        const sim::UnitType& t = *types_[i];
+        tflags_[i] = typeFlags(t);
+        side_[i] = lower(t.side);
+        for (const auto& name : reg_.buildable(t.id))
+            if (const sim::UnitType* o = reg_.find(name)) menu_[i].push_back(o);
+    }
+}
+
+uint16_t TaRetailBrain::flagsOf(const sim::UnitType& t) const {
+    const size_t i = typeIndex(&t);
+    return i < tflags_.size() ? tflags_[i] : typeFlags(t);
+}
+
+bool TaRetailBrain::builds(const sim::UnitType& t) const { return t.isBuilder && (flagsOf(t) & kHasMenu); }
+
+const std::vector<const sim::UnitType*>& TaRetailBrain::menuOf(const sim::UnitType& t) const {
+    const size_t i = typeIndex(&t);
+    if (i < menu_.size()) return menu_[i];
+    menuScratch_.clear();
+    for (const auto& name : reg_.buildable(t.id))
+        if (const sim::UnitType* o = reg_.find(name)) menuScratch_.push_back(o);
+    return menuScratch_;
+}
+
+bool TaRetailBrain::sameSide(const sim::UnitType& a, const sim::UnitType& b) const {
+    const size_t i = typeIndex(&a), j = typeIndex(&b);
+    if (i < side_.size() && j < side_.size()) return side_[i] == side_[j];
+    return lower(a.side) == lower(b.side);
+}
+
+int TaRetailBrain::kindOf(const sim::UnitType& t, float windSpeed) const {
+    if (t.extractsMetal > 0) return Mex;
+    if (t.makesMetal) return Maker;
+    if (t.isBuilder && (flagsOf(t) & kHasMenu)) return t.isStructure() ? Factory : Builder;
+    if (smartEnergyNet(t, windSpeed, 0.5f) < 0 && !armed(t)) return Energy;   // net use < 0: a producer
+    return Other;
+}
+
+// One walk of the units for everything chooseSmart counts (TaRetailBrain::Census).
+const TaRetailBrain::Census& TaRetailBrain::census(const sim::World& world) {
+    if (censusValid_) return census_;
+    Census c;
+    const float windSpeed = float(world.wind().speed);
+    for (const auto& u : world.units()) {
+        if (!u.alive() || !u.type) continue;
+        const sim::UnitType& t = *u.type;
+        if (u.player != player_) {
+            if (u.player >= 0 && u.player < world.numPlayers() && !world.allied(u.player, player_) && nukeSilo(t))
+                c.enemySilo = true;
+            continue;
+        }
+        const uint16_t f = flagsOf(t);
+        // What it has, sites going up included: a second factory is not started while
+        // the first is still a frame.
+        ++c.have[kindOf(t, windSpeed)];
+        // And what its builders are already on their way to build: four builders
+        // each choosing "another factory" in one think all went off to build one.
+        for (const auto& o : u.orders)
+            if (o.buildType && !(u.buildSiteId && &o == &u.orders.front())) ++c.have[kindOf(*o.buildType, windSpeed)];
+        if (f & kPlatformBuilder) c.platBuilder = true;
+        if (f & kWaterPlatform) c.plat = true;
+        if (f & kLevel2Builder) ++c.level2;
+        for (const sim::UnitType* q : u.buildQueue) {
+            if (!q) continue;
+            const uint16_t qf = flagsOf(*q);
+            if (qf & kPlatformBuilder) c.platBuilder = true;
+            if (qf & kLevel2Builder) ++c.level2;
+        }
+        if (t.isStructure() && t.isBuilder && waterOnly(t) && (f & kHasMenu)) {
+            if (f & kMakesFlyers) c.platform = true; else c.yard = true;
+        }
+        if (f & kAdvancedYard) c.advYard = true;
+        c.silos += nukeSilo(t); c.antis += antiNuke(t);
+        if (bigGun(t)) ++(t.buildCostMetal >= 10000.0f ? c.hugeGuns : c.guns);
+    }
+    census_ = c;
+    censusValid_ = true;
+    return census_;
 }
 
 int TaRetailBrain::weightOf(const std::string& u) const {
@@ -206,7 +310,7 @@ void TaRetailBrain::useProfile(const std::string& text) {
     //     <limit, or n/a> - <weight> = <weight> - '<unit>'
     // (retail's tables are static: the profile's weight is the priority). It only writes a
     // file, so --mpai hashes are the same with it on; a release build reads no variable.
-    if (const char* path = std::getenv("TA_RETAIL_WEIGHTS"); path && *path) {
+    if (const char* path = ta::devEnv("TA_RETAIL_WEIGHTS"); path && *path) {
         const std::string out = std::string(path) + ".p" + std::to_string(player_);
         if (std::FILE* f = std::fopen(out.c_str(), "w")) {
             std::fprintf(f, "player %d: TA retail brain, difficulty %d\n<limit> - <weight> = <weight> - <unit>\n", player_, difficulty_);
@@ -244,7 +348,7 @@ void TaRetailBrain::cache(const sim::World& world) {
         if (!u.alive() || !u.type || u.player != player_ || u.underConstruction) continue;
         const size_t i = typeIndex(u.type);
         if (i < count_.size()) ++count_[i];
-        const bool b = builds(reg_, *u.type);
+        const bool b = builds(*u.type);
         if (b) ++buildCapable_;
         const int w = (u.type->isStructure() ? 40 : 0) + (b ? 20 : 0);
         sw += w; sx += w * double(u.x.toFloat()); sz += w * double(u.z.toFloat());
@@ -321,34 +425,18 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     const float eIn = b.income[0], mIn = b.income[1], eEx = b.expense[0], mEx = b.expense[1];
     const float windSpeed = float(world.wind().speed);
     const bool factory = builder->isStructure();
-    enum Kind { Mex, Maker, Energy, Factory, Builder, Other };
-    auto kindOf = [&](const sim::UnitType& t) {
-        if (t.extractsMetal > 0) return Mex;
-        if (t.makesMetal) return Maker;
-        if (t.isStructure() && t.isBuilder && !reg_.buildable(t.id).empty()) return Factory;
-        if (!t.isStructure() && t.isBuilder && !reg_.buildable(t.id).empty()) return Builder;
-        if (smartEnergyNet(t, windSpeed, 0.5f) < 0 && !armed(t)) return Energy;   // net use < 0: a producer
-        return Other;
-    };
-    // What it has, sites going up included: a second factory is not started while
-    // the first is still a frame.
-    int have[6] = {0, 0, 0, 0, 0, 0};
-    for (const auto& u : world.units())
-        if (u.alive() && u.type && u.player == player_) {
-            ++have[kindOf(*u.type)];
-            // And what its builders are already on their way to build: four builders
-            // each choosing "another factory" in one think all went off to build one.
-            for (const auto& o : u.orders)
-                if (o.buildType && !(u.buildSiteId && &o == &u.orders.front())) ++have[kindOf(*o.buildType)];
-        }
+    auto kindOf = [&](const sim::UnitType& t) { return Kind(this->kindOf(t, windSpeed)); };
+    // What it has (TaRetailBrain::Census), counted once for the whole think.
+    const Census& cs = census(world);
+    const int* have = cs.have;
+    const std::vector<const sim::UnitType*>& menu = menuOf(*builder);
     auto affordable = [&](const sim::UnitType& t) {
         const float needM = std::max(0.0f, t.buildCostMetal - mSt), needE = std::max(0.0f, t.buildCostEnergy - eSt);
         return needM <= 40.0f * std::max(0.3f, mIn) && needE <= 40.0f * std::max(5.0f, eIn);
     };
     std::vector<std::pair<const sim::UnitType*, int>> cand;   // type, retail score
-    for (const auto& name : reg_.buildable(builder->id)) {
-        const sim::UnitType* t = reg_.find(name);
-        if (!t || lower(t->side) != lower(builder->side)) continue;
+    for (const sim::UnitType* t : menu) {
+        if (!sameSide(*t, *builder)) continue;
         const size_t i = typeIndex(t);
         if (i >= types_.size() || now_ < noSiteUntil_[i]) continue;
         if (campaign_ && t->downloadable) continue;
@@ -371,8 +459,8 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
             // feed, and its constructors build the base. An aircraft plant later.
             if (k == Factory && have[Factory] == 0) {
                 auto ground = [&](const sim::UnitType* f) {
-                    for (const auto& n : reg_.buildable(f->id))
-                        if (const sim::UnitType* o = reg_.find(n); o && !o->canFly && o->landMinWaterDepth <= 0) return true;
+                    for (const sim::UnitType* o : menuOf(*f))
+                        if (!o->canFly && o->landMinWaterDepth <= 0) return true;
                     return false;
                 };
                 if (ground(t) != ground(best)) { if (ground(t)) best = t; continue; }
@@ -411,33 +499,14 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
         const int wantBuilders = std::clamp(2 + int(mIn / 6.0f) + (overflowing ? 2 : 0), 2, 10);
         // The seaplane chain: a yard that makes a platform builder makes one while the AI
         // has none and no platform (queued ones count).
-        {
-            bool haveBuilder = false, havePlat = false;
-            for (const auto& u : world.units())
-                if (u.alive() && u.type && u.player == player_) {
-                    if (platformBuilder(reg_, *u.type) || waterPlatform(reg_, *u.type)) { haveBuilder = haveBuilder || platformBuilder(reg_, *u.type); havePlat = havePlat || waterPlatform(reg_, *u.type); }
-                    for (const sim::UnitType* q : u.buildQueue) if (q && platformBuilder(reg_, *q)) haveBuilder = true;
-                }
-            if (!haveBuilder && !havePlat && mIn >= 20.0f)
-                for (const auto& [c, s] : cand) { (void)s; if (platformBuilder(reg_, *c)) return c; }
-        }
+        if (!cs.platBuilder && !cs.plat && mIn >= 20.0f)
+            for (const auto& [c, s] : cand) { (void)s; if (flagsOf(*c) & kPlatformBuilder) return c; }
         // Hard / Absurd: two advanced constructors (category LEVEL2) once metal income
         // reaches 15 a second -- only they build the Berthas, silos and anti-nukes, and
         // the cheapest-first pick below made level-1 ones for good. Those queued in a
         // factory count.
-        if ((artillery_ || nukes_ || antiNukes_) && mIn >= 15.0f) {
-            auto advanced = [](const sim::UnitType& u) {
-                return !u.isStructure() && u.isBuilder && std::find(u.categories.begin(), u.categories.end(), "level2") != u.categories.end();
-            };
-            int haveAdv = 0;
-            for (const auto& u : world.units())
-                if (u.alive() && u.type && u.player == player_) {
-                    haveAdv += advanced(*u.type);
-                    for (const sim::UnitType* q : u.buildQueue) haveAdv += q && advanced(*q);
-                }
-            if (haveAdv < 2)
-                for (const auto& [c, s] : cand) { (void)s; if (advanced(*c)) return c; }
-        }
+        if ((artillery_ || nukes_ || antiNukes_) && mIn >= 15.0f && cs.level2 < 2)
+            for (const auto& [c, s] : cand) { (void)s; if (flagsOf(*c) & kLevel2Builder) return c; }
         if (have[Builder] < wantBuilders) t = pick(Builder);
         if (!t) {   // the army: retail's weighted pick over what it can afford, no economy kinds
             int total = 0;
@@ -473,61 +542,38 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     {
         const bool reachesWater = builder->canFly || builder->canHover || builder->amphibious ||
                                   builder->floater || waterOnly(*builder);
-        bool haveYard = false, havePlatform = false;
-        auto buildsFlyers = [&](const sim::UnitType& f) {
-            for (const auto& n : reg_.buildable(f.id))
-                if (const sim::UnitType* o = reg_.find(n); o && o->canFly) return true;
-            return false;
-        };
-        for (const auto& u : world.units())
-            if (u.alive() && u.type && u.player == player_ && u.type->isStructure() && u.type->isBuilder && waterOnly(*u.type) &&
-                !reg_.buildable(u.type->id).empty()) {
-                if (buildsFlyers(*u.type)) havePlatform = true; else haveYard = true;
-            }
+        const bool haveYard = cs.yard, havePlatform = cs.platform;
         const sim::UnitType* yard = nullptr; const sim::UnitType* platform = nullptr;
-        for (const auto& name : reg_.buildable(builder->id)) {
-            const sim::UnitType* c = reg_.find(name);
-            if (!c || lower(c->side) != lower(builder->side) || !c->isStructure() || !c->isBuilder || !waterOnly(*c) ||
-                reg_.buildable(c->id).empty() || !affordable(*c)) continue;
+        for (const sim::UnitType* c : menu) {
+            const uint16_t cf = flagsOf(*c);
+            if (!sameSide(*c, *builder) || !c->isStructure() || !c->isBuilder || !waterOnly(*c) ||
+                !(cf & kHasMenu) || !affordable(*c)) continue;
             const size_t i = typeIndex(c);
             if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
-            if (buildsFlyers(*c)) { if (!platform) platform = c; }
+            if (cf & kMakesFlyers) { if (!platform) platform = c; }
             else if (!yard) yard = c;
         }
         if (reachesWater && yard && !haveYard && have[Factory] >= 2) return yard;
         // The advanced yard (the seaplane chain's middle step): once a yard stands and the
         // base makes 25 metal a second, if there is none.
-        if (haveYard && mIn >= 25.0f) {
-            bool haveAdv = false;
-            for (const auto& u : world.units())
-                if (u.alive() && u.type && u.player == player_ && advancedYard(reg_, *u.type)) { haveAdv = true; break; }
-            if (!haveAdv)
-                for (const auto& name : reg_.buildable(builder->id))
-                    if (const sim::UnitType* c = reg_.find(name); c && advancedYard(reg_, *c) && affordable(*c)) {
-                        const size_t i = typeIndex(c);
-                        if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
-                        return c;
-                    }
-        }
+        if (haveYard && mIn >= 25.0f && !cs.advYard)
+            for (const sim::UnitType* c : menu)
+                if ((flagsOf(*c) & kAdvancedYard) && affordable(*c)) {
+                    const size_t i = typeIndex(c);
+                    if (i < types_.size() && now_ < noSiteUntil_[i]) continue;
+                    return c;
+                }
         if (platform && !havePlatform && have[Factory] >= 3 && mIn >= 20.0f) return platform;
     }
     // Hard / Absurd (nukes_): a strong economy adds anti-nukes -- one, two once an enemy
     // has a silo -- and then a silo of its own. Outside the profile's limits (retail's
     // say Limit 0) but within the same affordability test.
     if ((nukes_ || antiNukes_) && have[Factory] >= 2 && mIn >= 20.0f && eIn >= 800.0f) {
-        int mySilos = 0, myAnti = 0;
-        bool enemySilo = false;
-        for (const auto& u : world.units()) {
-            if (!u.alive() || !u.type) continue;
-            if (u.player == player_) { mySilos += nukeSilo(*u.type); myAnti += antiNuke(*u.type); }
-            else if (u.player >= 0 && u.player < world.numPlayers() && !world.allied(u.player, player_) &&
-                     nukeSilo(*u.type))
-                enemySilo = true;
-        }
+        const int mySilos = cs.silos, myAnti = cs.antis;
+        const bool enemySilo = cs.enemySilo;
         const sim::UnitType* silo = nullptr; const sim::UnitType* anti = nullptr;
-        for (const auto& name : reg_.buildable(builder->id)) {
-            const sim::UnitType* c = reg_.find(name);
-            if (!c || lower(c->side) != lower(builder->side)) continue;
+        for (const sim::UnitType* c : menu) {
+            if (!sameSide(*c, *builder)) continue;
             // 90 s of income, as the artillery below: an anti-nuke's 88000 energy never
             // passed the 40 s test, so a silo always came first.
             const float needM = std::max(0.0f, c->buildCostMetal - mSt), needE = std::max(0.0f, c->buildCostEnergy - eSt);
@@ -546,15 +592,11 @@ const sim::UnitType* TaRetailBrain::chooseSmart(const sim::World& world, const s
     // keep these to a few or none; an hour of 10 Absurd AIs built not one. They get
     // 90 s of income to pay for themselves rather than 40.
     if (artillery_ && have[Factory] >= 2 && mIn >= 15.0f && eIn >= 400.0f) {
-        int guns = 0, huge = 0;
-        for (const auto& u : world.units())
-            if (u.alive() && u.type && u.player == player_ && bigGun(*u.type))
-                ++(u.type->buildCostMetal >= 10000.0f ? huge : guns);
+        const int guns = cs.guns, huge = cs.hugeGuns;
         const int wantGuns = std::min(3, 1 + int(mIn / 25.0f));
         const sim::UnitType* gun = nullptr; const sim::UnitType* hugeGun = nullptr;
-        for (const auto& name : reg_.buildable(builder->id)) {
-            const sim::UnitType* c = reg_.find(name);
-            if (!c || lower(c->side) != lower(builder->side) || !bigGun(*c)) continue;
+        for (const sim::UnitType* c : menu) {
+            if (!sameSide(*c, *builder) || !bigGun(*c)) continue;
             const float needM = std::max(0.0f, c->buildCostMetal - mSt), needE = std::max(0.0f, c->buildCostEnergy - eSt);
             if (needM > 90.0f * mIn || needE > 90.0f * eIn) continue;
             const size_t i = typeIndex(c);
@@ -578,9 +620,7 @@ const sim::UnitType* TaRetailBrain::choose(const sim::World& world, const sim::U
     if (smart_) return chooseSmart(world, builder);
     const sim::UnitType* choice = nullptr;
     int total = 0;
-    for (const auto& name : reg_.buildable(builder->id)) {
-        const sim::UnitType* t = reg_.find(name);
-        if (!t) continue;
+    for (const sim::UnitType* t : menuOf(*builder)) {
         const size_t i = typeIndex(t);
         if (i >= types_.size()) continue;
         const int s = score(world, i);
@@ -588,7 +628,7 @@ const sim::UnitType* TaRetailBrain::choose(const sim::World& world, const sim::U
         total += s;
         if (int(random(uint32_t(total))) < s) choice = t;
     }
-    if (choice && lower(choice->side) != lower(builder->side)) choice = nullptr;   // no cross-side builds
+    if (choice && !sameSide(*choice, *builder)) choice = nullptr;   // no cross-side builds
     return choice;
 }
 
@@ -603,8 +643,8 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     // Smart: keep clear of buildings. No footprint overlaps another building's box (the
     // open pad of a factory or shipyard passes placement while its yard is open), and
     // nothing comes within 2 cells of a factory's, so its output has a way out.
-    struct Box { float x0, z0, x1, z1; };
-    auto factoryType = [&](const sim::UnitType& u) { return u.isStructure() && u.isBuilder && !reg_.buildable(u.id).empty(); };
+    using Box = SiteBox;
+    auto factoryType = [&](const sim::UnitType& u) { return u.isStructure() && builds(u); };
     // A footprint's box, and a factory's zone: the box 2 cells wider all round plus its
     // door -- a TA factory lets its output out of its south (+z) side, buildings never
     // turn -- a lane its width running 10 cells on.
@@ -618,15 +658,22 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
         out.push_back({x - hx, z, x + hx, z + hz + 160.0f});
     };
     auto hit = [](const Box& a, const Box& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1; };
-    std::vector<Box> keepOut, standing;   // zones of factories (and other buildings' boxes); every building's box
-    if (smart_)
-        for (const auto& u : world.units()) {
-            if (!u.alive() || !u.type || !u.type->isStructure()) continue;
-            const Box b = box(u.x.toFloat(), u.z.toFloat(), *u.type);
-            standing.push_back(b);
-            if (factoryType(*u.type)) zone(u.x.toFloat(), u.z.toFloat(), *u.type, keepOut);
-            else keepOut.push_back(b);
-        }
+    // Zones of factories (and other buildings' boxes); every building's box. Once a
+    // think: what stands does not change inside one (boxesValid_).
+    std::vector<Box>& keepOut = keepOut_;
+    std::vector<Box>& standing = standing_;
+    if (!boxesValid_) {
+        keepOut.clear(); standing.clear();
+        if (smart_)
+            for (const auto& u : world.units()) {
+                if (!u.alive() || !u.type || !u.type->isStructure()) continue;
+                const Box b = box(u.x.toFloat(), u.z.toFloat(), *u.type);
+                standing.push_back(b);
+                if (factoryType(*u.type)) zone(u.x.toFloat(), u.z.toFloat(), *u.type, keepOut);
+                else keepOut.push_back(b);
+            }
+        boxesValid_ = true;
+    }
     const bool placingFactory = factoryType(*t);
     auto clearOk = [&](float x, float z) {
         const Box me = box(x, z, *t);
@@ -664,7 +711,7 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
                     if (m > 0 && m != world.surfaceMetal()) oreSpots_.push_back({x, z, m});
                 }
             oreBuilt_ = true;
-            if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d: %zu ore cells, surface metal %d\n", player_, oreSpots_.size(), world.surfaceMetal());
+            if (kAiLog) std::fprintf(stderr, "ai p%d: %zu ore cells, surface metal %d\n", player_, oreSpots_.size(), world.surfaceMetal());
         }
         const int pcx = int(px) / 16, pcz = int(pz) / 16;
         const int64_t r4 = int64_t(4 * R_ / 16) * int64_t(4 * R_ / 16);
@@ -687,7 +734,7 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
             for (int zz = 0; zz < t->footZ; ++zz) for (int xx = 0; xx < t->footX; ++xx) sum += world.cellMetal(gx + xx, gz + zz);
             if (sum > best) { best = sum; outX = x; outZ = z; }
         }
-        if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d: ore search %zu candidates, best metal %d\n", player_, cand.size(), best);
+        if (kAiLog) std::fprintf(stderr, "ai p%d: ore search %zu candidates, best metal %d\n", player_, cand.size(), best);
         return best >= 0;   // no fallback to generic placement, as retail
     }
     // Smart: a water building scans outward from the centre, nearest first, every 48 px
@@ -813,7 +860,7 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
         const sim::UnitType& t = *u.type;
         int sq = 0;
         if (t.isStructure()) sq = armed(t) ? 5 : 1;
-        else if (builds(reg_, t)) sq = 4;
+        else if (builds(t)) sq = 4;
         else if (t.canFly) sq = 8;
         else if (t.landMinWaterDepth > 0) sq = 7;
         else if (armed(t)) sq = 3;
@@ -912,7 +959,7 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
                 sink(c);
             }
         }
-        if (builds(reg_, *u->type) && u->buildQueue.empty()) {
+        if (builds(*u->type) && u->buildQueue.empty()) {
             if (const sim::UnitType* t = choose(world, u->type)) {
                 net::Command c; c.kind = net::Cmd::Train; c.player = uint8_t(player_); c.unitId = id;
                 std::strncpy(c.type, t->id.c_str(), sizeof c.type - 1);
@@ -931,13 +978,13 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
     // replaced the Build it had just been given (most of the "can't build" sites).
     std::vector<int> ordered;
     auto sink = [&](const net::Command& c) { ordered.push_back(int(c.unitId)); sinkOut(c); };
-    static const bool kLogB = std::getenv("TA_AILOG") != nullptr;
+    const bool kLogB = kAiLog;
     if (kLogB) std::fprintf(stderr, "ai p%d t%u: builders %zu\n", player_, now, squads_[4].units.size());
     // Avoided spots that have run out (findSite reads the expiry itself: tidiness).
     std::erase_if(badSites_, [&](const auto& b) { return now >= uint32_t(b[2]); });
     for (int id : squads_[4].units) {   // pass 1: build
         const sim::Unit* u = world.unit(id);
-        if (!u || !u->type || !builds(reg_, *u->type)) continue;
+        if (!u || !u->type || !builds(*u->type)) continue;
         if (kLogB) std::fprintf(stderr, "ai p%d   %s orders %zu hold %u\n", player_, u->type->id.c_str(), u->orders.size(), cmdHoldUntil_);
         // Smart: its last Build is over (no build order left, no site under way): did a
         // site of that type begin there? If not, the spot is avoided for 3 minutes.
@@ -972,11 +1019,10 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             int factories = 0;
             for (const auto& o : world.units())
                 if (o.alive() && o.type && o.player == player_ && o.type->isStructure() && o.type->isBuilder &&
-                    !o.underConstruction && !reg_.buildable(o.type->id).empty()) ++factories;
+                    !o.underConstruction && (flagsOf(*o.type) & kHasMenu)) ++factories;
             if (factories < 2 || world.player(player_).books.income[1] < 10.0f) continue;
-            for (const auto& name : reg_.buildable(u->type->id))
-                if (const sim::UnitType* c = reg_.find(name); c && c->isStructure() && c->isBuilder && waterOnly(*c) &&
-                    !reg_.buildable(c->id).empty()) {
+            for (const sim::UnitType* c : menuOf(*u->type))
+                if (c->isStructure() && c->isBuilder && waterOnly(*c) && (flagsOf(*c) & kHasMenu)) {
                     const size_t i = typeIndex(c);
                     if (i < noSiteUntil_.size() && now < noSiteUntil_[i]) continue;   // tried a minute ago
                     yard = c; break;
@@ -1023,7 +1069,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         }
         if (!u->orders.empty() && !onlyPatrol) continue;
         const sim::UnitType* t = choose(world, u->type);
-        static const bool kLog = std::getenv("TA_AILOG") != nullptr;
+        const bool kLog = kAiLog;
         if (!t) { if (kLog) std::fprintf(stderr, "ai p%d t%u: %s chose nothing\n", player_, now, u->type->id.c_str()); continue; }
         float sx = 0, sz = 0;
         // Smart: the search radius is the type's own, so a shipyard looking for water
@@ -1176,8 +1222,18 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
     for (const auto& u : world.units())
         if (u.alive() && u.type && u.player == player_ && u.type->isStructure()) mine.push_back(&u);
     if (mine.empty()) return;
+    // The base's bounding box, 770 px wider all round (768 and a margin for rounding):
+    // nothing outside it is within 768 px of a building, so the per-building test is
+    // only run for what is.
+    float bx0 = mine[0]->x.toFloat(), bx1 = bx0, bz0 = mine[0]->z.toFloat(), bz1 = bz0;
+    for (const sim::Unit* s : mine) {
+        bx0 = std::min(bx0, s->x.toFloat()); bx1 = std::max(bx1, s->x.toFloat());
+        bz0 = std::min(bz0, s->z.toFloat()); bz1 = std::max(bz1, s->z.toFloat());
+    }
+    bx0 -= 770.0f; bz0 -= 770.0f; bx1 += 770.0f; bz1 += 770.0f;
     auto nearBase = [&](const sim::Unit& e) {
         const float ex = e.x.toFloat(), ez = e.z.toFloat();
+        if (ex < bx0 || ex > bx1 || ez < bz0 || ez > bz1) return false;
         for (const sim::Unit* s : mine) {
             const float dx = s->x.toFloat() - ex, dz = s->z.toFloat() - ez;
             if (dx * dx + dz * dz < 768.0f * 768.0f) return true;
@@ -1226,8 +1282,15 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
             }
     }
     if (intruders.empty()) return;
-    std::unordered_map<int, int> assigned;
-    for (const auto& [d, t] : defending_) ++assigned[t];
+    // Defenders already on each intruder, by its place in `intruders`.
+    std::vector<int> assigned(intruders.size(), 0);
+    {
+        std::unordered_map<int, size_t> at;
+        at.reserve(intruders.size());
+        for (size_t j = 0; j < intruders.size(); ++j) at.emplace(intruders[j]->id, j);
+        for (const auto& [d, t] : defending_)
+            if (const auto it = at.find(t); it != at.end()) ++assigned[it->second];
+    }
     for (int sq : {2, 3, 6, 7, 8})   // land, naval and air
         for (int id : squads_[size_t(sq)].units) {
             if (defending_.count(id)) continue;
@@ -1235,16 +1298,18 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
             if (!d || !d->alive() || !d->type) continue;
             const float dx0 = d->x.toFloat(), dz0 = d->z.toFloat();
             const sim::Unit* best = nullptr;
+            size_t bestAt = 0;
             float bd = 2500.0f * 2500.0f;
-            for (const sim::Unit* e : intruders) {
-                if (assigned[e->id] >= 3 || !world.canHitNow(*d, *e)) continue;
+            for (size_t j = 0; j < intruders.size(); ++j) {
+                const sim::Unit* e = intruders[j];
+                if (assigned[j] >= 3 || !world.canHitNow(*d, *e)) continue;
                 const float dx = e->x.toFloat() - dx0, dz = e->z.toFloat() - dz0, dd = dx * dx + dz * dz;
-                if (dd < bd) { bd = dd; best = e; }
+                if (dd < bd) { bd = dd; best = e; bestAt = j; }
             }
             if (!best) continue;
-            ++assigned[best->id];
+            ++assigned[bestAt];
             defending_[id] = best->id;
-            if (std::getenv("TA_AILOG")) std::fprintf(stderr, "ai p%d t%u: defend %s -> %s\n", player_, now_, d->type->id.c_str(), best->type->id.c_str());
+            if (kAiLog) std::fprintf(stderr, "ai p%d t%u: defend %s -> %s\n", player_, now_, d->type->id.c_str(), best->type->id.c_str());
             net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = id; c.targetId = best->id;
             sink(c);
         }
@@ -1376,7 +1441,8 @@ void TaRetailBrain::taskAir(const sim::World& world, const CommandSink& sink) {
 
 void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSink& sink) {
     now_ = now;
-    if (!latticeBuilt_) { buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
+    censusValid_ = boxesValid_ = false;   // counted and boxed afresh for this think
+    if (!latticeBuilt_) { buildTypeInfo(); buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
     if (smart_ && !dryBlocked_) blockDryTypes(world);
     // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept
     // by id: this was a walk of every unit each tick, to the end of the list -- every

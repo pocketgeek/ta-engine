@@ -75,6 +75,47 @@ private:
     void taskBuilders(const ta::sim::World& world, uint32_t now, const CommandSink& sink);
     void taskAir(const ta::sim::World& world, const CommandSink& sink);
     size_t typeIndex(const ta::sim::UnitType* t) const;
+    // What a type's build menu says about it, worked out once (buildTypeInfo, at the
+    // first think) instead of by string lookups in the registry for every unit of every
+    // pass: kHasMenu = it has a build menu; the seaplane chain (a platform, a builder of
+    // one, a yard making such a builder); a level-2 constructor; a menu with a flyer.
+    enum : uint16_t { kHasMenu = 1, kWaterPlatform = 2, kPlatformBuilder = 4, kAdvancedYard = 8,
+                      kLevel2Builder = 16, kMakesFlyers = 32 };
+    void buildTypeInfo();
+    uint16_t typeFlags(const ta::sim::UnitType& t) const;   // the table's, or worked out for a type outside it
+    uint16_t flagsOf(const ta::sim::UnitType& t) const;
+    bool builds(const ta::sim::UnitType& t) const;          // a builder with a menu
+    // The types on a builder's menu, in menu order (names the registry does not know dropped).
+    const std::vector<const ta::sim::UnitType*>& menuOf(const ta::sim::UnitType& t) const;
+    bool sameSide(const ta::sim::UnitType& a, const ta::sim::UnitType& b) const;
+    int kindOf(const ta::sim::UnitType& t, float windSpeed) const;   // chooseSmart's Kind
+    // Smart: what the player has, counted once a think for every chooseSmart call in it
+    // (each call walked every unit up to seven times). The world does not change inside
+    // a think -- the AI's orders reach the sim afterwards -- so each number is exactly
+    // what its own loop counted.
+    struct Census {
+        int have[6] = {0, 0, 0, 0, 0, 0};        // by Kind: alive, plus what builders are on their way to build
+        bool platBuilder = false, plat = false;   // a platform builder (queued ones count); a seaplane platform
+        int level2 = 0;                           // level-2 constructors, queued ones included
+        bool yard = false, platform = false;      // a water factory that makes no flyer / one that does
+        bool advYard = false;
+        int silos = 0, antis = 0;
+        bool enemySilo = false;
+        int guns = 0, hugeGuns = 0;               // long-range artillery under / from 10000 metal
+    };
+    const Census& census(const ta::sim::World& world);
+    Census census_;
+    bool censusValid_ = false;                    // cleared at each tick()
+    // Smart findSite: every building's box and the factories' keep-out zones, built
+    // once a think rather than on each of a builder's (up to five) searches.
+    struct SiteBox { float x0, z0, x1, z1; };
+    std::vector<SiteBox> keepOut_, standing_;
+    bool boxesValid_ = false;                     // cleared at each tick()
+    std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;
+    std::vector<uint16_t> tflags_;
+    std::vector<std::vector<const ta::sim::UnitType*>> menu_;
+    std::vector<std::string> side_;               // lowercased
+    mutable std::vector<const ta::sim::UnitType*> menuScratch_;
     bool centroid(const ta::sim::World& world, int squad, float& x, float& z) const;
     bool rallyPoint(const ta::sim::World& world, float& x, float& z) const;
     int nearestEnemy(const ta::sim::World& world, float x, float z) const;
