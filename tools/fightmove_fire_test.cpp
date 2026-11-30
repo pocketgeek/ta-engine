@@ -1,11 +1,10 @@
-// vermage_fight_test: a Peewee (armpw) on an attack-move with Maneuver fires
-// and keeps firing at a Hold Position A.K. (corak). The test began as the
-// Kingdoms Kirenna (VERMAGE) attack-move check -- before the retail target
-// search (fx-tsearch step 6) she dealt no damage (docs/retail-engine.md,
-// "Kirenna on an attack-move") -- and keeps its scenes on TA's front-line
-// Kbots:
+// fightmove_fire_test: a Peewee (armpw) on an attack-move with Maneuver fires
+// and keeps firing at a Hold Position A.K. (corak). The test began in the
+// Kingdoms code base as vermage_fight_test, an attack-move check of a unit
+// that dealt no damage before the retail target search (fx-tsearch step 6),
+// and keeps its scenes on TA's front-line Kbots:
 //
-//   vermage_fight_test <retail-install-dir> [--legion] [--trace] [--pre N] [--dx PX]
+//   fightmove_fire_test <retail-install-dir> [--legion] [--trace] [--pre N] [--dx PX]
 //
 // A fight-move leg is retail's MoveFight order, a Move with response mode -1
 // (World::markFightLeg): its scan takes only an enemy the player sees,
@@ -176,7 +175,7 @@ Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Ph
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: vermage_fight_test <retail-install-dir> [--legion] [--trace] [--pre N] [--dx PX]\n");
+        std::fprintf(stderr, "usage: fightmove_fire_test <retail-install-dir> [--legion] [--trace] [--pre N] [--dx PX]\n");
         return 2;
     }
     Phase base;
