@@ -670,7 +670,10 @@ public:
     uint64_t worldHashPublic() const { return world_.stateHash(); }
     // Headless harness telemetry (observation only): Legion's counters.
     const ta::sim::LegionNavigator* legionPublic() { return writableWorld().legionNavigator(); }
-    int missionOutcomePublic() const { return world_.missionOutcome(); }
+    // The mission script's verdict (+1 won, -1 lost, 0 running), for the main thread.
+    // Through liveWorld(): after the render loop ends the sim worker may still be
+    // ticking (it is joined only by shutdownSim() or the destructor) and writing it.
+    int missionOutcomePublic() const { return liveWorld()->missionOutcome(); }
     // Did this game resolve, and how? +1 win, -1 loss, 0 still running. Unlike
     // missionOutcomePublic this also covers a skirmish/MP last-team-standing result.
     int outcomePublic() const { return outcome_; }

@@ -3348,10 +3348,15 @@ int main(int argc, char** argv) {
     // Campaign mission ended (and resolved -- not a mid-mission quit): advance
     // persisted progress on a win, then show the result screen and act on the choice.
     bool resultToTitle = false;   // the end screen's left door: the title, whatever the game
-    if (campaignId.rfind("ta:", 0) == 0 && gameView && !quitApp && gameView->missionOutcomePublic() != 0) {
+    // Read once, for a campaign game: the sim worker may still be running here, and a
+    // script could decide the mission between two reads.
+    const bool taCampaignGame = campaignId.rfind("ta:", 0) == 0;
+    const int missionOc = gameView && !quitApp && (taCampaignGame || (!campaignStem.empty() && !campaignId.empty()))
+                              ? gameView->missionOutcomePublic() : 0;
+    if (taCampaignGame && missionOc != 0) {
         // Total Annihilation campaign (docs/retail-campaign.md 4.3): record W/L, then
         // ENDMSN; Start goes through MSNBRIEF to the picked mission.
-        const int oc = gameView->missionOutcomePublic();
+        const int oc = missionOc;
         localServer.stop(); gameView.reset(); mp.reset();
         // Not retail (docs/retail-campaign.md 1.4 keeps no unlock): the engine's
         // campaign picker marks a won mission DONE, keyed like Campaign::id (the
@@ -3389,9 +3394,8 @@ int main(int argc, char** argv) {
         const auto tc = front.endMission(skirmishSetup, taCampaign, oc);
         if (tc == ta::TaFrontEnd::Choice::Campaign) { pendingCampaign = taCampaign.spec(); pendingCampaignId = campaignId; }
         else if (tc == ta::TaFrontEnd::Choice::Exit) quitApp = true;
-    } else if (!campaignStem.empty() && !campaignId.empty() && gameView && !quitApp &&
-        gameView->missionOutcomePublic() != 0) {
-        int oc = gameView->missionOutcomePublic();
+    } else if (!campaignStem.empty() && !campaignId.empty() && missionOc != 0) {
+        int oc = missionOc;
         std::string title = "MISSION", nextStem;
         bool finalMission = false;
         for (const auto& c : ta::loadCampaigns(vfs)) {
