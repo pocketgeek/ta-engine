@@ -66,7 +66,7 @@ void writeNode(std::string& o, const ta::tdf::Node& n, int depth) {
 }
 // The GlobalHeader / Schema 0 keys Scenario models itself (written from fields).
 const char* const kHeaderModelled[] = {"copyright", "missionname", "missiondescription", "tageneratorrecipe",
-    "planet", "kingdom", "tidalstrength", "solarstrength", "lavaworld", "killmul", "minwindspeed",
+    "planet", "tidalstrength", "solarstrength", "lavaworld", "killmul", "minwindspeed",
     "maxwindspeed", "gravity", "numplayers", "size", "useonlyunits", "hasscenario", "schemacount"};
 const char* const kSchemaModelled[] = {"type", "aiprofile", "surfacemetal", "mohometal", "humanmetal",
     "computermetal", "humanenergy", "computerenergy"};
@@ -85,7 +85,7 @@ Scenario Scenario::parse(const std::string& text) {
     s.missionName = gh->valueOr("missionname", "");
     s.missionDescription = gh->valueOr("missiondescription", "");
     s.generatorRecipe = gh->valueOr("tageneratorrecipe", "");
-    s.kingdom = gh->valueOr("planet", gh->valueOr("kingdom", ""));
+    s.planet = gh->valueOr("planet", "");
     s.tidalStrength = int(gh->numberOr("tidalstrength", s.tidalStrength));
     s.solarStrength = int(gh->numberOr("solarstrength", s.solarStrength));
     s.minWindSpeed = int(gh->numberOr("minwindspeed", s.minWindSpeed));
@@ -173,12 +173,15 @@ Scenario Scenario::parse(const std::string& text) {
             }
         }
     }
+    // The engine's own text-escape section (see write()). Its on-disk names, the section
+    // [TAKText] and the planet's key "kingdom", are kept as written: maps saved so far
+    // carry them.
     const auto* textFields = root.child("taktext");
     restoreText(textFields, "copyright", s.copyright);
     restoreText(textFields, "missionname", s.missionName);
     restoreText(textFields, "missiondescription", s.missionDescription);
     restoreText(textFields, "tageneratorrecipe", s.generatorRecipe);
-    restoreText(textFields, "kingdom", s.kingdom);
+    restoreText(textFields, "kingdom", s.planet);
     restoreText(textFields, "useonlyunits", s.useOnlyUnits);
     restoreText(textFields, "type", s.mapType);
     restoreText(textFields, "aiprofile", s.aiProfile);
@@ -208,7 +211,7 @@ std::string Scenario::write() const {
     line(1, "missionname=" + legacyText(missionName) + ";");
     line(1, "missiondescription=" + legacyText(missionDescription) + ";");
     if(!generatorRecipe.empty())line(1, "tageneratorrecipe=" + legacyText(generatorRecipe) + ";");
-    line(1, "planet=" + legacyText(kingdom) + ";");
+    line(1, "planet=" + legacyText(planet) + ";");
     line(1, "missionhint=" + headerOr("missionhint", "") + ";");
     line(1, "brief=" + headerOr("brief", "") + ";");
     line(1, "narration=" + headerOr("narration", "") + ";");
@@ -282,7 +285,7 @@ std::string Scenario::write() const {
     preserve("missionname", missionName);
     preserve("missiondescription", missionDescription);
     preserve("tageneratorrecipe", generatorRecipe);
-    preserve("kingdom", kingdom);
+    preserve("kingdom", planet);   // on-disk key name kept, see parse()
     preserve("useonlyunits", useOnlyUnits);
     preserve("type", mapType);
     preserve("aiprofile", aiProfile);

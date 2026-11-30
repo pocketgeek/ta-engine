@@ -323,7 +323,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
         }
         mapName = "Untitled";
         noDocument=interactive && !newW && pendingOpen.empty();   // File > New map / Open map makes the first one
-        scenario.kingdom = newWorld; scenario.sizeW = fw; scenario.sizeH = fh;
+        scenario.planet = newWorld; scenario.sizeW = fw; scenario.sizeH = fh;
         scenario.missionName = mapName;
         scenario.generatorRecipe=fm.recipe;
         scenario.starts = std::move(fm.starts);
@@ -334,10 +334,10 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     mapView.setBilinear(true);
     std::fprintf(stderr,
                  "cartographer: editing '%s' (%s), %dx%d blocks; scenario '%s' "
-                 "kingdom=%s, %zu start positions\n",
+                 "planet=%s, %zu start positions\n",
                  mapName.c_str(), mapPath.c_str(), mapView.map().blocksX,
                  mapView.map().blocksY, scenario.missionName.c_str(),
-                 scenario.kingdom.c_str(), scenario.starts.size());
+                 scenario.planet.c_str(), scenario.starts.size());
 
     std::string crtPath = mapPath.substr(0, mapPath.rfind('.')) + ".crt";
     try {scen=cart::loadScenario(vfs,crtPath);}
@@ -354,7 +354,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     dirty = (mapPath.empty() && !noDocument) || !recoveredFrom.empty();   // no document: nothing to lose
     history.reset(historySnapshot(),!dirty);
 
-    world = scenario.kingdom.empty() ? "green" : scenario.kingdom;
+    world = scenario.planet.empty() ? "green" : scenario.planet;
     sections.scan(vfs, world);
     features.scan(vfs, world);
     std::fprintf(stderr, "cartographer: %zu placeable features for '%s'\n",

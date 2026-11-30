@@ -23,7 +23,7 @@ struct Scenario {
     std::string missionName;
     std::string missionDescription;
     std::string generatorRecipe;      // optional TA engine extension, independent of the description
-    std::string kingdom;              // the world: TA's planet= (Mars, Lush, Metal...), else TAK kingdom=
+    std::string planet;               // the world: [GlobalHeader] planet= (Green Planet, Red Planet, Metal...)
     // Total Annihilation [GlobalHeader] / [Schema 0] economy and environment.
     int tidalStrength = 0, solarStrength = 0, minWindSpeed = 0, maxWindSpeed = 2000, gravity = 112;
     int lavaWorld = 0, killMul = 50;

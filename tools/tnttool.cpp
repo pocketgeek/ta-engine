@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
             auto out = sc.write();
             std::cout << "OTA " << argv[2] << ": " << sc.starts.size()
                       << " start pos, size " << sc.sizeW << "x" << sc.sizeH
-                      << ", kingdom=" << sc.kingdom << "\n";
+                      << ", planet=" << sc.planet << "\n";
             std::cout << (out == text ? "BYTE-IDENTICAL (" : "DIFFERS (")
                       << out.size() << " vs " << text.size() << " bytes)\n";
             return out == text ? 0 : 1;

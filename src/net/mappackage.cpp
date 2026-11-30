@@ -351,7 +351,7 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     tnt::Scenario sc;
     sc.missionName = name;
     sc.missionDescription = mapgen::friendlyLabel(params) + " Seed " + std::to_string(params.seed);
-    sc.kingdom = mapgen::taPlanetFor(params.mapType);
+    sc.planet = mapgen::taPlanetFor(params.mapType);
     sc.sizeW = g.map.width / 32; sc.sizeH = g.map.height / 32;
     sc.minWindSpeed = 100; sc.maxWindSpeed = 2000; sc.gravity = 112;
     for (size_t i = 0; i < g.starts.size(); ++i)

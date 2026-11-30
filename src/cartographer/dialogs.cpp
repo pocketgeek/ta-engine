@@ -163,7 +163,7 @@ void cart::Editor::adoptFreshMap(FreshMap fm,const std::string& nm,const std::st
     mapView.setOffset(0, 0);
     world = wld;
     scenario = ta::tnt::Scenario{};
-    scenario.kingdom = wld; scenario.sizeW = mapView.map().width/32; scenario.sizeH = mapView.map().height/32;
+    scenario.planet = wld; scenario.sizeW = mapView.map().width/32; scenario.sizeH = mapView.map().height/32;
     scenario.missionName = nm;
     scenario.generatorRecipe=fm.recipe;
     if(regeneratingCurrent) {scenario.missionName=previousName;scenario.missionDescription=previousDescription;}

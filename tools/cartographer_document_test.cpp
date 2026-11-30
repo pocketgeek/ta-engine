@@ -507,7 +507,7 @@ int main() {
         check(painted.features[0]==0xFFFF && painted.featureNames[painted.features[1]]=="Rock","normal stamp replaces/remaps objects");
         auto untouched=painted.features;
         check(!cart::stampSection(painted,prefab,16,16,{false}) && painted.features==untouched,"off-map protected stamp does nothing");
-        ta::tnt::Scenario meta;meta.kingdom="zhon";
+        ta::tnt::Scenario meta;meta.planet="zhon";
         meta.generatorRecipe="~gen1~test-metadata";
         check(ta::tnt::Scenario::parse(meta.write()).generatorRecipe==meta.generatorRecipe,"generator metadata survives OTA roundtrip");
         for(const std::string text : {"First line\nSecond line", "\r\n\t", "  Leading and trailing ; ", "https://example.test/{map}", "été 水 ; test", "}\n[Other]\n{\nkey=value;\n}"}) {
@@ -516,7 +516,7 @@ int main() {
             check(decoded.missionName==text && decoded.missionDescription==text,"OTA free text roundtrip without interpreting syntax");
             const auto extension=encoded.find("[TAKText]");
             const auto legacy=ta::tnt::Scenario::parse(encoded.substr(0,extension));
-            check(legacy.kingdom=="zhon" && legacy.missionDescription.find('\n')==std::string::npos,"legacy metadata remains parseable with one-line description");
+            check(legacy.planet=="zhon" && legacy.missionDescription.find('\n')==std::string::npos,"legacy metadata remains parseable with one-line description");
         }
         check(meta.write().find("[TAKText]")==std::string::npos,"ordinary OTA output needs no text extension");
         check(ta::tnt::Scenario::parse(meta.write()+"[TAKText]\n{\nmissiondescription=zz;\n}\n").missionDescription.empty(),"invalid text extension ignored");

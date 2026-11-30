@@ -68,7 +68,7 @@ static int objectsWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-objects-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
-    const auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    const auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.planet="red planet";
     std::vector<cart::PlacedUnit> units{{"ARMPW",0,168,168},{"ARMPW",1,808,808}};
     units[0].name="East watch";units[1].name="West watch";std::string error;
     if(!cart::writeDocumentBundle(root/"Objects.kmp",cart::documentFiles(map,metadata,{},units,{},{},"Objects"),error))throw std::runtime_error(error);
@@ -320,7 +320,7 @@ static int aiProfileWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-aiprofile-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
-    const auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    const auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.planet="red planet";
     const std::string unrelated="weight armpw 9\n";   // ai/n.txt: a file no profile of this map reads
     cart::AiFiles fixture;fixture["ai/n.txt"].assign(unrelated.begin(),unrelated.end());
     std::string error;
@@ -1062,7 +1062,7 @@ static int resizeSaveWorkflow(const char* data) {
     // the TNT header does: Ashap Plateau's 258x264 cells (not whole 32-cell units)
     // keep their size on Enter and grow by one block.
     auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
-    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.planet="red planet";
     if(map.width%2 || map.height%2) {std::cerr<<"Ashap Plateau is not whole blocks\n";return 2;}
     ta::crt::Scenario scenario;scenario.regions.push_back({"Edge region",map.width-10,map.height-10,map.width-5,map.height-5});
     const auto width=std::to_string(map.width),height=std::to_string(map.height);
@@ -1126,7 +1126,7 @@ static int templateWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-templates-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
-    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.planet="red planet";
     ta::crt::Scenario scenario;scenario.players.resize(9);scenario.regions.push_back({"Bridge",10,10,20,20});
     std::string error;
     if(!cart::writeDocumentBundle(root/"Templates.kmp",cart::documentFiles(map,metadata,scenario,{}, {},{},"Templates"),error))throw std::runtime_error(error);
@@ -1185,7 +1185,7 @@ static int ruleTextWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-rules-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
-    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    auto map=ta::tnt::Map::load(vfs.read(path),path);ta::tnt::Scenario metadata;metadata.planet="red planet";
     ta::crt::Scenario scenario;scenario.players.resize(9);scenario.players[0].resize(1);
     auto& group=scenario.players[0][0];group.conditions.push_back({1,{"12345"}});
     for(int i=0;i<12;++i)group.actions.push_back({25,{"Player 1","Message "+std::to_string(i)+" "+std::string(45,'x'),"progress",std::string(63,'y')}});
@@ -1529,7 +1529,7 @@ static int featureWorkflow(const char* data) {
     auto map=ta::tnt::Map::load(vfs.read(path),path);
     if(map.featureNames.empty())return 2;
     map.features.assign(map.features.size(),0xFFFF);map.features[10*map.width+10]=0;map.features[10*map.width+12]=0;
-    ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    ta::tnt::Scenario metadata;metadata.planet="red planet";
     std::string error;
     if(!cart::writeDocumentBundle(root/"Features.kmp",cart::documentFiles(map,metadata,{}, {},{},{},"Features"),error))throw std::runtime_error(error);
     std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
@@ -1592,7 +1592,7 @@ static int validationWorkflow(const char* data,const char* mapName="Ashap Platea
     std::cout<<"Validation fixture: "<<mapName<<" ("<<map.width/32<<" x "<<map.height/32<<")\n";
     map.features[size_t(map.height/2)*map.width+map.width/2]=uint16_t(map.featureNames.size());
     map.featureNames.push_back("MissingEditorTestFeature");
-    ta::tnt::Scenario metadata;metadata.kingdom="green planet";metadata.starts={{1,10,10},{2,20,20}};
+    ta::tnt::Scenario metadata;metadata.planet="green planet";metadata.starts={{1,10,10},{2,20,20}};
     std::string error;
     if(!cart::writeDocumentBundle(root/"Validation.kmp",cart::documentFiles(map,metadata,{}, {},{},{},"Validation"),error))throw std::runtime_error(error);
     std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
@@ -1867,7 +1867,7 @@ static int symmetryWorkflow(const char* data) {
     fs::create_directory(root);isolateProfile(root.string().c_str());
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
     const auto map=ta::tnt::Map::load(vfs.read(path),path);
-    ta::tnt::Scenario metadata;metadata.kingdom="red planet";metadata.starts={{1,40,40}};
+    ta::tnt::Scenario metadata;metadata.planet="red planet";metadata.starts={{1,40,40}};
     ta::sim::TypeRegistry registry;ta::sim::setupRegistry(registry,vfs);
     cart::PlacedUnit guard;guard.type="ARMPW";guard.player=0;guard.angle=90;guard.name="Left guard";
     if(const auto* type=registry.find("armpw")) {guard.footX=type->footX;guard.footZ=type->footZ;}
@@ -1960,15 +1960,15 @@ static int terrainClipboardWorkflow(const char* data) {
     fs::create_directory(root);isolateProfile(root.string().c_str());
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
     const auto map=ta::tnt::Map::load(vfs.read(path),path);
-    ta::tnt::Scenario metadata;metadata.kingdom="red planet";std::string error;
+    ta::tnt::Scenario metadata;metadata.planet="red planet";std::string error;
     if(!cart::writeDocumentBundle(root/"Clip.kmp",cart::documentFiles(map,metadata,{},{},{},{},"Clip"),error))throw std::runtime_error(error);
     // Another world's map to paste into after File > Open.
     std::string other;
     for(const auto& [name,mapPath]:ta::hpi::listMaps(vfs)) {
         const auto ota=mapPath.substr(0,mapPath.rfind('.'))+".ota";if(!vfs.has(ota))continue;
         const auto bytes=vfs.read(ota);const auto scenario=ta::tnt::Scenario::parse(std::string(bytes.begin(),bytes.end()));
-        auto kingdom=scenario.kingdom;std::transform(kingdom.begin(),kingdom.end(),kingdom.begin(),[](unsigned char c){return char(std::tolower(c));});
-        if(kingdom=="green planet" && cart::validDocumentName(name)) {const auto m=ta::tnt::Map::load(vfs.read(mapPath),mapPath);if(m.blocksX>=16 && m.blocksY>=12) {other=name;break;}}
+        auto planet=scenario.planet;std::transform(planet.begin(),planet.end(),planet.begin(),[](unsigned char c){return char(std::tolower(c));});
+        if(planet=="green planet" && cart::validDocumentName(name)) {const auto m=ta::tnt::Map::load(vfs.read(mapPath),mapPath);if(m.blocksX>=16 && m.blocksY>=12) {other=name;break;}}
     }
     if(other.empty()) {std::cerr<<"no green planet map\n";return 1;}
     // A block's art: TA maps carry their own tiles, so another map indexes the same art differently.
@@ -2048,7 +2048,7 @@ static int paletteScrollWorkflow(const char* data) {
     fs::create_directory(root);isolateProfile(root.string().c_str());
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Ashap Plateau");
     const auto map=ta::tnt::Map::load(vfs.read(path),path);
-    ta::tnt::Scenario metadata;metadata.kingdom="red planet";
+    ta::tnt::Scenario metadata;metadata.planet="red planet";
     // 30 rows overflow the STARTS list. Each start lies far enough inside
     // Ashap Plateau (258x264 cells) that the view centred on it is not
     // clamped to the map edge.

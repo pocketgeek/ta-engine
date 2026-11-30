@@ -192,7 +192,7 @@ std::map<std::string,std::string> mapsByWorld(const std::string& data) {
     for(const auto& [name,path]:ta::hpi::listMaps(vfs)) {
         try {
             const auto bytes=vfs.read(path.substr(0,path.rfind('.'))+".ota");
-            auto world=ta::tnt::Scenario::parse(std::string(bytes.begin(),bytes.end())).kingdom;
+            auto world=ta::tnt::Scenario::parse(std::string(bytes.begin(),bytes.end())).planet;
             for(char& c:world)c=char(std::tolower((unsigned char)c));
             const std::pair<bool,std::string> rank{!path.starts_with("maps/"),name};
             if(std::find(kWorlds.begin(),kWorlds.end(),world)!=kWorlds.end() && (!found.count(world) || rank<found[world]))found[world]=rank;

@@ -134,7 +134,7 @@ bool cart::Editor::openDocument(const std::string& request) {
         mapView.quiesce();vfs=std::move(nextVfs);mapView.reload(vfs,path);mapView.setOffset(0,0);minimapSource=nullptr;invalidateMinimap();
         scenario=std::move(nextMetadata);scen=std::move(nextScenario);units=std::move(nextUnits);useOnly=std::move(nextUseOnly);
         aiFiles=std::move(nextAiFiles);
-        mapName=chosen;mapPath=path;world=scenario.kingdom.empty()?"green":scenario.kingdom;
+        mapName=chosen;mapPath=path;world=scenario.planet.empty()?"green":scenario.planet;
         sections.scan(vfs,world);features.scan(vfs,world);
         for(auto& [key,t]:featTex)if(t)SDL_DestroyTexture(t);
         featTex.clear();
@@ -248,7 +248,7 @@ void cart::Editor::restoreHistory(const cart::HistoryState* state) {
     useOnly=state->useOnly;aiFiles=state->aiFiles;mapName=state->name;dirty=history.dirty();edited=true;
     selectedUnits.indices.clear();selectedUnits.dragOrigins.clear();selectedFeatures.clear();
     editRule=nullptr;draggingUnit=draggingStart=-1;scrGroup=-1;
-    const auto nextWorld=scenario.kingdom.empty()?std::string(cart::kDefaultWorld):scenario.kingdom;
+    const auto nextWorld=scenario.planet.empty()?std::string(cart::kDefaultWorld):scenario.planet;
     if(nextWorld!=world) {
         world=nextWorld;sections.scan(vfs,world);features.scan(vfs,world);
         for(auto& [key,texture]:featTex)if(texture)SDL_DestroyTexture(texture);
