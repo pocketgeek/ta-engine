@@ -70,4 +70,33 @@ inline Admission admitConnection(std::string_view address, size_t clients, size_
     return {true, victim->id};
 }
 
+
+// A map or game-mod upload reserves its advertised size in the server's map memory
+// budget (limits.h mapMemory) from the moment the server asks for it, so the claim has
+// to be backed by bytes: the first chunk within kUploadFirstChunkMs of the request (a
+// client silent that long is dropped by the player timeout anyway), no pause over
+// kUploadIdleMs, the whole of it within kUploadTotalMs -- and, past the first-chunk
+// allowance, never less than half the bytes a steady upload finishing on time would
+// have sent by then. A one-byte chunk every half minute no longer holds a reservation
+// for five minutes. The reason an upload is overdue, or null.
+constexpr uint64_t kUploadFirstChunkMs = 15000, kUploadIdleMs = 30000, kUploadTotalMs = 300000;
+constexpr const char* uploadOverdue(uint64_t size, uint64_t received, uint64_t elapsedMs, uint64_t idleMs) {
+    if (!size) return nullptr;
+    if (elapsedMs > kUploadTotalMs) return "not finished within the upload deadline";
+    if (!received) return elapsedMs > kUploadFirstChunkMs ? "no data within the first-chunk deadline" : nullptr;
+    if (idleMs > kUploadIdleMs) return "no progress within the upload deadline";
+    if (elapsedMs > kUploadFirstChunkMs && received * 2 * kUploadTotalMs < size * (elapsedMs - kUploadFirstChunkMs))
+        return "slower than the upload deadline allows";
+    return nullptr;
+}
+
+// One party's share of that budget, and of the validation jobs (a party: one address,
+// loopback aside, or one account). The budget is shared by every room; without a
+// share, a single offer of the largest size the budget admits -- no bytes sent --
+// refused every other host's map and mods. Half: whatever one party does, another
+// host still has as much. So the largest package a server takes is a quarter of
+// --map-memory-mib (twice its size is reserved: the package and its extracted files).
+constexpr uint64_t partyMapMemory(uint64_t budget) { return budget / 2; }
+constexpr size_t kMaxValidations = 3, kMaxValidationsPerParty = 2;
+
 }  // namespace ta::srv

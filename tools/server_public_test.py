@@ -89,6 +89,25 @@ def main():
                 p.send('LeaveGame');p.send('Ping');p.receive('Pong')
                 create(q);room(q) # capacity and upload reservation released on leave
                 assert process.poll() is None
+        # One party's share of the map memory budget (half): an offer no other host could
+        # live beside is refused, and with Alice's share reserved Bob's still fits.
+        with server(a.server.resolve(),a.data.resolve(),root,'--map-memory-mib','4') as (port,h,process):
+            with contextlib.closing(login(port,h,'Alice')) as p,contextlib.closing(login(port,h,'Bob')) as q:
+                offer=lambda c,rid,size:c.send('MapOffer',struct.pack('<I',rid)+auth.field('missing-test-map')+auth.field('0'*64)+struct.pack('<I',size))
+                create(p);rid=room(p)
+                offer(p,rid,(1<<20)+1)   # reserves twice its size: over half of 4 MiB
+                error=p.receive('MapError');assert error.num('<I')==rid;assert b'share' in error.field()
+                offer(p,rid,1<<20)
+                assert p.receive('MapRequest').num('<I')==rid
+                # A second connection of Alice's account shares her reservation.
+                with contextlib.closing(login(port,h,'Alice')) as p2:
+                    create(p2);rid3=room(p2)
+                    offer(p2,rid3,1000)
+                    error=p2.receive('MapError');assert error.num('<I')==rid3;assert b'share' in error.field()
+                create(q);rid2=room(q)
+                offer(q,rid2,1<<20)
+                assert q.receive('MapRequest').num('<I')==rid2,'one party\'s reservation refused another host'
+                p.send('Ping');p.receive('Pong');assert process.poll() is None
         stock=root/'stock.tamap'
         subprocess.run([str(a.map_tool.resolve()),'--export-package',str(a.data.resolve()),str(stock)],check=True)
         digest=hashlib.sha256(stock.read_bytes()).hexdigest()

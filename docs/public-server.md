@@ -373,8 +373,16 @@ The packaged service passes neither option, so it runs the defaults (`auto`,
 `CPUAffinity=` or cpuset in the unit narrows the CPUs `auto` counts.
 
 Map uploads reserve their advertised size before receiving data and expire
-after 30 seconds without progress or five minutes total. Each package remains
-limited to 256 MiB. New disk writes are rejected at quota; old maps/replays are
+after 15 seconds without a first chunk, 30 seconds without progress or five
+minutes total -- or as soon as they have sent less than half of what a steady
+upload finishing in those five minutes would have, so a reservation is held only
+while bytes back it. One address or account may hold at most half of
+`--map-memory-mib` (uploads in flight, packages being verified and the packages of
+the rooms it hosts, each counted twice as above), so no single host can take the
+budget from every other room; the largest package a server accepts is therefore a
+quarter of it (128 MiB by default: raise the option for larger game-mod packs),
+and never more than 256 MiB. A player's own single-player or LAN server has no
+such share. New disk writes are rejected at quota; old maps/replays are
 not silently deleted. Existing downloaded maps remain selectable. Uploaded maps and
 game mods and saved generated maps go in `--map-cache-dir`; without it, in
 `TAengine/taserver` in the service account's per-user data folder (`$XDG_DATA_HOME`
@@ -398,7 +406,7 @@ backpressure at 4 MiB/s per connection and 16 MiB/s globally; fast legitimate
 senders are paced rather than disconnected.
 
 Map and game-mod validation uses one background worker and at most two waiting
-jobs. Admission reserves twice the advertised package size for canonical and
+jobs, of which one address or account may hold two. Admission reserves twice the advertised package size for canonical and
 extracted bytes, including jobs whose sender disconnects. Cached file sizes are
 checked before allocation and must match the offer; uploaded lengths and final
 admission are checked again. On a cache miss, even an installed map is requested

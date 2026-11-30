@@ -66,6 +66,25 @@ int main() {
     for (auto& p : pending) p.helloReceived = true;
     check(!admit("198.51.100.7").accept, "a pool of connections that are all signing in refuses the newcomer");
 
+    // Uploads: a reservation is held only while bytes back it.
+    const uint64_t mib = 1u << 20, big = 256 * mib;
+    check(!uploadOverdue(0, 0, 1u << 30, 1u << 30), "no upload, nothing overdue");
+    check(!uploadOverdue(big, 0, kUploadFirstChunkMs, kUploadFirstChunkMs) &&
+              uploadOverdue(big, 0, kUploadFirstChunkMs + 1, kUploadFirstChunkMs + 1), "the first chunk has its own short deadline");
+    check(!uploadOverdue(big, 64 * mib, 60000, kUploadIdleMs) && uploadOverdue(big, 64 * mib, 60000, kUploadIdleMs + 1),
+          "a pause past the idle deadline is overdue");
+    check(uploadOverdue(big, big - 1, kUploadTotalMs + 1, 0), "the whole upload has a deadline");
+    // A one-byte chunk every 29 s: on time for the idle deadline, not for the size claimed.
+    check(uploadOverdue(big, 2, 60000, 1000), "a trickle does not hold a large reservation");
+    check(!uploadOverdue(1000, 500, 200000, 1000), "a small package may dawdle within the total deadline");
+    // A steady upload that would finish exactly on time is never overdue (twice the floor).
+    bool steady = true;
+    for (uint64_t t = 1000; t <= kUploadTotalMs; t += 1000) steady = steady && !uploadOverdue(big, big / kUploadTotalMs * t, t, 0);
+    check(steady, "an upload on course for the deadline is never overdue");
+    // The server's own pacing (4 MiB/s per connection) is far above the floor.
+    check(!uploadOverdue(big, 4 * mib * 20, 20000, 0) && !uploadOverdue(big, big / 2, kUploadTotalMs, 0), "a paced upload is on time");
+    check(partyMapMemory(512 * mib) == 256 * mib && kMaxValidationsPerParty < kMaxValidations, "one party's share leaves room for another");
+
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }

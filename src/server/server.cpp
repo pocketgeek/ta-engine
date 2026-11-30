@@ -600,6 +600,12 @@ private:
     bool allowLobbyWork(Client& c,const Frame& f);
     bool canRead(const Client& c,uint64_t now) const {return c.commandBytes.available(now,4u<<20) && commandBytes_.available(now,32u<<20) && ((!c.mapReceive.size && !c.modReceive.size) || (c.uploadWork.available(now,4096,64) && uploadGlobalWork_.available(now,16384,64)));}
     size_t mapMemory() const;
+    // The shares of server/admission.h. A player's own server (single-player or a LAN
+    // host: no accounts, loopback only or --lan) has no parties to keep apart.
+    bool sharedBudgets() const { return requireAuth_ || !(loopbackOnly_ || lan_); }
+    bool sameParty(const Client& a,const Client& b) const;
+    size_t partyMapMemory(const Client& c) const;
+    void admitUpload(const Client& c,uint64_t size,uint64_t released,const char* what) const;
     struct Validation {
         uint64_t id; uint32_t client,room,size; bool mods,cache;
         std::string digest,map;
@@ -1997,7 +2003,15 @@ bool Server::mapsReady(const Room& r) const {
 void Server::validatePackage(Client& c,Room& room,bool mods,bool cache) {
     // Live jobs only: a cancelled one stays listed until its worker returns, and must not
     // refuse the next real offer.
-    if(std::count_if(validations_.begin(),validations_.end(),[](const Validation& job){return !job.stop.get_token().stop_requested();})>=3)
+    // No party takes every slot (server/admission.h).
+    size_t live=0,mine=0;
+    for(const auto& job:validations_) {
+        if(job.stop.get_token().stop_requested())continue;
+        ++live;
+        const auto owner=clients_.find(job.client);
+        mine+=owner!=clients_.end() && sameParty(c,*owner->second);
+    }
+    if(live>=ta::srv::kMaxValidations || (sharedBudgets() && mine>=ta::srv::kMaxValidationsPerParty))
         throw std::runtime_error("map validation capacity reached; retry later");
     auto& receive=mods?c.modReceive:c.mapReceive;
     if(!receive.size || mapMemory()>limits_.mapMemory)throw std::runtime_error("server map memory budget reached");
@@ -2042,7 +2056,7 @@ void Server::finishValidations() {
             if(!valid)continue;
             auto& c=*peer->second;auto& r=room->second;(job.mods?c.modValidationId:c.mapValidationId)=0;
             if(!package && job.cache) {
-                if(uint64_t(mapMemory())+uint64_t(job.size)*2>limits_.mapMemory)throw std::runtime_error("server map memory budget reached");
+                admitUpload(c,job.size,0,job.mods?"game mod":"map");
                 auto& receive=job.mods?c.modReceive:c.mapReceive;
                 const uint32_t xfer=++c.xferSeq;
                 receive.begin(job.room,xfer,job.size,job.digest);
@@ -2054,6 +2068,7 @@ void Server::finishValidations() {
             }
             if(!package || package->bytes.size()!=job.size || uint64_t(mapMemory())+uint64_t(package->bytes.size())*2>limits_.mapMemory)
                 throw std::runtime_error("package size/budget mismatch");
+            admitUpload(c,package->bytes.size(),0,job.mods?"game mod":"map");   // its party's share, as at the offer
             if(job.mods) {
                 r.modPackage=std::move(package);r.modDigest=r.modPackage->digest;broadcastLobby(r);
             } else acceptMap(r,std::move(package));
@@ -2109,7 +2124,8 @@ void Server::modMsg(Client& c,const Frame& f) {
             if(room->running || c.modReceive.size || c.modValidationId)return;
             const auto id=rd.u32();const auto label=rd.str(),digest=rd.str();const auto count=rd.u32();
             if(!rd.ok || rd.p!=rd.end || id!=room->id || label!="mods")throw std::runtime_error("invalid game mod offer");
-            if(count>ta::net::maps::kMaxBytes || uint64_t(mapMemory())+uint64_t(count)*2>limits_.mapMemory)throw std::runtime_error("server game mod memory budget reached");
+            // The offer replaces the room's game mods and, with them, its map (reset below).
+            admitUpload(c,count,(room->modPackage?room->modPackage->bytes.size():0)+(room->mapPackage?room->mapPackage->bytes.size():0),"game mod");
             // Other packs than the verified ones (the host ticked a pack, or a successor host
             // offers its own) change the game: the guests ready again.
             if(!room->modDigest.empty() && digest!=room->modDigest) {
@@ -2177,8 +2193,7 @@ void Server::mapMsg(Client& c, const Frame& f) {
             }
             // Reserve the advertised upload, not only bytes received so far.
             // Decoding keeps both the canonical package and extracted files.
-            if(size>ta::net::maps::kMaxBytes || uint64_t(mapMemory())+uint64_t(size)*2>limits_.mapMemory)
-                throw std::runtime_error("server map memory budget reached");
+            admitUpload(c,size,0,"map");
             c.mapReceive.begin(id, 0, size, hash);
             c.mapReceiveStarted=c.mapReceiveProgress=nowMs();
             // Installed maps follow the same content-addressed upload path on
@@ -3528,6 +3543,33 @@ bool Server::allowLobbyWork(Client& c,const Frame& f) {
        global.take(now,shared,cost);
 }
 
+// Two connections are one party for the shared budgets: the same address (loopback is
+// no identity: a --local server's clients all have it), or the same account.
+bool Server::sameParty(const Client& a,const Client& b) const {
+    if(&a==&b)return true;
+    if(a.peer==b.peer && !ta::srv::loopbackAddress(a.peer))return true;
+    return !a.account.empty() && !b.account.empty() && ta::auth::foldUsername(a.account)==ta::auth::foldUsername(b.account);
+}
+// What c's party holds of mapMemory(): its uploads, its validation jobs, and the
+// packages of the rooms it hosts.
+size_t Server::partyMapMemory(const Client& c) const {
+    size_t used=0;
+    const auto mine=[&](uint32_t id) {const auto it=clients_.find(id);return it!=clients_.end() && sameParty(c,*it->second);};
+    for(const auto& job:validations_)if(mine(job.client))used+=size_t(job.size)*2;
+    for(const auto& [id,peer]:clients_)if(sameParty(c,*peer))used+=(size_t(peer->mapReceive.size)+peer->modReceive.size)*2;
+    for(const auto& [id,room]:rooms_)if(mine(room.hostId))
+        used+=((room.mapPackage?room.mapPackage->bytes.size():0)+(room.modPackage?room.modPackage->bytes.size():0))*2;
+    return used;
+}
+// Whether `size` more package bytes (reserved twice: canonical and extracted) fit the
+// server's budget and the offering party's share of it; throws the MapError / ModError
+// text if not. `released`: package bytes the same offer frees (the room's own, replaced).
+void Server::admitUpload(const Client& c,uint64_t size,uint64_t released,const char* what) const {
+    const auto over=[&](uint64_t used,uint64_t limit) {return size>ta::net::maps::kMaxBytes || used-std::min(used,released*2)+size*2>limit;};
+    if(over(mapMemory(),limits_.mapMemory))throw std::runtime_error(std::string("server ")+what+" memory budget reached");
+    if(sharedBudgets() && over(partyMapMemory(c),ta::srv::partyMapMemory(limits_.mapMemory)))
+        throw std::runtime_error(std::string("your share of the server ")+what+" memory budget is used up (one address or account may hold half; a package may be a quarter of it at most)");
+}
 size_t Server::mapMemory() const {
     size_t used=0;
     for(const auto& job:validations_)used+=size_t(job.size)*2;
@@ -3951,11 +3993,12 @@ int Server::run() {
         }
         for (auto& [id, c] : clients_) {
             if(!c->conn.ok()) {dead.push_back(id);continue;}
-            if(c->mapReceive.size && (now-c->mapReceiveProgress>30000 || now-c->mapReceiveStarted>300000)) {
-                c->mapReceive={};c->conn.fail("map upload deadline exceeded");dead.push_back(id);continue;
+            // An upload holds its reservation only while bytes back it (server/admission.h).
+            if(const char* why=ta::srv::uploadOverdue(c->mapReceive.size,c->mapReceive.bytes.size(),now-c->mapReceiveStarted,now-c->mapReceiveProgress)) {
+                c->mapReceive={};c->conn.fail(std::string("map upload deadline exceeded: ")+why);dead.push_back(id);continue;
             }
-            if(c->modReceive.size && (now-c->modProgress>30000 || now-c->modStarted>300000)){
-                c->modReceive={};c->conn.fail("game mod upload deadline exceeded");dead.push_back(id);continue;
+            if(const char* why=ta::srv::uploadOverdue(c->modReceive.size,c->modReceive.bytes.size(),now-c->modStarted,now-c->modProgress)) {
+                c->modReceive={};c->conn.fail(std::string("game mod upload deadline exceeded: ")+why);dead.push_back(id);continue;
             }
             c->modSend.pump(c->conn,Msg::ModChunk);
             c->mapSend.pump(c->conn);
