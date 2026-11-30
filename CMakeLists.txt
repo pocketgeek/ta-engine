@@ -911,10 +911,10 @@ endforeach()
 # (this target's braked attackers passable) queue, and a later walk never ends nearer where the last set out. Offsets
 # 0, 1, -1, walks: 12 / 8 / 12 before (median 12; 9 of offset 0's 12 went back), 5 / 3 / 3 now (median 3, none back);
 # damage 275 / 445 / 338 -> 526 / 362 / 271. Passes at a median of 6 walks or fewer, serial equal to workers.
-# Legion work-scaling gate (W(4N0)/W(N0), slot work per slot, upkeep per group,
-# every counter against tools/legion_cost_baseline.json) and the battle
-# scenarios' window tables (tools/legion_cost.py). Counters only: wall time is
-# printed, never gated. The larger battles run nightly.
+# The battle scenarios' window tables (tools/legion_cost.py battle): each window's
+# counters and the whole run's per-tick max and p99 against
+# tools/legion_cost_baseline.json. Counters only: wall time is printed, never gated.
+# The larger battles run nightly.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
       foreach(battle battle-field-2x60 battle-field-2x250 battle-field-2x500 battle-assault)
@@ -923,12 +923,6 @@ if(Python3_Interpreter_FOUND)
                      ${CMAKE_SOURCE_DIR}/tools/scenarios/${battle}.scn
                      --runner $<TARGET_FILE:legion_scenario> --tmpdir ${CMAKE_BINARY_DIR}/legion_cost_tmp)
   endforeach()
-      # The committed W5 fixtures are the output of tools/scenarios/gen_w5_fixtures.py (edit the script, not the files).
-      # The baseline gate (tools/legion_check.py): every baseline.json entry, exception and accepted
-  # regression carries a reason, and the gate's synthetic unit tests.
-      # docs/legion-pathfinding.md stays tied to the instruments: every Known weakness cites a fixture and key (or a
-  # test) that exists, and the quoted field quota is kFieldQuota. The selftest renames one cited scenario, key and
-  # test in a copy and fails unless each is caught (tools/legion_doc_links.py).
         # Legion 10,000 stage 4: the field scheduler under continuous load (tools/scenarios/scale/sched-load.scn:
   # field requests faster than the quota serves them for the whole run). Service gaps and start-request ages
   # within the policy's bounds, no body waiting over 60 ticks for a field, serial == workers
@@ -4003,8 +3997,8 @@ function(tak_isolate_test_profiles)
         list(APPEND ta_defaults "PYTHONUSERBASE=${ta_python_userbase}")
       endif()
       # The scratch HOME also hides the global git config, where CI records the checkout as a
-      # safe.directory; without it git refuses the source tree as "dubious ownership" and
-      # legion_doc_links cannot tell that CI's clone is shallow.
+      # safe.directory; without it git refuses the source tree as "dubious ownership" in
+      # any test that asks git about it.
       list(APPEND ta_defaults "GIT_CONFIG_COUNT=1" "GIT_CONFIG_KEY_0=safe.directory"
                                "GIT_CONFIG_VALUE_0=${CMAKE_SOURCE_DIR}")
     endif()

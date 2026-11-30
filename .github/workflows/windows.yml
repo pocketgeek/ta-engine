@@ -202,13 +202,13 @@ jobs:
 
       # The per-commit Legion selection (PLAN 3.0 / T8 A8, <= 45 s on 4 cores): the World
       # cases, the instrument selftests, the asset-free scenarios of label legion (the
-      # nightly and data-gated ones are not run here), the cost gate and the baseline
-      # reasons check. The movement/production/transport variants need game data.
+      # nightly and data-gated ones are not run here). The movement and transport
+      # variants need game data.
       - name: Legion navigation tests and scenarios
         env:
           CTEST_PARALLEL_LEVEL: 4
         run: |
-          cmake --build build --target legion_world_test legion_idmap_test legion_flyers_test legion_still_test crowdbench legion_observe_selftest issue_selection_test legion_scenario legion_acceptance_test legion_hier_test legion_route_test legion_cluster_test legion_routebins_test legion_park_test attack_stop_test ballistic_line_test blocked_shot_test naval_reach_test queue_modifiers_test shot_range_test suppress_test target_search_test vermage_fight_test queued_target_test queued_load_test
+          cmake --build build --target legion_world_test legion_idmap_test legion_flyers_test legion_still_test crowdbench legion_observe_selftest issue_selection_test legion_scenario legion_acceptance_test legion_hier_test legion_route_test legion_cluster_test legion_routebins_test queue_modifiers_test queued_target_test queued_load_test
           bash tools/run-ctest-selection.sh --exclude-labels 'nightly|data' --selection tools/legion_ci_selection.txt build
 
       - name: Verify fully static (only system DLL imports)

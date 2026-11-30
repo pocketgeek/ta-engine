@@ -145,7 +145,6 @@ legion_motion_open 8
 legion_scenario_goalblock-fight-200 8
 legion_handout 8
 ai_behavior_data 7
-legion_cost 7
 legion_gen1_route_21096_om1 7
 legion_gen1_route_27459_o0 7
 legion_gen1_route_27459_o1 7

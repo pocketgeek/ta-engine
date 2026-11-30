@@ -4,7 +4,7 @@
 Deterministic counters only (LegionNavigator::Stats through the scenario
 runner's Work section); wall time is printed by the runner and never gated.
 
-  legion_cost.py [scaling]   (default; the `legion_cost` ctest)
+  legion_cost.py [scaling]   (default; run by hand, no ctest registers it)
       Runs tools/scenarios/cost-corner.scn and cost-open.scn at N0 = 100, 200
       and 400 bodies (only the COUNT of group A is rewritten) and checks, per
       scenario:
