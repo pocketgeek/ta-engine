@@ -1367,3 +1367,37 @@ Left as they are:
 - WATER can put starts on separate land masses (it always could); nothing joins them.
 - Metal's walls sections (`walls/center*`, a 139 / 255 two-level set) could give
   Metal a WALLS slider through the same corner-pattern routine; not done.
+
+## Resolved (final Kingdoms sweep, 2026-11-30)
+
+- Cartographer: the tile-less "bare key plane" path is gone (`stampSection`,
+  `copyTerrain`, `symmetrize`, `mirrorClip` work on the map's own tiles alone;
+  `SectionMatcher::attribute` and `mirrorTerrain` are deleted, and the by-name twin
+  lookup the live section brush still uses is `SectionTwins`). `newBlankMap` has no
+  Kingdoms sea-level ladder. Thumbnails read `unitpics/<id>.pcx` and `.sct`
+  sections only; the section library no longer lists a `.tnt` under `sections/`.
+- `scenarioinfo`: the army-seat rule no longer skips the sides LIF / NPC / MON.
+- sim: `RetailAimState` / `retailWeaponUpdate` / `retailWeaponReload` /
+  `retailWeaponFireEvent` and `World::scriptStandingOrder` had no caller and are
+  gone; `sim.cpp` builds without unused-variable warnings.
+- Comments in `src/` no longer point at documents or `tools/re` scripts that are
+  not in this tree, every `KINGDOMS.icd` citation that stands for a TA rule says
+  "unverified for TA", and comments say Commander where they said Monarch.
+- tools: the scenario scripts set the `TA_*` variables the code reads
+  (`TA_PHASE`, `TA_PMU`, `TA_LPROBE` ...) and default to `~/ta_install`; the dev
+  variable is `TA_COMMANDER_EXPENDABLE`; `hidden_fade_bench.sh` and five scenario
+  fixtures that load Kingdoms units or maps are deleted; `map_edge_gryphons` is
+  `map_edge_bombers` and the `structsquad-keep` scenario `structsquad-still`.
+
+Still carrying Kingdoms names, on purpose or for a later port:
+
+- `tools/desync-hunt.sh` and `desync-hunt-remote.sh` list their runs on Kingdoms
+  maps (Ulasem Arena, Inner Circle, Tarosian Plain): they need a TA map table
+  before they can run. `tools/scenarios/attackring-melee-30.scn` loads `araknigh`
+  and has baseline entries; it is not registered.
+- `src/cartographer/sectiongroups` parses section names with Kingdoms' naming
+  rules as well as TA's (the browser runs it on every world).
+- Test fixtures name synthetic units and keys after Kingdoms things (`monarch`,
+  `aramon`, a "Total Annihilation Kingdoms" path): arbitrary strings in live tests.
+- `tools/ctest_costs.txt` has no cost lines for the six TA-world cartographer
+  tests that replaced the Kingdoms ones; regenerate it from a full run.
