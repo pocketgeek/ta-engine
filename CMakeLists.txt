@@ -3745,7 +3745,9 @@ if(Python3_Interpreter_FOUND)
   if(TARGET cartographer)
     list(APPEND CLI_TOOLS_ARGS --cartographer "$<TARGET_FILE:cartographer>")
   endif()
-    endif()
+  add_test(NAME cli_tools COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cli_tools_test.py" ${CLI_TOOLS_ARGS})
+  set_tests_properties(cli_tools PROPERTIES TIMEOUT 180)
+endif()
 
 # --- Packaging: native .deb + .rpm via CPack (Linux) --------------------------
 # One source of truth for both package families. Build, then from the build dir:
