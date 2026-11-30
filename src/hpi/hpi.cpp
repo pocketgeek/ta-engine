@@ -948,7 +948,7 @@ bool affectsGameplay(const std::string& path) {
     if (ext(".cob") || ext(".3do")) return true;
     if (ext(".tdf")) {
         // Only the .tdf files our sim actually consumes are gameplay: weapon
-        // stats, movement classes, faction data, god timing. Everything else in
+        // stats, movement classes, faction data. Everything else in
         // gamedata/ (explosions, soundclasses, download, ...) is read by the
         // viewer/audio only -> cosmetic.
         // Feature defs are DUAL-USE: mostly art keys (filename/seqname/object)
@@ -960,12 +960,7 @@ bool affectsGameplay(const std::string& path) {
         // form (below), so an art-only mod hashes identically while a
         // sim-key edit still faults the version gate instead of desyncing.
         if (k.find("weapons/") != std::string::npos) return true;
-        // Named projectile emitters consume the shared deterministic RNG.
-        if (k.starts_with("gamedata/effects/")) return true;
-        if (k.find("moveinfo") != std::string::npos || k.find("sidedata") != std::string::npos ||
-            k.find("gods") != std::string::npos)
-            return true;
-        return false;
+        return k.find("moveinfo") != std::string::npos || k.find("sidedata") != std::string::npos;
     }
     return false;
 }
