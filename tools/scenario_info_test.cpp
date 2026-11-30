@@ -402,14 +402,14 @@ int main() {
               "UNITS PLACED FOR 1-4|NEEDS SEATS 1-4|BUILDS 6 UNIT TYPES|ENDS BY SCENARIO RULES", "compact summary",
               joined(sim::scenarioSummary(koth, true)));
         check(joined(sim::scenarioSummary(koth, false)) ==
-              "PLACED UNITS REPLACE MONARCHS|NEEDS SEATS 1-4|ONLY 6 UNIT TYPES CAN BE BUILT|ENDS ONLY BY THE SCENARIO'S RULES",
+              "PLACED UNITS REPLACE COMMANDERS|NEEDS SEATS 1-4|ONLY 6 UNIT TYPES CAN BE BUILT|ENDS ONLY BY THE SCENARIO'S RULES",
               "full summary", joined(sim::scenarioSummary(koth, false)));
         auto rules = koth; rules.placed = 0; rules.placedSeats = 0; rules.outcomes = false; rules.useOnlyTypes = -1;
         check(joined(sim::scenarioSummary(rules, true)) ==
-              "RULES ONLY: MONARCHS STAY|NEEDS SEATS 1-4|NO VICTORY RULES: ENDLESS!", "rules-only compact summary",
+              "RULES ONLY: COMMANDER KEPT|NEEDS SEATS 1-4|NO VICTORY RULES: ENDLESS!", "rules-only compact summary",
               joined(sim::scenarioSummary(rules, true)));
         check(joined(sim::scenarioSummary(rules, false)) ==
-              "RULES ONLY: EVERYONE KEEPS A MONARCH|NEEDS SEATS 1-4|ALL UNIT TYPES CAN BE BUILT|NO VICTORY RULES: IT NEVER ENDS BY ITSELF!",
+              "RULES ONLY: EVERYONE KEEPS A COMMANDER|NEEDS SEATS 1-4|ALL UNIT TYPES CAN BE BUILT|NO VICTORY RULES: IT NEVER ENDS BY ITSELF!",
               "rules-only full summary", joined(sim::scenarioSummary(rules, false)));
         auto none = koth; none.useOnlyTypes = 0; none.placedSeats = 0b11011011; none.ruleSeats = 0;
         check(joined(sim::scenarioSummary(none, true)) ==

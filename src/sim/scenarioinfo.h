@@ -58,9 +58,10 @@ struct ScenarioInfo {
     // setupMatch would then read each machine's own copy, which no package digest covers.
     bool useOnlyMissing = false;
     // (registry check) bit p: owner p starts with something to command -- a placed unit
-    // of a kingdom (not wildlife, villagers or monsters: sides LIF/NPC/MON) that can
-    // fight, build or move -- or its rule bank or All Players' creates units. Placements
-    // replace every Monarch, so a seat outside this mask starts with nothing to play.
+    // (not one of the sides LIF/NPC/MON, Kingdoms' wildlife, villagers and monsters)
+    // that can fight, build or move -- or its rule bank or All Players' creates units.
+    // Placements replace every Commander, so a seat outside this mask starts with
+    // nothing to play.
     // Every seat without a registry.
     SeatMask armySeats = kAllSeats;
     std::string detail;         // MissingType: the type; UseOnlyBroken: the file name
@@ -68,12 +69,12 @@ struct ScenarioInfo {
     bool content() const { return placed > 0 || ruleSeats != 0 || sharedRules; }
     SeatMask requiredSeats() const { return placedSeats | ruleSeats; }   // == setupMatch's seat rule
     // Player 1 -- the room's creator, and in single player the human -- has an army
-    // once the scenario's placements replace the Monarchs (rules-only maps keep them).
+    // once the scenario's placements replace the Commanders (rules-only maps keep them).
     bool seatOneArmy() const { return placed == 0 || (armySeats & 1) != 0; }
     // The CHANGE MAP panel offers it. Player 1's army is not a status: setupMatch starts a
     // map that gives player 1 nothing to command, it is just not a game anyone can play.
-    // (40 of 186 downloaded scenario maps checked place only wildlife, villagers, scenery
-    // or lodestones for player 1; their authors used the scenario editor to decorate.)
+    // (A scenario may place only scenery for player 1: its author used the scenario
+    // editor to decorate.)
     bool offerable() const { return status == ScenarioStatus::Ok && !marker && seatOneArmy(); }
     // Whether a room plays the scenario. Callers also exclude missions, generated maps,
     // stress tests and benchmarks.

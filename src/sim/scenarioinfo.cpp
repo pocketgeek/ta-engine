@@ -184,7 +184,7 @@ std::vector<std::string> scenarioReason(const ScenarioInfo& info) {
 std::vector<ScenarioLine> scenarioSummary(const ScenarioInfo& info, bool compact) {
     std::vector<ScenarioLine> lines;
     if (info.placed > 0) {
-        if (!compact) lines.push_back({"PLACED UNITS REPLACE MONARCHS"});
+        if (!compact) lines.push_back({"PLACED UNITS REPLACE COMMANDERS"});
         else if (!info.placedSeats) lines.push_back({"NEUTRAL UNITS ONLY"});
         else {
             std::string text = "UNITS PLACED FOR " + seatList(info.placedSeats);
@@ -193,7 +193,8 @@ std::vector<ScenarioLine> scenarioSummary(const ScenarioInfo& info, bool compact
             lines.push_back({text});
         }
     } else {
-        lines.push_back({compact ? "RULES ONLY: MONARCHS STAY" : "RULES ONLY: EVERYONE KEEPS A MONARCH"});
+        // The compact line stays within the 26 characters the picker's column holds.
+        lines.push_back({compact ? "RULES ONLY: COMMANDER KEPT" : "RULES ONLY: EVERYONE KEEPS A COMMANDER"});
     }
     const SeatMask seats = info.requiredSeats();
     lines.push_back({seats ? "NEEDS SEATS " + seatList(seats) : std::string("NEEDS NO SEATS")});
