@@ -12404,31 +12404,73 @@ void World::tickReclaimArea(Unit& b) {
     const bool losOn=!roomLosOff_ && !powerLosOff(b.player);
     const bool allExplored=(roomMapRevealed_ && !powerCodes_) || powerMappingOff(b.player);
     const bool planeExplored=navigationExplored_.size()==size_t(width)*height;
-    std::vector<uint8_t> visible;
-    if (losOn) {
-        visible.assign(size_t(width)*height,0);
+    // The cells the rectangle's samples fall in ([minX..maxX] x [minZ..maxZ], on
+    // the map), and the sight cells over them: all seen() is ever asked about. The
+    // view is kept for those alone -- the plane was map-sized, cleared and stamped
+    // with every allied footprint on the map for each feature the order reclaims.
+    const int areaX0=std::max(0,area.minX>>20),areaX1=std::min(hW_-1,area.maxX>>20);
+    const int areaZ0=std::max(0,area.minZ>>20),areaZ1=std::min(hH_-1,area.maxZ>>20);
+    const int boxX0=areaX0/2,boxX1=std::min(width-1,areaX1/2);
+    const int boxZ0=areaZ0/2,boxZ1=std::min(height-1,areaZ1/2);
+    const int boxW=boxX1-boxX0+1,boxH=boxZ1-boxZ0+1;
+    const auto inBox=[&](int x,int z) { return x>=boxX0 && x<=boxX1 && z>=boxZ0 && z<=boxZ1; };
+    // An allied unit's footprint as the view counts it now.
+    const auto liveSight=[&](const Unit& u) {
+        RetailSightFootprint sight=u.sightFootprint;
+        sight.active=false;
+        // Before the first exploration pass, initialize the same authored sight.
+        if (sight.x<0 || sight.z<0) {
+            sight.distance=int16_t(sightDistance(*u.type));sight.sightHeight=u.type->sightHeight;
+            sight.trueLos=trueLos_;sight.scale=doubleSight_ ? 2 : 1;
+            const Fixed y=u.type->canFly?u.flightY:u.groundY;
+            int cx,cz,eye;
+            if (trueLos_) retailTrueSightEye(u.x,y,u.z,uint8_t(seaLevel_),sight.sightHeight,cx,cz,eye);
+            else {retailSightCentre(u.x,y,u.z,cx,cz);eye=std::max(y.floorInt(),seaLevel_+1)+sight.sightHeight;}
+            sight.x=int16_t(cx);sight.z=int16_t(cz);
+            sight.eyeHeight=int16_t(eye);
+        }
+        return sight;
+    };
+    const auto heightAt=[&](int x,int z){return explorationHeights_[size_t(z)*width+x];};
+    std::vector<uint8_t> visible;   // boxW x boxH, from (boxX0, boxZ0)
+    const auto visibleAt=[&](int x,int z)->uint8_t& { return visible[size_t(z-boxZ0)*boxW+(x-boxX0)]; };
+    if (losOn && boxW>0 && boxH>0) {
+        visible.assign(size_t(boxW)*boxH,0);
         TA_PASS();
         for (const auto& u:units_) {
             // Cargo footprints are live too (4f6a60 has no attachment test).
             if (!u.alive() || !u.type || !allied(u.player,b.player)) continue;   // nanoframes too (0x482ac0)
-            RetailSightFootprint sight=u.sightFootprint;
-            sight.active=false;
-            // Before the first exploration pass, initialize the same authored sight.
-            if (sight.x<0 || sight.z<0) {
-                sight.distance=int16_t(sightDistance(*u.type));sight.sightHeight=u.type->sightHeight;
-                sight.trueLos=trueLos_;sight.scale=doubleSight_ ? 2 : 1;
-                const Fixed y=u.type->canFly?u.flightY:u.groundY;
-                int cx,cz,eye;
-                if (trueLos_) retailTrueSightEye(u.x,y,u.z,uint8_t(seaLevel_),sight.sightHeight,cx,cz,eye);
-                else {retailSightCentre(u.x,y,u.z,cx,cz);eye=std::max(y.floorInt(),seaLevel_+1)+sight.sightHeight;}
-                sight.x=int16_t(cx);sight.z=int16_t(cz);
-                sight.eyeHeight=int16_t(eye);
-            }
-            retailSightFootprint(*sightTables_,sight,true,false,width,height,uint8_t(b.player),
-                [&](int x,int z){return explorationHeights_[size_t(z)*width+x];},
-                [&](int x,int z,int,uint16_t){visible[size_t(z)*width+x]=1;},
-                [&](int x,int z,bool){return !visible[size_t(z)*width+x];});
+            RetailSightFootprint sight=liveSight(u);
+            // No footprint cell lies farther than its radius from the centre
+            // cell: one that cannot reach the box stamps nothing in it. One that
+            // can is walked whole (a True ray's horizon builds over the cells
+            // before the box) and only its cells in the box are kept.
+            const int reach=retailSightRadius(*sightTables_,sight);
+            if (sight.x+reach<boxX0 || sight.x-reach>boxX1 || sight.z+reach<boxZ0 || sight.z-reach>boxZ1) continue;
+            retailSightFootprint(*sightTables_,sight,true,false,width,height,uint8_t(b.player),heightAt,
+                [&](int x,int z,int,uint16_t){if (inBox(x,z)) visibleAt(x,z)=1;},
+                [&](int x,int z,bool){return inBox(x,z) && !visibleAt(x,z);});
         }
+#ifndef NDEBUG
+        if (verifyLists()) {
+            // Against the map-sized plane with every allied footprint stamped whole.
+            std::vector<uint8_t> whole(size_t(width)*height,0);
+            for (const auto& u:units_) {
+                if (!u.alive() || !u.type || !allied(u.player,b.player)) continue;
+                RetailSightFootprint sight=liveSight(u);
+                retailSightFootprint(*sightTables_,sight,true,false,width,height,uint8_t(b.player),heightAt,
+                    [&](int x,int z,int,uint16_t){whole[size_t(z)*width+x]=1;},
+                    [&](int x,int z,bool){return !whole[size_t(z)*width+x];});
+            }
+            for (int z=boxZ0;z<=boxZ1;++z)
+                for (int x=boxX0;x<=boxX1;++x)
+                    if (whole[size_t(z)*width+x]!=visibleAt(x,z)) {
+                        std::fprintf(stderr,"TA_VERIFY_LISTS tick %u: area reclaim's view differs from the whole plane at %d,%d\n",
+                                     tickCounter_,x,z);
+                        std::abort();
+                    }
+        }
+#endif
     }
     const auto seen=[&](int cx,int cz) {
         const int vx=cx/2,vz=cz/2;
@@ -12438,15 +12480,20 @@ void World::tickReclaimArea(Unit& b) {
         // The owner byte of the SAMPLED cell, before any tail resolves.
         const uint8_t owner=mapPlacementCells_.empty() ? kRetailWorldFeatureOwner
             : mapPlacementCells_[size_t(cz)*hW_+cx].owner;
-        return retailReclaimAreaSeen(losOn,losOn && visible[cell],explored,owner);
+        const bool current=losOn && !visible.empty() && inBox(vx,vz) && visibleAt(vx,vz);
+#ifndef NDEBUG
+        if (verifyLists() && losOn && !inBox(vx,vz)) {
+            std::fprintf(stderr,"TA_VERIFY_LISTS tick %u: area reclaim sampled a cell outside its box\n",tickCounter_);
+            std::abort();
+        }
+#endif
+        return retailReclaimAreaSeen(losOn,current,explored,owner);
     };
     // Resolve footprint cells to their actual anchor. Selecting only centres
     // misses multi-cell trees and rubble intersecting the selection rectangle.
     // Only the anchors a sample in the rectangle can resolve to are indexed: the
     // sampled cell's own, or a head at most 255 cells back from it (a tail's
     // backX/backZ are bytes), always on the map.
-    const int areaX0=std::max(0,area.minX>>20),areaX1=std::min(hW_-1,area.maxX>>20);
-    const int areaZ0=std::max(0,area.minZ>>20),areaZ1=std::min(hH_-1,area.maxZ>>20);
     const std::unordered_map<int,int> targets=reclaimAnchorTargets(
         [&](int key) {
             if (key<0 || hW_<=0) return false;

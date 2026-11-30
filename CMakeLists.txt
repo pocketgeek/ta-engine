@@ -1509,6 +1509,9 @@ target_link_libraries(scenario_placement_test PRIVATE ta-formats)
 add_test(NAME scenario_placement COMMAND scenario_placement_test)
 add_test(NAME cmdflow COMMAND cmdflow_test)
 add_test(NAME reclaimarea COMMAND reclaimarea_test)
+# The debug cross-checks of the pick: its feature index against the map of every
+# origin, its view of the rectangle against the whole plane (no-ops with NDEBUG).
+set_tests_properties(reclaimarea PROPERTIES ENVIRONMENT "TA_VERIFY_LISTS=1")
 # Raising the dead is an order (Cmd::Resurrect, area-reclaim children); nothing
 # raises or clears a body unordered (0.9.12).
 add_test(NAME revive_order COMMAND revive_order_test)

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <vector>
 #include <string>
 using namespace ta;
@@ -139,6 +140,46 @@ int main(int argc,char** argv) {
     for(int t=0;t<900 && !hidden.unit(hb)->orders.empty();++t)hidden.tick(1.0f/30);
     check(gone(hidden,20) && hidden.unit(hb)->orders.empty(),
           "a target removed while a child is active lets the area complete");
+    for (const bool trueLos:{false,true}) {
+        // The view the pick tests is kept for the rectangle's sight cells alone
+        // (here columns and rows 9..34 of 48): allied footprints inside, far
+        // outside, and reaching one or two cells over each edge, each the only
+        // one over its stretch of that edge, under both sight rules. ctest runs
+        // this with TA_VERIFY_LISTS, which compares that view with the whole
+        // plane on every pick.
+        std::vector<uint8_t> rough(96*96);
+        for (int z=0;z<96;++z) for (int x=0;x<96;++x)
+            rough[size_t(z)*96+x]=uint8_t(x>51 && x<56 ? 230 : x>=56 ? 60+(x*7+z*13)%90 : 100);
+        sim::World w;w.setTerrain(rough,96,96,20);
+        if (trueLos) {
+            auto tables=std::make_shared<sim::RetailSightTables>();
+            std::vector<sim::RetailLosTable> los;
+            for (int r=1;r<=12;++r) los.push_back(sim::retailRimRays(r));
+            tables->setLos(std::move(los));
+            w.setSightTables(tables);w.setTrueLos(true);
+        }
+        w.setTeam(1,0);
+        builder.sight=1;
+        const int ab=w.spawn(&builder,330,330,0,0);
+        // Sight 200: six cells either way. The eye stands over the plain and under
+        // the ridge; True sight centres its footprint eye/2 px up the map, so the
+        // watchers stand that much lower to cover the same cells under both rules.
+        sim::UnitType watcher=builder;watcher.id="area-watcher";watcher.sight=200;watcher.sightHeight=150;
+        const int down=trueLos ? 85 : 0;
+        for (const auto& [x,z]:{std::pair{420,420},{1400,1300},{40,40},     // inside; far outside
+                                {100,590},{130,810},{1290,590},{1260,810},   // over the left and right edges
+                                {710,100},{970,130},{710,1290},{970,1260}})  // over the top and bottom edges
+            w.spawn(&watcher,float(x),float(z+down),0,1);
+        w.addFeature(40,376,376,1,1,1,false);     // beside a watcher: seen
+        w.addFeature(41,600,1000,1,1,1,false);    // in the rectangle, under no footprint
+        w.reclaimArea(ab,300,300,1100,1100,false);untilPick(w,ab);
+        check(w.unit(ab)->reclaimId==40,trueLos ? "True sight: an ally's footprint over the rectangle admits its feature"
+                                                : "Circular sight: an ally's footprint over the rectangle admits its feature");
+        untilIdle(w,ab,3000);
+        check(gone(w,40) && w.feature(41)->alive && w.unit(ab)->orders.empty(),
+              trueLos ? "True sight: the unseen feature in the rectangle is left" : "Circular sight: the unseen feature in the rectangle is left");
+    }
+    builder.sight=1;
     sim::World footprint;footprint.setTerrain(heights,32,32,20);
     footprint.setMapPlacementFeatures(std::vector<uint16_t>(32*32,0xffff),{});
     sim::UnitType sighted=builder;sighted.id="area-sighted";sighted.sight=500;
