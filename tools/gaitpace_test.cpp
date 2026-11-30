@@ -5,10 +5,11 @@
 // gait script (and the piece motion it started), so the controller, aim and
 // fire threads keep full time. These cases pin the pace function, the gait
 // script classification and the VM stepping on synthetic scripts; with a
-// scripts directory argument they also run the shipped araarch walk cycle.
+// retail install argument they also run the shipped Peewee (armpw) walk cycle.
 #include "client/gaitpace.h"
 #include "cob/cob.h"
 #include "cob/vm.h"
+#include "hpi/hpi.h"
 
 #include <algorithm>
 #include <cmath>
@@ -155,38 +156,40 @@ int main(int argc,char** argv) {
         check(plain.getStatic(0)==31,"no gait map: the rate has no effect");
     }
     if(argc>=2) {
-        std::printf("shipped araarch walk\n");
-        const auto file=std::make_shared<const cob::File>(cob::load(std::string(argv[1])+"/araarch.cob"));
+        // The Peewee's walk: Create starts MotionControl, which CALLs walk while
+        // StartMoving has set bMoving.
+        std::printf("shipped armpw walk\n");
+        const hpi::Vfs vfs=hpi::mountRetailRoot(argv[1]);
+        const auto file=std::make_shared<const cob::File>(cob::load(vfs.read("scripts/armpw.cob"),"armpw"));
         const auto gait=cob::gaitCode(*file);
-        const int hip=[&]{for(size_t i=0;i<file->pieces.size();++i)if(file->pieces[i]=="Hip")return int(i);return -1;}();
+        const int pelvis=[&]{for(size_t i=0;i<file->pieces.size();++i)if(file->pieces[i]=="pelvis")return int(i);return -1;}();
+        check(pelvis>=0,"armpw has its pelvis piece");
+        if(pelvis<0) {std::printf("FAILED\n");return 1;}
         const auto cycle=[&](float rate) {
             cob::Vm vm(file);vm.enableRetailAnimation();vm.setGaitCode(gait);
-            vm.onGet=[](int32_t id,const std::vector<int32_t>&)->int32_t{return id==29 ? 100 : 0;};
             vm.start("Create");
             for(int i=0;i<30;++i)vm.tick(1.0f/30.0f);
+            vm.start("StartMoving");
             vm.setGaitRate(rate);
-            int changes=0;int32_t last=vm.retailPieces()[size_t(hip)].move[1];
+            int changes=0;int32_t last=vm.retailPieces()[size_t(pelvis)].move[1];
             for(int i=0;i<300;++i) {
                 vm.tick(1.0f/30.0f);
-                const int32_t now=vm.retailPieces()[size_t(hip)].move[1];
+                const int32_t now=vm.retailPieces()[size_t(pelvis)].move[1];
                 if(now!=last)++changes;
                 last=now;
             }
             return changes;
         };
-        check(hip>=0,"araarch has its Hip piece");
         {
             // Full pace with the map is the old display, piece for piece, tick for tick.
             cob::Vm paced(file),plain(file);
             paced.enableRetailAnimation();paced.setGaitCode(gait);plain.enableRetailAnimation();
-            for(auto* vm:{&paced,&plain}) {
-                vm->onGet=[](int32_t id,const std::vector<int32_t>&)->int32_t{return id==29 ? 100 : 0;};
-                vm->start("Create");
-            }
+            for(auto* vm:{&paced,&plain})vm->start("Create");
             bool same=true;
             for(int i=0;i<600 && same;++i) {
-                if(i==200)for(auto* vm:{&paced,&plain})vm->start("AimWeapon",{4000,1000});
-                if(i==260)for(auto* vm:{&paced,&plain})vm->start("FireWeapon",{0});
+                if(i==30)for(auto* vm:{&paced,&plain})vm->start("StartMoving");
+                if(i==200)for(auto* vm:{&paced,&plain})vm->start("AimPrimary",{4000,1000});
+                if(i==260)for(auto* vm:{&paced,&plain})vm->start("FirePrimary");
                 paced.tick(1.0f/30.0f);plain.tick(1.0f/30.0f);
                 same=std::equal(paced.retailPieces().begin(),paced.retailPieces().end(),plain.retailPieces().begin()) &&
                      paced.threadPcs()==plain.threadPcs();
@@ -194,7 +197,7 @@ int main(int argc,char** argv) {
             check(same,"full pace with the gait map is identical to the unpaced VM (walk, aim, fire)");
         }
         const int full=cycle(1),half=cycle(0.5f),quarter=cycle(0.25f);
-        std::printf("    Hip keyframes in 10 s: full %d half %d quarter %d\n",full,half,quarter);
+        std::printf("    pelvis keyframes in 10 s: full %d half %d quarter %d\n",full,half,quarter);
         check(full>20,"full pace walks");
         check(std::abs(half*2-full)<=full/8+2,"half pace plays half the keyframes");
         check(std::abs(quarter*4-full)<=full/6+4,"quarter pace plays a quarter of the keyframes");

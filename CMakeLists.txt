@@ -1698,7 +1698,10 @@ if(TA_TEST_DATA)
     add_test(NAME owner_orders_roster COMMAND owner_orders_test "${TA_TEST_DATA}")
     add_test(NAME air_traffic COMMAND air_traffic_test "${TA_TEST_DATA}" "${CMAKE_SOURCE_DIR}/tools/scenarios")
     add_test(NAME scenery_damage COMMAND retail_script_test --features "${TA_TEST_DATA}")
-    set_tests_properties(animation_roster explode_capture PROPERTIES
+    # Shipped scripts: the factories' yard handshake, and the Peewee's walk under Legion's gait pacing.
+    add_test(NAME cobanim COMMAND cobanim_test "${TA_TEST_DATA}")
+    add_test(NAME gaitpace_shipped COMMAND gaitpace_test "${TA_TEST_DATA}")
+    set_tests_properties(animation_roster explode_capture cobanim PROPERTIES
         ENVIRONMENT "TA_VERIFY_NATIVE_EXPORT=1")
     # One test per slice so they run side by side. The slices take more than 5 s, but
     # the retail-gap checks cover too much to leave out of a targeted run, so they are
