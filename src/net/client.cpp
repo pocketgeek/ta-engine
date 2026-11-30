@@ -1184,6 +1184,12 @@ void MpClient::sendProgress(uint32_t tick) {
     w.u32(progressRttMs(rttMs_));   // flowBufferLimit sizes the jitter target from the same value
     w.u32(bundles_.empty() ? tick : std::max(tick, bundles_.rbegin()->first));   // arrived, not yet run
     send(Msg::Progress, w);
+    // Out now, not a frame later. The frame only queued this, and poll() reads before
+    // it writes: the report left at the END of the next frame's poll, whose read had
+    // just found nothing, so what the server released for it arrived the frame after
+    // that -- every flow-control lead bought two frames instead of one (at MAX speed
+    // the 120-tick lead gave 60 ticks a frame).
+    if (!conn_.flushWrite() && err_.empty()) err_ = conn_.error();
 }
 
 }  // namespace ta::net
