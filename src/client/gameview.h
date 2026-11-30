@@ -2557,6 +2557,18 @@ private:
     std::unordered_map<std::string, Visual> visuals_;
     ta::render::UnitTypeTable unitType_;   // unit id -> visual name (client/unittypetable.h)
     std::unordered_map<int, Anim> anims_;
+    // The map holds every unit registered this match (the dead keep their Anim), and a
+    // walk of it is a cache miss or more a unit, so two of the per-frame walks are
+    // skipped when they have nothing to find:
+    //  - animOutputPending_: a display VM stashed an emit-sfx, a point or a sound
+    //    (pendingSfx / pendingPoints / pendingSnd) since animFrame last drained them.
+    //    Set where they are stashed, from the VM pool's workers too.
+    //  - unitFxLive_: some Anim's ambient fire or smoke (fireFx / smokeFx) is within
+    //    kUnitFxLinger of its last emit, so collectWorldFx has one to draw. Set by
+    //    emitSfx, settled by animFrame as it ages the timers.
+    std::atomic<bool> animOutputPending_{false};
+    bool unitFxLive_ = false;
+    static constexpr float kUnitFxLinger = 0.8f;   // seconds after the last emit to keep drawing
     // Summon fade-in: unit id -> age (s) since it was conjured from a building. Purely
     // cosmetic and viewer-only (driven by the sim's non-hashed justBuilt hook); it
     // fades the unit in and sprinkles the faction shimmer for kBirthFxDur. Updated on

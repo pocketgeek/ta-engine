@@ -2565,14 +2565,16 @@
         const float pace = tickNow == 0 ? 1.0f : float(std::clamp(animRate_ / nominalRate, 0.02, 1.0));
         float dt = realDt * animSpeed() * pace;
         vmTick_.clear();explosionVmTick_.clear();
+        bool fxLive = false;
         for (auto& [id, a] : anims_) {
             if(a.vm && ta::retailOwnerVmMayAdvance(a.ownerVmStopRequested)) {
                 if(a.vm->mayReachExplosion(a.explosionReachability))explosionVmTick_.emplace_back(id,a.vm.get());
                 else vmTick_.push_back(a.vm.get());
             }
             a.fireT += dt; a.smokeT += dt;   // age since last emit (fire fades if it stops)
-
+            fxLive = fxLive || (a.fireFx && a.fireT < kUnitFxLinger) || (a.smokeFx && a.smokeT < kUnitFxLinger);
         }
+        unitFxLive_ = fxLive;   // (the drain below raises it again for what it emits)
         pool_.parallelFor(vmTick_.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) vmTick_[i]->tick(dt);
         }, /*minParallel=*/1500);   // ~0.2us/VM: pool dispatch only pays off at scale
@@ -2620,6 +2622,8 @@
 #endif
         // Drain emit-sfx the VMs stashed (fire/smoke from FireControl-style loops),
         // now serially on the main thread, into the world-space effect system.
+        // Only when one stashed something: on most frames of a quiet game none has.
+        if (animOutputPending_.exchange(false, std::memory_order_acq_rel))
         for (auto& [id, a] : anims_) {
             if (a.pendingPoints.empty() && a.pendingSfx.empty() && a.pendingSnd.empty()) continue;
             const auto* u = frameUnitP(id);
@@ -2912,6 +2916,7 @@
         // Refresh this unit's persistent flame/smoke; drawFxItem (FxKind::UnitFx) cycles it smoothly.
         if (anim[0] == 's') { a.smokeFx = ea; a.smokeT = 0; a.smokePiece = piece; }
         else                { a.fireFx = ea;  a.fireT = 0;  a.firePiece = piece; }
+        unitFxLive_ = true;
     }
 
     bool GameView::explodePiece(const UnitR& u, Anim& a, int piece, int32_t flags) {
@@ -3195,7 +3200,7 @@
             // The VM is ticked on the worker pool, so emit-sfx only stashes into this
             // unit's own buffer (std::map nodes are pointer-stable); the main thread
             // drains it into effects_ after the parallel tick.
-            st.vm->onEmitSfx = [buf = &st.pendingSfx,
+            st.vm->onEmitSfx = [buf = &st.pendingSfx, pending = &animOutputPending_,
                     points=&st.pendingPoints,vm=st.vm.get(),cache=&cobCache_.at(typeId),
                     flying=st.flying](int piece, int32_t sfx) {
                 // Attached death flames now come from the same authoritative
@@ -3221,15 +3226,20 @@
                         event.pose.push_back(pose);
                     }
                     std::reverse(event.pose.begin(),event.pose.end());
-                    points->push_back(std::move(event));return;
+                    points->push_back(std::move(event));
+                    pending->store(true, std::memory_order_release);return;
                 }
                 buf->push_back({piece, sfx});
+                pending->store(true, std::memory_order_release);
             };
-            st.vm->onPlaySound = [state = &st](int32_t idx,int32_t flags) {
+            st.vm->onPlaySound = [state = &st, pending = &animOutputPending_](int32_t idx,int32_t flags) {
                 // Once dying (Killed, Dying and every thread still running), the
                 // sounds are the simulation's: its VM rolled them from the shared
                 // game stream (unitSoundQueue_). This VM's local RAND would differ.
-                if (!state->dying) state->pendingSnd.emplace_back(idx,flags);
+                if (!state->dying) {
+                    state->pendingSnd.emplace_back(idx,flags);
+                    pending->store(true, std::memory_order_release);
+                }
             };
             st.vm->onSetUnitValue = [state=&st](int32_t valueId,int32_t) {
                 if(ta::retailOwnerVmStopsOnSetUnitValue(valueId)) {

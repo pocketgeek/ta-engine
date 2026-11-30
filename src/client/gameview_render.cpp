@@ -7082,8 +7082,10 @@
                 if(sprite.particle.frame<sprite.art->frames.size() && admitted(sprite.particle.position))
                     attached(owner,sprite.particle.position,FxKind::Smoke,&sprite);
         }
-        const float kLinger = 0.8f;   // seconds after the last emit to keep drawing
-        for (const auto& [id, a] : anims_) {
+        // (unitFxLive_: none is burning or smoking on most frames, and the walk is every
+        // unit of the match.)
+        const float kLinger = kUnitFxLinger;
+        if (unitFxLive_) for (const auto& [id, a] : anims_) {
             const bool fire = a.fireFx && a.fireT < kLinger;
             const bool smk = a.smokeFx && a.smokeT < kLinger;
             if (!fire && !smk) continue;
@@ -7288,7 +7290,7 @@
             const auto& a = *static_cast<const Anim*>(item.p);
             const auto* u = frameUnitP(id);
             if (!u) return;
-            const float kLinger = 0.8f;
+            const float kLinger = kUnitFxLinger;
             auto draw = [&](const EffectAnim* ea, int piece, float fps) {
                 float x, z, lift;
                 scriptEffectOrigin(*u, a, piece, x, z, lift);
