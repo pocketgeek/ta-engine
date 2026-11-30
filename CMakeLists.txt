@@ -1229,6 +1229,11 @@ add_test(NAME local_server COMMAND local_server_test)
 set_tests_properties(local_server PROPERTIES TIMEOUT 30)
 target_link_libraries(server_commands_test PRIVATE ta-formats)
 add_test(NAME server_commands COMMAND server_commands_test)
+# The accept rules (server/admission.h): per-address share of the sign-in pool, and
+# who gives way when the pool is full.
+add_executable(server_admission_test tools/server_admission_test.cpp)
+target_include_directories(server_admission_test PRIVATE src)
+add_test(NAME server_admission COMMAND server_admission_test)
 # A player's order the sim refuses (a Load it may not board, a type off the
 # producer's build menu) changes nothing, through the server's parser.
 # Selection-order transactions at the server (server/orders.h, protocol 267).

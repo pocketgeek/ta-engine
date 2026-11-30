@@ -70,6 +70,7 @@
 #include "net/auth.h"
 #include "util/storagequota.h"
 #include "server/limits.h"
+#include "server/admission.h"
 #include "net/crypto.h"
 #include "server/accounts.h"
 #include "tdf/tdf.h"
@@ -112,8 +113,7 @@ uint64_t gLoadTimeoutMs = 30000;
 // merely hitching. Give spectators a much longer grace so a transient stall doesn't
 // tear the connection down (the client's own self-timeout below is widened to match).
 constexpr uint64_t kSpectatorTimeoutMs = 120000;
-constexpr uint64_t kLoginDeadlineMs = 30000;
-constexpr size_t kMaxClients = 256, kMaxPendingLogins = 64, kMaxClientsPerAddress = 64;
+// Connection limits and sign-in deadlines: server/admission.h.
 constexpr size_t kMaxServerTxBytes = 64u << 20, kMaxClientTxBytes = 4u << 20;
 
 // Service work quotas survive socket churn. Bound identity memory as well as
@@ -3753,15 +3753,20 @@ int Server::run() {
                 if (fd < 0) break;
                 const auto address=peerAddress(fd);
                 if(!acceptKeys_.take(address,now,32) || !acceptWork_.take(now,128)) {sockClose(fd);continue;}
-                size_t pending=0,fromAddress=0;
+                // server/admission.h: no address holds more than a share of the sign-in
+                // pool, and a full pool gives way at the cost of a connection that never
+                // sent its Hello. A connection already failed (an eviction earlier in this
+                // batch, reaped below) no longer counts as pending.
+                size_t fromAddress=0;
+                std::vector<ta::srv::PendingLogin> pending;
                 for(const auto& [id,peer]:clients_) {
-                    (void)id;
-                    pending+=peer->state==Client::Handshake || peer->state==Client::Auth;
                     fromAddress+=peer->peer==address;
+                    if((peer->state==Client::Handshake || peer->state==Client::Auth) && peer->conn.ok())
+                        pending.push_back({id,peer->peer,peer->state==Client::Auth,peer->connectedMs});
                 }
-                if(clients_.size()>=kMaxClients || pending>=kMaxPendingLogins || fromAddress>=kMaxClientsPerAddress) {
-                    sockClose(fd);continue;
-                }
+                const auto admission=ta::srv::admitConnection(address,clients_.size(),fromAddress,pending);
+                if(!admission.accept) {sockClose(fd);continue;}
+                if(admission.evict) clients_.at(admission.evict)->conn.fail("gave way to a new connection: no Hello while the sign-in pool was full");
                 // Never silently accept plaintext while initial ACME issuance waits.
                 if(acme_ && !acme_->context()) {sockClose(fd);continue;}
                 setupSocket(fd);
@@ -3961,8 +3966,11 @@ int Server::run() {
             }
             // Spectators (in a game, no seat) get a far longer grace than seated players.
             bool spectator = c->state == Client::InGame && c->slot < 0;
-            if((c->state==Client::Handshake || c->state==Client::Auth) && now-c->connectedMs>kLoginDeadlineMs)
-                {c->conn.fail("login deadline exceeded");dead.push_back(id);}
+            // From the accept, not the last byte: kHelloDeadlineMs to finish TLS and send
+            // the Hello, kLoginDeadlineMs for the sign-in after it (server/admission.h).
+            if((c->state==Client::Handshake || c->state==Client::Auth) &&
+               now-c->connectedMs>ta::srv::pendingDeadlineMs(c->state==Client::Auth))
+                {c->conn.fail(c->state==Client::Handshake?"no Hello within the handshake deadline":"login deadline exceeded");dead.push_back(id);}
             // A seat the room is waiting for is the wait's to end (takeOver), not this
             // timeout's: closing it here would only restart nothing and lose the chance
             // of the same connection coming back.

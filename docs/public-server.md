@@ -389,7 +389,11 @@ budget so one abusive connection cannot disconnect its healthy NAT neighbours;
 so does leaving a game, which is never dropped on a budget its neighbours spent.
 Authentication retains its own throttles. Account-file
 rewrites are also limited globally. New connections are limited before TLS
-allocation (32 per IP and 128 globally per second). Upload reads apply
+allocation (32 per IP and 128 globally per second). At most 64 connections may be
+signing in at once, 8 of them from one address (loopback excepted); a connection
+has 10 seconds from its accept to send its Hello and 30 to finish signing in, and
+when the 64 are taken all the same, a new connection is accepted and the oldest one
+still without a Hello is closed. Upload reads apply
 backpressure at 4 MiB/s per connection and 16 MiB/s globally; fast legitimate
 senders are paced rather than disconnected.
 
