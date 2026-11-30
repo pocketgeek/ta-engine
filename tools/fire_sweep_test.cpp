@@ -56,7 +56,7 @@ bool countsMatchRebuild(const sim::World& w) {
     for (const auto& u:w.units()) {
         if (!u.viewSight.active) continue;
         auto sight=u.viewSight;sight.active=false;
-        sim::retailSightFootprint(sight,true,false,width,height,uint8_t(u.viewPlayer),
+        sim::retailSightFootprint(*w.sightTables(),sight,true,false,width,height,uint8_t(u.viewPlayer),
             [&](int x,int z){return heights[size_t(z)*width+x];},
             [&](int x,int z,int d,uint16_t){
                 for (int p=0;p<16;++p)

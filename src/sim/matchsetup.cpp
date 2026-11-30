@@ -827,7 +827,7 @@ void registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& 
 // anims\vismasks.gaf `vismask` (TotalA.exe 0x429b9e): the ten Circular sight
 // masks, transparent index 9 (retailexploration.h). Missing or short: the
 // built-in discs stay.
-static void loadVisMasks(const hpi::Vfs& vfs) {
+static RetailVisMasks loadVisMasks(const hpi::Vfs& vfs) {
     RetailVisMasks masks = retailDefaultVisMasks();
     const std::string path = "anims/vismasks.gaf";
     if (vfs.has(path)) try {
@@ -846,14 +846,14 @@ static void loadVisMasks(const hpi::Vfs& vfs) {
             }
         }
     } catch (const std::exception&) {}
-    setRetailVisMasks(masks);
+    return masks;
 }
 
 // gamedata\los.tdf (TotalA.exe 0x433130 / 0x433380 / 0x4336f0): True sight's
 // ray tables (retailexploration.h). [TABLEINFO] numtables tables, [TABLEn]
 // numlines lines "count, a, b, a, b, ...", each stored four times as the
 // quarter turns (a, -b), (b, a), (-a, b), (-b, -a), ray q*numlines + i.
-static void loadLosTables(const hpi::Vfs& vfs) {
+static std::vector<RetailLosTable> loadLosTables(const hpi::Vfs& vfs) {
     std::vector<RetailLosTable> tables;
     const std::string path = "gamedata/los.tdf";
     if (vfs.has(path)) try {
@@ -891,7 +891,7 @@ static void loadLosTables(const hpi::Vfs& vfs) {
             }
         }
     } catch (const std::exception&) { tables.clear(); }
-    setRetailLosTables(std::move(tables));
+    return tables;
 }
 
 // The schema's meteor storm (TotalA.exe 0x436732..0x436813; docs/retail-campaign.md
@@ -955,8 +955,14 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     hpi::Vfs generatedData(cfg.vfs, true);
     const hpi::Vfs& vfs = ta::mapgen::isGeneratedMapId(cfg.mapPath) ? generatedData : *cfg.vfs;
     world.setGameSeed(cfg.startSeed);
-    loadVisMasks(*cfg.vfs);
-    loadLosTables(*cfg.vfs);
+    {
+        // This match's sight tables, from this match's data, owned by its World: a
+        // server runs other rooms' ticks on their own threads while this one sets up.
+        auto sight = std::make_shared<RetailSightTables>();
+        sight->masks = loadVisMasks(*cfg.vfs);
+        sight->los = loadLosTables(*cfg.vfs);
+        world.setSightTables(std::move(sight));
+    }
     // A "~gen1~" mapPath is a random-map recipe: generate it in memory (identically
     // on client and referee -- the params ride the mapId, generation is integer-only).
     const bool generated = ta::mapgen::isGeneratedMapId(cfg.mapPath);

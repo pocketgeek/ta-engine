@@ -11,13 +11,17 @@ namespace ta {
 // shared with navigation, but these byte counts expire instead of accumulating.
 class RetailEffectVisibility {
 public:
+    // `tables`: the match's sight tables (World::sightTables), kept for this
+    // object's life so a stamp is removed with the set that added it.
     RetailEffectVisibility(int width,int height,
-            std::vector<sim::RetailExplorationHeight> heights)
+            std::vector<sim::RetailExplorationHeight> heights,
+            std::shared_ptr<const sim::RetailSightTables> tables)
         : width_(width),height_(height),heights_(std::move(heights)),
+          tables_(tables ? std::move(tables) : sim::retailDefaultSightTables()),
           counts_(size_t(width)*height,0) {}
 
     void set(sim::RetailSightFootprint& sight,bool active) {
-        sim::retailSightFootprint(sight,active,false,width_,height_,0,
+        sim::retailSightFootprint(*tables_,sight,active,false,width_,height_,0,
             [&](int x,int z) {return heights_[size_t(z)*width_+x];},
             [&](int x,int z,int delta,uint16_t) {
                 auto& count=counts_[size_t(z)*width_+x];
@@ -106,6 +110,7 @@ public:
 private:
     int width_,height_;
     std::vector<sim::RetailExplorationHeight> heights_;
+    std::shared_ptr<const sim::RetailSightTables> tables_;
     std::vector<uint8_t> counts_;
     struct Revealer {sim::RetailSightFootprint sight;int owner=-1;};
     std::unordered_map<int,Revealer> revealers_;

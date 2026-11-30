@@ -192,7 +192,8 @@ static void trueSight() {
     // One ray straight east, cells 1..4, as a TABLE1 would hold it.
     // (numtables 2: r = min(sight/32, 1), TABLE r.)
     const RetailLosTable east{RetailLosRay{{1, 0}, {2, 0}, {3, 0}, {4, 0}}};
-    setRetailLosTables({east, east});
+    RetailSightTables two;
+    two.los = {east, east};
     RetailSightFootprint f;
     f.trueLos = true; f.distance = 40; f.x = 2; f.z = 2; f.eyeHeight = 30;
     constexpr int W = 10, H = 5;
@@ -200,7 +201,7 @@ static void trueSight() {
     auto at = [&](int x, int z) { return h[size_t(z) * W + size_t(x)]; };
     auto cells = [&]() {
         std::vector<int> xs;
-        retailTrueSightCells(f, W, H, at, [&](int x, int z) { if (z == 2) xs.push_back(x); });
+        retailTrueSightCells(two, f, W, H, at, [&](int x, int z) { if (z == 2) xs.push_back(x); });
         return xs;
     };
     check(cells() == std::vector<int>{2, 3, 4, 5, 6}, "flat ground: the centre and every cell of the ray");
@@ -215,14 +216,15 @@ static void trueSight() {
     // with no lattice of cells between the rays.
     {
         std::vector<RetailLosTable> eight(8, east);   // numtables 8: TABLE7 for 224..255 px
-        setRetailLosTables(eight);
+        RetailSightTables set;
+        set.los = eight;
         RetailSightFootprint d;
         d.trueLos = true; d.scale = 2; d.distance = 2 * 230; d.x = 20; d.z = 20; d.eyeHeight = 30;
         constexpr int N = 41;
         std::vector<RetailExplorationHeight> flat(size_t(N) * N, RetailExplorationHeight{0, 0});
         auto flatAt = [&](int x, int z) { return flat[size_t(z) * N + size_t(x)]; };
         std::vector<uint8_t> seen(size_t(N) * N, 0);
-        retailTrueSightCells(d, N, N, flatAt, [&](int x, int z) { seen[size_t(z) * N + size_t(x)] = 1; });
+        retailTrueSightCells(set, d, N, N, flatAt, [&](int x, int z) { seen[size_t(z) * N + size_t(x)] = 1; });
         const int R = 14;   // TABLE7 doubled
         bool full = true, outside = false;
         for (int z = 0; z < N; ++z)
@@ -233,24 +235,24 @@ static void trueSight() {
                 if (!in && seen[size_t(z) * N + size_t(x)]) outside = true;
             }
         check(full && !outside, "double sight: flat ground sees the whole doubled disc, no holes");
-        check(retailSightRadius(d) == R, "double sight: the footprint's reach doubles");
+        check(retailSightRadius(set, d) == R, "double sight: the footprint's reach doubles");
         // A wall still hides what lies behind it.
         flat[size_t(20) * N + 23] = {120, 120};
         std::fill(seen.begin(), seen.end(), 0);
-        retailTrueSightCells(d, N, N, flatAt, [&](int x, int z) { seen[size_t(z) * N + size_t(x)] = 1; });
+        retailTrueSightCells(set, d, N, N, flatAt, [&](int x, int z) { seen[size_t(z) * N + size_t(x)] = 1; });
         check(seen[size_t(20) * N + 23] && !seen[size_t(20) * N + 30], "double sight: a wall hides the ground behind it");
     }
-    setRetailLosTables({});
     // Circular past the largest mask: retail clamps at 14 cells; doubled sight draws
     // its own disc, sight/32 cells.
     {
+        const RetailSightTables& none = *retailDefaultSightTables();
         RetailSightFootprint c;
         c.distance = 2 * 280;   // a Peewee's sight, doubled: 17 cells
-        check(retailSightRadius(c) == 14, "Circular without double sight stops at the 14-cell mask");
+        check(retailSightRadius(none, c) == 14, "Circular without double sight stops at the 14-cell mask");
         c.scale = 2;
-        check(retailSightRadius(c) == 17, "Circular with double sight draws a 17-cell disc");
+        check(retailSightRadius(none, c) == 17, "Circular with double sight draws a 17-cell disc");
         c.distance = 2 * 200;   // within the masks: still retail's mask
-        check(&retailSightMask(c) == &retailVisMaskTable()[7], "doubled sight inside the masks keeps retail's mask");
+        check(&retailSightMask(none, c) == &none.masks[7], "doubled sight inside the masks keeps retail's mask");
     }
 
     // +LOSType is retail's group 1: it acts with CHEAT CODES off too.

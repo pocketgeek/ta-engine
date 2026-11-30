@@ -197,9 +197,9 @@ int main(int argc, char** argv) {
             std::vector<int> visits;
             const auto heightAt=[&](int cx,int cz){return heights[size_t(cz)*width+cx];};
             const auto visit=[&](int cx,int cz,int delta,uint16_t mask){visits.insert(visits.end(),{cx,cz,delta,int(mask)});};
-            if (update) retailUpdateSight(sight,Fixed::raw(px),Fixed::raw(py),Fixed::raw(pz),uint8_t(sea),
+            if (update) retailUpdateSight(*retailDefaultSightTables(),sight,Fixed::raw(px),Fixed::raw(py),Fixed::raw(pz),uint8_t(sea),
                 explore!=0,width,height,uint8_t(player),heightAt,visit);
-            else retailSightFootprint(sight,active!=0,explore!=0,width,height,uint8_t(player),heightAt,visit);
+            else retailSightFootprint(*retailDefaultSightTables(),sight,active!=0,explore!=0,width,height,uint8_t(player),heightAt,visit);
             std::printf("%u",unsigned(sight.active));
             if (update) std::printf(" %d %d %d",int(sight.x),int(sight.z),sight.eyeHeight);
             for (auto v:visits) std::printf(" %d",v);

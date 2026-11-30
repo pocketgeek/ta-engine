@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
     for (int i=0;i<512;++i) {
         ta::sim::RetailSightFootprint sight{int16_t(i%16-2),int16_t(i/16%18-2),
             int16_t(i%385-64),int16_t(i*17%512),uint8_t(i),false};
-        ta::sim::retailSightFootprint(sight,true,true,12,14,uint8_t(i%16),
+        ta::sim::retailSightFootprint(*ta::sim::retailDefaultSightTables(),sight,true,true,12,14,uint8_t(i%16),
             [&](int x,int z){return heights[size_t(z)*12+x];},
             [](int x,int z,int delta,uint16_t mask){
                 mixBits(float(x));mixBits(float(z));mixBits(float(delta));mixBits(float(mask));

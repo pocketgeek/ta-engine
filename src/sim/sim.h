@@ -3004,6 +3004,14 @@ public:
     // from the room's LINE OF SIGHT (a campaign is always True, 0x4363d9) and
     // toggled by +LOSType; every footprint re-stamps under the new rule.
     void setTrueLos(bool on) { trueLos_ = on; }
+    // The match's sight tables (anims\vismasks.gaf, gamedata\los.tdf), built by match
+    // setup from that match's data and immutable from then on: copies and keyframes
+    // share the set. Install data, like the unit types: every peer loads the same, so
+    // it is neither serialised nor hashed. Never null (the built-in discs by default).
+    void setSightTables(std::shared_ptr<const RetailSightTables> tables) {
+        sightTables_ = tables ? std::move(tables) : retailDefaultSightTables();
+    }
+    const std::shared_ptr<const RetailSightTables>& sightTables() const { return sightTables_; }
     bool trueLos() const { return trueLos_; }
     bool doubleSight() const { return doubleSight_; }
     bool roomMapRevealed() const { return roomMapRevealed_; }
@@ -4538,6 +4546,7 @@ private:
     bool doubleSight_ = false;  // synchronized skirmish/MP rule; campaigns use authored sight
     bool roomMapRevealed_ = false, roomLosOff_ = false;   // setRoomVision
     bool trueLos_ = false;   // setTrueLos; hashed when on
+    std::shared_ptr<const RetailSightTables> sightTables_ = retailDefaultSightTables();   // setSightTables
     // Power codes (setPowerCodes / applyPowerCode). Hashed while powerCodes_ is on.
     bool powerCodes_ = false;
     bool doubleShot_ = false, halfShot_ = false;   // game flags 0x80 / 0x100: every player's damage

@@ -1074,7 +1074,8 @@
             effectVisibilityPlayer_=seenAs();
             effectVisibility_=std::make_unique<ta::RetailEffectVisibility>(map.width/2,map.height/2,
                 ta::sim::retailExplorationHeights(map.width,map.height,uint8_t(map.seaLevel),
-                    [&](int x,int z) {return map.heights[size_t(z)*map.width+x];}));
+                    [&](int x,int z) {return map.heights[size_t(z)*map.width+x];}),
+                world_.sightTables());
         }
         effectVisibility_->expire(world_.tickCount());
         for (const auto& unit:world_.units()) {
@@ -1703,7 +1704,7 @@
                     sight.sightHeight = u.type->sightHeight;
                     sight.trueLos = world_.trueLos();
                     sight.scale = world_.doubleSight() ? 2 : 1;
-                    ta::sim::retailUpdateSight(sight, u.x, u.type->canFly ? u.flightY : u.groundY, u.z,
+                    ta::sim::retailUpdateSight(*world_.sightTables(), sight, u.x, u.type->canFly ? u.flightY : u.groundY, u.z,
                         uint8_t(world_.mapSea()), false, w, h, 0,
                         [&](int x, int z) { return fogPreviewHeights_[size_t(z) * w + x]; },
                         [&](int x, int z, int delta, uint16_t) {

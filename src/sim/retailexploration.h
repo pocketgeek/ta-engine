@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 #include <cstdlib>
 
@@ -72,7 +73,7 @@ std::vector<RetailExplorationHeight> retailExplorationHeights(
 // 0x429b9e; 11x11 .. 29x29 cells of 32 px, transparent index 9), frame
 // clamp(sightdistance/32 - 5, 0, 9), with no terrain test (0x482580 /
 // 0x481cc5). The masks are drawn by hand -- the larger ones are not circles of
-// any formula -- so match setup loads them (setRetailVisMasks); the fallback,
+// any formula -- so match setup loads them (RetailSightTables); the fallback,
 // for worlds built without game data, is the disc dx^2 + dz^2 <= r^2 + r.
 struct RetailVisMask {
     int16_t width=0,height=0,xoff=0,yoff=0;   // xoff/yoff: the centre cell within the mask
@@ -93,10 +94,6 @@ inline RetailVisMasks retailDefaultVisMasks() {
     }
     return masks;
 }
-// The process's masks: every World reads the same game data, so every peer
-// stamps alike (they are part of the install, like the unit files).
-inline RetailVisMasks& retailVisMaskTable() { static RetailVisMasks table=retailDefaultVisMasks(); return table; }
-inline void setRetailVisMasks(const RetailVisMasks& masks) { retailVisMaskTable()=masks; }
 
 // TotalA.exe's True sight (docs/retail-fog.md section 2.3): rays from
 // gamedata\los.tdf (loader 0x433130). [TABLEINFO] numtables gives how many of
@@ -106,8 +103,25 @@ inline void setRetailVisMasks(const RetailVisMasks& masks) { retailVisMaskTable(
 // (-a, b), (-b, -a) for q = 0..3.
 using RetailLosRay=std::vector<std::array<int8_t,2>>;
 using RetailLosTable=std::vector<RetailLosRay>;
-inline std::vector<RetailLosTable>& retailLosTableData() { static std::vector<RetailLosTable> tables; return tables; }
-inline void setRetailLosTables(std::vector<RetailLosTable> tables) { retailLosTableData()=std::move(tables); }
+
+// One match's sight tables: Circular's masks and True sight's rays, read from
+// that match's game data at setup and never written again. A World holds its
+// set by shared_ptr (World::setSightTables; its copies and keyframes share it)
+// and every routine below takes the set it is to read. They were process
+// globals that each match setup rewrote: on a server another room's tick,
+// mid-pass on its worker thread, walked ray vectors the move-assign had just
+// freed, and a room on a mod with its own vismasks.gaf / los.tdf changed the
+// sight footprints of every room already running.
+struct RetailSightTables {
+    RetailVisMasks masks=retailDefaultVisMasks();
+    std::vector<RetailLosTable> los;   // TABLE1.. (element r - 1 is TABLE r); empty: no True sight rays
+};
+// The set of a World that never went through match setup (tests, tools): the
+// built-in discs and no rays. Immutable, so one serves every such World.
+inline const std::shared_ptr<const RetailSightTables>& retailDefaultSightTables() {
+    static const std::shared_ptr<const RetailSightTables> tables=std::make_shared<const RetailSightTables>();
+    return tables;
+}
 
 struct RetailSightFootprint {
     int16_t x=-1,z=-1;      // the centre cell (projected, 32 px)
@@ -127,8 +141,8 @@ struct RetailSightFootprint {
 // (truncated, at least 0) and at most numtables - 1, element r - 1 (0x433500)
 // -- TABLE r. Below 32 px there is no table (retail reads element -1): the
 // centre cell alone.
-inline const RetailLosTable* retailLosTable(const RetailSightFootprint& sight) {
-    const auto& tables=retailLosTableData();
+inline const RetailLosTable* retailLosTable(const RetailSightTables& set,const RetailSightFootprint& sight) {
+    const auto& tables=set.los;
     if (tables.empty()) return nullptr;
     // Doubled sight picks the table of the unit's own sight; its rays are scaled.
     const int sightPx=int(sight.distance)/std::max(1,int(sight.scale));
@@ -136,8 +150,8 @@ inline const RetailLosTable* retailLosTable(const RetailSightFootprint& sight) {
     return r>=1 ? &tables[size_t(r-1)] : nullptr;
 }
 // The table's index (TABLE r: r cells), 0 with no table.
-inline int retailLosTableRadius(const RetailSightFootprint& sight) {
-    const auto& tables=retailLosTableData();
+inline int retailLosTableRadius(const RetailSightTables& set,const RetailSightFootprint& sight) {
+    const auto& tables=set.los;
     if (tables.empty()) return 0;
     const int sightPx=int(sight.distance)/std::max(1,int(sight.scale));
     return std::min(std::max(0,sightPx/32),int(tables.size())-1);
@@ -197,14 +211,14 @@ inline const RetailLosTable& retailRimRays(int R) {
 // (0x4823fc..0x48248e). Off-plane cells are skipped. A cell several rays reach
 // is counted once per ray.
 template<class HeightAt,class Visit>
-void retailTrueSightCells(const RetailSightFootprint& sight,int width,int height,HeightAt& heightAt,Visit visit) {
+void retailTrueSightCells(const RetailSightTables& set,const RetailSightFootprint& sight,int width,int height,HeightAt& heightAt,Visit visit) {
     if (uint32_t(sight.x)>=uint32_t(width) || uint32_t(sight.z)>=uint32_t(height)) return;
     visit(int(sight.x),int(sight.z));
-    const RetailLosTable* table=retailLosTable(sight);
+    const RetailLosTable* table=retailLosTable(set,sight);
     if (!table) return;
     const int e=sight.eyeHeight;
     // DOUBLE SIGHT (scale 2, engine option): rays to the rim of the doubled disc.
-    if (sight.scale>1) table=&retailRimRays(2*retailLosTableRadius(sight));
+    if (sight.scale>1) table=&retailRimRays(2*retailLosTableRadius(set,sight));
     for (const RetailLosRay& ray:*table) {
         int32_t bestH=-1,bestD=0,j=1;
         for (const auto& step:ray) {
@@ -244,20 +258,20 @@ inline const RetailVisMask& retailBigDisc(int r) {
     }();
     return discs[size_t(std::clamp(r,15,28)-15)];
 }
-inline const RetailVisMask& retailSightMask(const RetailSightFootprint& sight) {
+inline const RetailVisMask& retailSightMask(const RetailSightTables& set,const RetailSightFootprint& sight) {
     if (sight.scale>1 && int(sight.distance)/32>14) return retailBigDisc(int(sight.distance)/32);
-    return retailVisMaskTable()[size_t(std::clamp(int(sight.distance)/32-5,0,9))];
+    return set.masks[size_t(std::clamp(int(sight.distance)/32-5,0,9))];
 }
 // The farthest a footprint reaches from its centre cell, for dirty rectangles.
-inline int retailSightRadius(const RetailSightFootprint& sight) {
+inline int retailSightRadius(const RetailSightTables& set,const RetailSightFootprint& sight) {
     if (sight.trueLos) {
         int reach=0;
-        if (sight.scale>1) return retailLosTable(sight) ? 2*retailLosTableRadius(sight) : 0;
-        if (const RetailLosTable* t=retailLosTable(sight))
+        if (sight.scale>1) return retailLosTable(set,sight) ? 2*retailLosTableRadius(set,sight) : 0;
+        if (const RetailLosTable* t=retailLosTable(set,sight))
             for (const auto& ray:*t) for (const auto& c:ray) reach=std::max({reach,std::abs(int(c[0])),std::abs(int(c[1]))});
         return reach;
     }
-    const RetailVisMask& m=retailSightMask(sight);
+    const RetailVisMask& m=retailSightMask(set,sight);
     return std::max({int(m.xoff),int(m.width)-1-m.xoff,int(m.yoff),int(m.height)-1-m.yoff});
 }
 // Kept for callers of the old cone: Circular sight has no slope.
@@ -265,31 +279,31 @@ inline float retailSightSlope(const RetailSightFootprint&) { return 0; }
 // Is cell (x, z) under the footprint's mask? (The other arguments are the old
 // cone's; Circular reads no terrain.)
 template<class HeightAt>
-inline bool retailSightAdmits(const RetailSightFootprint& sight,int x,int z,int,float,HeightAt& heightAt) {
+inline bool retailSightAdmits(const RetailSightTables& set,const RetailSightFootprint& sight,int x,int z,int,float,HeightAt& heightAt) {
     if (sight.trueLos) {
         bool hit=false;
-        retailTrueSightCells(sight,1<<15,1<<15,heightAt,[&](int cx,int cz){hit=hit || (cx==x && cz==z);});
+        retailTrueSightCells(set,sight,1<<15,1<<15,heightAt,[&](int cx,int cz){hit=hit || (cx==x && cz==z);});
         return hit;
     }
-    const RetailVisMask& m=retailSightMask(sight);
+    const RetailVisMask& m=retailSightMask(set,sight);
     return m.at(x-sight.x+m.xoff,z-sight.z+m.yoff);
 }
 
 // Adds (or removes) a footprint's current-view counts over its mask's cells
 // in the map. Exploration is persistent: only the reveal path ORs owner bits.
 template<class HeightAt,class Visit,class Needed=RetailSightVisitAll>
-void retailSightFootprint(RetailSightFootprint& sight,bool active,bool explore,
+void retailSightFootprint(const RetailSightTables& set,RetailSightFootprint& sight,bool active,bool explore,
         int width,int height,uint8_t player,HeightAt heightAt,Visit visit,Needed needed={}) {
     if (sight.active==active) return;
     const uint16_t mask=explore?uint16_t(uint32_t(1)<<(player&31)):0;
     if (sight.trueLos) {
-        retailTrueSightCells(sight,width,height,heightAt,[&](int x,int z) {
+        retailTrueSightCells(set,sight,width,height,heightAt,[&](int x,int z) {
             if (needed(x,z,active)) visit(x,z,active?1:-1,mask);
         });
         sight.active=active;
         return;
     }
-    const RetailVisMask& m=retailSightMask(sight);
+    const RetailVisMask& m=retailSightMask(set,sight);
     const int x0=sight.x-m.xoff,z0=sight.z-m.yoff;
     for (int j=std::max(0,-z0);j<m.height && z0+j<height;++j)
         for (int i=std::max(0,-x0);i<m.width && x0+i<width;++i) {
@@ -319,7 +333,7 @@ inline void retailTrueSightEye(Fixed x,Fixed y,Fixed z,uint8_t sea,uint8_t sight
 // centre cell moves (the mask follows the sight distance, whose change resets
 // the footprint). A centre off the map stamps nothing.
 template<class HeightAt,class Visit,class Needed=RetailSightVisitAll>
-void retailUpdateSight(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
+void retailUpdateSight(const RetailSightTables& set,RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
         uint8_t sea,bool explore,int width,int height,uint8_t player,
         HeightAt heightAt,Visit visit,Needed needed={}) {
     int cx,cz,eye;
@@ -332,10 +346,10 @@ void retailUpdateSight(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
         eye=std::max(y.floorInt(),int(sea)+1)+sight.sightHeight;
         if (cx==sight.x && cz==sight.z) return;
     }
-    retailSightFootprint(sight,false,false,width,height,player,heightAt,visit,needed);
+    retailSightFootprint(set,sight,false,false,width,height,player,heightAt,visit,needed);
     sight.x=int16_t(cx);sight.z=int16_t(cz);sight.eyeHeight=int16_t(eye);
     if (uint32_t(cx)<uint32_t(width) && uint32_t(cz)<uint32_t(height))
-        retailSightFootprint(sight,true,explore,width,height,player,heightAt,visit,needed);
+        retailSightFootprint(set,sight,true,explore,width,height,player,heightAt,visit,needed);
     else if (sight.trueLos) sight.eyeHeight=0;   // 0x482600: off the plane, the eye byte is cleared
 }
 
@@ -347,7 +361,7 @@ void retailUpdateSight(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
 // reveal only ORs bits, so skips and order cannot change the result.
 // blockDone(bx,bz) follows each block that revealed something.
 template<class HeightAt,class Covered,class Needed,class Reveal,class BlockDone>
-void retailUpdateExploration(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
+void retailUpdateExploration(const RetailSightTables& set,RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z,
         uint8_t sea,int width,int height,int blockShift,HeightAt heightAt,
         Covered covered,Needed needed,Reveal reveal,BlockDone blockDone) {
     int cx,cz,eye;
@@ -367,7 +381,7 @@ void retailUpdateExploration(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z
         // 0x481930 walks the same rays: hills hide what lies behind them from
         // the map too. Every block a reveal touched is reported once.
         std::vector<std::pair<int,int>> touched;
-        retailTrueSightCells(sight,width,height,heightAt,[&](int x,int z) {
+        retailTrueSightCells(set,sight,width,height,heightAt,[&](int x,int z) {
             if (covered(x>>blockShift,z>>blockShift) || !needed(x,z)) return;
             reveal(x,z);
             const std::pair<int,int> b{x>>blockShift,z>>blockShift};
@@ -376,7 +390,7 @@ void retailUpdateExploration(RetailSightFootprint& sight,Fixed x,Fixed y,Fixed z
         for (const auto& [bx,bz]:touched) blockDone(bx,bz);
         return;
     }
-    const RetailVisMask& m=retailSightMask(sight);
+    const RetailVisMask& m=retailSightMask(set,sight);
     const int mx0=cx-m.xoff,mz0=cz-m.yoff;
     const int x0=std::max(0,mx0),x1=std::min(width-1,mx0+m.width-1);
     const int z0=std::max(0,mz0),z1=std::min(height-1,mz0+m.height-1);

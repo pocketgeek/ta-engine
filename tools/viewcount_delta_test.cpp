@@ -57,12 +57,12 @@ struct Pair {
     void update(RetailSightFootprint& a,RetailSightFootprint& b,Fixed x,Fixed y,Fixed z,uint8_t sea) {
         ++step;
         auto heightAt=[&](int cx,int cz){return heights[size_t(cz)*width+cx];};
-        retailUpdateSight(a,x,y,z,sea,false,width,height,3,heightAt,
+        retailUpdateSight(*retailDefaultSightTables(),a,x,y,z,sea,false,width,height,3,heightAt,
             [&](int cx,int cz,int d,uint16_t mask) {
                 ++rebuildVisits;once=once && mask==0;
                 auto& c=rebuild[size_t(cz)*width+cx];c=uint16_t(c+d);
             });
-        retailUpdateSightCounts(b,x,y,z,sea,width,height,3,heightAt,
+        retailUpdateSightCounts(*retailDefaultSightTables(),b,x,y,z,sea,width,height,3,heightAt,
             [&](int cx,int cz,int d,uint16_t mask) {
                 ++deltaVisits;
                 // Each cell at most once per update, and only with +-1.
@@ -95,7 +95,7 @@ void auditProbe() {
     a.distance=b.distance=320;a.sightHeight=b.sightHeight=24;
     const Fixed x=Fixed::fromInt(32*32+16),z=Fixed::fromInt(32*32+16);
     p.update(a,b,x,Fixed::fromInt(100),z,0);
-    const RetailVisMask& mask=retailSightMask(a);
+    const RetailVisMask& mask=retailSightMask(*retailDefaultSightTables(),a);
     const size_t maskCells=size_t(std::count(mask.on.begin(),mask.on.end(),uint8_t(1)));
     check(p.rebuildVisits==maskCells && p.deltaVisits==maskCells && p.rebuild==p.delta,
           "probe: a new footprint adds its vismask's cells either way");

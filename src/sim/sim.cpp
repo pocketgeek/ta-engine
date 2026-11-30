@@ -12320,7 +12320,7 @@ void World::tickReclaimArea(Unit& b) {
                 sight.x=int16_t(cx);sight.z=int16_t(cz);
                 sight.eyeHeight=int16_t(eye);
             }
-            retailSightFootprint(sight,true,false,width,height,uint8_t(b.player),
+            retailSightFootprint(*sightTables_,sight,true,false,width,height,uint8_t(b.player),
                 [&](int x,int z){return explorationHeights_[size_t(z)*width+x];},
                 [&](int x,int z,int,uint16_t){visible[size_t(z)*width+x]=1;},
                 [&](int x,int z,bool){return !visible[size_t(z)*width+x];});
@@ -15857,7 +15857,7 @@ void World::updateNavigationExploration() {
 
 void World::markViewDirty(const RetailSightFootprint& sight) {
     if (viewDirty_.empty()) return;
-    const int radius=retailSightRadius(sight),squaresH=int(viewDirty_.size())/viewDirtyW_;
+    const int radius=retailSightRadius(*sightTables_,sight),squaresH=int(viewDirty_.size())/viewDirtyW_;
     const int x0=std::max(0,(int(sight.x)-radius)>>kViewDirtyShift),x1=std::min(viewDirtyW_-1,(int(sight.x)+radius)>>kViewDirtyShift);
     const int z0=std::max(0,(int(sight.z)-radius)>>kViewDirtyShift),z1=std::min(squaresH-1,(int(sight.z)+radius)>>kViewDirtyShift);
     for (int z=z0;z<=z1;++z)
@@ -15919,6 +15919,7 @@ void World::updateExplorationPlane() {
     // shared ally explores for every player it shares with (viewShareMask:
     // all allies, human or computer, but never a passive neutral). Neutral
     // scenery keeps the allied rule.
+    const RetailSightTables& sightTables=*sightTables_;   // the match's, once, before the fan-out
     std::vector<uint16_t> playerViewers(players_.size(),0);
     for (size_t owner=0;owner<players_.size();++owner) {
         if (!isNeutralPlayer(int(owner))) { playerViewers[owner]=viewShareMask(int(owner));continue; }
@@ -15975,7 +15976,7 @@ void World::updateExplorationPlane() {
             const RetailSightFootprint before=u.sightFootprint;
             // Exploration only adds bits. Already revealed blocks and cells
             // need no terrain calculation, and removal never changes this map.
-            retailUpdateExploration(u.sightFootprint,u.x,y,u.z,uint8_t(seaLevel_),width,height,blockShift,
+            retailUpdateExploration(sightTables,u.sightFootprint,u.x,y,u.z,uint8_t(seaLevel_),width,height,blockShift,
                 [&](int x,int z){return explorationHeights_[size_t(z)*width+x];},
                 [&](int bx,int bz){return (load(explorationBlocks_[size_t(bz)*blocksW+bx])&viewers)==viewers;},
                 [&](int x,int z){return (load(navigationExplored_[size_t(z)*width+x])&viewers)!=viewers;},
@@ -16070,6 +16071,9 @@ void World::updateViewCounts() {
     std::array<uint16_t,16> shareMask{};
     for (size_t p=0;p<planes && p<16;++p) shareMask[p]=viewShareMask(int(p));
     auto heightAt=[&](int x,int z){return explorationHeights_[size_t(z)*width+x];};
+    // The match's tables, taken once on the tick thread before the fan-out: the
+    // set is immutable, so the removal below reads what stamped the footprint.
+    const RetailSightTables& sightTables=*sightTables_;
     // One footprint cell's delta into every plane of `mask`.
     auto addTo=[&](uint16_t mask,int x,int z,int delta,auto shared) {
         constexpr bool kShared=decltype(shared)::value;
@@ -16082,7 +16086,7 @@ void World::updateViewCounts() {
     };
     auto change=[&](RetailSightFootprint& sight,uint16_t mask,int player,bool add,auto shared) {
         if (sight.active!=add) markViewDirty(sight);
-        retailSightFootprint(sight,add,false,width,height,uint8_t(player),heightAt,
+        retailSightFootprint(sightTables,sight,add,false,width,height,uint8_t(player),heightAt,
             [&](int x,int z,int delta,uint16_t) { addTo(mask,x,z,delta,shared); });
     };
     // Deaths first, serially: a dying unit whose sight is kept hands its
@@ -16137,9 +16141,9 @@ void World::updateViewCounts() {
             const RetailSightFootprint before=u.viewSight;
             auto count=[&](int x,int z,int delta,uint16_t) { addTo(mask,x,z,delta,shared); };
             if (viewCountsByRebuild_)
-                retailUpdateSight(u.viewSight,u.x,y,u.z,uint8_t(seaLevel_),false,width,height,uint8_t(u.player),heightAt,count);
+                retailUpdateSight(sightTables,u.viewSight,u.x,y,u.z,uint8_t(seaLevel_),false,width,height,uint8_t(u.player),heightAt,count);
             else
-                retailUpdateSightCounts(u.viewSight,u.x,y,u.z,uint8_t(seaLevel_),width,height,uint8_t(u.player),heightAt,count);
+                retailUpdateSightCounts(sightTables,u.viewSight,u.x,y,u.z,uint8_t(seaLevel_),width,height,uint8_t(u.player),heightAt,count);
             if (before.x!=u.viewSight.x || before.z!=u.viewSight.z || before.eyeHeight!=u.viewSight.eyeHeight ||
                 before.active!=u.viewSight.active) {
                 if (before.active) markViewDirty(before);

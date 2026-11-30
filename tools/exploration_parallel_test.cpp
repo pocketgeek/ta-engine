@@ -26,9 +26,9 @@ static bool checkRevealShortcut() {
                                            uint8_t((cx*3+cz*11)%150)};
         };
         // Circular sight reads no terrain: the shortcut shows in the cells visited.
-        retailUpdateSight(a,x,y,z,30,true,width,height,0,heights,
+        retailUpdateSight(*retailDefaultSightTables(),a,x,y,z,30,true,width,height,0,heights,
             [&](int cx,int cz,int delta,uint16_t){++fullReads;if(delta>0) full[cz*width+cx]|=viewers;});
-        retailUpdateSight(b,x,y,z,30,true,width,height,0,heights,
+        retailUpdateSight(*retailDefaultSightTables(),b,x,y,z,30,true,width,height,0,heights,
             [&](int cx,int cz,int delta,uint16_t){++skipReads;if(delta>0) skip[cz*width+cx]|=viewers;},
             [&](int cx,int cz,bool active){return active && (skip[cz*width+cx]&viewers)!=viewers;});
         if (full!=skip || a.x!=b.x || a.z!=b.z || a.eyeHeight!=b.eyeHeight ||
@@ -59,9 +59,9 @@ static bool checkBlockExploration() {
         const auto y=Fixed::fromInt((step*13)%180);
         const uint16_t viewers=uint16_t((1u<<(step%5)) | (step<1500 ? 3 : 12));
         // Circular sight reads no terrain: the shortcut shows in the cells touched.
-        retailUpdateSight(a[i],x,y,z,30,true,width,height,0,heights,
+        retailUpdateSight(*retailDefaultSightTables(),a[i],x,y,z,30,true,width,height,0,heights,
             [&](int cx,int cz,int delta,uint16_t){++fullReads;if(delta>0) full[cz*width+cx]|=viewers;});
-        retailUpdateExploration(b[i],x,y,z,30,width,height,shift,heights,
+        retailUpdateExploration(*retailDefaultSightTables(),b[i],x,y,z,30,width,height,shift,heights,
             [&](int bx,int bz){return (blocks[bz*bw+bx]&viewers)==viewers;},
             [&](int cx,int cz){return (fast[cz*width+cx]&viewers)!=viewers;},
             [&](int cx,int cz){++fastReads;fast[cz*width+cx]|=viewers;},
