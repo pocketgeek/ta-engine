@@ -13242,13 +13242,15 @@ struct LegionNavigator::Impl : LegionWorldBinding {
             // entered through in-reach shadow had every spot spent and was
             // never attacked, attackring-gatehouse-40.)
             const NavGrid& sightGrid=r.naval?w.navalSight_:w.nav_;   // as buildRing
-            std::vector<uint8_t> open(size_t(std::max(0,bw))*size_t(std::max(0,bh)),0);
+            std::vector<uint8_t> open;
             std::vector<int> flood;
             // The flood starts only from origins a body or more beyond the
             // reach edge. When the box (the farthest of its corners) holds
             // none -- a reach wider than the map, artillery's -- there is no
             // flood and nothing below reads `open`: the full-box pass (a
-            // whole 640x640 map, a sight test an origin) is skipped.
+            // whole 640x640 map, a sight test an origin) is skipped, and
+            // `open` (a byte an origin of the box: 4 MB on a 2048-cell map,
+            // zeroed for every such ring every scan) is not made.
             bool seedable=false;
             for(const int z:{bz0,bz1})for(const int x:{bx0,bx1}) {
                 const int64_t dx=int64_t(x)*16+fx*8-r.tx,dz=int64_t(z)*16+fz*8-r.tz;
@@ -13258,6 +13260,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
             // random map held a 27000 px reach) the pass was ~11 million sight tests, a 2 s
             // tick every 30 ticks.
             if(int64_t(r.R)>kRingScanMaxR)seedable=false;
+            if(seedable)open.assign(size_t(std::max(0,bw))*size_t(std::max(0,bh)),0);
             // The sight tests are buildRing's own (losMemo), while the target
             // stands where the ring was planned round it.
             LosMemo* lm=nullptr;
