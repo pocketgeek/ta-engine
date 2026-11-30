@@ -4898,9 +4898,20 @@ private:
     // texture its native draw is primed with (BLENDMODE_NONE: the program's
     // colour replaces the view's).
     // The minimap's markers (anims\fx.gaf, TotalA.exe 0x4298f4 / 0x429930): radlogo
-    // and nuclogo, a frame per player colour, loaded on first use.
-    std::array<SDL_Texture*, 10> radLogo_{}, nucLogo_{};
-    SDL_Texture* radLogoHigh_ = nullptr;
+    // and nuclogo, a frame per player colour, and radlogohigh, loaded on first use.
+    // All of them are cells of ONE point-sampled texture, so every unit's dot goes out
+    // in a single draw call: as a texture per colour, a dot in another colour than
+    // the one before it ended the renderer's batch, and live units interleave players.
+    // Each cell has a transparent texel around it and keeps its frame's own size.
+    // SDL's software renderer has no draw calls to save and turns such a batch back
+    // into one copy a quad, so there the markers stay copies (miniLogoCopies_), each of
+    // its cell.
+    struct MiniLogoCell { SDL_Rect src{}; float u0 = 0, v0 = 0, u1 = 0, v1 = 0; bool have = false; };
+    SDL_Texture* miniLogoAtlas_ = nullptr;
+    std::array<MiniLogoCell, 10> radLogo_{}, nucLogo_{};
+    MiniLogoCell radLogoHigh_{};
+    std::vector<SDL_Vertex> miniLogoBatch_;   // this frame's marker quads (reused)
+    bool miniLogoCopies_ = false;
     // Damaged units' minimap blink: unit id -> the game tick it stops (0x467950).
     std::unordered_map<int, uint32_t> miniBlink_;   // radlogohigh: the unit under the pointer (game +0x2cba)
     // The unit under the pointer as retail's 0x48cd80 picks it: in the map view the

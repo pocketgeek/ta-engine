@@ -646,7 +646,7 @@
         drawMinimapMarkers(r, mapW, mapH);
         // The fallback dots (no fx.gaf art), batched into one draw call.
         overlayBatch_.clear();
-        if (!radLogo_[0]) for (const UnitR* _up : front().live) { const UnitR& u = *_up;
+        if (!radLogo_[0].have) for (const UnitR* _up : front().live) { const UnitR& u = *_up;
             // A spectator (noFog_) sees every unit on the radar; a player sees allied
             // units, and enemies in view or within its radar (radarVisible). The
             // +Radar power code shows them all here, on the minimap only (retail's
@@ -690,30 +690,90 @@
             // In the game palette (palettes/palette.pal), as the minimap draws them: the
             // GUI palette maps the player-colour entries alike, which made every dot
             // one colour. Point-sampled: 4 x 4 art scaled up stays crisp.
+            // Each frame as ta::art::makeTexture would upload it (the 2x edge-directed
+            // upscale under Smooth GUI Art included), packed into the one atlas.
+            struct Pending { MiniLogoCell* cell; std::vector<uint8_t> rgba; int w, h, x, y; };
+            std::vector<Pending> cells;
             try {
                 const std::string palPath = "palettes/palette.pal", gafPath = "anims/fx.gaf";
                 const auto pal = ta::gaf::Palette::fromBytes(vfs_.read(palPath), palPath);
                 for (auto& sq : ta::gaf::load(vfs_.read(gafPath), pal, -1, gafPath)) {
-                    auto make = [&](size_t k) -> SDL_Texture* {
-                        if (k >= sq.frames.size() || !sq.frames[k].width) return nullptr;
-                        SDL_Texture* t = ta::art::makeTexture(ren_, sq.frames[k].rgba, sq.frames[k].width, sq.frames[k].height);
-                        if (t) SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
-                        return t;
+                    auto take = [&](size_t k, MiniLogoCell& cell) {
+                        if (k >= sq.frames.size()) return;
+                        const auto& fr = sq.frames[k];
+                        if (fr.width <= 0 || fr.height <= 0 ||
+                            fr.rgba.size() < size_t(fr.width) * size_t(fr.height) * 4) return;
+                        Pending c{&cell, {}, fr.width, fr.height, 0, 0};
+                        if (ta::art::g_smoothArt && fr.width <= 1024 && fr.height <= 1024) {
+                            ta::art::upscale2x(fr.rgba, fr.width, fr.height, c.rgba);
+                            c.w *= 2; c.h *= 2;
+                        } else c.rgba = fr.rgba;
+                        cells.push_back(std::move(c));
                     };
-                    if (sq.name == "radlogo") for (size_t i = 0; i < 10; ++i) radLogo_[i] = make(i);
-                    else if (sq.name == "nuclogo") for (size_t i = 0; i < 10; ++i) nucLogo_[i] = make(i);
-                    else if (sq.name == "radlogohigh") radLogoHigh_ = make(0);
+                    if (sq.name == "radlogo") for (size_t i = 0; i < 10; ++i) take(i, radLogo_[i]);
+                    else if (sq.name == "nuclogo") for (size_t i = 0; i < 10; ++i) take(i, nucLogo_[i]);
+                    else if (sq.name == "radlogohigh") take(0, radLogoHigh_);
                 }
-            } catch (const std::exception& e) { std::fprintf(stderr, "minimap logos: %s\n", e.what()); }
+            } catch (const std::exception& e) { cells.clear(); std::fprintf(stderr, "minimap logos: %s\n", e.what()); }
+            // Shelf-pack with a transparent texel between and around the cells. Power-of-two
+            // sides, so a cell's texture coordinates are exact.
+            int atlasW = 64, atlasH = 1;
+            for (const auto& c : cells) while (atlasW < c.w + 2) atlasW *= 2;
+            {
+                int x = 1, y = 1, rowH = 0;
+                for (auto& c : cells) {
+                    if (x + c.w + 1 > atlasW) { x = 1; y += rowH + 1; rowH = 0; }
+                    c.x = x; c.y = y;
+                    x += c.w + 1; rowH = std::max(rowH, c.h);
+                }
+                while (atlasH < y + rowH + 1) atlasH *= 2;
+            }
+            if (!cells.empty())
+                miniLogoAtlas_ = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, atlasW, atlasH);
+            if (miniLogoAtlas_) {
+                std::vector<uint8_t> sheet(size_t(atlasW) * size_t(atlasH) * 4, 0);
+                for (const auto& c : cells) {
+                    for (int row = 0; row < c.h; ++row)
+                        std::copy_n(c.rgba.begin() + std::ptrdiff_t(size_t(row) * size_t(c.w) * 4), size_t(c.w) * 4,
+                                    sheet.begin() + std::ptrdiff_t((size_t(c.y + row) * size_t(atlasW) + size_t(c.x)) * 4));
+                    *c.cell = {SDL_Rect{c.x, c.y, c.w, c.h},
+                               float(c.x) / float(atlasW), float(c.y) / float(atlasH),
+                               float(c.x + c.w) / float(atlasW), float(c.y + c.h) / float(atlasH), true};
+                }
+                SDL_RendererInfo info{};
+                // TA_MINIMAP_BATCH=1 (debug) batches on the software renderer too, so a headless
+                // --shot can compare the batched markers with the copies pixel for pixel.
+                miniLogoCopies_ = SDL_GetRendererInfo(ren_, &info) == 0 && (info.flags & SDL_RENDERER_SOFTWARE) != 0 &&
+                                  !ta::devFlag("TA_MINIMAP_BATCH");
+                SDL_UpdateTexture(miniLogoAtlas_, nullptr, sheet.data(), atlasW * 4);
+                SDL_SetTextureBlendMode(miniLogoAtlas_, SDL_BLENDMODE_BLEND);
+                // Point-sampled: 4 x 4 art scaled up stays crisp.
+                SDL_SetTextureScaleMode(miniLogoAtlas_, SDL_ScaleModeNearest);
+            }
         }
-        if (!radLogo_[0]) return;
+        if (!radLogo_[0].have) return;
         const float px = std::max(1.0f, std::round(std::min(r.w, r.h) / 128.0f));
         auto toMini = [&](float wx, float wz) { return SDL_FPoint{r.x + wx / mapW * r.w, r.y + wz / mapH * r.h}; };
-        auto logo = [&](SDL_Texture* t, SDL_FPoint p, float size) {
-            if (!t) return;
-            const SDL_FRect d{std::floor(p.x - (size / 2) * px), std::floor(p.y - (size / 2) * px), size * px, size * px};
-            SDL_RenderCopyF(ren_, t, nullptr, &d);
+        // One marker: a quad of the atlas at the rectangle a copy of its own texture had.
+        auto logo = [&](const MiniLogoCell& c, SDL_FPoint p, float size) {
+            if (!c.have) return;
+            const float x = std::floor(p.x - (size / 2) * px), y = std::floor(p.y - (size / 2) * px), w = size * px;
+            if (miniLogoCopies_) {
+                const SDL_FRect d{x, y, w, w};
+                SDL_RenderCopyF(ren_, miniLogoAtlas_, &c.src, &d);
+                return;
+            }
+            constexpr SDL_Color kWhite{255, 255, 255, 255};
+            const SDL_Vertex tl{{x, y}, kWhite, {c.u0, c.v0}}, tr{{x + w, y}, kWhite, {c.u1, c.v0}},
+                             br{{x + w, y + w}, kWhite, {c.u1, c.v1}}, bl{{x, y + w}, kWhite, {c.u0, c.v1}};
+            miniLogoBatch_.insert(miniLogoBatch_.end(), {tl, tr, br, tl, br, bl});
         };
+        const auto flushLogos = [&] {
+            if (!miniLogoBatch_.empty())
+                SDL_RenderGeometry(ren_, miniLogoAtlas_, miniLogoBatch_.data(), int(miniLogoBatch_.size()), nullptr, 0);
+            miniLogoBatch_.clear();
+        };
+        miniLogoBatch_.clear();
         auto ring = [&](SDL_FPoint c, float radiusPx, SDL_Color col) {
             if (radiusPx <= 0) return;
             const float rx = radiusPx / mapW * r.w, rz = radiusPx / mapH * r.h;
@@ -741,8 +801,10 @@
             if (!blinkOn && miniBlink_.count(u.id)) continue;
             logo(radLogo_[size_t(std::clamp(playerColorSlot(u.player), 0, 9))], p, 4);
             // 0x466f18: the unit under the pointer (game +0x2cba) also gets radlogohigh.
+            // In line, so it lies over the dots before it and under those after.
             if (&u == pointed) logo(radLogoHigh_, p, 6);
         }
+        flushLogos();
         for (int id : selection_) {
             const UnitR* u = frameUnitP(id);
             if (!u || !u->alive() || !u->type) continue;
@@ -773,6 +835,7 @@
                 logo(nucLogo_[size_t(std::clamp(playerColorSlot(shot.fromPlayer), 0, 9))], p, 7);
             else pushQuad(overlayBatch_, std::floor(p.x), std::floor(p.y), px, px, kYellow);
         }
+        flushLogos();   // the nuclogos, under the shot pixels as before
         if (!overlayBatch_.empty())
             SDL_RenderGeometry(ren_, nullptr, overlayBatch_.data(), int(overlayBatch_.size()), nullptr, 0);
     }

@@ -4474,9 +4474,8 @@
         kill(fogDummy_);
         kill(fogTex_);
         kill(miniFogTex_);
-        for (auto& t : radLogo_) kill(t);
-        for (auto& t : nucLogo_) kill(t);
-        kill(radLogoHigh_);
+        kill(miniLogoAtlas_);
+        radLogo_ = {}; nucLogo_ = {}; radLogoHigh_ = {};
         radLogosLoaded_ = false;
         kill(mapPreviewTex_);
         distantModelCache_.clear();
