@@ -30,6 +30,9 @@ ModelView::ModelView(SDL_Renderer* ren, const std::string& path, const std::stri
 
 void ModelView::initializeScript(ta::cob::File file,const std::string& anim,uint32_t staticMask) {
         vm_ = std::make_unique<ta::cob::Vm>(std::move(file));
+        // The interpreter the game's units animate on (bounds-checked, a script
+        // fault ends its thread). Before the statics: it owns its own.
+        vm_->enableRetailAnimation();
         for (int i = 0; i < 32; ++i)
             if (staticMask & (1u << i)) vm_->setStatic(i, 1);
         // Run Create FIRST, exactly as the game does when a unit enters play: it is

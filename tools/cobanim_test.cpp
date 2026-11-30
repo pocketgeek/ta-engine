@@ -22,7 +22,9 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -185,6 +187,34 @@ int main(int argc, char** argv) {
             f.code={0x10021001,17,0x10042000,0x10066000,2,0x10065000};
             const auto hold=cob::createHold(f);
             check(hold.begin==0 && hold.end==0,"a truncated build-wait jump gives no Create hold");
+        }
+        {   // The float display interpreter survives what a malformed script asks of it.
+            constexpr uint32_t PUSH=0x10021001,POPS=0x10023004,RET=0x10065000;
+            const auto run=[](std::vector<uint32_t> code,size_t pieces=0) {
+                cob::File file;file.scripts={{"Test",0}};file.code=std::move(code);file.numStatics=2;
+                file.pieces.assign(pieces,"p");
+                auto vm=std::make_unique<cob::Vm>(std::move(file),true);
+                vm->start("Test");
+                for(int i=0;i<4;++i)vm->tick(1.0f/30.0f);
+                return vm;
+            };
+            check(run({PUSH})->threadPcs().empty(),"an operand cut off by the end of the code stops the thread");
+            check(run({0x10011000,5,0,PUSH,0,RET})->threadPcs().empty(),"a wait on a piece the model lacks stops the thread");
+            check(run({0x10012000,0,7,PUSH,0,RET},1)->threadPcs().empty(),"a wait on a fourth axis stops the thread");
+            auto vm=run({PUSH,0x80000000u,PUSH,0xffffffffu,0x10034000,POPS,0,
+                         PUSH,0x80000000u,PUSH,0xffffffffu,0x1003b000,POPS,1,PUSH,0,RET});
+            check(vm->threadPcs().empty() && vm->getStatic(0)==0 && vm->getStatic(1)==0,"INT_MIN / -1 and INT_MIN % -1 give 0");
+            vm=run({PUSH,0x80000000u,PUSH,0x7fffffffu,0x10041000,POPS,0,PUSH,1,POPS,1,PUSH,0,RET});
+            check(vm->threadPcs().empty() && vm->getStatic(1)==1,"RAND over the whole int range draws");
+            vm=run({PUSH,1,PUSH,33,0x10039000,POPS,0,PUSH,0x7fffffffu,PUSH,1,0x10031000,POPS,1,PUSH,0,RET});
+            check(vm->getStatic(0)==2 && vm->getStatic(1)==INT32_MIN,"shift counts are taken mod 32 and sums wrap");
+            vm=run({PUSH,7,POPS,0x7fffffffu,PUSH,0,RET});
+            check(vm->threadPcs().empty() && vm->getStatic(0x7fffffffu)==0,"a static index past the ceiling stops the thread");
+            check(run({PUSH,7,0x10023002,0xffffffffu,PUSH,0,RET})->threadPcs().empty(),"a negative local index stops the thread");
+            check(run({0x10061000,0,0x7fffffffu,PUSH,0,RET})->threadPcs().empty(),"START_SCRIPT with 2^31 parameters stops the thread");
+            check(run({0x10062000,0,0xffffffffu,PUSH,0,RET})->threadPcs().empty(),"CALL_SCRIPT with a negative parameter count stops the thread");
+            check(run({PUSH,1,0x10064000,0})->threadPcs().empty(),"a push loop stops at the stack ceiling");
+            check(run({0x10061000,0,0,0x10064000,0})->threadPcs().size()<=4096,"a START_SCRIPT loop stops at the thread ceiling");
         }
         // Flags must survive the integer VM's sparse pose export. RENDER_OFF
         // gates shadows only; DONT_CACHE moves body rendering to the other pass.

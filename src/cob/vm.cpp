@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -33,6 +34,11 @@ float angTowards(float cur, float target, float step) {
     if (std::abs(d) <= step) return target;
     return cur + (d > 0 ? step : -step);
 }
+
+// The float interpreter below (Vm::run) takes its sizes from the script, so
+// each has a ceiling: a thread that passes one is stopped. Far above anything a
+// real script does (a retail thread has 32 stack words and a unit 8 threads).
+constexpr size_t kLegacyLimit = 4096;
 
 } // namespace
 
@@ -240,6 +246,7 @@ bool Vm::start(const std::string& script, const std::vector<int32_t>& args) {
     t.pc = file_->scripts[size_t(idx)].entry;
     t.locals = args;
     t.locals.resize(std::max<size_t>(args.size(), 16), 0);
+    if (threads_.size() + pending_.size() >= kLegacyLimit) return false;
     // Starting from inside a hook while tick() iterates threads_ must not
     // invalidate the iteration: defer to end of tick.
     if (ticking_) pending_.push_back(std::move(t));
@@ -282,6 +289,7 @@ void Vm::setStatic(size_t i, int32_t v) {
         if(i<native_->state.vm.statics.size()) native_->state.vm.statics[i]=uint32_t(v);
         return;
     }
+    if (i >= kLegacyLimit) return;
     if (i >= statics_.size()) statics_.resize(i + 1, 0);
     statics_[i] = v;
 }
@@ -293,7 +301,10 @@ int32_t Vm::pop(Thread& t) {
     return v;
 }
 
-void Vm::push(Thread& t, int32_t v) { t.stack.push_back(v); }
+void Vm::push(Thread& t, int32_t v) {
+    if (t.stack.size() >= kLegacyLimit) { t.dead = true; return; }   // a runaway push loop
+    t.stack.push_back(v);
+}
 
 void Vm::tick(float dt) {
     if(native_) {
@@ -348,6 +359,7 @@ void Vm::tick(float dt) {
 void Vm::run(Thread& t) {
     if (now_ < t.sleepUntil) return;
     if (t.waitPiece >= 0) {
+        if (size_t(t.waitPiece) >= pieces_.size() || t.waitAxis < 0 || t.waitAxis > 2) { t.dead = true; return; }
         const auto& p = pieces_[size_t(t.waitPiece)];
         bool busy = t.waitTurn ? p.turning[t.waitAxis] : p.moving[t.waitAxis];
         if (busy) return;
@@ -358,7 +370,15 @@ void Vm::run(Thread& t) {
     for (int guard = 0; guard < 5000; ++guard) {
         if (t.pc >= code.size()) { t.dead = true; return; }
         uint32_t op = code[t.pc];
-        auto arg = [&](int i) { return int32_t(code[t.pc + 1 + size_t(i)]); };
+        // An operand word the code's end cuts off reads as 0 and stops the thread
+        // (checked after the instruction, below).
+        auto arg = [&](int i) {
+            const size_t at = size_t(t.pc) + 1 + size_t(i);
+            if (at >= code.size()) { t.dead = true; return int32_t(0); }
+            return int32_t(code[at]);
+        };
+        // Script integers wrap (two's complement), as the retail interpreter's do.
+        auto wrap = [](uint32_t v) { return int32_t(v); };
 
         switch (op) {
             case 0x10021001: push(t, arg(0)); t.pc += 2; break;               // PUSH_CONST
@@ -372,25 +392,30 @@ void Vm::run(Thread& t) {
                 push(t, i < statics_.size() ? statics_[i] : 0);
                 t.pc += 2; break;
             }
-            case 0x10022000: t.locals.push_back(0); t.pc += 1; break;         // CREATE_LOCAL
+            case 0x10022000:                                                  // CREATE_LOCAL
+                if (t.locals.size() >= kLegacyLimit) { t.dead = true; return; }
+                t.locals.push_back(0); t.pc += 1; break;
             case 0x10023002: {                                                // POP_LOCAL
                 size_t i = size_t(arg(0));
+                if (i >= kLegacyLimit) { t.dead = true; return; }
                 if (i >= t.locals.size()) t.locals.resize(i + 1, 0);
                 t.locals[i] = pop(t);
                 t.pc += 2; break;
             }
             case 0x10023004: {                                                // POP_STATIC
                 size_t i = size_t(arg(0));
+                if (i >= kLegacyLimit) { t.dead = true; return; }
                 if (i >= statics_.size()) statics_.resize(i + 1, 0);
                 statics_[i] = pop(t);
                 t.pc += 2; break;
             }
             case 0x10024000: pop(t); t.pc += 1; break;                        // POP_STACK
 
-            case 0x10031000: { auto b = pop(t), a = pop(t); push(t, a + b); t.pc += 1; break; }
-            case 0x10032000: { auto b = pop(t), a = pop(t); push(t, a - b); t.pc += 1; break; }
-            case 0x10033000: { auto b = pop(t), a = pop(t); push(t, a * b); t.pc += 1; break; }
-            case 0x10034000: { auto b = pop(t), a = pop(t); push(t, b ? a / b : 0); t.pc += 1; break; }
+            case 0x10031000: { auto b = pop(t), a = pop(t); push(t, wrap(uint32_t(a) + uint32_t(b))); t.pc += 1; break; }
+            case 0x10032000: { auto b = pop(t), a = pop(t); push(t, wrap(uint32_t(a) - uint32_t(b))); t.pc += 1; break; }
+            case 0x10033000: { auto b = pop(t), a = pop(t); push(t, wrap(uint32_t(a) * uint32_t(b))); t.pc += 1; break; }
+            // A zero divisor and INT_MIN / -1 (both trap on x86) give 0.
+            case 0x10034000: { auto b = pop(t), a = pop(t); push(t, b && !(a == INT32_MIN && b == -1) ? a / b : 0); t.pc += 1; break; }
             // Sub-ops 5..B are AND OR XOR NOT(unary) SHL SHR(arith) MOD, read from
             // KINGDOMS.icd's COB interpreter (dispatch @0x56c966): unverified for
             // TotalA.exe, though TA's scripts OR-pack their emit-sfx codes with
@@ -400,14 +425,17 @@ void Vm::run(Thread& t) {
             case 0x10037000: case 0x10059000:                                                     // XOR
                 { auto b = pop(t), a = pop(t); push(t, a ^ b); t.pc += 1; break; }
             case 0x10038000: push(t, ~pop(t)); t.pc += 1; break;                                  // NOT (unary)
-            case 0x10039000: { auto b = pop(t), a = pop(t); push(t, a << b); t.pc += 1; break; }  // SHL
-            case 0x1003A000: { auto b = pop(t), a = pop(t); push(t, a >> b); t.pc += 1; break; }  // SHR (arithmetic)
-            case 0x1003B000: { auto b = pop(t), a = pop(t); push(t, b ? a % b : 0); t.pc += 1; break; }  // MOD
+            case 0x10039000: { auto b = pop(t), a = pop(t); push(t, wrap(uint32_t(a) << (b & 31))); t.pc += 1; break; }  // SHL
+            case 0x1003A000: { auto b = pop(t), a = pop(t); push(t, a >> (b & 31)); t.pc += 1; break; }  // SHR (arithmetic)
+            case 0x1003B000: { auto b = pop(t), a = pop(t); push(t, b && !(a == INT32_MIN && b == -1) ? a % b : 0); t.pc += 1; break; }  // MOD
 
             case 0x10041000: {                                                // RAND
                 int32_t hi = pop(t), lo = pop(t);
                 if (hi < lo) std::swap(hi, lo);
-                push(t, lo + int32_t(nextRand() % uint32_t(hi - lo + 1)));
+                // The span in 32 unsigned bits: 0 is the whole int range (no modulo).
+                const uint32_t span = uint32_t(hi) - uint32_t(lo) + 1;
+                const uint32_t roll = nextRand();
+                push(t, wrap(uint32_t(lo) + (span ? roll % span : roll)));
                 t.pc += 1; break;
             }
             case 0x10042000: {                                                // GET_UNIT_VALUE
@@ -434,10 +462,12 @@ void Vm::run(Thread& t) {
 
             case 0x10061000: {                                                // START_SCRIPT
                 int32_t script = arg(0), nparams = arg(1);
-                std::vector<int32_t> params(size_t(std::max(nparams, 0)));
+                if (nparams < 0 || size_t(nparams) > kLegacyLimit) { t.dead = true; return; }
+                std::vector<int32_t> params(static_cast<size_t>(nparams), 0);
                 for (int i = nparams - 1; i >= 0; --i) params[size_t(i)] = pop(t);
                 t.pc += 3;
-                if (script >= 0 && size_t(script) < file_->scripts.size()) {
+                if (script >= 0 && size_t(script) < file_->scripts.size() &&
+                    threads_.size() + pending_.size() < kLegacyLimit) {
                     Thread nt;
                     nt.pc = file_->scripts[size_t(script)].entry;
                     nt.locals = params;
@@ -456,6 +486,9 @@ void Vm::run(Thread& t) {
             }
             case 0x10062000: {                                                // CALL_SCRIPT
                 int32_t script = arg(0), nparams = arg(1);
+                if (nparams < 0 || size_t(nparams) > kLegacyLimit || t.callStack.size() >= kLegacyLimit) {
+                    t.dead = true; return;
+                }
                 for (int i = 0; i < nparams; ++i) pop(t);
                 t.callStack.push_back(t.pc + 3);
                 if (script >= 0 && size_t(script) < file_->scripts.size())
@@ -602,6 +635,9 @@ void Vm::run(Thread& t) {
                 t.waitAxis = arg(1);
                 t.waitTurn = op == 0x10011000;
                 t.pc += 3;
+                // A wait on a piece or axis the model does not have never ends.
+                if (t.waitPiece < 0 || size_t(t.waitPiece) >= pieces_.size() || t.waitAxis < 0 || t.waitAxis > 2)
+                    t.dead = true;
                 return;
             }
             case 0x10013000: {                                                // SLEEP
@@ -615,6 +651,7 @@ void Vm::run(Thread& t) {
                 t.dead = true;
                 return;
         }
+        if (t.dead) return;   // a cut-off operand or a passed ceiling
     }
 }
 
