@@ -129,6 +129,26 @@ private:
     bool nukes_ = false, artillery_ = false, antiNukes_ = false;
     uint32_t now_ = 0;
     std::vector<uint32_t> noSiteUntil_;   // smart: a type found no site; not tried again until then
+    // Smart, the water-building search (findSite's ring scan). It walked every ring out
+    // to a radius that only grew, up to five times a think, once a minute, for good --
+    // on a map with no water at all that is a full-map walk per AI per minute.
+    //  - dryBlocked_: once, the types this map can never take (a building needing more
+    //    water than the map's deepest cell holds) are blocked for the game.
+    //  - scan_: within one think, a repeated search from the same centre goes on from
+    //    the ring the last one stopped at instead of from the centre again.
+    //  - The scan stops at kWaterScanMax px. A type that found nothing out to there
+    //    waits 1, 2, 4, 8, 16 minutes (waterFails_), not a flat one.
+    static constexpr float kWaterScanMax = 4096.0f;
+    void blockDryTypes(const ta::sim::World& world);
+    void siteFailed(size_t type, bool water, bool searchedOut);   // sets noSiteUntil_
+    bool dryBlocked_ = false;
+    std::vector<uint8_t> waterFails_;
+    struct Scan { const ta::sim::UnitType* type = nullptr; int builder = 0; uint32_t tick = 0; float cx = 0, cz = 0, next = 0; };
+    Scan scan_;
+    // The Commander's own shipyard search does not widen from one try to the next, so
+    // its retries back off by themselves (the type's block stays a minute, as before).
+    uint32_t cmdYardUntil_ = 0;
+    uint8_t cmdYardFails_ = 0;
 };
 
 }  // namespace ta::ai

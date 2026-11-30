@@ -2,7 +2,9 @@
 
 #include "net/lockstep.h"
 #include "sim/sim.h"
+#include "sim/footprint.h"
 #include "sim/taweapons.h"
+#include "util/devenv.h"
 
 #include <algorithm>
 #include <cctype>
@@ -95,6 +97,8 @@ float smartEnergyNet(const sim::UnitType& t, float windSpeed, float tidal) {
     return energyNet(t, windSpeed, tidal);
 }
 constexpr const char* kDifficultyWord[3] = {"easy", "medium", "hard"};
+// TA_AILOG (debug builds only: util/devenv.h), read once.
+const bool kAiLog = ta::devEnv("TA_AILOG") != nullptr;
 
 }  // namespace
 
@@ -690,7 +694,31 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     // out to R, for a spot it can stand on that its builder can reach -- the band of
     // water both deep enough and near enough to the shore is too thin for random tries.
     if (smart_ && waterOnly(*t)) {
-        for (float r = 0; r <= R_; r += 48.0f) {
+        // A cheap test first, one height read: World::placementCheck needs every cell
+        // it tests no higher than sea - minwaterdepth (the FBI's, a building's: the
+        // taYard branch's max(hi, wHi) and the per-cell depth test alike), so a probe
+        // whose first tested cell is higher can never pass. It only skips canPlace
+        // calls that would fail: the site found is the same.
+        int probeI = -1, probeJ = -1;
+        const auto& heights = world.mapHeights();
+        const int mapW = world.mapW(), mapH = world.mapH();
+        const int ceiling = world.mapSea() - int(t->landMinWaterDepth);
+        if (t->isStructure() && t->landMinWaterDepth > 0 && heights.size() == size_t(mapW) * size_t(mapH)) {
+            const bool taYard = !t->yardMap.empty() && t->yardMap.find_first_not_of(".CGOYcfowy") == std::string::npos;
+            if (!taYard) probeI = probeJ = 0;
+            else if (const size_t at = t->yardMap.find_first_not_of('.'); at != std::string::npos && t->footX > 0) {
+                probeI = int(at % size_t(t->footX)); probeJ = int(at / size_t(t->footX));
+            }
+        }
+        // The rings from the centre out, nearest first. A search repeated in the same
+        // think from the same centre (the callers widen R and ask again) found nothing
+        // on the rings it walked, and nothing has changed since: it goes on from there.
+        float r = 0;
+        if (scan_.type == t && scan_.builder == siteBuilder_ && scan_.tick == now_ && scan_.cx == cx && scan_.cz == cz)
+            r = scan_.next;
+        const float reach = std::min(R_, kWaterScanMax);
+        bool found = false;
+        for (; r <= reach && !found; r += 48.0f) {
             const int steps = std::max(8, int(r * 6.2831853f / 48.0f));
             for (int k = 0; k < steps; ++k) {
                 const float a = float(k) * 6.2831853f / float(steps);
@@ -698,12 +726,20 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
                 const int gx = (int(ptx) - t->footX * 8 + 8) >> 4, gz = (int(ptz) - t->footZ * 8 + 8) >> 4;
                 const float x = float((2 * gx + t->footX) * 8), z = float((2 * gz + t->footZ) * 8);
                 if (x < 0 || z < 0 || x >= W || z >= H) continue;
+                if (probeI >= 0) {
+                    const int px0 = sim::footprintOrigin(x, t->footX) + probeI, pz0 = sim::footprintOrigin(z, t->footZ) + probeJ;
+                    if (px0 >= 0 && pz0 >= 0 && px0 < mapW && pz0 < mapH && int(heights[size_t(pz0) * size_t(mapW) + size_t(px0)]) > ceiling)
+                        continue;
+                }
                 if (!world.canPlace(t, x, z, player_) || !shoreOk(x, z)) continue;
                 outX = x; outZ = z;
-                return true;
+                found = true;
+                break;
             }
         }
-        return false;
+        // (A ring a site was found on is not finished: the memo is for failures only.)
+        scan_ = found ? Scan{} : Scan{t, siteBuilder_, now_, cx, cz, r};
+        return found;
     }
     // Generic placement on the lattice (0x40a5d0), 30 tries.
     const Lattice& L = t->landMinWaterDepth >= 0 ? water_ : land_;
@@ -724,6 +760,44 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
         return true;
     }
     return false;
+}
+
+// Smart, once: the buildings this map can never take. World::placementCheck needs
+// every cell it tests no higher than sea - minwaterdepth (the FBI's), so a building
+// that needs more water than the map's deepest cell holds has no site anywhere -- the
+// terrain never changes. Such a type is not picked again (chooseSmart and the
+// Commander's shipyard both read noSiteUntil_): on a map without water every smart AI
+// chose a shipyard, an underwater extractor or a tidal generator once a minute, walked
+// the whole map for it and chose it again the minute after.
+void TaRetailBrain::blockDryTypes(const sim::World& world) {
+    dryBlocked_ = true;
+    const auto& heights = world.mapHeights();
+    if (heights.empty() || heights.size() != size_t(world.mapW()) * size_t(world.mapH())) return;
+    const int deepest = world.mapSea() - int(*std::min_element(heights.begin(), heights.end()));
+    for (size_t i = 0; i < types_.size(); ++i) {
+        const sim::UnitType& t = *types_[i];
+        if (!t.isStructure() || t.landMinWaterDepth <= 0 || int(t.landMinWaterDepth) <= deepest) continue;
+        // A retail yard map of '.' alone tests no cell: left to the search.
+        if (!t.yardMap.empty() && t.yardMap.find_first_not_of('.') == std::string::npos) continue;
+        noSiteUntil_[i] = UINT32_MAX;
+        if (kAiLog) std::fprintf(stderr, "ai p%d: %s needs %d of water, the map's deepest is %d: never\n", player_,
+                                 t.id.c_str(), int(t.landMinWaterDepth), deepest);
+    }
+}
+
+// A search for `type` found no site: not that type again for a minute. A water
+// building whose scan had already reached its limit (searchedOut) has nothing new to
+// look at next minute, so its wait doubles each time, to 16 minutes; one site found
+// resets it. A block for the game (blockDryTypes) is never shortened.
+void TaRetailBrain::siteFailed(size_t type, bool water, bool searchedOut) {
+    if (type >= noSiteUntil_.size()) return;
+    uint32_t wait = 1800;
+    if (water && searchedOut) {
+        if (waterFails_.size() < types_.size()) waterFails_.resize(types_.size(), 0);
+        wait = 1800u << std::min<int>(waterFails_[type], 4);
+        if (waterFails_[type] < 255) ++waterFails_[type];
+    }
+    noSiteUntil_[type] = std::max(noSiteUntil_[type], now_ + wait);
 }
 
 void TaRetailBrain::assignSquads(const sim::World& world) {
@@ -882,6 +956,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             const bool busy = std::any_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) {
                 return o.buildType || o.reclaimFeat || o.repairTarget || o.targetId || o.load || o.unload; });
             if (!smart_ || now < cmdHoldUntil_ || busy || u->buildSiteId) continue;   // a patrol is free time
+            if (now < cmdYardUntil_) continue;   // its last search found no water in reach
             bool haveYard = false;
             const sim::UnitType* yard = nullptr;
             for (const auto& o : world.units())
@@ -909,9 +984,15 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             bool sited = false;
             for (int k = 0; k < 5 && !sited; ++k) sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), yard, sx, sz);
             if (!sited || (haveBase_ && std::hypot(baseX_ - sx, baseZ_ - sz) > ((W - 32) + (H - 128)) / 3)) {
-                if (yi < noSiteUntil_.size()) noSiteUntil_[yi] = now + 1800;   // no water in reach: a minute
+                siteFailed(yi, false, false);   // no water in reach: the type waits a minute
+                // The Commander's own search covers the same ground next time (its radius
+                // is not kept), so it waits 1, 2, 4, 8, 16 minutes.
+                cmdYardUntil_ = now + (1800u << std::min<int>(cmdYardFails_, 4));
+                if (cmdYardFails_ < 255) ++cmdYardFails_;
+                if (kLogB) std::fprintf(stderr, "ai p%d t%u: commander found no site for %s (R %.0f)\n", player_, now, yard->id.c_str(), R_);
                 continue;
             }
+            cmdYardFails_ = 0;
             if (kLogB) std::fprintf(stderr, "ai p%d t%u: commander builds %s at %.0f,%.0f\n", player_, now, yard->id.c_str(), sx, sz);
             net::Command c; c.kind = net::Cmd::Build; c.player = uint8_t(player_); c.unitId = id;
             std::strncpy(c.type, yard->id.c_str(), sizeof c.type - 1);
@@ -929,7 +1010,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         // waits a minute (a site its builder cannot reach).
         if (smart_ && !u->orders.empty() && u->orders.front().buildType && !u->buildSiteId &&
             world.tickCount() - u->orders.front().issuedTick > 2700) {
-            if (const size_t i = typeIndex(u->orders.front().buildType); i < noSiteUntil_.size()) noSiteUntil_[i] = now + 1800;
+            siteFailed(typeIndex(u->orders.front().buildType), false, false);
             net::Command st; st.kind = net::Cmd::Stop; st.player = uint8_t(player_); st.unitId = id;
             sink(st);
             continue;
@@ -952,13 +1033,17 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         // gets a few widenings now rather than one a think.
         for (int more = 0; smart_ && !sited && more < 4; ++more)
             sited = findSite(world, u->type, u->x.toFloat(), u->z.toFloat(), t, sx, sz);
+        // A water building's scan stops at kWaterScanMax: its radius is not kept wider.
+        const bool water = smart_ && waterOnly(*t);
+        if (water) R_ = std::min(R_, kWaterScanMax);
         if (smart_ && ti < typeR_.size()) typeR_[ti] = R_;
         if (!sited) {
             if (kLog) std::fprintf(stderr, "ai p%d t%u: no site for %s (R %.0f)\n", player_, now, t->id.c_str(), R_);
             // Smart: not that type again for a minute (an underwater extractor on dry land).
-            if (smart_) if (const size_t i = typeIndex(t); i < noSiteUntil_.size()) noSiteUntil_[i] = now + 1800;
+            if (smart_) siteFailed(ti, water, R_ >= kWaterScanMax);
             continue;
         }
+        if (water && ti < waterFails_.size()) waterFails_[ti] = 0;
         if (kLog) std::fprintf(stderr, "ai p%d t%u: %s builds %s at %.0f,%.0f\n", player_, now, u->type->id.c_str(), t->id.c_str(), sx, sz);
         // Smart: the radius steps back after a site is found. Retail's only grows (0x40bfe0,
         // 160 px a call); with the smart search's extra calls it reached the map's size
@@ -1276,6 +1361,7 @@ void TaRetailBrain::taskAir(const sim::World& world, const CommandSink& sink) {
 void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSink& sink) {
     now_ = now;
     if (!latticeBuilt_) { buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
+    if (smart_ && !dryBlocked_) blockDryTypes(world);
     // Commander hit: hold new builds for 30 + Random(300) ticks.
     for (const auto& u : world.units())
         if (u.alive() && u.type && u.player == player_ && u.type->commander) {
