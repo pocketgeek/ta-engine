@@ -3672,6 +3672,14 @@ private:
     // queue thousands of ticks, and the join waits for every one of them.
     std::atomic<bool> simCancel_{false};
     std::atomic<uint32_t> simProcessedTick_{0};   // last tick the worker finished (backlog/ack)
+    // Stall report (mpStep): the tick the worker is in and since when (0: between ticks),
+    // and the watchdog's last-seen progress.
+    std::atomic<uint32_t> simJobTick_{0};
+    std::atomic<uint64_t> simJobStartMs_{0};
+    uint32_t stallSeenTick_ = 0, stallSeenProcessed_ = 0;
+    uint64_t stallSinceMs_ = 0, stallLoggedMs_ = 0;
+    bool stallLogged_ = false;
+    void stallReport(const char* what, uint64_t nowMs, uint32_t processed);
 #ifndef NDEBUG
     int simSlowUs_ = -1;   // TA_SIM_SLOW_US: sleep this long per sim tick (a slow client, for flow-control checks)
 #endif

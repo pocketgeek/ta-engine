@@ -422,6 +422,8 @@ public:
     bool haveBundle(uint32_t tick) const { return bundles_.count(tick) != 0; }
     bool takeBundle(uint32_t tick, Bundle& out);
     size_t bufferedBundles() const { return bundles_.size(); }   // backlog depth
+    uint32_t newestBundle() const { return bundles_.empty() ? 0 : bundles_.rbegin()->first; }
+    uint64_t msSinceRecv() const;   // since the last message from the server (0: none yet)
     void sendCommands(const std::vector<Command>& cmds);
     // An explicit selection order (Cmd::Order) as its uplink transaction.
     void sendOrder(const SelectionOrder& o);

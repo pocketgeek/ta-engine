@@ -1155,6 +1155,12 @@ void MpClient::sendHash(uint32_t tick, uint64_t hash, uint64_t posDigest) {
     send(Msg::StateHash, w);
 }
 
+uint64_t MpClient::msSinceRecv() const {
+    if (!lastRecvMs_) return 0;
+    const uint64_t now = nowMs();
+    return now > lastRecvMs_ ? now - lastRecvMs_ : 0;
+}
+
 void MpClient::sendProgress(uint32_t tick) {
     Writer w; w.u32(tick);
     w.u32(progressRttMs(rttMs_));   // flowBufferLimit sizes the jitter target from the same value

@@ -4000,6 +4000,8 @@
                 simInbox_.pop_front();
             }
             uint64_t hash = 0, pos = 0;
+            simJobTick_.store(job.tick, std::memory_order_relaxed);
+            simJobStartMs_.store(SDL_GetTicks64(), std::memory_order_relaxed);
             {
 #ifndef NDEBUG
                 PaceSpan jobSpan(paceJobWallNs_, &paceJobCpuNs_);
@@ -4011,6 +4013,7 @@
                 if (job.wantHash) hash = reportedHash(job.spectator, job.tick);
                 if (job.wantPos) pos = world_.posDigest();
             }
+            simJobStartMs_.store(0, std::memory_order_relaxed);
             if (job.wantHash) {
                 std::lock_guard<std::mutex> lk(outboxMutex_);
                 simOutbox_.push_back({job.tick, hash, pos});

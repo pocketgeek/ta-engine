@@ -476,6 +476,35 @@
         return dismissed;
     }
 
+    void GameView::stallReport(const char* what, uint64_t nowMs, uint32_t processed) {
+        size_t inbox = 0;
+        bool inboxKnown = false;
+        {
+            std::unique_lock<std::mutex> lk(inboxMutex_, std::try_to_lock);   // never wait on a stuck worker
+            if (lk.owns_lock()) { inbox = simInbox_.size(); inboxKnown = true; }
+        }
+        const uint64_t jobStart = simJobStartMs_.load(std::memory_order_relaxed);
+        const time_t wall = time(nullptr);
+        char stamp[32] = "";
+        if (const struct tm* t = localtime(&wall)) strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", t);
+        char line[1024];
+        std::snprintf(line, sizeof line,
+            "%s %s for %llu ms: played %u, simulated %u, worker %s (tick %u, %llu ms in it), inbox %s%zu, "
+            "buffered %zu (next %u %s, newest %u), last from server %llu ms ago, rtt %.0f ms, speed %d, "
+            "delay %d ready %d, sim thread %d, catch-up %d, spectator %d, link state %d, protocol %u\n",
+            stamp, what, (unsigned long long)(nowMs - stallSinceMs_), netTick_, processed,
+            jobStart ? "IN A TICK" : "idle", simJobTick_.load(std::memory_order_relaxed),
+            (unsigned long long)(jobStart ? nowMs - jobStart : 0), inboxKnown ? "" : "locked ", inbox,
+            mp_->bufferedBundles(), netTick_, mp_->haveBundle(netTick_) ? "here" : "missing", mp_->newestBundle(),
+            (unsigned long long)mp_->msSinceRecv(), double(mp_->rttMs()), int(mp_->gameSpeed()),
+            netDelay_, int(netBufReady_), int(useSimThread_), int(cmdCatchUp_), int(mp_->isSpectator()),
+            int(mp_->state()), unsigned(ta::net::kNetVersion));
+        std::fputs(line, stderr);
+        const std::string dir = ta::replayDir();
+        if (!dir.empty())
+            if (FILE* f = std::fopen((dir + "stall.log").c_str(), "a")) { std::fputs(line, f); std::fclose(f); }
+    }
+
     bool GameView::mpStep() {
         // A speed change goes into the message area, as the under-attack line does,
         // for everyone in the game -- whoever changed it (the host, a key, a script).
@@ -1031,6 +1060,23 @@
         long long simBacklog = useSimThread_
             ? std::max<long long>(0, (long long)netTick_ - 1 - (long long)simProcessedTick_.load(std::memory_order_relaxed))
             : 0;
+        // Stall watchdog (every build): a running game -- not paused, not over, not at its
+        // stop tick -- whose played and simulated ticks have not moved for 5 s writes what
+        // the client, its sim worker and the link look like to stall.log next to the
+        // replays, again every 30 s while it lasts, and a line when it moves again.
+        {
+            const uint32_t processed = useSimThread_ ? simProcessedTick_.load(std::memory_order_relaxed) : netTick_;
+            // From the first played tick: the load and the opening buffer fill are not stalls.
+            const bool active = netTick_ > 0 && !mp_->paused() && !mp_->gameOver() && mayPlay() && !inLobbyPhase();
+            if (!active || netTick_ != stallSeenTick_ || processed != stallSeenProcessed_) {
+                if (stallLogged_) stallReport("resumed", now, processed);
+                stallSeenTick_ = netTick_; stallSeenProcessed_ = processed;
+                stallSinceMs_ = now; stallLogged_ = false;
+            } else if (now - stallSinceMs_ >= 5000 && (!stallLogged_ || now - stallLoggedMs_ >= 30000)) {
+                stallReport("STALLED", now, processed);
+                stallLogged_ = true; stallLoggedMs_ = now;
+            }
+        }
         if (mp_->bufferedBundles() + simBacklog > 900) {
             if (!mpSlowSinceMs_) mpSlowSinceMs_ = now;
             else if (now - mpSlowSinceMs_ > 5000) {
