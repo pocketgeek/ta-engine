@@ -158,7 +158,7 @@ void cart::Editor::menuAction(int menu,int row) {
         "Choose terrain or objects in the left browser. Left-click uses the chosen Place, Select, Erase or Pan mode. Right-drag always pans. In Select mode, drag a box or move selected units or features. Ctrl+C/X/V copies/cuts/pastes, Ctrl+D duplicates, Delete removes, and Enter opens properties. Tab changes tools. Ctrl+Z undoes; Ctrl+Y redoes. Ctrl+S saves a playable KMP. File offers Open, Save As and loose export. Double-click a unit or rule to edit it. Unsaved maps get recovery copies every minute. "
         "Scenario > AI Profiles (A) edits the map's DEFAULT AI profile, which every AI level plays. "
         "File > New AI mod (Ctrl+Shift+N) and Open AI mod (Ctrl+Shift+O) edit a game mod's AI files without a map; TEST IN GAME plays them on a map you pick. "
-        "Symmetry: M mirrors placements, moves and erasures live across the chosen axis; Shift+M (Symmetrize) copies one half or quadrant onto the rest, using mirror-twin terrain sections. "
+        "Symmetry: M mirrors placements, moves and erasures live across the chosen axis; Shift+M (Symmetrize) copies one half or quadrant onto the rest, terrain tiles flipped with it. "
         "Terrain tool + Select: drag a block rectangle, Ctrl+C copies it, Ctrl+V makes it a click-to-paste brush (Esc returns to sections). "
         "BLOCKED tool: Place paints impassable, unbuildable cells on empty ground only; Erase clears blocked cells; features and roads are never touched. "
         "Shift+drag fills a rectangle, [ and ] change the brush size, and B shows blocked cells with every tool. "
@@ -471,8 +471,8 @@ void cart::Editor::drawHints() {
             } else if(hx>=kTestX && hx<kTestX+kTestW)hint="Test Map (F5): open a temporary snapshot in the game's private lobby without saving or closing this document.";
             else if(hx>=kRegionsX && hx<kRegionsX+kRegionsW)hint="Regions: draw trigger areas in Place mode; select, move or resize them in Select mode. Enter edits the selected region.";
         } else if(hy<22 && hx>=96+4*72 && hx<96+5*72)
-            hint="Symmetry: M mirrors placements, moves and erasures of units, features and starts as you edit, and stamps mirror-twin terrain sections. "
-                 "Shift+M copies a chosen half or quadrant onto the rest in one undo step. Terrain is never flipped: blocks without a twin section are reported.";
+            hint="Symmetry: M mirrors placements, moves and erasures of units, features and starts as you edit, and stamps each terrain section's mirror twin (the section flipped when it has none). "
+                 "Shift+M copies a chosen half or quadrant onto the rest in one undo step. Terrain tiles are flipped with their heights: blocks without tile art are reported.";
         else if(hx<kPaletteW && hy>=kMenuH && hy<kPaletteTop)hint=paletteHint(hy);
         else if(cart::pointIn(hx,hy,miniRect))hint="Minimap: click or drag to navigate. View offers Fit map, Frame selection and a stored view bookmark.";
     }

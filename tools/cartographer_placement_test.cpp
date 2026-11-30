@@ -1196,7 +1196,7 @@ bool featureOpsSession(const std::string& data,const std::string& world) {
             // The same request through the shared function, for the expected result.
             auto copy=e.mapView.map();auto starts=e.scenario.starts;auto scen=e.scen;auto units=e.units;
             cart::SymmetryRequest request;request.terrain=false;
-            *report=cart::symmetrize(copy,starts,scen,units,request,e.featureFootprint(),nullptr);
+            *report=cart::symmetrize(copy,starts,scen,units,request,e.featureFootprint());
             ops.placed.clear();for(size_t i=0;i<copy.features.size();++i)if(const auto name=nameAt(copy,i);!name.empty())ops.placed[i]=name;
             in.key(SDLK_RETURN);return true;
         });
@@ -1502,7 +1502,7 @@ bool generatedFeaturesSession(const std::string& data,const std::string& world) 
     s.then([&](Editor& e,const Input& in) {matches(e,"undo restores the scatter");in.key(SDLK_m,KMOD_SHIFT);return true;});
     s.then([&](Editor& e,const Input& in) {
         if(!check(e.modal==Editor::M_SYMMETRIZE,label+": Symmetrize opens"))return true;
-        in.key(SDLK_RETURN);in.key(SDLK_RETURN);return true;   // mirror section twins too
+        in.key(SDLK_RETURN);in.key(SDLK_RETURN);return true;   // mirror the terrain too
     });
     s.then([&](Editor& e,const Input& in) {check(e.modal==Editor::M_NONE || e.modal==Editor::M_MESSAGE,label+": Symmetrize applied");in.key(SDLK_RETURN);in.key(SDLK_z,KMOD_CTRL);in.key(SDLK_c);return true;});
     s.then([&](Editor& e,const Input& in) {

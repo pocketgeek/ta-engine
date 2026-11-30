@@ -1299,12 +1299,6 @@ Left as they are:
   `kingdom`): maps saved so far carry them.
 - `hpi::Vfs::read`'s `skipMapResources` (stock data under a map's own files) is a
   separate mechanism and stays.
-- The Cartographer still has a "bare key plane" path for a map or section without
-  tile graphics (`stampSection`, `copyTerrain`, `SectionMatcher::attribute`,
-  `mirrorTerrain`). No TA section lacks tiles, so only `cartographer_document_test`
-  reaches it; a TA map mirrors through `mirrorOwnTiles`. `newBlankMap` also keeps a
-  Kingdoms sea-level ladder for a fill section without tiles, which no loaded
-  section is.
 
 Found on the way, not Kingdoms leftovers:
 

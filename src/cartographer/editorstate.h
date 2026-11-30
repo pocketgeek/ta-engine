@@ -727,9 +727,9 @@ struct Editor : Session {
     std::string symmetryStatus;Uint64 symmetryStatusAt=0;
     std::vector<MapIssue> symmetryIssues;      // unmirrored terrain from the last Symmetrize
     std::vector<std::string> symmetryKindOpts,symmetrySourceOpts;
-    const std::vector<std::string> symmetryTerrainOpts={"MIRROR SECTION TWINS","LEAVE TERRAIN"};
-    cart::SectionMatcher sectionMatcher;unsigned sectionMatcherGeneration=0;
-    const cart::SectionMatcher& symmetrySections();   // built lazily per world
+    const std::vector<std::string> symmetryTerrainOpts={"MIRROR TERRAIN","LEAVE TERRAIN"};
+    cart::SectionTwins sectionTwins;unsigned sectionTwinsGeneration=0;
+    const cart::SectionTwins& symmetrySections();   // built lazily per world
     cart::FootprintLookup featureFootprint();
     bool symmetryFits(cart::Mirror) const;            // square-only kinds on square maps
     bool symmetrySelection() const;                   // a selection can be the source

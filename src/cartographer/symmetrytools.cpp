@@ -16,18 +16,15 @@ const char* kindName(cart::Mirror kind) {
 const char* kSelectionSource="CURRENT SELECTION";
 }
 
-const cart::SectionMatcher& cart::Editor::symmetrySections() {
+const cart::SectionTwins& cart::Editor::symmetrySections() {
     // Rebuilt whenever the browser rescans: scan() frees the cached prefabs
-    // the matcher points at. The key (clipboard section indices) survives
-    // same-world opens.
+    // the twins point at.
     const auto& list=sections.list();
-    const std::string key=lowerText(world)+":"+std::to_string(list.size())+(list.empty()?"":":"+list.front().path+":"+list.back().path);
-    if(!sectionMatcher.built() || sectionMatcherGeneration!=sections.generation()) {
-        sectionMatcher.build(list,[&](size_t i){return sections.load(vfs,list[i].path);});
-        sectionMatcherGeneration=sections.generation();
+    if(!sectionTwins.built() || sectionTwinsGeneration!=sections.generation()) {
+        sectionTwins.build(list,[&](size_t i){return sections.load(vfs,list[i].path);});
+        sectionTwinsGeneration=sections.generation();
     }
-    sectionMatcher.setKey(key);
-    return sectionMatcher;
+    return sectionTwins;
 }
 
 cart::FootprintLookup cart::Editor::featureFootprint() {
@@ -124,7 +121,7 @@ void cart::Editor::applySymmetrize() {
     // A dry run on copies gives the exact counts for the confirmation.
     struct Result {ta::tnt::Map map;std::vector<ta::tnt::StartPos> starts;ta::crt::Scenario scenario;std::vector<cart::PlacedUnit> units;cart::SymmetryReport report;};
     auto result=std::make_shared<Result>(Result{mapView.map(),scenario.starts,scen,units,{}});
-    result->report=cart::symmetrize(result->map,result->starts,result->scenario,result->units,request,featureFootprint(),request.terrain?&symmetrySections():nullptr);
+    result->report=cart::symmetrize(result->map,result->starts,result->scenario,result->units,request,featureFootprint());
     const auto& r=result->report;
     if(!(r.units+r.features+r.starts+r.regions+r.blocks+r.blocked+r.removedUnits+r.removedFeatures+r.removedStarts+r.removedRegions)) {
         openMessage("SYMMETRIZE","Nothing to mirror from the "+lowerText(mf[1])+". "+r.summary());return;
@@ -180,20 +177,20 @@ cart::Editor::LiveEdit::~LiveEdit() {
     else if(result.copies)e.setSymmetryStatus("MIRRORED "+std::to_string(result.copies)+" change(s)");
 }
 
-// Live symmetry for the section brush: stamp each image's twin section.
+// Live symmetry for the section brush: stamp each image's twin section, or the
+// section itself flipped when the world ships no twin for it.
 void cart::Editor::stampMirrors(int section,int x,int z) {
     if(!liveSymmetry || !symmetryFits(symmetryKind))return;
-    const auto& matcher=symmetrySections();auto& map=mapView.editMap();
-    const auto* own=matcher.section(section);if(!own)return;
+    const auto& twins=symmetrySections();auto& map=mapView.editMap();
+    const auto* own=twins.section(section);if(!own)return;
     const cart::Box placed{x,z,x+own->blocksX,z+own->blocksY};
     std::string problem;
     for(auto xf:cart::mirrorImages(symmetryKind)) {
         const auto image=cart::transform(xf,placed,map.blocksX,map.blocksY);
         if(intersects(image,placed)) {problem="Stamp touches the symmetry axis; its mirror was not stamped";continue;}
-        const auto* twin=matcher.section(matcher.twin(section,xf));
-        std::optional<ta::tnt::Map> flipped;   // TA sections carry their tiles: no twin needed
-        if(!twin && own->tileCount>0) {flipped=cart::mirrorSection(*own,xf);twin=&*flipped;}
-        if(!twin) {problem="NO MIRROR TWIN for section "+matcher.name(section)+": stamped at the source only";continue;}
+        const auto* twin=twins.section(twins.twin(section,xf));
+        std::optional<ta::tnt::Map> flipped;   // a section carries its tiles: no twin needed
+        if(!twin) {flipped=cart::mirrorSection(*own,xf);twin=&*flipped;}
         if(cart::stampSection(map,*twin,image.x0,image.z0,stampLayers))mapView.tilesEdited(image.x0,image.z0,twin->blocksX,twin->blocksY);
     }
     if(!problem.empty())setSymmetryStatus(problem);
@@ -240,7 +237,7 @@ bool cart::Editor::handleTerrainKeys(SDL_Event& e) {
 
 void cart::Editor::copyTerrainSelection() {
     if(!terrainSelection) {openMessage("COPY TERRAIN","Choose the Terrain tool and Select mode, then drag a rectangle on the map. Ctrl+C copies its tiles, heights and objects.");return;}
-    terrainClip=cart::copyTerrain(mapView.map(),*terrainSelection,units,&symmetrySections());
+    terrainClip=cart::copyTerrain(mapView.map(),*terrainSelection,units);
     terrainClip.world=lowerText(world);clipTexture.reset();
     const auto& clip=terrainClip.map;
     // Translucent brush preview, composed once (large clips show an outline).
@@ -278,11 +275,11 @@ void cart::Editor::pasteTerrainAt(int bx,int bz) {
     const cart::Box placed{bx,bz,bx+w,bz+h};
     std::vector<std::pair<cart::TerrainClip,cart::Box>> mirrors;std::string why;
     if(liveSymmetry && symmetryFits(symmetryKind)) {
-        // All images or none: each needs every clipboard section's twin.
+        // All images or none.
         for(auto xf:cart::mirrorImages(symmetryKind)) {
             const auto image=cart::transform(xf,placed,map.blocksX,map.blocksY);
             if(intersects(image,placed)) {why="the paste touches the symmetry axis";break;}
-            auto mirrored=cart::mirrorClip(terrainClip,xf,symmetrySections(),featureFootprint(),why);
+            auto mirrored=cart::mirrorClip(terrainClip,xf,featureFootprint(),why);
             if(!mirrored)break;
             const auto owners=cart::mirrorPlayers(scenario.starts,xf,map.width,map.height);
             for(auto& unit:mirrored->units)if(unit.player>=0 && unit.player<=ta::crt::kNeutralOwner)unit.player=owners[size_t(unit.player)];

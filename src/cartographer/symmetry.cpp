@@ -348,45 +348,15 @@ std::optional<std::string> sectionTwinName(const std::string& name,const std::st
     return best?best:first?first:self;
 }
 
-void SectionMatcher::build(const std::vector<SectionRef>& refs,const Loader& load) {
-    refs_=refs;sections_.assign(refs.size(),nullptr);tiles_.clear();categories_.clear();twins_.clear();
+void SectionTwins::build(const std::vector<SectionRef>& refs,const Loader& load) {
+    refs_=refs;sections_.assign(refs.size(),nullptr);categories_.clear();twins_.clear();
     for(size_t s=0;s<refs.size();++s) {
         categories_[lower(refs[s].category)].push_back(lower(refs[s].name));
-        const auto* map=load(s);sections_[s]=map;
-        if(!map || map->blocksX<=0 || map->blocksY<=0 || map->tileIndex.size()<size_t(map->blocksX)*map->blocksY)continue;
-        for(int z=0;z<map->blocksY;++z)for(int x=0;x<map->blocksX;++x) {
-            const size_t i=size_t(z)*map->blocksX+x;
-            tiles_[map->tileIndex[i]].push_back({int(s),x,z});
-        }
+        sections_[s]=load(s);
     }
     built_=true;
 }
-std::vector<SectionMatcher::Source> SectionMatcher::attribute(const ta::tnt::Map& map,Box b) const {
-    b={std::max(0,b.x0),std::max(0,b.z0),std::min(map.blocksX,b.x1),std::min(map.blocksY,b.z1)};
-    std::vector<Source> out(size_t(std::max(0,b.x1-b.x0))*std::max(0,b.z1-b.z0));
-    if(map.tileIndex.size()<size_t(std::max(0,map.blocksX))*std::max(0,map.blocksY))return out;   // no tile plane: nothing matches
-    std::map<std::tuple<int,int,int>,int> scores;
-    auto score=[&](int s,int ox,int oz) {
-        const auto key=std::tuple{s,ox,oz};
-        if(const auto found=scores.find(key);found!=scores.end())return found->second;
-        const auto* sec=sections_[size_t(s)];int matches=0;
-        for(int z=0;z<sec->blocksY;++z)for(int x=0;x<sec->blocksX;++x) {
-            const int mx=ox+x,mz=oz+z;if(mx<0 || mz<0 || mx>=map.blocksX || mz>=map.blocksY)continue;
-            const size_t i=size_t(z)*sec->blocksX+x,j=size_t(mz)*map.blocksX+mx;
-            matches+=sec->tileIndex[i]==map.tileIndex[j];
-        }
-        return scores[key]=matches;
-    };
-    for(int z=b.z0;z<b.z1;++z)for(int x=b.x0;x<b.x1;++x) {
-        const size_t j=size_t(z)*map.blocksX+x;
-        const auto found=tiles_.find(map.tileIndex[j]);if(found==tiles_.end())continue;
-        // The placement explaining the most neighbouring blocks wins.
-        int best=-1;auto& source=out[size_t(z-b.z0)*(b.x1-b.x0)+(x-b.x0)];
-        for(const auto& tile:found->second)if(const int value=score(tile.section,x-tile.x,z-tile.z);value>best) {best=value;source={tile.section,x-tile.x,z-tile.z};}
-    }
-    return out;
-}
-int SectionMatcher::twin(int section,Xf xf) const {
+int SectionTwins::twin(int section,Xf xf) const {
     if(section<0 || size_t(section)>=refs_.size())return -1;
     if(xf==Xf::Identity)return section;
     const auto key=std::pair{section,xf};
@@ -405,36 +375,6 @@ int SectionMatcher::twin(int section,Xf xf) const {
         }
     }
     return twins_[key]=result;
-}
-
-TerrainMirror mirrorTerrain(const SectionMatcher& matcher,const ta::tnt::Map& source,Box b,
-                            const std::vector<SectionMatcher::Source>& attribution,Xf xf,ta::tnt::Map& out,
-                            const std::function<bool(int,int)>& include) {
-    TerrainMirror result;
-    const int width=source.blocksX,height=source.blocksY,boxW=b.x1-b.x0;
-    for(int z=b.z0;z<b.z1;++z)for(int x=b.x0;x<b.x1;++x) {
-        if(include && !include(x,z))continue;
-        const auto image=transform(xf,Box{x,z,x+1,z+1},width,height);
-        if(image.x0<0 || image.z0<0 || image.x0>=out.blocksX || image.z0>=out.blocksY)continue;
-        const auto& from=attribution[size_t(z-b.z0)*boxW+(x-b.x0)];
-        const int twin=matcher.twin(from.section,xf);
-        const auto* own=matcher.section(from.section);const auto* sec=matcher.section(twin);
-        if(twin<0 || !own || !sec) {result.failed.push_back({image.x0,image.z0});result.failedSection.push_back(from.section);continue;}
-        // The twin occupies the mirror of the whole source placement.
-        const auto placed=transform(xf,Box{from.x,from.z,from.x+own->blocksX,from.z+own->blocksY},width,height);
-        const int lx=image.x0-placed.x0,lz=image.z0-placed.z0;
-        if(lx<0 || lz<0 || lx>=sec->blocksX || lz>=sec->blocksY) {result.failed.push_back({image.x0,image.z0});result.failedSection.push_back(from.section);continue;}
-        const size_t si=size_t(lz)*sec->blocksX+lx,mi=size_t(image.z0)*out.blocksX+image.x0;
-        out.tileIndex[mi]=sec->tileIndex[si];
-        for(int dz=0;dz<2;++dz)for(int dx=0;dx<2;++dx) {
-            const size_t sc=size_t(lz*2+dz)*sec->width+lx*2+dx,mc=size_t(image.z0*2+dz)*out.width+image.x0*2+dx;
-            if(mc>=out.heights.size())continue;
-            if(sc<sec->heights.size())out.heights[mc]=sec->heights[sc];
-            if(sc<sec->features.size() && !named(out,mc)) {const uint16_t v=sec->features[sc];out.features[mc]=v>=0xFFFA?v:0xFFFF;}
-        }
-        ++result.mirrored;
-    }
-    return result;
 }
 
 namespace {
@@ -466,7 +406,7 @@ TerrainMirror mirrorOwnTiles(const ta::tnt::Map& source,Box b,Xf xf,ta::tnt::Map
         if(image.x0<0 || image.z0<0 || image.x0>=out.blocksX || image.z0>=out.blocksY)continue;
         const size_t si=size_t(z)*source.blocksX+x,mi=size_t(image.z0)*out.blocksX+image.x0;
         const uint16_t st=si<source.tileIndex.size()?source.tileIndex[si]:0xFFFF;
-        if(int(st)>=source.tileCount || size_t(st+1)*1024>source.tileGfx.size()) {result.failed.push_back({image.x0,image.z0});result.failedSection.push_back(-1);continue;}
+        if(int(st)>=source.tileCount || size_t(st+1)*1024>source.tileGfx.size()) {result.failed.push_back({image.x0,image.z0});continue;}
         auto found=mirrored.find(st);
         if(found==mirrored.end()) {
             const uint8_t* src=source.tileGfx.data()+size_t(st)*1024;   // copied first: `source` may be `out`
@@ -503,13 +443,12 @@ std::string SymmetryReport::summary() const {
     if(keptRegions)text+=" Kept "+count(keptRegions,"region")+" used by rules.";
     if(const int skipped=skippedUnits+skippedFeatures+skippedStarts+skippedRegions)
         text+=" Skipped "+std::to_string(skipped)+" (off the map, overlapping, or no free start number).";
-    if(unmirroredBlocks)text+=" "+count(unmirroredBlocks,"terrain block")+" left unchanged: no known section twin.";
+    if(unmirroredBlocks)text+=" "+count(unmirroredBlocks,"terrain block")+" left unchanged: no tile art.";
     return text;
 }
 
 SymmetryReport symmetrize(ta::tnt::Map& map,std::vector<ta::tnt::StartPos>& starts,ta::crt::Scenario& scenario,
-                          std::vector<PlacedUnit>& units,const SymmetryRequest& request,const FootprintLookup& footprint,
-                          const SectionMatcher* matcher) {
+                          std::vector<PlacedUnit>& units,const SymmetryRequest& request,const FootprintLookup& footprint) {
     SymmetryReport report;
     const int width=map.width,height=map.height;
     const bool selection=request.source<0;
@@ -597,7 +536,7 @@ SymmetryReport symmetrize(ta::tnt::Map& map,std::vector<ta::tnt::StartPos>& star
     }
 
     // Features: clear the target side, mirror terrain (markers included), then
-    // place the copies so anchors are not overwritten by the twin's markers.
+    // place the copies so anchors are not overwritten by the mirrored markers.
     struct Anchor {int x,z,fx,fz;std::string name;};
     std::vector<Anchor> sources;
     for(size_t i=0;i<map.features.size();++i)if(named(map,i)) {
@@ -607,14 +546,11 @@ SymmetryReport symmetrize(ta::tnt::Map& map,std::vector<ta::tnt::StartPos>& star
         if(from)sources.push_back({x,z,std::max(1,fx),std::max(1,fz),name});
         else if(!selection) {map.features[i]=0xFFFF;++report.removedFeatures;}
     }
-    // TA maps carry their own tiles: the art is mirrored pixel by pixel. Kingdoms
-    // maps key shared section art, so a block takes its section's mirror twin.
-    const bool ownArt=ownTiles(map);
-    if(request.terrain && (ownArt || (matcher && matcher->built())) && (!selection || request.blocks)) {
+    // A map carries its own tiles: the art is mirrored pixel by pixel.
+    if(request.terrain && (!selection || request.blocks)) {
         const auto snapshot=map;
         Box box=selection?*request.blocks:Box{0,0,map.blocksX,map.blocksY};
         box={std::max(0,box.x0),std::max(0,box.z0),std::min(map.blocksX,box.x1),std::min(map.blocksY,box.z1)};
-        const auto attribution=ownArt?std::vector<SectionMatcher::Source>{}:matcher->attribute(snapshot,box);
         std::map<std::pair<int,int>,std::pair<int,MapIssue>> areas;
         std::set<std::pair<int,int>> failedBlocks;
         for(Xf xf:images) {
@@ -626,21 +562,20 @@ SymmetryReport symmetrize(ta::tnt::Map& map,std::vector<ta::tnt::StartPos>& star
                 if(selection)return image.x0<box.x0 || image.x0>=box.x1 || image.z0<box.z0 || image.z0>=box.z1;
                 return inSource(request.kind,request.source,{x+.5,z+.5},map.blocksX,map.blocksY);
             };
-            const auto result=ownArt?mirrorOwnTiles(snapshot,box,xf,map,include):mirrorTerrain(*matcher,snapshot,box,attribution,xf,map,include);
+            const auto result=mirrorOwnTiles(snapshot,box,xf,map,include);
             report.blocks+=result.mirrored;
-            for(size_t i=0;i<result.failed.size();++i) {
-                const auto [bx,bz]=result.failed[i];if(!failedBlocks.insert({bx,bz}).second)continue;
+            for(const auto& [bx,bz]:result.failed) {
+                if(!failedBlocks.insert({bx,bz}).second)continue;
                 auto& area=areas[{bx/16,bz/16}];
                 if(!area.first) {
-                    const int s=result.failedSection[i];
-                    area.second.message=ownArt?"Terrain not mirrored: the block has no tile art":s<0?"Terrain not mirrored: tiles here match no section of this world":"Terrain not mirrored: section '"+matcher->name(s)+"' has no mirror twin";
+                    area.second.message="Terrain not mirrored: the block has no tile art";
                     area.second.x=bx*32.f+16;area.second.z=bz*32.f+16;
                 }
                 ++area.first;
             }
         }
         report.unmirroredBlocks=int(failedBlocks.size());
-        if(ownArt)compactTiles(map);   // the replaced half's art is unused now
+        compactTiles(map);   // the replaced half's art is unused now
         for(auto& [cell,area]:areas) {
             area.second.message+=" ("+std::to_string(area.first)+" block"+(area.first==1?"":"s")+" near this point)";
             report.terrainIssues.push_back(std::move(area.second));
@@ -664,9 +599,9 @@ SymmetryReport symmetrize(ta::tnt::Map& map,std::vector<ta::tnt::StartPos>& star
         }
     }
     // Blocked cells on the source side block their images too, on empty cells and
-    // whichever TERRAIN choice: twin sections bring only their own markers, so
-    // cells painted with the BLOCKED tool would stay on one side. A selection's
-    // source is its terrain rectangle. No blocker on the other side is removed.
+    // whichever TERRAIN choice: with the terrain left alone nothing else carries
+    // the cells painted with the BLOCKED tool across. A selection's source is its
+    // terrain rectangle. No blocker on the other side is removed.
     if(!selection || request.blocks) {
         const Box cells=selection?Box{request.blocks->x0*2,request.blocks->z0*2,request.blocks->x1*2,request.blocks->z1*2}:Box{0,0,width,height};
         auto inCells=[&](int x,int z) {return x>=cells.x0 && x<cells.x1 && z>=cells.z0 && z<cells.z1;};
@@ -858,7 +793,7 @@ LiveMirrorResult mirrorStartEdits(const std::vector<ta::tnt::StartPos>& before,s
     return result;
 }
 
-TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUnit>& units,const SectionMatcher* matcher) {
+TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUnit>& units) {
     TerrainClip clip;
     b={std::max(0,b.x0),std::max(0,b.z0),std::min(map.blocksX,b.x1),std::min(map.blocksY,b.z1)};
     if(b.x1<=b.x0 || b.z1<=b.z0)return clip;
@@ -867,20 +802,15 @@ TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUn
     c.seaLevel=map.seaLevel;
     c.heights.resize(size_t(c.width)*c.height);c.features.resize(c.heights.size(),0xFFFF);
     c.tileIndex.resize(size_t(c.blocksX)*c.blocksY);
-    if(ownTiles(map)) {   // TA: the clip carries the tiles it uses, so it pastes into any map
-        ensureTilePlane(c);TileInterner tiles(c);std::map<uint16_t,uint16_t> copied;
-        for(int z=0;z<c.blocksY;++z)for(int x=0;x<c.blocksX;++x) {
-            const size_t i=size_t(z)*c.blocksX+x,j=size_t(z+b.z0)*map.blocksX+x+b.x0;
-            const uint16_t t=map.tileIndex[j];
-            if(int(t)>=map.tileCount)continue;
-            auto found=copied.find(t);
-            if(found==copied.end())found=copied.emplace(t,tiles.intern(map.tileGfx.data()+size_t(t)*1024)).first;
-            setBlockTile(c,i,found->second);
-        }
-    } else
+    // The clip carries the tiles it uses, so it pastes into any map.
+    ensureTilePlane(c);TileInterner tiles(c);std::map<uint16_t,uint16_t> copied;
     for(int z=0;z<c.blocksY;++z)for(int x=0;x<c.blocksX;++x) {
         const size_t i=size_t(z)*c.blocksX+x,j=size_t(z+b.z0)*map.blocksX+x+b.x0;
-        c.tileIndex[i]=map.tileIndex[j];
+        const uint16_t t=j<map.tileIndex.size()?map.tileIndex[j]:0xFFFF;
+        if(int(t)>=map.tileCount || size_t(t+1)*1024>map.tileGfx.size())continue;
+        auto found=copied.find(t);
+        if(found==copied.end())found=copied.emplace(t,tiles.intern(map.tileGfx.data()+size_t(t)*1024)).first;
+        setBlockTile(c,i,found->second);
     }
     for(int z=0;z<c.height;++z)for(int x=0;x<c.width;++x) {
         const size_t i=size_t(z)*c.width+x,j=size_t(z+b.z0*2)*map.width+x+b.x0*2;
@@ -890,10 +820,6 @@ TerrainClip copyTerrain(const ta::tnt::Map& map,Box b,const std::vector<PlacedUn
     }
     for(const auto& unit:units)if(unit.x>=b.x0*32 && unit.x<b.x1*32 && unit.z>=b.z0*32 && unit.z<b.z1*32) {
         auto copy=unit;copy.x-=b.x0*32.f;copy.z-=b.z0*32.f;copy.name.clear();clip.units.push_back(std::move(copy));
-    }
-    if(matcher && matcher->built()) {
-        clip.attribution=matcher->attribute(map,b);clip.matcherKey=matcher->key();
-        for(auto& source:clip.attribution)if(source.section>=0) {source.x-=b.x0;source.z-=b.z0;}
     }
     return clip;
 }
@@ -909,25 +835,16 @@ PasteResult pasteTerrain(ta::tnt::Map& map,std::vector<PlacedUnit>& units,const 
     }
     return result;
 }
-std::optional<TerrainClip> mirrorClip(const TerrainClip& clip,Xf xf,const SectionMatcher& matcher,const FootprintLookup& footprint,std::string& why) {
+std::optional<TerrainClip> mirrorClip(const TerrainClip& clip,Xf xf,const FootprintLookup& footprint,std::string& why) {
     if(clip.empty()) {why="The terrain clipboard is empty.";return std::nullopt;}
-    const bool ownArt=ownTiles(clip.map);   // TA: its own tiles, mirrored pixel by pixel
-    if(!ownArt && (!matcher.built() || clip.matcherKey!=matcher.key() || clip.attribution.size()!=size_t(clip.map.blocksX)*clip.map.blocksY)) {
-        why="the clipboard came from another world, so its sections are unknown here";return std::nullopt;
-    }
-    for(size_t i=0;i<clip.attribution.size() && !ownArt;++i) {
-        const int s=clip.attribution[i].section;
-        if(s<0) {why="block ("+std::to_string(i%size_t(clip.map.blocksX))+", "+std::to_string(i/size_t(clip.map.blocksX))+") of the clipboard is not a known section";return std::nullopt;}
-        if(matcher.twin(s,xf)<0) {why="section '"+matcher.name(s)+"' has no mirror twin";return std::nullopt;}
-    }
-    TerrainClip out;out.world=clip.world;out.matcherKey=clip.matcherKey;
+    TerrainClip out;out.world=clip.world;
     auto& m=out.map;const auto& c=clip.map;
     m.blocksX=swapsAxes(xf)?c.blocksY:c.blocksX;m.blocksY=swapsAxes(xf)?c.blocksX:c.blocksY;m.width=m.blocksX*2;m.height=m.blocksY*2;
     m.seaLevel=c.seaLevel;
     m.heights.resize(size_t(m.width)*m.height);m.features.resize(m.heights.size(),0xFFFF);
     m.tileIndex.resize(size_t(m.blocksX)*m.blocksY);
-    const auto result=ownArt?mirrorOwnTiles(c,{0,0,c.blocksX,c.blocksY},xf,m):mirrorTerrain(matcher,c,{0,0,c.blocksX,c.blocksY},clip.attribution,xf,m);
-    if(!result.failed.empty()) {why=ownArt?"a clipboard block has no tile art":"a clipboard section does not fit its mirror twin";return std::nullopt;}
+    const auto result=mirrorOwnTiles(c,{0,0,c.blocksX,c.blocksY},xf,m);
+    if(!result.failed.empty()) {why="a clipboard block has no tile art";return std::nullopt;}
     for(size_t i=0;i<c.features.size();++i)if(named(c,i)) {
         const auto& name=c.featureNames[c.features[i]];const auto [fx,fz]=footprint?footprint(name):std::pair{1,1};
         if(const auto image=mirrorFeature(int(i%size_t(c.width)),int(i/size_t(c.width)),fx,fz,xf,c.width,c.height)) {

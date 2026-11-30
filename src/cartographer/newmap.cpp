@@ -18,10 +18,9 @@ void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int h
     const int nbx = nw / 2, nby = nh / 2;
     if (nw == map.width && nh == map.height) return;
     const size_t ncells = size_t(nw) * nh, nblocks = size_t(nbx) * nby;
-    const bool ta = ownTiles(map);
 
-    // New area: the top-left block's art at its height (TA), else flat land.
-    const uint8_t fillH = ta && !map.heights.empty() ? map.heights[0] : uint8_t(map.seaLevel + 22);
+    // New area: the top-left block's art at its height.
+    const uint8_t fillH = !map.heights.empty() ? map.heights[0] : uint8_t(map.seaLevel + 22);
     const uint16_t fi = map.tileIndex.empty() ? 0 : map.tileIndex[0];
 
     std::vector<uint8_t> h(ncells, fillH), extra(ncells, 0);
@@ -46,7 +45,7 @@ void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int h
     map.width = nw; map.height = nh; map.blocksX = nbx; map.blocksY = nby;
     map.heights = std::move(h); map.features = std::move(ft); map.cellExtra = std::move(extra);
     map.tileIndex = std::move(ti);
-    if (ta) compactTiles(map);   // a crop leaves the cut-off art unused
+    compactTiles(map);   // a crop leaves the cut-off art unused
     generateMinimap(map, pal);
 }
 
@@ -72,12 +71,11 @@ FillScore fillScore(const SectionRef& ref, const ta::tnt::Map& m) {
 }
 }  // namespace
 
-ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
-                          const std::string& world, int wUnits, int hUnits) {
+ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections, int wUnits, int hUnits) {
     // The fill: a flat ("flat"/"ground" category) section with nothing in its
-    // feature plane (the first Taros and Veruna flats were cobbles, whose road
-    // markers would pave the whole map), else the levellest land section: TA's
-    // Archipelago has no flat category. Ties keep the library's order.
+    // feature plane (road markers would pave the whole map), else the levellest
+    // land section: TA's Archipelago has no flat category. Ties keep the library's
+    // order.
     const SectionRef* fill = nullptr;
     const ta::tnt::Map* sec = nullptr;
     FillScore best;
@@ -88,7 +86,7 @@ ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
             std::transform(c.begin(), c.end(), c.begin(), ::tolower);
             if (flatOnly && c.find("flat") == std::string::npos && c.find("ground") == std::string::npos) continue;
             const ta::tnt::Map* m = sections.load(vfs, s.path);
-            if (!m || m->blocksX <= 0 || m->blocksY <= 0) continue;
+            if (!m || m->blocksX <= 0 || m->blocksY <= 0 || m->tileCount <= 0) continue;   // no art: not a fill
             const auto score = fillScore(s, *m);
             if (!fill || score.key() < best.key()) { fill = &s; sec = m; best = score; }
             if (best.key() == std::tuple(0, 0, 0, 0)) break;
@@ -102,10 +100,9 @@ ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
     m.height = std::max(1, hUnits) * 32;
     m.blocksX = m.width / 2;
     m.blocksY = m.height / 2;
-    const bool ta = sec->tileCount > 0;
-    // TA: sea level 0, as the random maps (mapgen_ta.cpp); the fill's own heights
-    // decide land and water. Kingdoms: sidedata waterheight per side.
-    m.seaLevel = ta ? 0 : world == "aramon" ? 40 : world == "volcano" ? 56 : 58;
+    // Sea level 0, as the random maps (mapgen_ta.cpp); the fill's own heights
+    // decide land and water.
+    m.seaLevel = 0;
     const size_t cells = size_t(m.width) * m.height;
     m.heights.assign(cells, uint8_t(m.seaLevel + 22));   // flat land above water
     m.features.assign(cells, 0xFFFF);

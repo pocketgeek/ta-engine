@@ -1919,11 +1919,10 @@ static int symmetryWorkflow(const char* data) {
     if(!cart::writeDocumentBundle(root/"Symmetry.kmp",cart::documentFiles(map,metadata,{},{guard},{},{},"Symmetry"),error))throw std::runtime_error(error);
     // The expected result, computed outside the editor.
     cart::SectionLibrary sections;sections.scan(vfs,"red planet");cart::FeatureLibrary features;features.scan(vfs,"red planet");
-    cart::SectionMatcher matcher;matcher.build(sections.list(),[&](size_t i){return sections.load(vfs,sections.list()[i].path);});
     auto expected=map;auto expectedStarts=metadata.starts;ta::crt::Scenario expectedScenario;std::vector<cart::PlacedUnit> expectedUnits{guard};
     cart::SymmetryRequest request;request.kind=cart::Mirror::Vertical;request.source=0;
     const auto report=cart::symmetrize(expected,expectedStarts,expectedScenario,expectedUnits,request,
-        [&](const std::string& name){const auto* ref=features.byName(name);return ref?std::pair{ref->footX,ref->footZ}:std::pair{1,1};},&matcher);
+        [&](const std::string& name){const auto* ref=features.byName(name);return ref?std::pair{ref->footX,ref->footZ}:std::pair{1,1};});
     // The source half's blocks (64 columns of Ashap Plateau's 129) all carry
     // mirrored tile art: TA maps carry their own tiles, which symmetrize flips
     // pixel by pixel (the image of block x is block blocksX-1-x, each row reversed).

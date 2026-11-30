@@ -24,19 +24,34 @@ static std::vector<uint8_t> read(const std::filesystem::path& path) {
 }
 
 // Symmetry math, section twins, Symmetrize, live mirroring and the terrain
-// clipboard, on synthetic maps (no retail data).
-static ta::tnt::Map blankMap(int blocksX,int blocksY) {
+// clipboard, on synthetic maps with tiles of their own (no retail data).
+static ta::tnt::Map blankMap(int blocksX,int blocksY) {   // one plain tile everywhere
     ta::tnt::Map map;map.blocksX=blocksX;map.blocksY=blocksY;map.width=blocksX*2;map.height=blocksY*2;
     map.heights.assign(size_t(map.width)*map.height,50);map.features.assign(map.heights.size(),0xFFFF);
-    map.tileIndex.assign(size_t(blocksX)*blocksY,7);
+    map.tileCount=1;map.tileGfx.assign(1024,7);map.tileIndex.assign(size_t(blocksX)*blocksY,0);
     return map;
 }
-static ta::tnt::Map prefab(uint32_t key,uint8_t height) {   // 2x2 blocks, keys key..key+3 row-major
+static ta::tnt::Map prefab(uint32_t key,uint8_t height) {   // 2x2 blocks, four tiles of their own, row-major
     auto map=blankMap(2,2);
-    for(int i=0;i<4;++i)map.tileIndex[size_t(i)]=uint16_t(key+uint32_t(i));
+    map.tileCount=4;map.tileGfx.resize(4*1024);
+    for(int i=0;i<4;++i) {
+        map.tileIndex[size_t(i)]=uint16_t(i);
+        for(int y=0;y<32;++y)for(int x=0;x<32;++x)map.tileGfx[size_t(i)*1024+size_t(y)*32+x]=uint8_t(key+uint32_t(i*50+x+3*y));   // no symmetry
+    }
     for(size_t i=0;i<map.heights.size();++i)map.heights[i]=uint8_t(height+i);
     map.features[1]=0xFFFB;   // a road marker in the second cell
     return map;
+}
+// The 1024 pixels block (bx,bz) shows, empty when its tile has no art; flipX is
+// the same art mirrored left to right.
+static std::string art(const ta::tnt::Map& map,int bx,int bz) {
+    const size_t t=map.tileIndex[size_t(bz)*map.blocksX+bx];
+    if(int(t)>=map.tileCount || (t+1)*1024>map.tileGfx.size())return {};
+    return std::string(map.tileGfx.begin()+std::ptrdiff_t(t*1024),map.tileGfx.begin()+std::ptrdiff_t((t+1)*1024));
+}
+static std::string flipX(std::string tile) {
+    for(size_t y=0;y+32<=tile.size();y+=32)std::reverse(tile.begin()+std::ptrdiff_t(y),tile.begin()+std::ptrdiff_t(y+32));
+    return tile;
 }
 // The browser scrollbar and edge-scroll band (SDL-free math in scrolling.h).
 static void scrollingTests() {
@@ -121,7 +136,7 @@ static void symmetryTests() {
     check(cart::sectionTwinName("trans_e01","Low Roads",roads,Xf::Rot90)=="trans_s01","letters inside words are not directions");
     check(cart::sectionTwinName("nee01","Low Roads",roads,Xf::FlipX)=="nwe01","exterior suffix is kept");
     check(cart::sectionTwinName("y_n_lft","Low Roads",roads,Xf::FlipX)=="y_n_rgt","left/right words swap");
-    // Letter order and readings, from the shipped Zhon/Taros/Creon names.
+    // Letter order and readings of harder name families.
     const std::vector<std::string> stairs={"1enstair","1esstair","1nestair","1nwstair","1sestair","1swstair","1wnstair","1wsstair","1nex","1ne"};
     check(cart::sectionTwinName("1nestair","Low Plazas",stairs,Xf::FlipZ)=="1sestair" && cart::sectionTwinName("1enstair","Low Plazas",stairs,Xf::FlipZ)=="1esstair",
           "a stair keeps its side: the s of stair is not a direction");
@@ -142,18 +157,23 @@ static void symmetryTests() {
     check(!cart::sectionTwinName("ariver01a","Low Rivers",{"ariver01a","ariver01b"},Xf::FlipX),"direction-free specials have no twin");
     check(cart::sectionTwinName("cobb_80","Low Flats",{"cobb_80"},Xf::Rot90)=="cobb_80","direction-free flat ground is its own twin");
 
-    // Terrain attribution and twins on a synthetic library.
-    // A rescan frees the cached prefabs, so the editor rebuilds its matcher.
-    {ta::hpi::Vfs none;cart::SectionLibrary library;const auto generation=library.generation();library.scan(none,"zhon");
-     check(library.generation()!=generation,"a section rescan is visible to the matcher's owner");}
+    // Section twins on a synthetic library.
+    // A rescan frees the cached prefabs, so the editor rebuilds its twins.
+    {ta::hpi::Vfs none;cart::SectionLibrary library;const auto generation=library.generation();library.scan(none,"greenworld");
+     check(library.generation()!=generation,"a section rescan is visible to the twins' owner");}
     const auto ne=prefab(100,10),nw=prefab(200,40),river=prefab(300,70),flat=blankMap(2,2);
     std::vector<cart::SectionRef> refs{{"Cliffs","ne01","a"},{"Cliffs","nw01","b"},{"Rivers","river01","c"},{"Low Flats","flat01","d"}};
     const ta::tnt::Map* prefabs[]={&ne,&nw,&river,&flat};
-    cart::SectionMatcher matcher;matcher.build(refs,[&](size_t i){return prefabs[i];});matcher.setKey("test");
-    check(matcher.twin(0,Xf::FlipX)==1 && matcher.twin(1,Xf::FlipX)==0 && matcher.twin(2,Xf::FlipX)<0 && matcher.twin(3,Xf::FlipX)==3,"matcher resolves twins by index");
+    cart::SectionTwins twins;twins.build(refs,[&](size_t i){return prefabs[i];});
+    check(twins.twin(0,Xf::FlipX)==1 && twins.twin(1,Xf::FlipX)==0 && twins.twin(2,Xf::FlipX)<0 && twins.twin(3,Xf::FlipX)==3,"twins resolve by index");
+    // Symmetrize flips the map's own tiles: the art, heights and markers of the
+    // source half land mirrored on the other.
     auto map=blankMap(8,4);
-    cart::stampSection(map,ne,0,0);cart::stampSection(map,river,0,2);
-    map.tileIndex[size_t(3)*8+2]=999;   // an unknown tile at block (2,3)
+    check(cart::stampSection(map,ne,0,0) && cart::stampSection(map,river,0,2) && map.tileCount==9 && art(map,1,1)==art(ne,1,1) && art(map,0,2)==art(river,0,0),
+          "a stamp brings the section's tiles into the map");
+    {ta::tnt::Map bare=blankMap(2,2);bare.tileCount=0;bare.tileGfx.clear();auto kept=map;
+     check(!cart::stampSection(kept,bare,4,0) && kept.tileIndex==map.tileIndex && kept.heights==map.heights,"a section without tile art stamps nothing");}
+    map.tileIndex[size_t(3)*8+2]=999;   // a block whose tile has no art, at (2,3)
     map.featureNames={"Tree","Rock"};map.features[size_t(1)*16+2]=0;map.features[size_t(1)*16+14]=1;   // Rock on the target side
     std::vector<ta::tnt::StartPos> starts{{1,4,4},{2,12,4},{3,5,6}};
     ta::crt::Scenario scenario;scenario.regions={{"Left camp",1,1,3,3},{"Right camp",10,1,12,3}};
@@ -162,13 +182,15 @@ static void symmetryTests() {
     units[1].type="ARCH";units[1].player=1;units[1].x=13*16+8;units[1].z=2*16+8;   // replaced
     units[2].type="ARCH";units[2].player=0;units[2].x=7*16+8;units[2].z=7*16+8;units[2].footX=2;units[2].x=8*16;   // centred on the axis
     cart::SymmetryRequest request;request.kind=Mirror::Vertical;request.source=0;
-    const auto report=cart::symmetrize(map,starts,scenario,units,request,{},&matcher);
-    check(map.tileIndex[6]==200 && map.tileIndex[7]==201 && map.tileIndex[size_t(8)+6]==202,"mirrored blocks take the twin section at the mirrored placement");
-    check(map.heights[12]==40 && map.heights[size_t(3)*16+15]==40+3*4+3,"twin heights move with its tiles");
-    check(map.features[13]==0xFFFB,"twin terrain markers come along");
-    check(report.unmirroredBlocks==5 && report.terrainIssues.size()==1,"unknown tiles and twinless sections are counted");
-    check(map.tileIndex[size_t(3)*8+5]==7,"unmirrored blocks are left unchanged");
-    check(report.terrainIssues[0].message.find("river01")!=std::string::npos,"twinless section is named in the report");
+    const auto report=cart::symmetrize(map,starts,scenario,units,request,{});
+    check(art(map,7,0)==flipX(art(ne,0,0)) && art(map,6,0)==flipX(art(ne,1,0)) && art(map,7,1)==flipX(art(ne,0,1)) && art(map,6,3)==flipX(art(river,1,1)),
+          "mirrored blocks take the source tile, flipped, at the mirrored block");
+    check(art(map,0,0)==art(ne,0,0) && art(map,1,3)==art(river,1,1),"the source half keeps its art");
+    check(map.heights[15]==10 && map.heights[12]==13 && map.heights[size_t(3)*16+12]==10+3*4+3,"heights move with their tiles");
+    check(map.features[14]==0xFFFB && map.features[size_t(4)*16+14]==0xFFFB,"terrain markers come along");
+    check(report.unmirroredBlocks==1 && report.terrainIssues.size()==1,"blocks without tile art are counted");
+    check(art(map,5,3)==std::string(1024,char(7)),"unmirrored blocks are left unchanged");
+    check(report.terrainIssues[0].message.find("no tile art")!=std::string::npos,"the report says why a block was not mirrored");
     check(map.features[size_t(1)*16+14]==0xFFFF && map.features[size_t(1)*16+13]==0 && report.removedFeatures==1 && report.features==1,"target features replaced by mirrored copies");
     check(starts.size()==4 && starts[0].number==1 && starts[1].number==3 && starts[2].number==2 && starts[2].xpos==12 && starts[2].zpos==4 && starts[3].number==4 && starts[3].xpos==11,"source starts keep numbers; mirrors take the next free one");
     check(scenario.regions.size()==2 && scenario.regions[1].name=="Left camp mirror" && scenario.regions[1].x1==12 && scenario.regions[1].x2==14,"target region replaced by a uniquely named mirror");
@@ -180,13 +202,13 @@ static void symmetryTests() {
     // TA's ten starts on one side leave no number for their mirrors.
     std::vector<ta::tnt::StartPos> crowded;for(int n=1;n<=10;++n)crowded.push_back({n,1+(n-1)%4,n<=4?1:n<=8?3:2});
     ta::crt::Scenario empty;
-    const auto full=cart::symmetrize(map2,crowded,empty,noUnits,request,{},nullptr);
+    const auto full=cart::symmetrize(map2,crowded,empty,noUnits,request,{});
     check(full.skippedStarts==10 && crowded.size()==10,"mirrored starts beyond ten are skipped");
     // Selection source: the image replaces an unselected unit under it.
     std::vector<cart::PlacedUnit> picked(2);
     picked[0].type="ARCH";picked[0].x=2*16+8;picked[0].z=8;picked[1].type="WALL";picked[1].x=13*16+8;picked[1].z=8;
     cart::SymmetryRequest selection;selection.kind=Mirror::Vertical;selection.source=-1;selection.units={0};selection.terrain=false;
-    const auto picks=cart::symmetrize(map2,noStarts,empty,picked,selection,{},nullptr);
+    const auto picks=cart::symmetrize(map2,noStarts,empty,picked,selection,{});
     check(picks.units==1 && picks.removedUnits==1 && picked.size()==2 && picked[1].type=="ARCH","selection images replace what they cover");
 
     // Live mirroring: add, move (no index shift), erase.
@@ -217,18 +239,20 @@ static void symmetryTests() {
     // Terrain clipboard: copy, paste with/without objects, and its mirror.
     auto source=blankMap(8,4);cart::stampSection(source,ne,2,0);source.featureNames={"Tree"};source.features[size_t(1)*16+5]=0;
     std::vector<cart::PlacedUnit> sourceUnits{tower};sourceUnits[0].x=5*16+8;sourceUnits[0].z=16+8;sourceUnits[0].name="Watch";
-    const auto clip=cart::copyTerrain(source,{2,0,4,2},sourceUnits,&matcher);
-    check(clip.map.blocksX==2 && clip.units.size()==1 && clip.units[0].name.empty() && clip.attribution.size()==4 && clip.attribution[0].section==0,"copy captures tiles, objects and section placement");
+    const auto clip=cart::copyTerrain(source,{2,0,4,2},sourceUnits);
+    check(clip.map.blocksX==2 && clip.units.size()==1 && clip.units[0].name.empty() && clip.map.tileCount==4 && art(clip.map,0,0)==art(ne,0,0) && art(clip.map,1,1)==art(ne,1,1),
+          "copy captures the tiles it uses and the objects");
     auto target=blankMap(8,4);target.featureNames={"Rock"};target.features[size_t(5)*16+9]=0;
     std::vector<cart::PlacedUnit> targetUnits;
-    check(cart::pasteTerrain(target,targetUnits,clip,4,2,{false}).pasted && targetUnits.empty() && target.features[size_t(5)*16+9]==0 && target.tileIndex[size_t(2)*8+4]==100,"protected paste keeps objects and adds none");
+    check(cart::pasteTerrain(target,targetUnits,clip,4,2,{false}).pasted && targetUnits.empty() && target.features[size_t(5)*16+9]==0 && art(target,4,2)==art(ne,0,0) && target.tileCount==5,"protected paste keeps objects and adds none");
     const auto pasted=cart::pasteTerrain(target,targetUnits,clip,4,2,{true});
     check(pasted.units==1 && target.featureNames[target.features[size_t(5)*16+9]]=="Tree" && target.heights[size_t(4)*16+8]==10,"paste with objects brings features, units and heights");
     std::string why;
-    const auto mirroredClip=cart::mirrorClip(clip,Xf::FlipX,matcher,{},why);
-    check(mirroredClip && mirroredClip->map.tileIndex[0]==200 && mirroredClip->units.size()==1 && mirroredClip->units[0].x==64-(5*16+8-64),"clipboard mirror uses twins");
-    auto unknown=clip;unknown.attribution[1].section=-1;
-    check(!cart::mirrorClip(unknown,Xf::FlipX,matcher,{},why) && why.find("not a known section")!=std::string::npos,"clipboard with an unknown block is not mirrored");
+    const auto mirroredClip=cart::mirrorClip(clip,Xf::FlipX,{},why);
+    check(mirroredClip && art(mirroredClip->map,0,0)==flipX(art(ne,1,0)) && art(mirroredClip->map,1,1)==flipX(art(ne,0,1)) && mirroredClip->units.size()==1 &&
+          mirroredClip->units[0].x==64-(5*16+8-64),"clipboard mirror flips its tiles");
+    auto artless=clip;artless.map.tileIndex[1]=999;
+    check(!cart::mirrorClip(artless,Xf::FlipX,{},why) && why.find("no tile art")!=std::string::npos,"clipboard with an art-less block is not mirrored");
     std::cout<<"PASS: symmetry angles, regions, footprints, twins, Symmetrize, live mirroring and terrain clipboard\n";
 }
 
@@ -302,25 +326,24 @@ static void blockerTests(const std::filesystem::path& root) {
     auto quad=blankMap(8,4);liveBefore=quad.features;quad.features[size_t(1)*16+2]=0xFFFC;
     check(cart::mirrorBlockerEdits(liveBefore,quad,cart::Mirror::Quad).copies==3 && quad.features[size_t(1)*16+13]==0xFFFC &&
           quad.features[size_t(6)*16+2]==0xFFFC && quad.features[size_t(6)*16+13]==0xFFFC,"4-way symmetry paints three mirror cells");
-    // Symmetrize: mirrored twin sections bring only their own markers, so the
-    // source side's blocked cells are copied onto empty image cells.
-    const auto ne=prefab(100,10),nw=prefab(200,40);
-    std::vector<cart::SectionRef> refs{{"Cliffs","ne01","a"},{"Cliffs","nw01","b"}};
-    const ta::tnt::Map* prefabs[]={&ne,&nw};
-    cart::SectionMatcher matcher;matcher.build(refs,[&](size_t i){return prefabs[i];});matcher.setKey("blocked");
+    // Symmetrize: mirrored terrain brings its markers along, painted blockers
+    // included; with the terrain left alone the source side's blocked cells are
+    // copied onto empty image cells.
+    const auto ne=prefab(100,10);
     auto sym=blankMap(8,4);cart::stampSection(sym,ne,0,0);
     sym.features[size_t(2)*16+1]=0xFFFC;   // painted inside the section
-    sym.features[2]=0xFFFC;                 // its image (13,0) gets the twin's road
+    sym.features[2]=0xFFFC;                 // beside the section's road
     std::vector<ta::tnt::StartPos> noStarts;std::vector<cart::PlacedUnit> noUnits;ta::crt::Scenario noScenario;
     cart::SymmetryRequest request;request.kind=cart::Mirror::Vertical;request.source=0;
-    const auto report=cart::symmetrize(sym,noStarts,noScenario,noUnits,request,{},&matcher);
-    check(report.blocks>0 && sym.tileIndex[6]==200 && sym.tileIndex[7]==201 && sym.features[size_t(2)*16+14]==0xFFFC && report.blocked==1,"Symmetrize copies a painted blocker onto its twin terrain");
-    check(sym.features[13]==0xFFFB && sym.features[2]==0xFFFC,"a twin's road keeps its cell");
-    check(report.summary().find("1 blocked cell")!=std::string::npos,"the Symmetrize summary counts blocked cells");
+    const auto report=cart::symmetrize(sym,noStarts,noScenario,noUnits,request,{});
+    check(report.blocks>0 && art(sym,7,0)==flipX(art(ne,0,0)) && sym.features[size_t(2)*16+14]==0xFFFC && sym.features[13]==0xFFFC && report.blocked==0,
+          "Symmetrize carries a painted blocker across with its terrain");
+    check(sym.features[14]==0xFFFB && sym.features[1]==0xFFFB && sym.features[2]==0xFFFC,"a road keeps its cell and gains its mirror");
     auto leave=blankMap(8,4);cart::applyBlockers(leave,2,3,4,3,cart::BlockOp::Paint);
     request.terrain=false;
-    const auto objects=cart::symmetrize(leave,noStarts,noScenario,noUnits,request,{},nullptr);
+    const auto objects=cart::symmetrize(leave,noStarts,noScenario,noUnits,request,{});
     check(objects.blocked==3 && leave.features[size_t(3)*16+11]==0xFFFC && leave.features[size_t(3)*16+13]==0xFFFC,"Symmetrize without terrain copies blocked cells too");
+    check(objects.summary().find("3 blocked cells")!=std::string::npos,"the Symmetrize summary counts blocked cells");
     std::cout<<"PASS: BLOCKED brush paint/erase rules, clipping, strokes, save, recovery, undo, live symmetry and Symmetrize\n";
 }
 // AI profiles (root ai/<x>.txt): a .kmp's files re-save byte for byte, travel at
@@ -473,13 +496,13 @@ int main() {
             check(older.displayMode==3 && older.displayX11Width==0 && older.displayLogicalWidth==0,"display row without widths still loads");
         }
         {
-            auto groups=preferences;groups.sectionGroups={{"Zhon","folder:coast cliffs sandy"},{"Aramon","kind:Water & coast"}};
+            auto groups=preferences;groups.sectionGroups={{"greenworld","folder:coast"},{"mars","kind:Water & coast"}};
             check(cart::saveEditorPreferences(root,groups,prefsError),prefsError.c_str());
             check(cart::loadEditorPreferences(root).sectionGroups==groups.sectionGroups,"section browser group per world roundtrip");
         }
         ta::tnt::Map map;map.width=map.height=32;map.blocksX=map.blocksY=16;
         map.heights.resize(1024,60);map.features.resize(1024,0xffff);
-        map.tileIndex.resize(256);
+        map.tileIndex.resize(256);map.tileCount=1;map.tileGfx.assign(1024,3);
         auto featureMap=map;featureMap.featureNames={"Tree","Rock"};featureMap.features[33]=0;featureMap.features[34]=1;
         featureMap.features[35]=0xFFFB;
         cart::FeatureSelection features;features.box(featureMap,0,0,5,5,false);
@@ -498,16 +521,16 @@ int main() {
         auto painted=map,prefab=map;
         painted.featureNames={"Tree"};painted.features[0]=0;painted.features[1]=0xFFFB;
         prefab.featureNames={"Rock"};prefab.features[0]=0xFFFF;prefab.features[1]=0;prefab.features[2]=0xFFFB;
-        prefab.heights.assign(1024,90);prefab.tileIndex.assign(256,42);
+        prefab.heights.assign(1024,90);prefab.tileGfx.assign(1024,42);   // its own art
         check(cart::stampSection(painted,prefab,0,0,{false}),"protected terrain stamp succeeds");
         check(painted.features[0]==0 && painted.featureNames==std::vector<std::string>{"Tree"},"protected stamp keeps existing object and adds no prefab names");
         check(painted.features[1]==0xFFFF && painted.features[2]==0xFFFB,"protected stamp updates terrain markers without adding objects");
-        check(painted.heights[0]==90 && painted.tileIndex[0]==42,"terrain art and heights change together");
+        check(painted.heights[0]==90 && painted.tileCount==2 && painted.tileGfx[size_t(painted.tileIndex[0])*1024]==42,"terrain art and heights change together");
         check(cart::stampSection(painted,prefab,0,0),"normal terrain stamp succeeds");
         check(painted.features[0]==0xFFFF && painted.featureNames[painted.features[1]]=="Rock","normal stamp replaces/remaps objects");
         auto untouched=painted.features;
         check(!cart::stampSection(painted,prefab,16,16,{false}) && painted.features==untouched,"off-map protected stamp does nothing");
-        ta::tnt::Scenario meta;meta.planet="zhon";
+        ta::tnt::Scenario meta;meta.planet="Red planet";
         meta.generatorRecipe="~gen1~test-metadata";
         check(ta::tnt::Scenario::parse(meta.write()).generatorRecipe==meta.generatorRecipe,"generator metadata survives OTA roundtrip");
         for(const std::string text : {"First line\nSecond line", "\r\n\t", "  Leading and trailing ; ", "https://example.test/{map}", "été 水 ; test", "}\n[Other]\n{\nkey=value;\n}"}) {
@@ -516,7 +539,7 @@ int main() {
             check(decoded.missionName==text && decoded.missionDescription==text,"OTA free text roundtrip without interpreting syntax");
             const auto extension=encoded.find("[TAKText]");
             const auto legacy=ta::tnt::Scenario::parse(encoded.substr(0,extension));
-            check(legacy.planet=="zhon" && legacy.missionDescription.find('\n')==std::string::npos,"legacy metadata remains parseable with one-line description");
+            check(legacy.planet=="Red planet" && legacy.missionDescription.find('\n')==std::string::npos,"legacy metadata remains parseable with one-line description");
         }
         check(meta.write().find("[TAKText]")==std::string::npos,"ordinary OTA output needs no text extension");
         check(ta::tnt::Scenario::parse(meta.write()+"[TAKText]\n{\nmissiondescription=zz;\n}\n").missionDescription.empty(),"invalid text extension ignored");
@@ -674,7 +697,7 @@ int main() {
         {
             auto name=[](const char* raw,bool strip=false){return cart::parseSectionName(raw,strip);};
             auto cliff=name("1neclif2trans");
-            check(cliff.kind=="Cliff" && cliff.direction=="NE" && cliff.corner=="outer" && cliff.variant=="2" && cliff.key=="1neclif#trans","Zhon corner cliff");
+            check(cliff.kind=="Cliff" && cliff.direction=="NE" && cliff.corner=="outer" && cliff.variant=="2" && cliff.key=="1neclif#trans","corner cliff");
             auto trans=name("2swtrans1x");check(trans.kind=="Transition" && trans.direction=="SW" && trans.corner=="inner" && trans.variant=="1","inner transition");
             auto road=name("hwy_e_n_s01_200");check(road.kind=="Road" && road.direction=="E+N+S" && road.variant=="1","road junction, elevation suffix dropped");
             check(name("e_n_s_02").key==name("e_n_s01").key,"stray underscore before a variant number");

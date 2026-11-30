@@ -11,14 +11,10 @@
 //
 // TA maps carry their own tiles: a mirrored block takes its source tile with
 // the pixels transformed (a new tile, shared by content), its cells' heights and
-// terrain markers moved with it. TA sections ship no mirror twins, and the lit
-// relief in a flipped tile reads well enough at map scale.
-// Kingdoms terrain is never pixel-flipped (shared section art with baked lighting):
-// a block is attributed to the section placement that best explains its tile
-// (tile triples are nearly unique per section), and the mirrored block takes
-// the section's MIRROR TWIN, found by name (ne<->nw, lft<->rgt, ...), at the
-// mirrored placement. Blocks without a known section or twin are left alone
-// and reported.
+// terrain markers moved with it. The lit relief in a flipped tile reads well
+// enough at map scale. A block whose tile has no art is left alone and reported.
+// The live section brush alone prefers a section's MIRROR TWIN, found by name
+// (n_85 <-> s_85, lft <-> rgt, ...), and flips the section when it has none.
 
 #include "cartographer/sections.h"
 #include "cartographer/units.h"
@@ -81,48 +77,34 @@ std::string uniqueRegionName(const std::vector<ta::crt::Region>&,const std::stri
 std::optional<std::string> sectionTwinName(const std::string& name,const std::string& category,
                                            const std::vector<std::string>& categoryNames,Xf);
 
-// Section placements recognized from tile content, plus memoized twins.
-class SectionMatcher {
+// A world's sections with their mirror twins by name, memoized.
+class SectionTwins {
 public:
     using Loader=std::function<const ta::tnt::Map*(size_t)>;
-    struct Source {int section=-1,x=0,z=0;};   // placement origin in map blocks
     void build(const std::vector<SectionRef>&,const Loader&);
     bool built() const {return built_;}
-    const std::string& key() const {return key_;}
-    void setKey(std::string key) {key_=std::move(key);}
-    // Attribution of every block in `blocks` (row-major), -1 when unknown.
-    std::vector<Source> attribute(const ta::tnt::Map&,Box blocks) const;
     int twin(int section,Xf) const;              // -1 when there is none
     const ta::tnt::Map* section(int index) const {return index>=0 && size_t(index)<sections_.size()?sections_[size_t(index)]:nullptr;}
     const std::string& name(int index) const {return refs_[size_t(index)].name;}
 private:
-    struct Tile {int section,x,z;};
     std::vector<SectionRef> refs_;
     std::vector<const ta::tnt::Map*> sections_;
-    std::map<uint16_t,std::vector<Tile>> tiles_;   // tile key -> the section blocks showing it
     std::map<std::string,std::vector<std::string>> categories_;   // lowercase names
     mutable std::map<std::pair<int,Xf>,int> twins_;
-    std::string key_;
     bool built_=false;
 };
 
-// Writes, for each attributed source block, the twin's block at the mirrored
-// placement into `out` (same domain unless the transform swaps axes). Tiles,
-// heights and terrain markers move together; named feature anchors in `out`
-// are preserved, as by a protected stamp. Failed image blocks are returned.
-struct TerrainMirror {int mirrored=0;std::vector<std::pair<int,int>> failed;std::vector<int> failedSection;};
-// `include` filters the source blocks (all when empty).
-TerrainMirror mirrorTerrain(const SectionMatcher&,const ta::tnt::Map& source,Box blocks,
-                            const std::vector<SectionMatcher::Source>& attribution,Xf,ta::tnt::Map& out,
-                            const std::function<bool(int,int)>& include={});
-
-// The TA counterpart: the source blocks' own tiles, pixel-transformed and interned
-// into `out` (ownTiles), with their heights and terrain markers. `source` may be
-// `out`'s snapshot. Blocks whose tile is missing are returned as failed.
+// Failed image blocks of a terrain mirror are returned.
+struct TerrainMirror {int mirrored=0;std::vector<std::pair<int,int>> failed;};
+// The source blocks' own tiles, pixel-transformed and interned into `out`, with
+// their heights and terrain markers; named feature anchors in `out` are preserved,
+// as by a protected stamp. `include` filters the source blocks (all when empty).
+// `source` may be `out`'s snapshot. Blocks whose tile is missing are returned as
+// failed.
 TerrainMirror mirrorOwnTiles(const ta::tnt::Map& source,Box blocks,Xf,ta::tnt::Map& out,
                              const std::function<bool(int,int)>& include={});
-// A TA section (own tiles) seen through a transform: the live-symmetry stamp of a
-// world whose sections have no named twin.
+// A section seen through a transform: the live-symmetry stamp of a section that
+// has no named twin.
 ta::tnt::Map mirrorSection(const ta::tnt::Map& section,Xf);
 
 // Symmetrize: the document parts are edited in place.
@@ -144,8 +126,7 @@ struct SymmetryReport {
 };
 using FootprintLookup=std::function<std::pair<int,int>(const std::string&)>;
 SymmetryReport symmetrize(ta::tnt::Map&,std::vector<ta::tnt::StartPos>&,ta::crt::Scenario&,
-                          std::vector<PlacedUnit>&,const SymmetryRequest&,const FootprintLookup&,
-                          const SectionMatcher*);
+                          std::vector<PlacedUnit>&,const SymmetryRequest&,const FootprintLookup&);
 
 // Live symmetry: mirror the edits between `before` and the current document.
 // Additions get mirrored copies, removals remove the partner at each image,
@@ -168,17 +149,16 @@ LiveMirrorResult mirrorBlockerEdits(const std::vector<uint16_t>& before,ta::tnt:
 struct TerrainClip {
     ta::tnt::Map map;                         // blocksX x blocksY sized
     std::vector<PlacedUnit> units;             // pixels relative to the clip origin
-    std::vector<SectionMatcher::Source> attribution;   // relative placement origins
-    std::string world,matcherKey;
+    std::string world;
     bool empty() const {return map.blocksX<=0 || map.blocksY<=0;}
 };
-TerrainClip copyTerrain(const ta::tnt::Map&,Box blocks,const std::vector<PlacedUnit>&,const SectionMatcher*);
+TerrainClip copyTerrain(const ta::tnt::Map&,Box blocks,const std::vector<PlacedUnit>&);
 // Paste at block (bx,bz). Objects follow StampLayers: protected pastes keep
 // existing objects and add none. Units landing off-map or overlapping an
 // existing footprint are skipped. Returns false when fully off-map.
 struct PasteResult {bool pasted=false;int units=0,skippedUnits=0;};
 PasteResult pasteTerrain(ta::tnt::Map&,std::vector<PlacedUnit>&,const TerrainClip&,int bx,int bz,StampLayers);
-// The clip seen through a transform, or nothing unless every block has a twin.
-std::optional<TerrainClip> mirrorClip(const TerrainClip&,Xf,const SectionMatcher&,const FootprintLookup&,std::string& why);
+// The clip seen through a transform, or nothing when a block has no tile art.
+std::optional<TerrainClip> mirrorClip(const TerrainClip&,Xf,const FootprintLookup&,std::string& why);
 
 } // namespace cart

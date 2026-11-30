@@ -56,7 +56,7 @@ cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary
         int n = 1;
         for (auto& [sx, sz] : res.starts) out.starts.push_back({n++, sx, sz});
     } else {
-        out.map = cart::newBlankMap(vfs, sections, world, wUnits, hUnits);
+        out.map = cart::newBlankMap(vfs, sections, wUnits, hUnits);
     }
     return out;
 }

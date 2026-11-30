@@ -22,7 +22,7 @@ void SectionLibrary::scan(const ta::hpi::Vfs& vfs, const std::string& world) {
         std::string lo = p;
         std::transform(lo.begin(), lo.end(), lo.begin(), [](unsigned char c){return char(std::tolower(c));});
         if (lo.rfind(root, 0) != 0) continue;
-        // Kingdoms sections are .tnt; TA's are .sct (Map::loadSct).
+        // TA's sections are .sct (Map::loadSct); a .tnt serves as one too.
         if (ta::vpath::extension(lo) != ".tnt" && ta::vpath::extension(lo) != ".sct") continue;
         // sections/<world>/<category>/<name>.tnt
 
@@ -107,12 +107,12 @@ void compactTiles(ta::tnt::Map& map) {
 
 bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by, StampLayers layers) {
     if (bx + section.blocksX <= 0 || by + section.blocksY <= 0 ||
-        bx >= map.blocksX || by >= map.blocksY)
+        bx >= map.blocksX || by >= map.blocksY || section.tileCount <= 0)
         return false;
 
-    // A TA map carries its own tiles: copy the section's in (once each, by
-    // content) and point the blocks at them.
-    if (section.tileCount > 0) {
+    // A map carries its own tiles: copy the section's in (once each, by content)
+    // and point the blocks at them.
+    {
         ensureTilePlane(map);
         TileInterner tiles(map);
         std::vector<int> remap(size_t(section.tileCount), -1);   // section tile -> map tile, on first use
@@ -125,19 +125,6 @@ bool stampSection(ta::tnt::Map& map, const ta::tnt::Map& section, int bx, int by
                 if (remap[st] < 0) remap[st] = tiles.intern(section.tileGfx.data() + st * 1024);
                 setBlockTile(map, mi, uint16_t(remap[st]));
             }
-    } else
-    // A section without tile graphics is a bare key plane: its keys are copied as
-    // they are, one entry per 32px block, row-major over blocksX x blocksY.
-    for (int sy = 0; sy < section.blocksY; ++sy) {
-        int my = by + sy;
-        if (my < 0 || my >= map.blocksY) continue;
-        for (int sx = 0; sx < section.blocksX; ++sx) {
-            int mx = bx + sx;
-            if (mx < 0 || mx >= map.blocksX) continue;
-            size_t si = size_t(sy) * section.blocksX + sx;
-            size_t mi = size_t(my) * map.blocksX + mx;
-            if (si < section.tileIndex.size() && mi < map.tileIndex.size()) map.tileIndex[mi] = section.tileIndex[si];
-        }
     }
 
     // Feature-name interning: prefab index -> map index (add unseen names).

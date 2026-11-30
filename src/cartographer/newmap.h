@@ -23,16 +23,15 @@ using ta::terrain::MinimapPreview;
 using ta::terrain::minimapPreview;
 
 // Build a fresh flat map of wUnits x hUnits (1 Unit = 32 cells = 512px), tiled
-// with the level ground section of `world` (TA: sea level 0, like the random maps;
-// Kingdoms: the side's waterheight), then its minimap generated. Returns an empty (width==0) map if no
-// section is available.
-ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
-                          const std::string& world, int wUnits, int hUnits);
+// with the level ground section of the scanned world (sea level 0, like the random
+// maps), then its minimap generated. Returns an empty (width==0) map if no section
+// is available.
+ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections, int wUnits, int hUnits);
 
 // Resize `map` to wCells x hCells (16px cells, rounded down to whole 32px blocks:
 // TNT dims are cells, its tile plane blocks), keeping the overlapping
-// top-left region and filling any new area with the map's first tile (TA: at its
-// height; Kingdoms: flat land), then regenerating the minimap through `pal`.
+// top-left region and filling any new area with the map's first tile at its
+// height, then regenerating the minimap through `pal`.
 void resizeMap(ta::tnt::Map& map, const ta::gaf::Palette& pal, int wCells, int hCells);
 
 } // namespace cart

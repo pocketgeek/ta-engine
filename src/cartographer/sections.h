@@ -42,7 +42,8 @@ private:
 // map. Copies the tile plane (keys/cols/rows) + heights, and the feature plane
 // REMAPPED by name (a prefab's feature indices point into ITS own name table, so
 // each is resolved to a name and re-interned in map.featureNames; the 0xFFFF/
-// 0xFFFB/0xFFFC sentinels pass through). Returns false if fully off-map.
+// 0xFFFB/0xFFFC sentinels pass through). Returns false if fully off-map, or when
+// the section has no tile graphics (no loaded section or clip is without).
 // Art and height are coupled (cliff art has baked lighting). When objects are
 // protected, preserve existing object anchors, add no prefab objects, and update
 // terrain-only road/blocker markers where there is no object anchor.
@@ -60,10 +61,6 @@ private:
     ta::tnt::Map& map_;
     std::unordered_multimap<uint64_t, uint16_t> index_;
 };
-// True when `map` has tile graphics (every map the game loads). A map without any
-// is a bare key plane: its tileIndex values are opaque keys the section tools copy
-// and match as they are, which only their tests build.
-inline bool ownTiles(const ta::tnt::Map& map) { return map.tileCount > 0; }
 // Point block `block` at tile `tile`.
 void setBlockTile(ta::tnt::Map& map, size_t block, uint16_t tile);
 // Size the tile plane (tileIndex) to the map's blocks: tile 0 everywhere when it
