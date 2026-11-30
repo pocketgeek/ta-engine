@@ -4931,7 +4931,7 @@ private:
 
     void voice(int unitId, const std::string& event);
 
-    // --- GAF/TAF impact effects (gamedata/explosions -> data/anims/*.taf) ------
+    // --- GAF impact effects (gamedata/explosions -> anims/*.gaf) ------
     // Legacy status-shot presentation, pending native status flight integration.
     // Ordinary shots, lightning and flames already use simulation projectiles.
     struct BeamFx {
@@ -4950,7 +4950,7 @@ private:
         float age = 0;
     };
     std::vector<BeamFx> beams_;
-    struct EFrame { SDL_Texture* tex = nullptr; int w = 0, h = 0, ax = 0, ay = 0, ticks = 2; uint8_t encoding = 0; };
+    struct EFrame { SDL_Texture* tex = nullptr; int w = 0, h = 0, ax = 0, ay = 0, ticks = 2; };
     struct EffectAnim { std::vector<EFrame> frames; std::vector<uint16_t> durations; bool loop=false; };
     std::map<std::string, EffectAnim> effectAnims_;                     // anim name -> frames
     struct EffectInst {

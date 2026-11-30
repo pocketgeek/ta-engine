@@ -102,8 +102,7 @@ std::set<std::string> featureResources(const tnt::Map& map, const hpi::Vfs& vfs,
             if (!file.empty()) art("anims/" + file + ".gaf");
             for (const char* flame : {"seqnamefrontflame", "seqnamebackflame"}) {
                 auto name = def.valueOr(flame, "");
-                if (!name.empty()) for (const char* suffix : {"_4444.taf", "_1555.taf", ".taf", ".gaf"})
-                    art("anims/" + name + suffix);
+                if (!name.empty()) art("anims/" + name + ".gaf");
             }
         }
     }
@@ -247,7 +246,7 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         if(stop.stop_requested())throw std::runtime_error("map validation cancelled");
         auto name = r.str(); const auto size = r.u32();
         const bool feature = name.starts_with("features/") && name.ends_with(".tdf");
-        const bool art = name.starts_with("anims/") && (name.ends_with(".gaf") || name.ends_with(".taf"));
+        const bool art = name.starts_with("anims/") && name.ends_with(".gaf");
         const bool companion = companions.count(name) != 0;
         // The map's AI profile (aiProfilePaths); which name it may use is checked below.
         const bool ai = name.starts_with("ai/") && name.ends_with(".txt") && name.find('/', 3) == std::string::npos;

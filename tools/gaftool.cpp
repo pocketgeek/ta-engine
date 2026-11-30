@@ -1,7 +1,7 @@
-// gaftool — inspect and export TA GAF/TAF sprite banks.
+// gaftool — inspect and export TA GAF sprite banks.
 //
-//   gaftool list <file.gaf|taf> <palette.pal>
-//   gaftool export <file.gaf|taf> <palette.pal> <outdir> [entry-name]
+//   gaftool list <file.gaf> <palette.pal>
+//   gaftool export <file.gaf> <palette.pal> <outdir> [entry-name]
 
 #include "gaf/gaf.h"
 #include "util/png.h"

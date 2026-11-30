@@ -119,37 +119,13 @@ Frame decodeSingle(const std::vector<uint8_t>& d, const FrameHeader& h, const Pa
             }
             break;
         }
-        case 4: {  // raw ARGB4444
-            need(d, h.dataPtr, uint64_t(h.w) * h.h * 2, "4444 pixel data");
-            for (size_t i = 0; i < size_t(h.w) * h.h; ++i) {
-                uint16_t v = u16(&d[h.dataPtr + i * 2]);
-                uint8_t* px = &fr.rgba[i * 4];
-                px[0] = uint8_t(((v >> 8) & 0xF) * 17);
-                px[1] = uint8_t(((v >> 4) & 0xF) * 17);
-                px[2] = uint8_t((v & 0xF) * 17);
-                px[3] = uint8_t(((v >> 12) & 0xF) * 17);
-            }
-            break;
-        }
-        case 5: {  // raw ARGB1555
-            need(d, h.dataPtr, uint64_t(h.w) * h.h * 2, "1555 pixel data");
-            for (size_t i = 0; i < size_t(h.w) * h.h; ++i) {
-                uint16_t v = u16(&d[h.dataPtr + i * 2]);
-                uint8_t* px = &fr.rgba[i * 4];
-                px[0] = uint8_t(((v >> 10) & 0x1F) * 255 / 31);
-                px[1] = uint8_t(((v >> 5) & 0x1F) * 255 / 31);
-                px[2] = uint8_t((v & 0x1F) * 255 / 31);
-                px[3] = (v & 0x8000) ? 255 : 0;
-            }
-            break;
-        }
         default:
             throw std::runtime_error("unknown GAF encoding " + std::to_string(h.encoding));
     }
     return fr;
 }
 
-// `sub`: a composite's subframe, which is always a plain frame (every shipped GAF/TAF). A
+// `sub`: a composite's subframe, which is always a plain frame (every shipped GAF). A
 // subframe that is itself a composite -- or one pointing back at its parent -- is refused
 // rather than followed down until the stack runs out.
 Frame decodeFrame(const std::vector<uint8_t>& d, uint32_t off, const Palette& pal, Budget& budget,
@@ -244,7 +220,7 @@ std::vector<Sequence> load(const std::vector<uint8_t>& d, const Palette& pal,
     // entry count at +4 and the entry table from +0xc): anims/terrain.gaf and
     // anims/vismasks.gaf ship with version 0. Only a nonsense entry count fails.
     if (u32(&d[4]) > 0x10000)
-        throw std::runtime_error(origin + ": not a GAF/TAF (bad entry count)");
+        throw std::runtime_error(origin + ": not a GAF (bad entry count)");
     uint32_t numEntries = u32(&d[4]);
     need(d, 12, uint64_t(numEntries) * 4, "entry pointers");
 

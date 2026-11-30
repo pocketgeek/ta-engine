@@ -7,7 +7,7 @@
 
 namespace ta::gaf {
 
-// GAF/TAF sprite banks. Both use the same container (version 0x00010100):
+// GAF sprite banks (container version 0x00010100; TotalA.exe does not check it):
 //
 //   u32 version, u32 numEntries, u32 unused, u32 entryPtr[numEntries]
 //   entry: u16 numFrames, u16 unk, u32 unk, char name[32],
@@ -15,8 +15,8 @@ namespace ta::gaf {
 //   frame: u16 w, u16 h, s16 xoff, s16 yoff, u8 transparencyIndex,
 //          u8 encoding, u8 numSubframes, u8 blendFlag, u32 unk, u32 dataPtr, u32 unk
 //
-// encoding: 0 = raw 8-bit indexed, 1 = RLE 8-bit indexed (classic TA),
-//           4 = raw ARGB4444 (TAF), 5 = raw ARGB1555 (TAF).
+// encoding: 0 = raw 8-bit indexed, 1 = RLE 8-bit indexed. Anything else is refused
+// (Kingdoms' truecolour TAF encodings 4 and 5 are not a TA format).
 // numSubframes > 0: dataPtr points at u32 framePtr[numSubframes]; the frame
 // is the composite of its subframes aligned by their offsets.
 
@@ -43,8 +43,7 @@ struct Sequence {
     uint8_t loopFlag = 0; // sequence header byte 2; native effect clock tests nonzero
 };
 
-// Decode a whole GAF/TAF file. `pal` is used for 8-bit entries; TAF
-// truecolor entries ignore it. `transparentIndex` >= 0 makes that palette
+// Decode a whole GAF file through `pal`. `transparentIndex` >= 0 makes that palette
 // index fully transparent (render.tdf: transparentcolor=5 for 3DO textures).
 std::vector<Sequence> load(const std::filesystem::path& file, const Palette& pal,
                            int transparentIndex = -1);

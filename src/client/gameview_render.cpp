@@ -2253,7 +2253,7 @@
                         SDL_FRect dst{sx-frame.ax*zm0,
                             sy-frame.ay*zm0,
                             frame.w*zm0,frame.h*zm0};
-                        SDL_SetTextureAlphaMod(frame.tex,frame.encoding==4 ? 255 : 128);
+                        SDL_SetTextureAlphaMod(frame.tex,128);   // as FxKind::Smoke below
                         SDL_RenderCopyF(ren_,frame.tex,nullptr,&dst);
                         SDL_SetTextureAlphaMod(frame.tex,255);
 #ifndef NDEBUG
@@ -6787,14 +6787,12 @@
                         premulUpload(t, blank ? std::vector<uint8_t>(4, 0) : fr.rgba, blank ? 1 : fr.width);
                         SDL_SetTextureScaleMode(t, worldScaleMode());
                     }
-                    // Glide adds only format-4 frames without flag FF. Indexed
-                    // and 1555 sprites use ordinary coverage in the default
-                    // draw mode; SDL alpha preserves their transparent pixels.
-                    SDL_SetTextureBlendMode(t,fr.encoding==4 && fr.blendFlag!=255 ?
-                        SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+                    // 8-bit GAF frames use ordinary coverage; SDL alpha preserves
+                    // their transparent pixels.
+                    SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
                     ea.durations.push_back(fr.retailDelayTicks);
                     ea.frames.push_back({t, fr.width, fr.height, fr.xoff, fr.yoff,
-                        int(fr.retailDelayTicks),fr.encoding});
+                        int(fr.retailDelayTicks)});
                 }
             }
         } catch (const std::exception&) {}
@@ -7242,7 +7240,9 @@
             return;
         }
         case FxKind::Smoke: {
-            // Smoke: format-4 frames opaque, others half.
+            // Smoke sprites draw at half strength: the rule this renderer has always
+            // applied to 8-bit frames (inherited from TAK Engine, not checked against
+            // TotalA.exe).
             const auto& sprite = *static_cast<const SmokeSprite*>(item.p);
             const EFrame& f = sprite.art->frames[sprite.particle.frame];
             const auto& position = sprite.particle.position;
@@ -7250,7 +7250,7 @@
             const float sx=(float(x)-mapView_.offX())*zm;
             const float sy=(float(z-(y>>1))-mapView_.offY())*zm;
             SDL_FRect dst{sx-f.ax*zm,sy-f.ay*zm,f.w*zm,f.h*zm};
-            SDL_SetTextureAlphaMod(f.tex,f.encoding==4 ? 255 : 128);
+            SDL_SetTextureAlphaMod(f.tex,128);
             SDL_RenderCopyF(ren_,f.tex,nullptr,&dst);
             SDL_SetTextureAlphaMod(f.tex,255);
 #ifndef NDEBUG
@@ -7610,7 +7610,7 @@
             return;
         }
         // Authored projectile art. Retail draws most shots as a real sprite
-        // sequence (weaponart -> anims/<name>_4444.taf): cannonballs, fireballs,
+        // sequence (weaponart -> anims/<name>.gaf): cannonballs, fireballs,
         // iceballs, meteors, lightning balls. Ours drew every one of them as the
         // same yellow streak. Same loader the explosion/flame effects use.
         const std::string& shotSprite = p.wsrc ? p.wsrc->weaponArt : std::string();

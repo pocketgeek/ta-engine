@@ -2017,7 +2017,7 @@
                 else if (sounds_.has(h.weapon->soundHit))
                     sounds_.playWorld(h.weapon->soundHit, h.x, h.z);
             }
-            // Impact visual: play the weapon's real GAF/TAF explosion effect
+            // Impact visual: play the weapon's real GAF explosion effect
             // (water variant over water). Missing art does not request extra particles.
             if (h.weapon && h.explosion) {
                 spawnWeaponImpact(*h.weapon, h.x, h.z, 0, h.position, h.victimId != 0);

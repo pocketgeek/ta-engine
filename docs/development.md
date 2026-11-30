@@ -432,7 +432,7 @@ attacks.
 | Path | Contents |
 | --- | --- |
 | `src/hpi/` | HPI archive reader (TA's revised format vs. classic TA) |
-| `src/gaf/` | GAF/TAF sprite, animation, and font decoding |
+| `src/gaf/` | GAF sprite, animation, and font decoding |
 | `src/video/` | Movie decoding (TA's Smacker `Data/*.zrb`, FFmpeg-backed) and streaming |
 | `src/tnt/` | TNT map decoding |
 | `src/tdo/` | 3DO model loading |
