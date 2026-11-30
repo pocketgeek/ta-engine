@@ -571,8 +571,11 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             if (variant) {
                 if (t.classicFbi.unitName != t.id) classicVariants_.try_emplace(t.classicFbi.unitName, std::move(t));
             } else types_[t.id] = std::move(t);
-        } catch (const std::exception&) {
-            // Skip malformed definitions rather than fail the registry.
+        } catch (const std::exception& e) {
+            // Skip malformed definitions rather than fail the registry -- and say which:
+            // a unit file in a truncated archive used to vanish from the roster (277
+            // types, not 278) with nothing in any log.
+            std::fprintf(stderr, "unit file %s: %s (unit not loaded)\n", path.c_str(), e.what());
         }
     }
     // Script/model failures must not silently remove a valid unit definition --

@@ -684,8 +684,20 @@ MountSet::MountSet(const std::filesystem::path& dir, MountConfig cfg)
         int idx = int(archives_.size());
         try {
             archives_.emplace_back(file);
-        } catch (const std::exception&) {
-            continue;   // skip an unreadable archive rather than abort the mount
+        } catch (const std::exception& e) {
+            // Skip an unreadable archive rather than abort the mount -- and say so: a
+            // corrupt AFark.ufo used to cost the game its unit (277 types, not 278) with
+            // nothing in any log. Once per archive: a process mounts the same folders
+            // many times over.
+            static std::mutex reportedMutex;
+            static std::set<std::string> reported;
+            const std::string name = utf8(file);
+            bool first;
+            { std::lock_guard lock(reportedMutex); first = reported.insert(name).second; }
+            const std::string why = e.what();   // the archive's own errors name it
+            if (first && why.find(name) != std::string::npos) std::fprintf(stderr, "data: archive skipped -- %s\n", why.c_str());
+            else if (first) std::fprintf(stderr, "data: archive %s skipped -- %s\n", name.c_str(), why.c_str());
+            continue;
         }
         for (const auto& e : archives_.back().entries()) {
             if (e.isDirectory) continue;
