@@ -1129,3 +1129,44 @@ None left: see "Resolved (close-final pass, 2026-11-25)".
   by Msg::LoadProgress, retail's packet 0x2a). A client's own load blocks its poll,
   so peers' cells move only between its parts and after; the 3D Data and Explosions
   parts fill at the end, as their art loads on first use.
+
+## Resolved (Kingdoms leftovers in sim / ai / campaign / cob, 2026-11-30)
+
+Dead code only: every item was unreachable on TA data, and the fixed-seed
+skirmish hash and the mission hashes (`missiontool <install> <mission> 120`) are
+what they were before. No `kNetVersion` bump.
+
+- `setupMission` is TA's loader alone (`maps/<missionfile>.ota`); the Kingdoms
+  `missions/<stem>.tnt/.ota/.cob` branch is gone, with `forcedOutcomeMission`'s
+  and the client's `missions/` lookups. `missiontool` loads a TA mission and
+  prints its standing and state hash.
+- `MissionScript(header, registry)` is the placed units' InitialMission queues
+  and the `.ota` conditions under TA's rules. Its god-script half is gone: the
+  cob VM and hooks, the MAP_COMMAND verbs, GET handlers, trigger regions, the
+  non-TA condition branches. `foldHash` still mixes the regions' 112 zero words
+  (see below).
+- `cob`: START_CALL_V, GET_Q1 / GET_Q0, ENGINE_CMD1 / ENGINE_CMD2 and MAP_COMMAND
+  left the op table and the display VM (none occurs in the install's 841 cobs).
+  The 0x10035000..0x1003B000 numbering is marked unverified for TotalA.exe.
+- `ai`: `Controller` takes no `Profile`; `loadProfile`, `paramsFor`, `DiffParams`
+  and the server's `ai/taengine.txt` load are gone. `sim/retailai.h` (Kingdoms'
+  planner templates) is gone, and `classicUnitSpelling` (araseige).
+- `sim`: the city gates (`gate=`), Standby_Wander, `fireatwillrandom`,
+  `totalallowed` and `builderlimited` are gone: no TA FBI has the keys and
+  TotalA.exe has none of the strings.
+- `campaign`: the chapter titles of `translate/*.tdf`, the Book of Darien / Iron
+  Plague ordering, the ipalt alternate ending and `loadObjectives` are gone.
+- Names: the scenario summary says COMMANDERS; `commanderExpendable`,
+  `hadCommander_`, `placeCommander`, `buildHover*` replace the Monarch / conjure
+  names. Saved names keep their spelling: the settings key and room-script rule
+  `monarchExpendable`, `TA_MONARCH_EXPENDABLE`, the hotkey `select.monarch`.
+
+Left for a deliberate protocol break (they pin the hash's shape, the wire
+numbering or the Unit / Order layout, and `tools/navigation_checkpoints.json`
+stores state hashes): the constant folds in `World::stateHash` (the old rank,
+the Remote Effect count, the statue override) and `MissionScript::foldHash`'s
+region words, `scoreAutomaticDisabled_` (only `World::setScriptScore` sets it,
+and no script calls that now), `PowerCode` 2, `Cmd::SetWeapon` and
+`Cmd::RetiredAreaBuild`, and the `pad*_` fields. Also left: `ai/builtinprofile.*`
+and the Cartographer's TA ENGINE AI tab, which edit and carry an
+`ai/taengine.txt` no game reads.
