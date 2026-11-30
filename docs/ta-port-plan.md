@@ -1248,8 +1248,7 @@ Still Kingdoms, left for a decision or a port rather than a delete:
 - `skipLiveModelPiece`'s helper-piece name rule: it hides a flat plate on armah,
   corckfus and cormine1 (see `client/modelpiece.h`).
 - The sim still records `World::transportEffects()`; no client code reads them.
-- `src/cartographer/thumbnails` keeps its `anims/buildpic/<id>.jpg` fallback, and
-  `tools/cursor_test`'s data check still expects Kingdoms' cursor roster.
+- `tools/cursor_test`'s data check still expects Kingdoms' cursor roster.
 - The debug `TA_CONJURE_*` fixture names and the "conjure" vocabulary in comments.
 
 ## Resolved (Kingdoms leftovers in the formats, 2026-11-30)

@@ -1,9 +1,10 @@
 #pragma once
 
 // Cartographer's section-prefab palette + stamp brush.
-// A "section" is a 512px (32x32 cell / 16x16 block) prefab .tnt in sections.hpi
-// under Sections/<World>/<Category>/<name>.TNT. Painting = snapping to the block
-// grid and copying a section's cells into the map -- the retail brush model.
+// A "section" is a prefab .sct (the retail map editor's own pieces, 256 px to
+// 1536 px a side) under sections/<world>/<category>/<name>.sct. Painting =
+// snapping to the block grid and copying a section's cells into the map -- the
+// retail brush model.
 
 #include "tnt/tnt.h"
 
@@ -24,7 +25,7 @@ struct SectionRef {
 
 class SectionLibrary {
 public:
-    // Scan Sections/<world>/** for prefab .TNTs (world = a TA planet or its sections/ folder).
+    // Scan sections/<world>/** for prefab .scts (world = a TA planet or its sections/ folder).
     void scan(const ta::hpi::Vfs& vfs, const std::string& world);
     const std::vector<SectionRef>& list() const { return sections_; }
     // Load (and cache) a prefab by VFS path; nullptr if it won't parse.

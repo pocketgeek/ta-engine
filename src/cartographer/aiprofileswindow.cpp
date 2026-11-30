@@ -848,7 +848,7 @@ void cart::Editor::drawAiProfiles() {
             aiRows.push_back({{aiList.x,y,aiList.w,kRowH-1},row.key});
             if(flagged.count(row.key))cart::drawText(ren,"!",x0+2,y+9,1,255,170,90);
             if(row.type) {
-                if(auto* portrait=unitPortraits.get(cart::unitPortraitPath(vfs,row.type->id))) {
+                if(auto* portrait=unitPortraits.get(cart::unitPortraitPath(row.type->id))) {
                     int pw=0,ph=0;SDL_QueryTexture(portrait,nullptr,nullptr,&pw,&ph);
                     if(pw>0 && ph>0) {
                         const float scale=std::min(32.f/pw,24.f/ph);

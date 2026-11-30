@@ -22,9 +22,8 @@ void SectionLibrary::scan(const ta::hpi::Vfs& vfs, const std::string& world) {
         std::string lo = p;
         std::transform(lo.begin(), lo.end(), lo.begin(), [](unsigned char c){return char(std::tolower(c));});
         if (lo.rfind(root, 0) != 0) continue;
-        // TA's sections are .sct (Map::loadSct); a .tnt serves as one too.
-        if (ta::vpath::extension(lo) != ".tnt" && ta::vpath::extension(lo) != ".sct") continue;
-        // sections/<world>/<category>/<name>.tnt
+        // sections/<world>/<category>/<name>.sct (Map::loadSct)
+        if (ta::vpath::extension(lo) != ".sct") continue;
 
         SectionRef r;
         r.path = p;
@@ -42,8 +41,7 @@ const ta::tnt::Map* SectionLibrary::load(const ta::hpi::Vfs& vfs, const std::str
     if (it != cache_.end()) return &it->second;
     try {
         auto d = vfs.read(path);
-        auto m = ta::vpath::extension(path) == ".sct" ? ta::tnt::Map::loadSct(d, path) : ta::tnt::Map::load(d, path);
-        return &cache_.emplace(path, std::move(m)).first->second;
+        return &cache_.emplace(path, ta::tnt::Map::loadSct(d, path)).first->second;
     } catch (const std::exception&) {
         return nullptr;
     }

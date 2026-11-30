@@ -7,11 +7,10 @@
 #include <chrono>
 
 namespace cart {
-std::string unitPortraitPath(const ta::hpi::Vfs& assets,const std::string& unitId) {
+std::string unitPortraitPath(const std::string& unitId) {
     std::string id=unitId;
     std::transform(id.begin(),id.end(),id.begin(),[](unsigned char c){return char(std::tolower(c));});
-    const auto pcx="unitpics/"+id+".pcx";
-    return assets.has(pcx)?pcx:"anims/buildpic/"+id+".jpg";
+    return "unitpics/"+id+".pcx";
 }
 Thumbnails::Thumbnails(SDL_Renderer* renderer,const ta::hpi::Vfs& assets,size_t limit)
     :renderer_(renderer),assets_(assets),compositor_(std::make_unique<ta::terrain::Compositor>(assets)),limit_(std::max(size_t(1),limit)) {}
@@ -45,10 +44,6 @@ SDL_Texture* Thumbnails::get(const std::string& path) {
         Result result;result.path=path;
         try {
             const auto ext=ta::vpath::extension(path);
-            if(ext==".jpg") {
-                result.image=ta::jpeg::load(assets_.read(path));
-                return result;
-            }
             if(ext==".pcx") {   // TA's build pictures: unitpics/<id>.pcx, 8-bit with its own palette
                 auto pcx=ta::gaf::loadPcx(assets_.read(path),path);
                 result.image.width=pcx.width;result.image.height=pcx.height;result.image.rgba=std::move(pcx.rgba);
@@ -59,7 +54,7 @@ SDL_Texture* Thumbnails::get(const std::string& path) {
                 return result;
             }
             auto map=ta::tnt::Map::load(assets_.read(path),path);
-            // A TA map: its own radar picture (the part showing the map), not a render.
+            // A map: its own radar picture (the part showing the map), not a render.
             if(map.tileCount>0 && !map.minimap.empty()) {
                 const auto fit=ta::terrain::minimapContent(map);
                 const auto palette=ta::terrain::loadGamePalette(assets_);
@@ -68,12 +63,7 @@ SDL_Texture* Thumbnails::get(const std::string& path) {
                     const auto* c=palette.rgba[map.minimap[size_t(y)*map.minimapW+x]];
                     std::copy(c,c+3,img.rgba.begin()+(size_t(y)*fit.width+x)*4);img.rgba[(size_t(y)*fit.width+x)*4+3]=255;
                 }
-                return result;
             }
-            // Section thumbnails are not whole-map renders. Reject corrupt or
-            // misplaced oversized prefabs before allocating the raster.
-            if(map.blocksX>0 && map.blocksY>0 && map.blocksX<=128 && map.blocksY<=128)
-                result.image=shrink(compositor_->renderMap(map));
         } catch(const std::exception&) {} // cache missing/corrupt entries, too
         return result;
     });

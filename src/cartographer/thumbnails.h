@@ -6,14 +6,13 @@
 #include <memory>
 
 namespace cart {
-// A unit's build picture for Thumbnails: TA's unitpics/<id>.pcx, else a
-// Kingdoms-style anims/buildpic/<id>.jpg (a mod's).
-std::string unitPortraitPath(const ta::hpi::Vfs& assets,const std::string& unitId);
+// A unit's build picture for Thumbnails: unitpics/<id>.pcx.
+std::string unitPortraitPath(const std::string& unitId);
 // SDL resources stay on the UI thread. Only decoding/composition runs in a
-// worker. A path names what to show: a terrain section (.sct, or a Kingdoms
-// .tnt prefab) rendered from its tiles, a TA map (.tnt) by its own radar
-// picture, a TA build picture (unitpics/<id>.pcx) or a .jpg portrait. Renders
-// are shrunk to kMaxSide. reset() must precede replacing the borrowed VFS.
+// worker. A path names what to show: a terrain section (.sct) rendered from its
+// tiles, a map (.tnt) by its own radar picture, or a build picture
+// (unitpics/<id>.pcx). Renders are shrunk to kMaxSide. reset() must precede
+// replacing the borrowed VFS.
 class Thumbnails {
 public:
     static constexpr int kMaxSide=512;
