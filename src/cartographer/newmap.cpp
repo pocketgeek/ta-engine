@@ -107,7 +107,6 @@ ta::tnt::Map newBlankMap(const ta::hpi::Vfs& vfs, SectionLibrary& sections,
     // decide land and water. Kingdoms: sidedata waterheight per side.
     m.seaLevel = ta ? 0 : world == "aramon" ? 40 : world == "volcano" ? 56 : 58;
     const size_t cells = size_t(m.width) * m.height;
-    const size_t blocks = size_t(m.blocksX) * m.blocksY;
     m.heights.assign(cells, uint8_t(m.seaLevel + 22));   // flat land above water
     m.features.assign(cells, 0xFFFF);
     m.cellExtra.assign(cells, 0);
