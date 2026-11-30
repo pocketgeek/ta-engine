@@ -1269,7 +1269,7 @@ add_test(NAME benchmark_mods COMMAND benchmark_mods_test)
 add_test(NAME no_game_mods_toggle COMMAND "${CMAKE_COMMAND}" -DLOBBY=${CMAKE_SOURCE_DIR}/src/client/gameview_lobby.cpp
          -DROOM=${CMAKE_SOURCE_DIR}/src/client/gameview_room.cpp -P "${CMAKE_SOURCE_DIR}/tools/no_game_mods_toggle.cmake")
 # The server-side AI (src/ai): every executable that runs a Controller links these.
-set(TA_AI_SOURCES src/ai/ai.cpp src/ai/taretail.cpp src/ai/builtinprofile.cpp src/ai/classicprofile.cpp)
+set(TA_AI_SOURCES src/ai/ai.cpp src/ai/taretail.cpp src/ai/classicprofile.cpp)
 add_executable(room_worker_test tools/room_worker_test.cpp src/server/roomtick.cpp src/server/rosterdump.cpp ${TA_AI_SOURCES})
 target_link_libraries(room_worker_test PRIVATE ta-formats)
 add_test(NAME room_worker COMMAND room_worker_test)
@@ -1928,8 +1928,8 @@ target_link_libraries(naval_ai_test PRIVATE ta-formats)
 if(TA_TEST_DATA)
     add_test(NAME naval_ai COMMAND naval_ai_test "${TA_TEST_DATA}")
 endif()
-# ai/builtinprofile.h's tables and ai/taengine.txt (which no game plays: the Cartographer
-# edits it and packages carry it), and with data how a map's and a game mod's AI files travel.
+# AI profile files (ai/<name>.txt, ai/classicprofile.h): which mod layers may supply one
+# and, with data, how a map's and a game mod's travel in their packages.
 add_executable(ai_profile_test tools/ai_profile_test.cpp ${TA_AI_SOURCES})
 target_link_libraries(ai_profile_test PRIVATE ta-formats)
 if(TA_TEST_DATA)
@@ -3315,7 +3315,7 @@ if(TA_BUILD_CLIENT)
     # Cartographer -- the clean-room map editor.
     # Shares the engine's terrain render stack (mapview + ta-formats) so maps
     # look byte-identical to the game.
-    add_executable(cartographer src/client/modelview.cpp src/util/relaunch.cpp src/cartographer/savejob.cpp src/cartographer/playtest.cpp src/cartographer/editorfont.cpp src/cartographer/thumbnails.cpp src/cartographer/recovery.cpp src/cartographer/preferences.cpp src/cartographer/ruleedit.cpp src/cartographer/overlay.cpp src/cartographer/generator.cpp src/cartographer/regions.cpp src/cartographer/validation.cpp src/cartographer/history.cpp src/client/settings.cpp src/cartographer/document.cpp src/cartographer/main.cpp src/cartographer/session.cpp src/cartographer/headless.cpp src/cartographer/palette.cpp src/cartographer/canvas.cpp src/cartographer/chrome.cpp src/cartographer/dialogs.cpp src/cartographer/scripting.cpp src/cartographer/symmetrytools.cpp src/cartographer/symmetry.cpp src/cartographer/sections.cpp src/cartographer/sectiongroups.cpp src/cartographer/newmap.cpp src/cartographer/features.cpp src/cartographer/units.cpp src/cartographer/triggers.cpp src/cartographer/aiprofiles.cpp src/cartographer/aiprofileswindow.cpp src/ai/classicprofile.cpp src/ai/builtinprofile.cpp src/client/mapview.cpp src/client/terrainchunks.cpp)
+    add_executable(cartographer src/client/modelview.cpp src/util/relaunch.cpp src/cartographer/savejob.cpp src/cartographer/playtest.cpp src/cartographer/editorfont.cpp src/cartographer/thumbnails.cpp src/cartographer/recovery.cpp src/cartographer/preferences.cpp src/cartographer/ruleedit.cpp src/cartographer/overlay.cpp src/cartographer/generator.cpp src/cartographer/regions.cpp src/cartographer/validation.cpp src/cartographer/history.cpp src/client/settings.cpp src/cartographer/document.cpp src/cartographer/main.cpp src/cartographer/session.cpp src/cartographer/headless.cpp src/cartographer/palette.cpp src/cartographer/canvas.cpp src/cartographer/chrome.cpp src/cartographer/dialogs.cpp src/cartographer/scripting.cpp src/cartographer/symmetrytools.cpp src/cartographer/symmetry.cpp src/cartographer/sections.cpp src/cartographer/sectiongroups.cpp src/cartographer/newmap.cpp src/cartographer/features.cpp src/cartographer/units.cpp src/cartographer/triggers.cpp src/cartographer/aiprofiles.cpp src/cartographer/aiprofileswindow.cpp src/ai/classicprofile.cpp src/client/mapview.cpp src/client/terrainchunks.cpp)
     target_link_libraries(cartographer PRIVATE ta-formats ${_ta_sdl2})
     target_compile_definitions(cartographer PRIVATE SDL_MAIN_HANDLED TA_PRODUCT)   # see taclient
     get_target_property(_cartographer_sources cartographer SOURCES)

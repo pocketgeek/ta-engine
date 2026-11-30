@@ -44,11 +44,8 @@ std::set<std::string> companionPaths(const std::string& path) {
 // from the room's map package (a game mod's copy wins, ai/classicprofile.h), so when
 // the map's own archive carries one it travels here -- that archive's copy, whichever
 // installed map wins the path in the mount. ai/taengine.txt travels the same way but
-// no game reads it: the server stopped loading it, and it is carried only so a map
-// the Cartographer's TA ENGINE AI tab wrote keeps its file (ai/builtinprofile.h).
+// no game reads it (the file of the engine's old per-level profiles).
 std::set<std::string> aiProfilePaths(const hpi::Vfs::Files& files, const std::string& mapPath) {
-    // ai::kEngineProfileFile (src/ai is not linked here; ai_profile_test checks the
-    // two names agree).
     std::set<std::string> result{"ai/default.txt", "ai/taengine.txt"};
     const auto ota = files.find(vpath::replaceExtension(mapPath, ".ota"));
     if (ota == files.end()) return result;

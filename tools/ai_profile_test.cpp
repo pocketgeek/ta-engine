@@ -1,19 +1,13 @@
-// ai/builtinprofile.h: the built-in tables of our levels and the one file that
-// adjusts them all, ai/taengine.txt. No game plays either (every level runs TA's own
-// AI on the DEFAULT profile); what is checked is the file format the Cartographer
-// edits and how the file travels in packages.
+// AI profile files -- ai/<name>.txt, the script every AI level plays
+// (ai/classicprofile.h) -- in the mod layers and in packages.
 //
-//   ai_profile_test           the tables, the line format, and which mod layers may
-//                             supply ai/taengine.txt (scratch mod folders, no data)
-//   ai_profile_test <data>    also: the
-//                             AI files (ai/default.txt, ai/taengine.txt) travel
-//                             in a map's package when the map's own archive
-//                             carries them, and a game mod's copy wins over the
-//                             map's (the map's over the base install's); two
-//                             installed maps carrying the same AI file names each
+//   ai_profile_test           which mod layers may supply an ai/ file (scratch mod
+//                             folders, no data), and the 256 KiB limit on one
+//   ai_profile_test <data>    also: a map's profile travels in its package when the
+//                             map's own archive carries it, a game mod's copy wins
+//                             over the map's (the map's over the base install's), and
+//                             two installed maps carrying the same file names each
 //                             send their own
-#include "ai/ai.h"
-#include "ai/builtinprofile.h"
 #include "ai/classicprofile.h"
 #include "hpi/hpi.h"
 #include "net/crypto.h"
@@ -26,7 +20,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
-#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace ta;
@@ -35,57 +29,6 @@ static int failures = 0;
 static void check(bool ok, const std::string& label) {
     std::printf("[%s] %s\n", ok ? "PASS" : "FAIL", label.c_str());
     if (!ok) ++failures;
-}
-
-static bool same(const ai::Profile& a, const ai::Profile& b) { return a.weight == b.weight && a.limit == b.limit; }
-
-// The first difference between two profiles, for a failing comparison's log.
-static std::string firstDifference(const ai::Profile& want, const ai::Profile& got) {
-    for (const auto* kind : {"weight", "limit"}) {
-        const auto& w = std::string(kind) == "weight" ? want.weight : want.limit;
-        const auto& g = std::string(kind) == "weight" ? got.weight : got.limit;
-        for (const auto& [unit, v] : w) {
-            const auto it = g.find(unit);
-            if (it == g.end()) return std::string(kind) + " " + unit + ": missing from the built-in table";
-            if (it->second != v) return std::string(kind) + " " + unit + ": file " + std::to_string(v) +
-                                        ", built-in " + std::to_string(it->second);
-        }
-        for (const auto& [unit, v] : g)
-            if (!w.count(unit)) return std::string(kind) + " " + unit + ": built-in only";
-    }
-    return "none";
-}
-
-static void tables() {
-    const auto& normal = ai::builtinProfile(ai::Difficulty::Normal);
-    check(normal.weight.empty() && normal.limit.empty(),
-          "the built-in table is empty (TA has no per-unit default table; every level runs TA's own AI)");
-    // Behaviour must not change yet: every level still plays the profile it was tuned on.
-    for (uint8_t level = 0; level < ai::kAiLevels; ++level) {
-        const auto d = ai::Difficulty(level);
-        if (ai::retailLevel(d)) continue;
-        check(same(ai::builtinProfile(d), normal), "level " + std::to_string(level) + "'s table equals Normal's (no level diverges yet)");
-    }
-    const auto& classic = ai::builtinProfile(ai::Difficulty::Classic);
-    bool retail = true;
-    for (const auto d : {ai::Difficulty::Classic, ai::Difficulty::RetailEasy, ai::Difficulty::RetailHard})
-        retail = retail && ai::builtinProfile(d).weight.empty() && ai::builtinProfile(d).limit.empty() &&
-                 !ai::levelProfileFile(d);
-    check(classic.weight.empty() && classic.limit.empty() && retail,
-          "Classic and the other RETAIL levels (TA's own brain) have no built-in table and no mod file");
-    bool ok = true;
-    for (uint8_t level = 0; level < ai::kAiLevels; ++level) {
-        const auto d = ai::Difficulty(level);
-        if (ai::retailLevel(d)) continue;
-        ok = ok && ai::levelProfileFile(d) && std::string(ai::levelProfileFile(d)) == "ai/taengine.txt";
-    }
-    check(ok && std::string(ai::kEngineProfileFile) == "ai/taengine.txt",
-          "every one of our levels reads the one file ai/taengine.txt");
-
-    ai::Profile p;
-    ai::applyProfileText("// comment\r\nweight ArmPW 3\r\nlimit armpw 0\nlimit armpw 2 trailing\nplan x 1\n/weight armfig 9\nweight armfig\n", p);
-    check(p.weight.size() == 1 && p.weight.at("armpw") == 3 && p.limit.size() == 1 && p.limit.at("armpw") == 2,
-          "line format: lowercased units, CRLF, later line wins, comments/other keywords/short lines skipped");
 }
 
 static void put(const std::filesystem::path& file, const std::string& text) {
@@ -99,115 +42,92 @@ static void archive(const std::filesystem::path& file, std::vector<std::pair<std
     put(file, std::string(bytes.begin(), bytes.end()));
 }
 
-// The effective profile a level must have when `changes` is ai/taengine.txt: the
-// level's OWN built-in table with exactly these entries replaced.
-static ai::Profile over(ai::Difficulty d, const std::vector<std::tuple<const char*, int, int>>& changes) {
-    ai::Profile p = ai::builtinProfile(d);
-    for (const auto& [unit, weight, limit] : changes) {
-        if (weight >= 0) p.weight[unit] = weight;
-        if (limit >= 0) p.limit[unit] = limit;
-    }
-    return p;
-}
+static std::string text(const std::vector<uint8_t>& b) { return {b.begin(), b.end()}; }
 
-// Each of our levels (the RETAIL levels -- Classic, RetailEasy, RetailHard -- excluded)
-// passes `test`.
-template <class F> static bool everyLevel(F test) {
-    bool ok = true;
-    for (uint8_t level = 0; level < ai::kAiLevels; ++level)
-        if (!ai::retailLevel(ai::Difficulty(level))) ok = ok && test(ai::Difficulty(level));
-    return ok;
+// What a room with these game-mod files, no map package and an empty install plays:
+// the profile's text and the layer it came from (the server's own lookup).
+static std::pair<std::string, ai::ClassicProfileLayer> modRead(const hpi::Vfs::Files* mods, const std::string& key = "") {
+    const hpi::Vfs empty;
+    ai::ClassicProfileLayer layer = ai::ClassicProfileLayer::None;
+    const auto script = ai::classicProfileScript(empty, key, mods, nullptr, &layer);
+    return {script.text, layer};
 }
 
 static void modLayers() {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path() / ("ta-ai-profiles-" + crypto::toHex(crypto::randomVec(8)));
-    const std::string engineFile = "// a game mod's profile for our levels\nlimit armpw 0\nweight ArmPW 2\nweight modunit 7\n";
-    // A loose file in a game pack's ai/ folder, and ai/ inside an archive in another.
-    put(root / "mods/game/my_ai/AI/TAENGINE.TXT", engineFile);
-    archive(root / "mods/game/archived/ai.hpi", {{"ai/taengine.txt", "limit armfig 0\n"}});
-    // Other file names in ai/ are not read, in a game pack's ai/ or an archive's.
-    put(root / "mods/game/old/ai/n.txt", "limit armpw 0\n");
-    archive(root / "mods/game/old/ai.hpi", {{"ai/h.txt", "limit armpw 0\n"}, {"ai/ad.txt", "limit armpw 0\n"}});
-    // Not the file: at a pack's root (loose or an archive's), or in another folder.
-    put(root / "mods/game/rooted/taengine.txt", "limit armpw 0\n");
-    archive(root / "mods/game/rooted/root.hpi", {{"taengine.txt", "limit armpw 0\n"}});
-    put(root / "mods/game/nested/sub/taengine.txt", "limit armpw 0\n");
-    put(root / "mods/game/nested/sub/ai/taengine.txt", "limit armpw 0\n");
+    using Layer = ai::ClassicProfileLayer;
+    const std::string mine = "// my_ai's profile\nlimit armpw 0\nweight ArmPW 0.5\n";
+    const std::string archivedText = "// archived's profile\nlimit armfig 0\n";
+    const std::string islands = "// my_ai's islands profile\nlimit armpw 3\n";
+    const std::string house = "// house_ai's profile\nlimit armfig 0\n";
+    const std::string base = "// the base install's profile\nlimit armpw 9\n";
+    // A loose file in a game pack's ai/ folder (and a named profile beside it), and
+    // ai/ inside an archive in another pack.
+    put(root / "mods/game/my_ai/AI/DEFAULT.TXT", mine);
+    put(root / "mods/game/my_ai/ai/islands.txt", islands);
+    archive(root / "mods/game/archived/ai.hpi", {{"ai/default.txt", archivedText}});
+    // Not a profile: at a pack's root (loose or an archive's), or in another folder.
+    put(root / "mods/game/rooted/default.txt", "limit armpw 0\n");
+    archive(root / "mods/game/rooted/root.hpi", {{"default.txt", "limit armpw 0\n"}});
+    put(root / "mods/game/nested/sub/default.txt", "limit armpw 0\n");
+    put(root / "mods/game/nested/sub/ai/default.txt", "limit armpw 0\n");
     // Cosmetic packs, ticked or always-enabled, can never supply one.
-    put(root / "mods/cosmetic/skin/ai/taengine.txt", "limit armpw 0\n");
+    put(root / "mods/cosmetic/skin/ai/default.txt", "limit armpw 0\n");
     put(root / "mods/cosmetic/skin/sounds/x.wav", "x");
-    archive(root / "mods/cosmetic/always_enabled/always/always.hpi", {{"ai/taengine.txt", "limit armcom 0\n"}, {"sounds/y.wav", "y"}});
+    archive(root / "mods/cosmetic/always_enabled/always/always.hpi", {{"ai/default.txt", "limit armcom 0\n"}, {"sounds/y.wav", "y"}});
     // An always-enabled GAME pack can: it travels in the host's package like a ticked one.
-    put(root / "mods/game/always_enabled/house_ai/ai/taengine.txt", "limit armfig 0\n");
+    put(root / "mods/game/always_enabled/house_ai/ai/default.txt", house);
     // The base install's own ai/ folder (in a root archive) is not a game mod.
-    archive(root / "data.hpi", {{"ai/taengine.txt", "limit armpw 0\n"}, {"gamedata/x.tdf", "x"}});
-    const auto builtinAll = [](const hpi::Vfs::Files* files) {
-        return everyLevel([&](ai::Difficulty d) {
-            std::string s;
-            return same(ai::levelProfile(d, files, nullptr, &s), ai::builtinProfile(d)) && s.empty();
-        });
-    };
+    archive(root / "data.hpi", {{"ai/default.txt", base}, {"gamedata/x.tdf", "x"}});
     try {
         const auto loose = hpi::modFiles(root, hpi::ModKind::Game, {"my_ai"});
-        check(loose.count("ai/taengine.txt") == 1, "a game pack's loose ai/taengine.txt is in its files (case-insensitive name)");
-        const std::vector<std::tuple<const char*, int, int>> changes{{"armpw", 2, 0}, {"modunit", 7, -1}};
-        check(everyLevel([&](ai::Difficulty d) {
-                  std::string source;
-                  const auto p = ai::levelProfile(d, &loose, nullptr, &source);
-                  return source == "ai/taengine.txt" && p.limit.at("armpw") == 0 && p.weight.at("armpw") == 2 &&
-                         p.weight.at("modunit") == 7;
-              }),
-              "ai/taengine.txt adjusts every one of our levels (limit armpw 0: no level builds it)");
-        check(everyLevel([&](ai::Difficulty d) { return same(ai::levelProfile(d, &loose), over(d, changes)); }),
-              "each level applies it over its OWN built-in table; units it does not name keep that level's values");
-        check(same(ai::levelProfile(ai::Difficulty::Classic, &loose), ai::builtinProfile(ai::Difficulty::Classic)),
-              "Classic (RETAIL) never reads ai/taengine.txt");
+        check(loose.count("ai/default.txt") == 1 && modRead(&loose) == std::pair(mine, Layer::GameMods),
+              "a game pack's loose ai/default.txt is in its files (case-insensitive name) and is the profile played");
+        check(modRead(&loose, "islands") == std::pair(islands, Layer::GameMods) && modRead(&loose, "ISLANDS.TXT").first == islands,
+              "a game pack's ai/<name>.txt is played by a map whose aiprofile names it");
 
         const auto archived = hpi::modFiles(root, hpi::ModKind::Game, {"archived"});
-        check(everyLevel([&](ai::Difficulty d) { return same(ai::levelProfile(d, &archived), over(d, {{"armfig", -1, 0}})); }),
-              "an ai/taengine.txt inside an archive in a game pack adjusts every level");
+        check(modRead(&archived) == std::pair(archivedText, Layer::GameMods),
+              "an ai/default.txt inside an archive in a game pack is played");
+        check(modRead(&archived, "islands") == std::pair(archivedText, Layer::GameMods),
+              "a named profile the pack lacks falls back to the pack's ai/default.txt");
 
-        const auto old = hpi::modFiles(root, hpi::ModKind::Game, {"old"});
-        check(old.count("ai/n.txt") && old.count("ai/h.txt") && old.count("ai/ad.txt") && builtinAll(&old),
-              "other files in ai/ (ai/n.txt, ai/h.txt, ai/ad.txt) are not read");
         const auto rooted = hpi::modFiles(root, hpi::ModKind::Game, {"rooted"});
-        check(rooted.count("taengine.txt") && builtinAll(&rooted), "a root taengine.txt (loose or an archive's) is not read");
+        check(rooted.count("default.txt") && modRead(&rooted).second == Layer::None,
+              "a root default.txt (loose or an archive's) is not a profile");
         const auto nested = hpi::modFiles(root, hpi::ModKind::Game, {"nested"});
-        check(builtinAll(&nested), "taengine.txt in another folder (sub/, sub/ai/) is not read");
+        check(modRead(&nested).second == Layer::None, "default.txt in another folder (sub/, sub/ai/) is not a profile");
 
         const auto cosmetic = hpi::modFiles(root, hpi::ModKind::Cosmetic, {"skin"});
         const auto always = hpi::modFiles(root, hpi::ModKind::Cosmetic, {"always"});
-        check(cosmetic.count("sounds/x.wav") && !cosmetic.count("ai/taengine.txt") && always.count("sounds/y.wav") &&
-              !always.count("ai/taengine.txt"), "cosmetic packs, always-enabled ones too, cannot carry ai/taengine.txt");
+        check(cosmetic.count("sounds/x.wav") && !cosmetic.count("ai/default.txt") && always.count("sounds/y.wav") &&
+              !always.count("ai/default.txt"), "cosmetic packs, always-enabled ones too, cannot carry an AI profile");
         {
             const auto played = hpi::mountPlayVfs(root, {}, {});
-            const auto file = played.read("ai/taengine.txt");
-            check(played.has("sounds/y.wav") && std::string(file.begin(), file.end()) == "limit armpw 0\n",
+            check(played.has("sounds/y.wav") && text(played.read("ai/default.txt")) == base,
                   "an always-enabled cosmetic pack loads in play, its ai/ filtered out (the base install's file stays)");
-            const auto house = hpi::modFiles(root, hpi::ModKind::Game, {"house_ai"});
-            check(everyLevel([&](ai::Difficulty d) { return same(ai::levelProfile(d, &house), over(d, {{"armfig", -1, 0}})); }),
-                  "an always-enabled game pack's ai/taengine.txt adjusts every level");
+            const auto houseFiles = hpi::modFiles(root, hpi::ModKind::Game, {"house_ai"});
+            check(modRead(&houseFiles) == std::pair(house, Layer::GameMods), "an always-enabled game pack's ai/default.txt is played");
         }
 
         // The real transfer codec: the host's package, decoded as the server receives it.
         const auto package = net::mods::build(root, {"my_ai", "archived"});
         const auto received = net::mods::decode(package->bytes, package->digest);
         // Packs layer alphabetically (later wins): my_ai's file replaces archived's.
-        check(received->files->count("ai/taengine.txt") &&
-                  everyLevel([&](ai::Difficulty d) { return same(ai::levelProfile(d, received->files.get()), over(d, changes)); }),
-              "the game-mod package carries ai/taengine.txt to the server (later pack wins)");
+        check(received->files->count("ai/default.txt") && received->files->count("ai/islands.txt") &&
+                  modRead(received->files.get()) == std::pair(mine, Layer::GameMods),
+              "the game-mod package carries the packs' ai/ files to the server (later pack wins)");
         // The base install's ai/ folder: in the played data, never in the package.
         const auto play = hpi::mountPlayVfs(root, {}, {"skin"});
-        check(play.has("ai/taengine.txt") && play.has("sounds/x.wav"),
-              "the played data holds the base install's ai/taengine.txt");
+        check(play.has("ai/default.txt") && play.has("sounds/x.wav"), "the played data holds the base install's ai/default.txt");
         const auto none = net::mods::build(root, {"rooted"});
         const auto noneReceived = net::mods::decode(none->bytes, none->digest);
-        check(!received->files->count("gamedata/x.tdf") && !noneReceived->files->count("ai/taengine.txt") &&
-              builtinAll(noneReceived->files.get()),
-              "the base install's ai/taengine.txt never reaches the package, so no level reads it");
-        // No game mods and no map package: only the built-in tables.
-        check(builtinAll(nullptr), "no game-mod or map files: the built-in tables");
+        check(!received->files->count("gamedata/x.tdf") && !noneReceived->files->count("ai/default.txt") &&
+                  modRead(noneReceived->files.get()).second == Layer::None,
+              "the base install's ai/default.txt never reaches the package");
+        // No game mods and no map package: nothing but the install's.
+        check(modRead(nullptr).second == Layer::None, "no game-mod or map files: no profile from a package");
         // AI PROFILE SIZE: an ai/<name>.txt is a few KB of text. A package may carry
         // one of at most net::maps::kMaxAiProfileBytes; the server reads it at START.
         static_assert(net::maps::kMaxAiProfileBytes == ai::kMaxClassicProfileBytes);
@@ -223,7 +143,7 @@ static void modLayers() {
                 catch (const std::exception&) { return false; }
             };
             const size_t cap = net::maps::kMaxAiProfileBytes;
-            check(decodes("ai/default.txt", cap) && !decodes("ai/default.txt", cap + 1) && !decodes("ai/taengine.txt", cap + 1),
+            check(decodes("ai/default.txt", cap) && !decodes("ai/default.txt", cap + 1) && !decodes("ai/islands.txt", cap + 1),
                   "a game-mod package's ai/<name>.txt may be 256 KiB, not a byte more");
             check(decodes("ai/deeper/notes.txt", cap + 1) && decodes("sounds/x.wav", cap + 1),
                   "the limit is on ai/<name>.txt only");
@@ -263,8 +183,8 @@ static bool isHpi(const std::filesystem::path& p) { return hpi::MountSet::key(p.
 
 // A single-map archive under Maps/ that carries its own ai/default.txt: the map's
 // package carries the file (and only that map's package does), the server's view of
-// the room (base + package) gives it to the Classic AI, and a package naming an AI
-// file the map's .ota does not choose is refused.
+// the room (base + package) gives it to the AI, and a package naming an AI file the
+// map's .ota does not choose is refused.
 static void mapPackages(const char* data) {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path() / ("ta-ai-map-" + crypto::toHex(crypto::randomVec(8)));
@@ -274,7 +194,8 @@ static void mapPackages(const char* data) {
             if (e.is_regular_file() && isHpi(e.path())) linkOrCopy(fs::absolute(e.path()), root / e.path().filename());
         const auto base = hpi::mountRetailRoot(data);
         const std::string own = "// the map's own profile\nlimit corllt 0\n";
-        // The map archive also carries ai/taengine.txt, and other files in ai/.
+        // The map archive also carries ai/taengine.txt (a name the package still lists),
+        // and other files in ai/.
         std::vector<std::pair<std::string, std::string>> entries{{"ai/default.txt", own},
                                                                  {"ai/taengine.txt", "limit corllt 0\n"}};
         for (const char* f : {"ai/d.txt", "ai/e.txt", "ai/n.txt", "ai/h.txt", "ai/a.txt", "ai/ad.txt"})
@@ -288,7 +209,7 @@ static void mapPackages(const char* data) {
         check(pkg->files->count("ai/default.txt") &&
               std::string(pkg->files->at("ai/default.txt").begin(), pkg->files->at("ai/default.txt").end()) == own,
               "a map archive's own ai/default.txt travels in its package");
-        check(pkg->files->count(ai::kEngineProfileFile) == 1, "so does its ai/taengine.txt (the name the package accepts)");
+        check(pkg->files->count("ai/taengine.txt") == 1, "so does its ai/taengine.txt (the name the package accepts)");
         bool noOld = true;
         for (const char* f : {"ai/d.txt", "ai/e.txt", "ai/n.txt", "ai/h.txt", "ai/a.txt", "ai/ad.txt"})
             noOld = noOld && !pkg->files->count(f);
@@ -296,20 +217,7 @@ static void mapPackages(const char* data) {
         {
             const auto received = net::maps::decode(pkg->bytes, pkg->digest);
             const auto* mapFiles = received->files.get();
-            std::string source;
-            bool fromMap = false;
-            check(everyLevel([&](ai::Difficulty d) {
-                      const auto p = ai::levelProfile(d, nullptr, mapFiles, &source, &fromMap);
-                      return same(p, over(d, {{"corllt", -1, 0}})) && source == "ai/taengine.txt" && fromMap;
-                  }),
-                  "the map package's ai/taengine.txt adjusts every level (none builds corllt)");
-            const hpi::Vfs::Files mods{{"ai/taengine.txt", {'l', 'i', 'm', 'i', 't', ' ', 'c', 'o', 'r', 'l', 'l', 't', ' ', '5'}},
-                                       {"ai/default.txt", {'/', '/', 'm', 'o', 'd'}}};
-            check(everyLevel([&](ai::Difficulty d) {
-                      const auto p = ai::levelProfile(d, &mods, mapFiles, &source, &fromMap);
-                      return same(p, over(d, {{"corllt", -1, 5}})) && !fromMap;
-                  }),
-                  "a game mod's ai/taengine.txt wins over the map's, for every level");
+            const hpi::Vfs::Files mods{{"ai/default.txt", {'/', '/', 'm', 'o', 'd'}}};
             hpi::Vfs roomView(&base);
             roomView.setMapFiles(received->files);
             ai::ClassicProfileLayer layer;
@@ -372,7 +280,7 @@ static void mapPackages(const char* data) {
         hpi::Vfs room(&base);
         room.setMapFiles(received->files);
         const auto script = ai::classicProfileScript(room, ai::classicMapAiProfile(room, received->mapPath));
-        check(hpi::MountSet::key(script.path) == "ai/default.txt" && script.text == own, "the room's view gives Classic the map's file");
+        check(hpi::MountSet::key(script.path) == "ai/default.txt" && script.text == own, "the room's view gives the AI the map's file");
         const hpi::Vfs noMaps(&vfs, true);
         const auto plain = ai::classicProfileScript(noMaps, "");
         check(!plain.text.empty() && plain.text != own, "a view without the map package skips Maps/ archives' AI files");
@@ -423,7 +331,6 @@ static void mapClash(const char* data) {
         auto scenario = tnt::Scenario::parse(std::string(ota.begin(), ota.end()));
         scenario.aiProfile = "islands";
         const auto otaText = scenario.write();
-        auto text = [](const std::vector<uint8_t>& b) { return std::string(b.begin(), b.end()); };
         for (const char* name : {"Clash A", "Clash B"}) {
             std::vector<std::pair<std::string, std::string>> entries{
                 {"ai/taengine.txt", std::string("// ") + name + "'s levels\nlimit corllt 0\n"},
@@ -434,10 +341,11 @@ static void mapClash(const char* data) {
                     entries.push_back({std::string("kmap/") + name + ext, text(*b)});
             archive(root / "Maps" / (std::string(name) + ".kmp"), entries);
         }
-        put(root / "mods/game/aimod/ai/taengine.txt", "// the mod's levels\nlimit corllt 5\n");
+        const std::string modText = "// the mod's DEFAULT\nlimit corllt 5\n";
+        put(root / "mods/game/aimod/ai/islands.txt", modText);
         for (const bool modded : {false, true}) {
             const auto vfs = modded ? hpi::mountRetailRoot(root, {"aimod"}) : hpi::mountRetailRoot(root);
-            const std::string how = modded ? " (with a game mod's ai/taengine.txt ticked)" : "";
+            const std::string how = modded ? " (with a game mod's ai/islands.txt ticked)" : "";
             for (const char* name : {"Clash A", "Clash B"}) {
                 const auto pkg = net::maps::build(vfs, name);
                 const auto& files = *pkg->files;
@@ -448,11 +356,13 @@ static void mapClash(const char* data) {
                 check(own("ai/islands.txt", "DEFAULT"), std::string(name) + "'s package carries its own ai/islands.txt" + how);
                 if (modded) {
                     const auto received = net::maps::decode(pkg->bytes, pkg->digest);
-                    const hpi::Vfs::Files mods{{"ai/taengine.txt", {'l', 'i', 'm', 'i', 't', ' ', 'c', 'o', 'r', 'l', 'l', 't', ' ', '5'}}};
-                    check(everyLevel([&](ai::Difficulty d) {
-                              return ai::levelProfile(d, &mods, received->files.get()).limit.at("corllt") == 5;
-                          }),
-                          std::string(name) + ": the game mod's ai/taengine.txt still wins in the room");
+                    const auto mods = hpi::modFiles(root, hpi::ModKind::Game, {"aimod"});
+                    hpi::Vfs room(&base);
+                    room.setMapFiles(received->files);
+                    ai::ClassicProfileLayer layer;
+                    const auto script = ai::classicProfileScript(room, "islands", &mods, received->files.get(), &layer);
+                    check(script.text == modText && layer == ai::ClassicProfileLayer::GameMods,
+                          std::string(name) + ": the game mod's ai/islands.txt still wins in the room");
                 }
             }
             const auto stock = net::maps::build(vfs, "Ashap Plateau");
@@ -468,7 +378,6 @@ static void mapClash(const char* data) {
 }
 
 int main(int argc, char** argv) {
-    tables();
     modLayers();
     if (argc > 1) { mapPackages(argv[1]); mapClash(argv[1]); }
     std::printf("%s\n", failures ? "FAILED" : "all passed");
