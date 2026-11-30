@@ -1,6 +1,7 @@
 // The AI Profiles window (SCENARIO > AI Profiles, A): the map's DEFAULT AI profile
-// (ai/<aiprofile>.txt) and the one file all six of our levels read (ai/taengine.txt,
-// previewed for one level at a time), shown as a unit table or as text. Built from the editor's own widgets (the Scripting-sized
+// (ai/<aiprofile>.txt, which every AI level plays) and the TA ENGINE AI file
+// (ai/taengine.txt, previewed for one level at a time; no game reads it, and the
+// window says so), shown as a unit table or as text. Built from the editor's own widgets (the Scripting-sized
 // panel, the Placed Units search list, the Use Only checklist). The model and
 // every rule about the two grammars live in aiprofiles.h; this file only draws,
 // routes input and writes the bytes back (one undo step per committed edit).
@@ -886,7 +887,7 @@ void cart::Editor::drawAiProfiles() {
             cart::drawText(ren,"-> "+cart::aiProfileFileKey(scenario.aiProfile)+" in the map",x0+366,y0+31,1,160,175,195);
         } else cart::drawText(ren,"(proposed: "+cart::proposeAiProfileName(mapName)+")",x0+210,y0+31,1,140,150,165);
     } else {
-        cart::drawText(ren,"File: "+aiTabKey()+", read by all six levels over each one's own BUILT-IN table.",x0,y0+15,1,200,205,215);
+        cart::drawText(ren,"File: "+aiTabKey()+". NOT PLAYED: every AI level plays the DEFAULT AI profile.",x0,y0+15,1,200,205,215);
         cart::drawText(ren,"Showing "+upperText(cart::aiLevelName(aiPreviewLevel))+": rows not set keep its built-in value (grey). Unit ids only.",x0,y0+31,1,150,160,175);
     }
     const int listTop=y0+90,listBottom=ct.y+ct.h-112;
@@ -1061,7 +1062,7 @@ void cart::Editor::drawAiProfiles() {
     if(help.empty() && aiView==AiView::Table) {
         if(!aiTab && view.key.empty())help="The standard profile is shown read-only: the installed ai/default.txt (or every unit at 100 % when there is none). Choose this map's own profile to edit.";
         else if(!aiTab && !aiMod && view.key=="ai/default.txt")help="This map carries ai/default.txt: every map without its own profile name also reads ai/default.txt, and an installed one may be used instead. Choose this map's own profile to move it.";
-        else help=aiTab?"One file for all six levels: a row replaces that unit's value in every level; blank keeps each level's built-in. WEIGHT: 0 never builds it. LIMIT: 0 means never. Easy halves limits, Hard and Absurd raise them by half (minimum 1); Defensive levels ignore limits except 0.":
+        else help=aiTab?"No game plays this file: every AI level plays the DEFAULT AI profile. In the file's own grammar a row replaces that unit's value in every level and blank keeps each level's built-in. WEIGHT: 0 never builds it. LIMIT: 0 means never.":
             "CHANCE: 100 % is normal; lower numbers make the AI pick this unit less often against others it wants equally; 0 % never builds it. The real odds also depend on what the AI needs during play. LIMIT: a number, or no limit.";
     }
     drawWrapped(ren,help,x0,helpY,W,3,hr,hg,hb);
@@ -1073,25 +1074,24 @@ void cart::Editor::drawAiProfiles() {
     if(aiModOnly && aiMod) {   // no map: what the pack's file does wherever the pack is ticked
         const auto key=aiTabKey();const bool has=aiMod->files.count(key)>0;
         const std::string pack=aiMod->pack;
-        if(aiTab)plays=has?"Plays: with "+pack+" ticked, all six levels read this pack's "+key+" over their own built-in tables, on every map; "
-            "a game mod wins over a map's own copy (the install never supplies this file). Without the pack nothing changes.":
-            "Plays: this pack has no "+key+" yet, so with "+pack+" ticked our levels read the map's copy, else their built-in tables.";
-        else if(key=="ai/default.txt")plays=has?"Plays: with "+pack+" ticked, RETAIL MEDIUM reads this pack's ai/default.txt on every map using the standard profile, "
+        if(aiTab)plays=has?"Not played: no AI level reads "+key+", with "+pack+" ticked or without. Every level plays the DEFAULT AI profile (the DEFAULT AI tab).":
+            "Not played: this pack has no "+key+" yet, and no AI level would read it. Every level plays the DEFAULT AI profile (the DEFAULT AI tab).";
+        else if(key=="ai/default.txt")plays=has?"Plays: with "+pack+" ticked, every AI level reads this pack's ai/default.txt on every map using the standard profile, "
             "over the map's and the install's. A map with its own profile name reads ai/<name>.txt instead.":
-            "Plays: this pack has no ai/default.txt yet, so with "+pack+" ticked RETAIL MEDIUM reads the map's or the install's.";
-        else plays="Plays: with "+pack+" ticked, RETAIL MEDIUM reads this pack's "+key+" on maps whose profile name asks for it, over the map's own copy"+
+            "Plays: this pack has no ai/default.txt yet, so with "+pack+" ticked every AI level reads the map's or the install's.";
+        else plays="Plays: with "+pack+" ticked, every AI level reads this pack's "+key+" on maps whose profile name asks for it, over the map's own copy"+
             (has?".":" (the pack has no such file yet).");
     } else {
         const auto* modFiles=aiMod?&aiMod->files:aiPackFiles?&*aiPackFiles:nullptr;
         const auto choice=cart::whichFile(aiTab?*aiTabLevel():Difficulty::Classic,vfs,aiFiles,scenario.aiProfile,modFiles);
-        plays="Plays: "+choice.message;
+        plays=(aiTab?"":"Plays: ")+choice.message;   // a level's message starts "Not played"
         if(aiMod)plays+=" (on this map, with pack "+aiMod->pack+" ticked)";
         else if(aiPack)plays+=" (with pack "+aiPacks[size_t(aiPack-1)]+" ticked)";
     }
     drawWrapped(ren,plays,ct.x,footY+2,ct.w,2,180,220,190);
-    cart::drawText(ren,aiModOnly?"TEST IN GAME: pick a map; its room ticks this pack. RETAIL MEDIUM plays the DEFAULT AI, other levels ai/taengine.txt.":
-        aiTab?"Test Map: every level you pick in the room reads ai/taengine.txt. Game-mod files are tested by ticking that pack.":
-        "Test Map: pick RETAIL MEDIUM for the DEFAULT AI in the room. Game-mod files are tested by ticking that pack.",ct.x,footY+28,1,150,160,175);
+    cart::drawText(ren,aiModOnly?"TEST IN GAME: pick a map; its room ticks this pack. Every AI level plays the DEFAULT AI; none reads ai/taengine.txt.":
+        aiTab?"Test Map: no AI level in the room reads ai/taengine.txt; every level plays the DEFAULT AI tab's profile.":
+        "Test Map: every AI level in the room plays this profile. Game-mod files are tested by ticking that pack.",ct.x,footY+28,1,150,160,175);
     const int by=ct.y+ct.h-18;
     aiStartButton=aiEditableButton=aiInsertButton={};
     int bx=ct.x;
@@ -1334,7 +1334,7 @@ void cart::Editor::startAiModWorkspace(const std::string& pack,bool fresh) {
     aiModOnly=true;aiModPickWorkspace=false;aiTab=1;aiPreviewLevel=Difficulty::Normal;
     if(fresh) {
         AiModSet set;set.pack=pack;aiMod=std::move(set);
-        aiNote="New AI mod "+pack+": edit TA ENGINE AI (all six levels) and DEFAULT AI (RETAIL MEDIUM), then SAVE TO PACK makes mods/game/"+pack+"/ai/.";
+        aiNote="New AI mod "+pack+": edit DEFAULT AI (every AI level plays it) and TA ENGINE AI (not played), then SAVE TO PACK makes mods/game/"+pack+"/ai/.";
     } else {
         aiOpenPack(pack);
         if(!aiMod) {const auto why=aiNote;finishAiModWorkspace();openMessage("OPEN AI MOD FAILED",why);return;}
@@ -1398,7 +1398,7 @@ void cart::Editor::aiLaunchTest(const std::string& mapPath) {
         if(!playtest.start(client,ta::u8path(dataRoot),files,error,aiMod->pack))throw std::runtime_error(error);
         playtestAiMod=true;
         openMessage("TEST IN GAME","Opened a private game lobby on a test copy of "+label+" with game mod "+aiMod->pack+
-            " ticked for that room only (your own ticks are kept). Seat AIs at the levels to test (RETAIL MEDIUM for the DEFAULT AI), then start. Close the game to return here."+
+            " ticked for that room only (your own ticks are kept). Seat AIs at the levels to test (every level plays the DEFAULT AI profile), then start. Close the game to return here."+
             cart::alwaysEnabledGameNote(ta::u8path(dataRoot)));
     } catch(const std::exception& e) {openMessage("TEST IN GAME FAILED",e.what());}
 }
@@ -1585,7 +1585,7 @@ void cart::Editor::drawAiModDialogs() {
         y+=18;
     }
     y+=6;
-    y+=12*drawWrapped(ren,"! A game mod's file replaces the same file on every map, the whole file, not line by line: its ai/taengine.txt replaces the map's for all six levels. "
+    y+=12*drawWrapped(ren,"! A game mod's file replaces the same file on every map, the whole file, not line by line. "
         "It applies only when the pack is ticked (multiplayer: the host ticks it in the room) or is in mods/game/always_enabled/ of the host's install. "
         "A game mod's default.txt does not replace a map's own profile.",pc.x,y,pc.w,4,255,205,140)+4;
     // The roster note: the units listed are this pack's when the window reads them (editing or previewing it).
@@ -1593,7 +1593,7 @@ void cart::Editor::drawAiModDialogs() {
     if(aiRosterLists(target))
         y+=12*drawWrapped(ren,"The units listed are this pack's, its "+std::to_string(aiPackRoster->added.size())+" additions included.",pc.x,y,pc.w,2,150,160,175)+4;
     else
-        y+=12*drawWrapped(ren,"Units this pack adds are not listed (PREVIEW WITH GAME MOD lists a pack's units). Our levels never build a unit that neither their built-in table nor ai/taengine.txt names; the DEFAULT AI builds them at full chance.",
+        y+=12*drawWrapped(ren,"Units this pack adds are not listed (PREVIEW WITH GAME MOD lists a pack's units). The DEFAULT AI, which every level plays, builds a unit no line names at full chance.",
             pc.x,y,pc.w,2,150,160,175)+4;
     if(!aiModPlanError.empty())drawWrapped(ren,aiModPlanError,pc.x,y,pc.w,3,255,150,135);
     else if(!aiModNote.empty())drawWrapped(ren,aiModNote,pc.x,y,pc.w,2,255,200,130);

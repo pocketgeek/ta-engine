@@ -7,9 +7,12 @@
 // editor parses them into drafts, and writes a draft back in one canonical form.
 // It never computes what a file does on its own: every effective value comes from
 // the engine's parsers -- ai::ClassicProfile::execute for the DEFAULT AI (retail's
-// ai/<aiprofile>.txt else ai/default.txt) and ai::applyProfileText for the one file
-// all six of our levels read, ai/taengine.txt -- and every write is re-run through
+// ai/<aiprofile>.txt else ai/default.txt, which every AI level plays) and
+// ai::applyProfileText for ai/taengine.txt -- and every write is re-run through
 // them (verifyAiDraft).
+// ai/taengine.txt is edited and previewed here but NOT PLAYED: no AI level reads it
+// (ai/builtinprofile.h). What the TA ENGINE AI tab shows of it is the file's own
+// grammar, each level's (empty) built-in table with the file's lines on top.
 // What the model adds is line attribution: which line names a unit, which line a
 // group word, which lines are shadowed or do nothing. The test checks that
 // attribution against both parsers.
@@ -37,8 +40,8 @@ namespace cart {
 
 enum class AiKind { Default, Level };
 
-// ai/taengine.txt (ai::kEngineProfileFile): the one file all six of our levels read,
-// each over its own built-in table.
+// ai/taengine.txt (ai::kEngineProfileFile): the TA ENGINE AI tab's file, one set of
+// lines applied over each of six levels' built-in tables. No game reads it.
 bool aiEngineFile(const std::string& key);
 // The levels grammar for ai/taengine.txt; every other ai/ file is in the DEFAULT grammar.
 AiKind aiKindOf(const std::string& key);
@@ -201,7 +204,9 @@ std::string compareAiFiles(const std::string& key, std::string_view before, std:
 
 // Which file a profile plays (design 6.1), from the engine's own lookup
 // (ai::classicProfileScript for DEFAULT, ai::levelProfile for the levels) over this
-// map's travelling files, an optional game mod's files and the base install.
+// map's travelling files, an optional game mod's files and the base install. For a
+// level the answer is which copy of ai/taengine.txt the tab shows; the message says
+// that no game plays it.
 struct AiFileChoice {
     enum class From { None, Base, GameMod, Map };
     From from = From::None;

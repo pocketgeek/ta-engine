@@ -39,11 +39,13 @@ std::set<std::string> companionPaths(const std::string& path) {
         result.insert(vpath::replaceExtension(path, extension));
     return result;
 }
-// The map's AI profile files: the Classic AI reads ai/<aiprofile>.txt (the .ota's
-// [Map Data] key, any extension dropped), else ai/default.txt, and all of our levels
-// the one ai/taengine.txt (ai/builtinprofile.h). The server reads them from the room's
-// map package (a game mod's copy wins), so when the map's own archive carries one it
-// travels here -- that archive's copy, whichever installed map wins the path in the mount.
+// The map's AI profile files. Every AI level reads ai/<aiprofile>.txt (the .ota's
+// [Map Data] key, any extension dropped), else ai/default.txt: the server takes it
+// from the room's map package (a game mod's copy wins, ai/classicprofile.h), so when
+// the map's own archive carries one it travels here -- that archive's copy, whichever
+// installed map wins the path in the mount. ai/taengine.txt travels the same way but
+// no game reads it: the server stopped loading it, and it is carried only so a map
+// the Cartographer's TA ENGINE AI tab wrote keeps its file (ai/builtinprofile.h).
 std::set<std::string> aiProfilePaths(const hpi::Vfs::Files& files, const std::string& mapPath) {
     // ai::kEngineProfileFile (src/ai is not linked here; ai_profile_test checks the
     // two names agree).

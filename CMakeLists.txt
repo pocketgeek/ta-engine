@@ -1928,8 +1928,8 @@ target_link_libraries(naval_ai_test PRIVATE ta-formats)
 if(TA_TEST_DATA)
     add_test(NAME naval_ai COMMAND naval_ai_test "${TA_TEST_DATA}")
 endif()
-# Our AI levels' built-in profiles + their per-level game-mod files (ai/builtinprofile.h);
-# with data, the built-in Normal table is re-checked against the shipped ai/default.txt.
+# ai/builtinprofile.h's tables and ai/taengine.txt (which no game plays: the Cartographer
+# edits it and packages carry it), and with data how a map's and a game mod's AI files travel.
 add_executable(ai_profile_test tools/ai_profile_test.cpp ${TA_AI_SOURCES})
 target_link_libraries(ai_profile_test PRIVATE ta-formats)
 if(TA_TEST_DATA)

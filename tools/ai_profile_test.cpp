@@ -1,5 +1,7 @@
-// Our AI levels' built-in build profiles and the one file that adjusts them all,
-// ai/taengine.txt (ai/builtinprofile.h).
+// ai/builtinprofile.h: the built-in tables of our levels and the one file that
+// adjusts them all, ai/taengine.txt. No game plays either (every level runs TA's own
+// AI on the DEFAULT profile); what is checked is the file format the Cartographer
+// edits and how the file travels in packages.
 //
 //   ai_profile_test           the tables, the line format, and which mod layers may
 //                             supply ai/taengine.txt (scratch mod folders, no data)

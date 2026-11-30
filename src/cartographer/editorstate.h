@@ -545,7 +545,7 @@ struct Editor : Session {
     bool aiOpen=false,aiStartOpen=false,aiSetOnly=false,aiShowUnbuildable=false,aiTextFollow=true;
     std::string aiPendingName;                   // own profile chosen, waiting for Start from (one undo step with its file)
     std::map<std::string,std::pair<std::string,bool>> aiWrittenCache;   // key -> (bytes, opens as written)
-    int aiTab=0;                                 // 0 = DEFAULT AI, 1 = TA ENGINE AI (ai/taengine.txt, all six levels)
+    int aiTab=0;                                 // 0 = DEFAULT AI (every AI level plays it), 1 = TA ENGINE AI (ai/taengine.txt; not played)
     ta::ai::Difficulty aiPreviewLevel=ta::ai::Difficulty::Normal;   // the level whose built-in table and limits the TA ENGINE tab shows
     AiView aiView=AiView::Table;
     AiFocus aiFocus=AI_NONE;

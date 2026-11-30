@@ -658,8 +658,8 @@ std::vector<AiIssue> checkAiFile(const std::string& key, std::string_view bytes,
     if (!roster.registry) return out;
 
     // Sides: what this file switches off, by the engine's own reading -- for
-    // ai/taengine.txt in each level (over its own table), the levels a finding holds
-    // for named once.
+    // ai/taengine.txt (which no game plays) in each level over its own table, the
+    // levels a finding holds for named once.
     std::vector<std::pair<Difficulty, ta::ai::Profile>> profiles;
     if (engine)
         for (Difficulty d : kLevels) {
@@ -732,7 +732,7 @@ std::vector<AiIssue> checkAiFile(const std::string& key, std::string_view bytes,
         for (const auto& side : sides)
             for (const auto* t : side.units)
                 if (!t->commander && !named.count(t->id) && !anyBuiltin(t->id) && reported.insert(t->id).second)
-                    issue(S::Warning, 0, t->id, unitLabel(*t) + " (" + t->id + ") is never built by our levels (not named)");
+                    issue(S::Warning, 0, t->id, unitLabel(*t) + " (" + t->id + ") has no weight line: this file's grammar reads that as never built");
     }
     return out;
 }
@@ -747,7 +747,7 @@ std::vector<AiIssue> checkAiMap(const AiFiles& files, const std::string& aiProfi
             out.push_back({S::Error, {}, 0, {}, "aiprofile=" + aiProfile + " names a file in another folder"});
         else if (aiEngineFile(own))
             out.push_back({S::Error, {}, 0, {}, "aiprofile=" + aiProfile + " makes the DEFAULT AI read " + own +
-                           ", the file our levels read"});
+                           ", the TA ENGINE AI tab's file, which is in another grammar"});
         else {
             if (aiProfile.find('.') != std::string::npos)
                 out.push_back({S::Warning, {}, 0, {}, "aiprofile=" + aiProfile + " reads " + own +
@@ -809,7 +809,7 @@ std::string aiProfileNameError(const std::string& name) {
     if (name.size() > 32) return "Profile names are at most 32 characters.";
     const auto key = aiProfileFileKey(name);
     if (key == "ai/default.txt") return "'default' is the standard profile; choose another name.";
-    if (aiEngineFile(key)) return inQuotes(name) + " is the file our AI levels read; choose another name.";
+    if (aiEngineFile(key)) return inQuotes(name) + " names the TA ENGINE AI tab's file; choose another name.";
     if (!validDocumentName(name) || !aiFileKey(key) || name.front() == ' ')
         return "Choose a name without reserved file name characters.";
     return {};
@@ -894,17 +894,19 @@ AiFileChoice whichFile(Difficulty d, const ta::hpi::Vfs& base, const AiFiles& ma
     (void)ta::ai::levelProfile(d, gameModFiles, &travel, &source, &fromMap);
     const std::string name = aiLevelName(d);
     out.path = source;
+    // No game plays this file: every AI level runs TA's own AI on the DEFAULT profile
+    // (ai/builtinprofile.h). The message says so, then which copy the tab shows.
+    const std::string notPlayed = "Not played: no AI level reads " + std::string(ta::ai::kEngineProfileFile) +
+                                  "; every level plays the DEFAULT AI profile. ";
     if (source.empty()) {
-        out.message = "Our six levels: built-in tables (no " + std::string(ta::ai::kEngineProfileFile) + ").";
+        out.message = notPlayed + "Shown: " + name + "'s built-in table (no such file here).";
     } else if (fromMap) {
         out.from = AiFileChoice::From::Map;
-        out.message = "All six levels (" + name + " shown) read " + source + " from this map, each over its own built-in table" +
-                      (gameModFiles ? std::string(".")
-                                    : ", unless a ticked game mod has " + source + ", which then replaces it entirely.");
+        out.message = notPlayed + "Shown: this map's file over " + name + "'s built-in table.";
     } else {
         out.from = AiFileChoice::From::GameMod;
-        out.message = "All six levels (" + name + " shown) read " + source + " from the game mod, each over its own built-in table" +
-                      (travel.count(source) ? "; it replaces this map's file entirely." : ".");
+        out.message = notPlayed + "Shown: the game mod's file over " + name + "'s built-in table" +
+                      (travel.count(source) ? ", in place of this map's." : ".");
     }
     return out;
 }
