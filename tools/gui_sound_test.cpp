@@ -50,9 +50,6 @@ int main(int argc, char** argv) try {
     // The engine's own menus.
     check(gs::lobby("START") == "BIGBUTTON" && gs::lobby("Cancel") == "PREVIOUS" && gs::lobby("KICK") == "MULTI",
           "the engine lobby's buttons");
-    check(gs::engineClick("OK.WAV") == "BIGBUTTON" && gs::engineClick("cancel.wav") == "PREVIOUS" &&
-              gs::engineClick("butmain1.wav").empty(),
-          "the Kingdoms click names map to retail entries");
 
     // The table: first section wins, case-insensitive, ".wav" added to a bare stem.
     gs::Table t;
@@ -74,14 +71,14 @@ int main(int argc, char** argv) try {
                               "PREVIOUS", "SIDESELECT", "SIDESELECT2", "MORE", "ALLY", "ORDERSBUTTON", "BUILDBUTTON",
                               "ADDBUILD", "SUBBUILD", "NEXTBUILDMENU", "IMMEDIATEORDERS", "SPECIALORDERS",
                               "SETFIREORDERS", "SETMOVEORDERS", "OKTOBUILD", "NOTOKTOBUILD"};
-        // The engine menus' clicks (MenuSfx): an entry through the table, a shipped WAV
-        // as is, and the Kingdoms click names TA lacks as their retail entries.
+        // The engine menus' clicks (MenuSfx): an entry through the table, a WAV as is;
+        // our own panels' kinds (client/menuclick.h) are entries.
         ta::MenuSfx sfx(vfs);
         check(sfx.resolve("BIGBUTTON") == "butmain1.wav", "MenuSfx plays an allsound entry");
         check(sfx.resolve("butmain4.wav") == "butmain4.wav", "MenuSfx plays a shipped WAV as is");
-        check(sfx.resolve("ok.wav") == "butmain1.wav" && sfx.resolve("cancel.wav") == "button1.wav" &&
-                  sfx.resolve("menubutton.wav") == "butoptn.wav",
-              "the engine menus' ok / cancel / page clicks play BigButton / Previous / Options");
+        check(sfx.resolve(ta::menuclick::kOk) == "butmain1.wav" && sfx.resolve(ta::menuclick::kBack) == "button1.wav" &&
+                  sfx.resolve(ta::menuclick::kForward) == "butoptn.wav" && sfx.resolve(ta::menuclick::kToggle) == "butoptn.wav",
+              "the engine menus' ok / cancel / page / toggle clicks play BigButton / Previous / Options");
         for (const char* e : used) {
             const std::string wav = real.wav(e);
             check(!wav.empty(), std::string("allsound.tdf has [") + e + "]");

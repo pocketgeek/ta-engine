@@ -2,12 +2,9 @@
 
 // The front-end's button clicks, the SDL-free part (client/menusfx.h plays them).
 //
-// Every retail menu button names its own click in its .gui: the first ".wav" among
-// the gadget's state strings (mainmenu.gui's doors skirmish.wav / single.wav /
-// multi.wav, its Options menubutton.wav, bod.gui's ok.wav / cancel.wav, and the
-// victory<race>.gui / defeat.gui plates' MainMenu cancel.wav and Proceed ok.wav).
-// The shipped clicks are unsigned 8-bit mono 11025 Hz, so the level is applied
-// around 128 (silence).
+// A click is a gamedata/allsound.tdf entry (client/guisound.h; docs/retail-gui.md
+// section 1.6) or a WAV under sounds/. The clicks play as unsigned 8-bit mono
+// 11025 Hz, so the level is applied around 128 (silence).
 
 #include <algorithm>
 #include <cctype>
@@ -15,33 +12,22 @@
 #include <string>
 #include <vector>
 
-#include "gui/gui.h"
 
 namespace ta::menuclick {
 
 // The format every click is played in (the shipped WAVs' own; others are converted).
 constexpr int kRate = 11025;
 
-// The clicks retail's .gui files give each kind of button, for our own panels that
-// have no .gui (the SETTINGS, LOAD REPLAY, BENCHMARK and server pages): a button
-// that opens another page (options.gui Interface/Music/Sound/Visual, selectgame.gui
-// HostGame), one that confirms (Ok, Join, Yes, LoadGame), one that backs out
-// (Cancel, MainMenu, No) and an on/off box (visualoptions.gui's toggles).
-inline constexpr const char* kForward = "menubutton.wav";
-inline constexpr const char* kOk = "ok.wav";
-inline constexpr const char* kBack = "cancel.wav";
-inline constexpr const char* kToggle = "toggle.wav";
-
-// A gadget's click sound, lowercased; "" when its states name none.
-inline std::string soundOf(const gui::Gadget& g) {
-    for (const auto& s : g.states) {
-        if (s.size() < 4) continue;
-        std::string v = s;
-        for (char& c : v) c = char(std::tolower((unsigned char)c));
-        if (v.compare(v.size() - 4, 4, ".wav") == 0) return v;
-    }
-    return {};
-}
+// The allsound.tdf entries for each kind of button on our own panels, which have no
+// .gui (the SETTINGS, LOAD REPLAY, BENCHMARK and server pages), after what retail's
+// handlers play for the same kind: a button that opens another page and an on/off
+// choice as the Options pages' (TotalA.exe 0x45fced SPEEDS / 0x45e183 ANTI: Options),
+// one that confirms as a big screen button (LoadGame 0x44afe9, JOINGAME 0x4439dc:
+// BigButton), one that backs out as CANCEL / PrevMenu (0x45fd8c: Previous).
+inline constexpr const char* kForward = "OPTIONS";
+inline constexpr const char* kOk = "BIGBUTTON";
+inline constexpr const char* kBack = "PREVIOUS";
+inline constexpr const char* kToggle = "OPTIONS";
 
 // The played PCM: the click at a UI level that sits above the (soft, ~45/128) menu
 // music, under the Options MASTER and SOUND EFFECTS sliders (0..256 each, both full

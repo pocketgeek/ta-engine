@@ -36,7 +36,6 @@
 #include "cob/vm.h"
 #include "crt/crt.h"
 #include "gaf/gaf.h"
-#include "gui/gui.h"
 #include "hpi/hpi.h"
 #include "net/client.h"
 #include "client/benchmarkmods.h"   // the Benchmark runs with no mod packs

@@ -34,7 +34,6 @@
 #include "cob/vm.h"
 #include "crt/crt.h"
 #include "gaf/gaf.h"
-#include "gui/gui.h"
 #include "hpi/hpi.h"
 #include "net/client.h"
 #include "net/mappackage.h"

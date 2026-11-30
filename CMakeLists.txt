@@ -165,7 +165,6 @@ add_library(ta-formats
   src/sim/scenarioinfo.cpp
   src/campaign/campaign.cpp
   src/crt/crt.cpp
-  src/gui/gui.cpp
   src/gui/tagui.cpp
   src/net/protocol.cpp
   src/net/matchconfig.cpp

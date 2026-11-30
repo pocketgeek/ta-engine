@@ -84,21 +84,17 @@ public:
         return dev;
     }
 
-    // The WAV a request plays: a WAV name as is when sounds/ has it; an allsound.tdf
-    // entry (no extension, e.g. "BIGBUTTON") through that table, as 0x47f1a0 looks it
-    // up; and the Kingdoms click names (menuclick::kOk ...), which TA does not ship,
-    // as their retail counterparts (guisound::engineClick).
+    // The WAV a request plays: a WAV name as is (sounds/<name>; a missing one plays
+    // nothing), and an allsound.tdf entry (no extension, e.g. "BIGBUTTON") through
+    // that table, as 0x47f1a0 looks it up.
     std::string resolve(const std::string& name) {
         if (name.empty()) return {};
         std::string low = name;
         for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
         const bool isWav = low.size() > 4 && low.compare(low.size() - 4, 4, ".wav") == 0;
-        if (isWav && vfs_.has("sounds/" + name)) return name;
+        if (isWav) return name;
         if (!table_.loaded()) table_.load(vfs_);
-        if (!isWav) return table_.wav(name);
-        const std::string entry = guisound::engineClick(name);
-        const std::string wav = entry.empty() ? std::string() : table_.wav(entry);
-        return wav.empty() ? name : wav;
+        return table_.wav(name);
     }
 
     // Play a click now (loading it first if need be), cutting off any still playing.

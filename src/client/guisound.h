@@ -162,20 +162,6 @@ inline std::string lobby(const std::string& label) {
     return kMulti;            // battle room settings 0x4484f1..0x4486de; SELGAME WATCH 0x443bfa
 }
 
-// The engine menus' clicks (client/menuclick.h names Kingdoms .gui WAVs that TA does
-// not ship): the retail entry for each kind -- a page-opening button and a toggle as
-// the Options pages' (0x45fced SPEEDS / 0x45e183 ANTI: Options), a confirm as a big
-// screen button (LoadGame 0x44afe9, JOINGAME 0x4439dc: BigButton), a back-out as
-// CANCEL / PrevMenu (0x45fd8c: Previous). "" for any other name.
-inline std::string engineClick(const std::string& wav) {
-    std::string w = wav;
-    for (char& c : w) c = char(std::tolower(static_cast<unsigned char>(c)));
-    if (w == "menubutton.wav" || w == "toggle.wav") return kOptions;
-    if (w == "ok.wav") return kBigButton;
-    if (w == "cancel.wav") return kPrevious;
-    return {};
-}
-
 // gamedata/allsound.tdf: entry -> WAV file under sounds/ (".wav" added when the
 // entry names a bare stem, as the shipped entries mostly do).
 class Table {
