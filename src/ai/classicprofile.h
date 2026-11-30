@@ -23,6 +23,7 @@
 //
 // Server-side only (an AI input, never part of the gameplay-data hash).
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -98,6 +99,12 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
 // wins over the base, whatever the view's own precedence for other map content.
 // Both file sets are keyed by lowercased path, or null for none. `layer`, when
 // given, receives where the chosen file came from.
+// A game-mod or map-package file over kMaxClassicProfileBytes is passed over as if
+// that layer had none (one stderr line): packages refuse such a file when they are
+// verified (net::maps::kMaxAiProfileBytes, the same number -- ai_profile_test checks),
+// and this keeps a package from any other source to the same rule. The script is
+// copied and tokenised once per AI seat on the server's network thread.
+inline constexpr size_t kMaxClassicProfileBytes = 256u << 10;
 enum class ClassicProfileLayer : uint8_t { None, Base, GameMods, Map };
 using ClassicFiles = std::map<std::string, std::vector<uint8_t>>;   // == hpi::Vfs::Files
 ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::string& key,

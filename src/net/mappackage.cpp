@@ -113,6 +113,9 @@ std::shared_ptr<Package> encode(std::string path, std::shared_ptr<hpi::Vfs::File
     for (const auto& [name, data] : *files) {
         if (w.b.size() + data.size() + name.size() + 6 > kMaxBytes)
             throw std::runtime_error("map package exceeds 256 MiB");
+        // Said here, by name, so the host packing the map reads why (decode refuses it too).
+        if (aiProfilePath(name) && data.size() > kMaxAiProfileBytes)
+            throw std::runtime_error("map AI profile " + name + " exceeds 256 KiB");
         w.str(name); w.u32(uint32_t(data.size())); w.b.insert(w.b.end(), data.begin(), data.end());
     }
     auto p = std::make_shared<Package>(); p->mapPath = std::move(path);
@@ -249,10 +252,12 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         const bool art = name.starts_with("anims/") && name.ends_with(".gaf");
         const bool companion = companions.count(name) != 0;
         // The map's AI profile (aiProfilePaths); which name it may use is checked below.
-        const bool ai = name.starts_with("ai/") && name.ends_with(".txt") && name.find('/', 3) == std::string::npos;
+        const bool ai = aiProfilePath(name);
         // Empty descriptions/restrictions are meaningful; geometry and art are not.
+        // An AI profile is a few KB of text (kMaxAiProfileBytes), refused before the copy.
         if (!r.ok || !safePath(name) || (name != path && !companion && !feature && !art && !ai) ||
-            !r.avail(size) || (!size && !companion) || files->count(name)) throw std::runtime_error("invalid map resource");
+            !r.avail(size) || (!size && !companion) || (ai && size > kMaxAiProfileBytes) ||
+            files->count(name)) throw std::runtime_error("invalid map resource");
         (*files)[name] = std::vector<uint8_t>(r.p, r.p + size); r.p += size;
     }
     if (!r.ok || r.p != r.end || !files->count(path)) throw std::runtime_error("incomplete map package");

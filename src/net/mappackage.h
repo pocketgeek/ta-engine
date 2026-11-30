@@ -5,11 +5,21 @@
 #include "sim/scenarioinfo.h"
 #include "net/crypto.h"
 #include <memory>
+#include <string_view>
 #include "util/stoptoken.h"
 
 namespace ta::net::maps {
 constexpr size_t kMaxBytes = 256u << 20;
 constexpr size_t kChunkBytes = 64u << 10;
+// One AI profile text (ai/<name>.txt) in a map or game-mod package. Retail's are
+// 0.4-17 KB; the server reads the room's copy on its network thread at START, once per
+// AI seat (ai::classicProfileScript, which keeps the same limit as
+// ai::kMaxClassicProfileBytes), so a package may not carry megabytes of it.
+constexpr size_t kMaxAiProfileBytes = 256u << 10;
+// Whether a package path is such a file: ai/<name>.txt, nothing deeper.
+inline bool aiProfilePath(std::string_view name) {
+    return name.starts_with("ai/") && name.ends_with(".txt") && name.find('/', 3) == std::string_view::npos;
+}
 struct Package {
     std::string mapPath, digest;
     std::shared_ptr<const hpi::Vfs::Files> files;

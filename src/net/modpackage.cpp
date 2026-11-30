@@ -21,14 +21,21 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes,const std::string& di
     std::string description,previous;
     for(uint32_t i=0;i<names;++i){auto name=r.str();if(!r.ok || name.empty() || name.size()>128 || name.find_first_of("/\\\r\n")!=name.npos || name.find('\0')!=name.npos || (!previous.empty() && name<=previous))throw std::runtime_error("invalid mod pack name");previous=name;if(i)description+=", ";description+=name;}
     auto files=std::make_shared<hpi::Vfs::Files>();const auto count=r.u32();if(count>65536)throw std::runtime_error("too many mod files");previous.clear();
-    for(uint32_t i=0;i<count;++i){auto path=r.str();if(!r.ok || !safe(path) || (!previous.empty() && path<=previous))throw std::runtime_error("invalid mod file path");previous=path;auto data=r.blob(maps::kMaxBytes);if(!r.ok)throw std::runtime_error("truncated mod file");files->emplace(std::move(path),std::move(data));}
+    for(uint32_t i=0;i<count;++i){auto path=r.str();if(!r.ok || !safe(path) || (!previous.empty() && path<=previous))throw std::runtime_error("invalid mod file path");previous=path;auto data=r.blob(maps::aiProfilePath(path)?maps::kMaxAiProfileBytes:maps::kMaxBytes);if(!r.ok)throw std::runtime_error(maps::aiProfilePath(path)?"mod AI profile truncated or over 256 KiB":"truncated mod file");files->emplace(std::move(path),std::move(data));}
     if(!r.ok || r.p!=r.end)throw std::runtime_error("invalid mod package length");
     auto result=std::make_shared<Package>();result->mapPath=description;result->digest=digest;result->files=std::move(files);result->bytes=std::move(bytes);return result;
 }
 std::shared_ptr<Package> build(const std::filesystem::path& root,const std::vector<std::string>& selected) {
     auto names=selected;std::sort(names.begin(),names.end());auto files=hpi::modFiles(root,hpi::ModKind::Game,names);
     Writer w;w.u32(kPackageMagic);w.u32(uint32_t(names.size()));for(const auto& name:names)w.str(name);
-    w.u32(uint32_t(files.size()));for(const auto& [path,data]:files){if(data.size()>maps::kMaxBytes-w.b.size())throw std::runtime_error("mod package too large");w.str(path);w.blob(data);if(w.b.size()>maps::kMaxBytes)throw std::runtime_error("mod package too large");}
+    w.u32(uint32_t(files.size()));
+    for(const auto& [path,data]:files) {
+        if(data.size()>maps::kMaxBytes-w.b.size())throw std::runtime_error("mod package too large");
+        // An AI profile (ai/<name>.txt) is a few KB of text; decode refuses a larger one, so say which file here.
+        if(maps::aiProfilePath(path) && data.size()>maps::kMaxAiProfileBytes)throw std::runtime_error("mod AI profile "+path+" exceeds 256 KiB");
+        w.str(path);w.blob(data);
+        if(w.b.size()>maps::kMaxBytes)throw std::runtime_error("mod package too large");
+    }
     auto digest=hash(w.b);return decode(std::move(w.b),digest);
 }
 void saveCache(const std::filesystem::path& root,const Package& package,uint64_t quota) {

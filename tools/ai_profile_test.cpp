@@ -205,6 +205,42 @@ static void modLayers() {
               "the base install's ai/taengine.txt never reaches the package, so no level reads it");
         // No game mods and no map package: only the built-in tables.
         check(builtinAll(nullptr), "no game-mod or map files: the built-in tables");
+        // AI PROFILE SIZE: an ai/<name>.txt is a few KB of text. A package may carry
+        // one of at most net::maps::kMaxAiProfileBytes; the server reads it at START.
+        static_assert(net::maps::kMaxAiProfileBytes == ai::kMaxClassicProfileBytes);
+        {
+            const auto handBuilt = [](const std::string& path, size_t size) {
+                net::Writer w; w.u32(0x32564f54); w.u32(0); w.u32(1); w.str(path);
+                w.blob(std::vector<uint8_t>(size, uint8_t('/')));
+                return w.b;
+            };
+            const auto decodes = [&](const std::string& path, size_t size) {
+                const auto b = handBuilt(path, size);
+                try { net::mods::decode(b, crypto::toHex(crypto::sha256(b.data(), b.size()))); return true; }
+                catch (const std::exception&) { return false; }
+            };
+            const size_t cap = net::maps::kMaxAiProfileBytes;
+            check(decodes("ai/default.txt", cap) && !decodes("ai/default.txt", cap + 1) && !decodes("ai/taengine.txt", cap + 1),
+                  "a game-mod package's ai/<name>.txt may be 256 KiB, not a byte more");
+            check(decodes("ai/deeper/notes.txt", cap + 1) && decodes("sounds/x.wav", cap + 1),
+                  "the limit is on ai/<name>.txt only");
+            put(root / "mods/game/huge_ai/ai/default.txt", std::string(cap + 1, '/'));
+            std::string why;
+            try { net::mods::build(root, {"huge_ai"}); } catch (const std::exception& e) { why = e.what(); }
+            check(why.find("ai/default.txt") != std::string::npos, "packing a game mod with an oversized AI profile names the file");
+            // The reader's own rule, for a package from anywhere else: an oversized
+            // layer is passed over, the next one is read.
+            const hpi::Vfs::Files big{{"ai/default.txt", std::vector<uint8_t>(cap + 1, uint8_t('/'))}};
+            const hpi::Vfs::Files small{{"ai/default.txt", {'/', '/', 'm', 'a', 'p'}}};
+            const hpi::Vfs empty;
+            ai::ClassicProfileLayer layer;
+            auto script = ai::classicProfileScript(empty, "", &big, &small, &layer);
+            check(script.text == "//map" && layer == ai::ClassicProfileLayer::Map,
+                  "DEFAULT: an oversized game-mod AI profile is passed over for the map's");
+            script = ai::classicProfileScript(empty, "", &big, &big, &layer);
+            check(script.text.empty() && layer == ai::ClassicProfileLayer::None,
+                  "DEFAULT: oversized in both layers reads as no profile");
+        }
     } catch (const std::exception& e) {
         check(false, std::string("mod layers threw: ") + e.what());
     }
@@ -305,6 +341,18 @@ static void mapPackages(const char* data) {
             bool refused = false;
             try { net::maps::decode(w.b, ""); } catch (const std::exception&) { refused = true; }
             check(refused, std::string("a package carrying an AI file its map does not name (") + extra + ") is refused");
+        }
+        // The map's own AI file, at the size limit and one byte past it.
+        for (const size_t size : {net::maps::kMaxAiProfileBytes, net::maps::kMaxAiProfileBytes + 1}) {
+            auto files = *received->files;
+            files["ai/default.txt"] = std::vector<uint8_t>(size, uint8_t('/'));
+            net::Writer w; w.u32(2); w.str(received->mapPath); w.u32(uint32_t(files.size()));
+            for (const auto& [name, bytes] : files) { w.str(name); w.u32(uint32_t(bytes.size())); w.b.insert(w.b.end(), bytes.begin(), bytes.end()); }
+            bool refused = false;
+            try { net::maps::decode(w.b, ""); } catch (const std::exception&) { refused = true; }
+            check(refused == (size > net::maps::kMaxAiProfileBytes),
+                  size > net::maps::kMaxAiProfileBytes ? "a map package's AI file over 256 KiB is refused"
+                                                       : "a map package's AI file of 256 KiB is accepted");
         }
     } catch (const std::exception& e) {
         check(false, std::string("map packages threw: ") + e.what());

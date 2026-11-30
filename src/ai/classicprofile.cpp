@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdio>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -228,6 +229,12 @@ ClassicProfileScript classicProfileScript(const ta::hpi::Vfs& vfs, const std::st
             if (!files) continue;
             const auto it = files->find(k);
             if (it == files->end()) continue;
+            if (it->second.size() > kMaxClassicProfileBytes) {
+                std::fprintf(stderr, "AI profile %s in %s ignored: %zu bytes, over the %zu-byte limit\n",
+                             path.c_str(), from == ClassicProfileLayer::GameMods ? "the game mods" : "the map package",
+                             it->second.size(), kMaxClassicProfileBytes);
+                continue;
+            }
             out.path = path;
             out.text.assign(it->second.begin(), it->second.end());
             if (layer) *layer = from;
