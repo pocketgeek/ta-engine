@@ -3220,8 +3220,14 @@ private:
     // +View n (TotalA.exe 0x416b50, game +0x2a43): the player this client sees the
     // game as -- its fog, its effects, its resource bar -- while orders stay its own
     // (+0x2a42). -1: itself. Reset each match.
-    int viewPlayer_ = -1;
-    int seenAs() const { return viewPlayer_ >= 0 ? viewPlayer_ : localPlayer_; }
+    // Atomic: the chat composer sets it on the main thread while the sim worker's frame
+    // capture reads it (captureFog and captureEffectVisibility take it once each, so one
+    // capture is of one player).
+    std::atomic<int> viewPlayer_{-1};
+    int seenAs() const {
+        const int viewed = viewPlayer_.load(std::memory_order_relaxed);
+        return viewed >= 0 ? viewed : localPlayer_;
+    }
     // +MakePoster / MAKE POSTER: the whole map at native scale, one tile (the window,
     // at most 2048 x 1152) rendered per frame (posterStep, before the frame's own
     // draw), then written as a PNG off the main thread. The view is the local player's (its fog included).
@@ -4424,8 +4430,9 @@ private:
     bool alliedToLocal(int player) const { return worldTables().allied(player, localPlayer_); }
     // Does `player`'s sight count in the local plane (World::viewShareMask)?
     // Every ally's does but a passive neutral's: its units show only in sight.
-    bool sharesSightToLocal(int player) const {
-        const int me = seenAs();
+    bool sharesSightToLocal(int player) const { return sharesSightTo(player, seenAs()); }
+    // The same for a seenAs() the caller took once (a frame capture on the sim worker).
+    bool sharesSightTo(int player, int me) const {
         return me >= 0 && me < 16 && (world_.viewShareMask(player) >> me & 1) != 0;
     }
 

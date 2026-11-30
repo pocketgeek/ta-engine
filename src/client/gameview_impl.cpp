@@ -1069,9 +1069,10 @@
     void GameView::captureEffectVisibility() {
         if (noFog_) return;
         const auto& map=mapView_.map();
-        if (!effectVisibility_ || effectVisibilityPlayer_!=seenAs() ||
+        const int seen=seenAs();   // once: +View may change it on the main thread meanwhile
+        if (!effectVisibility_ || effectVisibilityPlayer_!=seen ||
             world_.tickCount()<=effectVisibilityTick_) {
-            effectVisibilityPlayer_=seenAs();
+            effectVisibilityPlayer_=seen;
             effectVisibility_=std::make_unique<ta::RetailEffectVisibility>(map.width/2,map.height/2,
                 ta::sim::retailExplorationHeights(map.width,map.height,uint8_t(map.seaLevel),
                     [&](int x,int z) {return map.heights[size_t(z)*map.width+x];}),
@@ -1082,8 +1083,8 @@
             // Transport cargo keeps a live footprint (4f6a60 has no attachment test).
             // A passive neutral's sight is not the local player's (World::viewShareMask).
             const bool eligible=unit.type && unit.alive() &&   // nanoframes see (0x482ac0)
-                                sharesSightToLocal(unit.player);
-            effectVisibility_->track(unit.id,unit.player,seenAs(),eligible,unit.alive(),
+                                sharesSightTo(unit.player,seen);
+            effectVisibility_->track(unit.id,unit.player,seen,eligible,unit.alive(),
                                      unit.sightFootprint,world_.tickCount());
         }
         effectVisibilityTick_=world_.tickCount();
@@ -1677,13 +1678,16 @@
             return;
         }
         const int w = world_.viewPlaneW(), h = world_.viewPlaneH();
+        // Once: +View may change it on the main thread during this capture, and a plane
+        // of one player's sight under another's rules would be published.
+        const int seen = seenAs();
         rf::PlaneSource source;
-        source.width = w; source.height = h; source.player = seenAs();   // +View's player
-        source.mapRevealed = world_.mapRevealedFor(seenAs());
-        source.losOff = world_.roomLosOff() || world_.powerLosOff(seenAs());
+        source.width = w; source.height = h; source.player = seen;   // +View's player
+        source.mapRevealed = world_.mapRevealedFor(seen);
+        source.losOff = world_.roomLosOff() || world_.powerLosOff(seen);
         // The planes the local player shares (World::viewShareMask: every ally
         // but a passive neutral), so the fog is the plane its units pick from.
-        source.viewers = world_.viewShareMask(seenAs());
+        source.viewers = world_.viewShareMask(seen);
         source.viewCounts = world_.viewCounts();
         source.explored = world_.navigationExploration();
         if (world_.viewCounts().empty()) {
@@ -1698,7 +1702,7 @@
             fogPreviewExplored_.assign(cells, 0);
             if (fogPreviewHeights_.size() == cells)
                 for (const auto& u : world_.units()) {
-                    if (!u.alive() || !u.type || u.underConstruction || !sharesSightToLocal(u.player)) continue;
+                    if (!u.alive() || !u.type || u.underConstruction || !sharesSightTo(u.player, seen)) continue;
                     ta::sim::RetailSightFootprint sight;
                     sight.distance = int16_t(world_.sightDistance(*u.type));
                     sight.sightHeight = u.type->sightHeight;
@@ -1760,9 +1764,9 @@
         for (const auto& u : world_.units()) {
             if (!u.alive() || !u.type || u.underConstruction || u.embarked() || !world_.retailActivated(u)) continue;
             const int32_t ypx = int32_t(int16_t(uint32_t((u.type->canFly ? u.flightY : u.groundY).v) >> 16));
-            if (u.type->radar && sharesSightToLocal(u.player))
+            if (u.type->radar && sharesSightTo(u.player, seen))
                 fogRadar_.add(u.x.v, u.z.v, world_.radarDistance(*u.type) + 2 * std::max(0, ypx));
-            if (u.type->radarJam && u.player != seenAs()) fogRadarJam_.add(u.x.v, u.z.v, u.type->radarJam);
+            if (u.type->radarJam && u.player != seen) fogRadarJam_.add(u.x.v, u.z.v, u.type->radarJam);
         }
         fogRadar_.finish();
         fogRadarJam_.finish();
