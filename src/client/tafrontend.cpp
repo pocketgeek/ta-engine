@@ -712,7 +712,9 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
 #ifndef NDEBUG
         // TA_FRONT_SCRIPT=GADGET,GADGET,...: press each in turn, one per frame after the
         // first draws (headless front-end runs); a SHOT:<file.png> step saves the page,
-        // CLICK:<gadget> clicks a gadget's centre and CLICK:@<x>:<y> a GUI point.
+        // CLICK:<gadget> clicks a gadget's centre and CLICK:@<x>:<y> a GUI point. The
+        // script outlives a step that leaves the front end (a mission, a game room): the
+        // rest is pressed when the front end runs again. A game room is TA_ROOM_SCRIPT's.
         static std::vector<std::string> script = [] {
             std::vector<std::string> v;
             if (const char* e = std::getenv("TA_FRONT_SCRIPT")) {
@@ -762,7 +764,23 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
                 TaGuiView& active = popup ? *popup : *view;
                 const std::string got = active.activate(name);
                 std::fprintf(stderr, "front-end script: %s -> %s\n", name.c_str(), got.empty() ? "(none)" : got.c_str());
-                if (!got.empty()) { const auto r = onHit(upper(got)); if (r) return *r; }
+                if (!got.empty()) {
+                    const auto r = onHit(upper(got));
+                    // A door into a game room: the steps left are pressed only once the
+                    // front end is back (a campaign run's are, after its mission), and the
+                    // room waits for a person meanwhile. Say so, and what drives a room:
+                    // SINGLE,Skirmish,Start sat in PLAY THE MACHINE without a word.
+                    if (r && !script.empty() && (*r == Choice::EngineSingle || *r == Choice::EngineMulti ||
+                                                 *r == Choice::Multiplayer)) {
+                        std::string left;
+                        for (const auto& step : script) left += (left.empty() ? "" : ", ") + step;
+                        std::fprintf(stderr, "front-end script: %s opens a game room, which this script does not drive: "
+                                     "%zu step(s) (%s) wait for the front end to come back. The room takes "
+                                     "TA_ROOM_SCRIPT (ai:1;start seats an AI and starts)\n",
+                                     name.c_str(), script.size(), left.c_str());
+                    }
+                    if (r) return *r;
+                }
             }
         }
         scriptBusy = !script.empty() || frame <= 3;

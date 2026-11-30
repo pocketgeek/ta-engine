@@ -327,6 +327,16 @@ the reason if it does not come within 10 s (30 s for `wait`, 20 s for `create!` 
 `join!`). With `TA_MENU_PICK=singleplayer` it drives the room the PLAY THE MACHINE
 door opens; `tools/room_flow_test.py` uses both.
 
+`TA_FRONT_SCRIPT=<gadget>,<gadget>,...` presses the gadgets of TA's own front-end
+screens in turn (also `WAIT`, `SHOT:<png>`, `CLICK:<gadget>` and `CLICK:@<x>:<y>`). A
+step that leaves the front end keeps the rest of the script for when the front end
+runs again: `tools/campaign_win_test.py` presses ENDMSN's buttons after its mission.
+The title screen's SINGLE opens the PLAY THE MACHINE room, which this script does not
+drive (the client says so when steps are left); the room is `TA_ROOM_SCRIPT`'s. From
+the title screen into a game against one AI, then out:
+`TA_FRONT_SCRIPT=SINGLE TA_ROOM_SCRIPT='ai:1;start' TA_QUIT_TICK=300 build-dbg/taclient
+--data <dir>` (headless with `SDL_VIDEODRIVER=dummy`).
+
 Game speed follows the original's −9..+10 levels (0.1× to 2×). For testing, a
 debug client run with `TA_FAST_SPEED=1` keeps stepping past +10 in 0.5× steps up
 to 8×; only a debug `taserver` that is a test or private loopback server (such
