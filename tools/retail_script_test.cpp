@@ -178,6 +178,10 @@ int main(int argc,char** argv) {
                 }
             } host;
             const std::array<uint32_t,4> args{};
+            // An interpreter fault no longer throws: it ends the thread and is
+            // counted (cob/retailvm.h SCRIPT FAULTS). A shipped script must not
+            // fault at all, so the count is this roster's verdict per unit.
+            const uint64_t faultsBefore=ta::cob::scriptFaults();
             state.vm.start(file,file.scriptIndex("Create"),args);
             try {
                 for (int tick=0;tick<10000;++tick) {
@@ -189,6 +193,9 @@ int main(int argc,char** argv) {
                 }
             } catch (const std::exception& error) {
                 std::cerr<<id<<": "<<error.what()<<'\n'; return 1;
+            }
+            if (const uint64_t faults=ta::cob::scriptFaults()-faultsBefore) {
+                std::cerr<<id<<": "<<faults<<" COB script fault(s) (reported above)\n"; return 1;
             }
             ++count;
         }

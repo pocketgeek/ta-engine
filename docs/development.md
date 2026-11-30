@@ -392,8 +392,8 @@ on a shared CCD) and nothing is pinned per thread; `TA_SIM_PIN=0` keeps it off. 
 rows and the plan on sysfs fixtures, `simpool` the reader, and `cpu_topology` the
 process pin on the machine it runs on.
 
-A headless harness game ends with an `mp-headless done: tick=… hash=… end=… result=…`
-line. `end=timelimit` stops at exactly the `--time` tick; `end=concluded` stops at
+A headless harness game ends with an `mp-headless done: tick=… hash=… end=… result=… scriptfaults=…`
+line. `scriptfaults=` counts the unit-script threads the client ended on a fault (0 on shipped data). `end=timelimit` stops at exactly the `--time` tick; `end=concluded` stops at
 exactly the tick the result landed (`result=`, 0 when there was none), however far
 behind the server the client was, so two runs of one game compare the same tick's hash.
 The harness simulates inline and services its connection every 250 ms of wall time while

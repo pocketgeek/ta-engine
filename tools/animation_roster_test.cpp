@@ -102,6 +102,10 @@ int main(int argc,char**argv) {
     for(const auto& [name,type]:registry.types()) {
         const auto* file=type.script();if(!file)continue;
         ++scripts;
+        // An interpreter fault ends its thread and is counted, not thrown
+        // (cob/retailvm.h SCRIPT FAULTS): no shipped script may fault, in the
+        // display VMs or the reference state.
+        const uint64_t faultsBefore=ta::cob::scriptFaults();
         std::map<int32_t,size_t> deathEmissions;
         std::map<int32_t,int> deathLatestTick;
         int deathTick=0;
@@ -204,6 +208,10 @@ int main(int argc,char**argv) {
                             name.c_str(),code,lastTick);
                 ++failures;
             }
+        }
+        if(const uint64_t faults=ta::cob::scriptFaults()-faultsBefore) {
+            std::printf("FAIL %s: %llu COB script fault(s) (reported on stderr)\n",name.c_str(),(unsigned long long)faults);
+            ++failures;
         }
     }
     std::printf("%d scripts, 1200-tick display callback timelines, %d failures\n",scripts,failures);

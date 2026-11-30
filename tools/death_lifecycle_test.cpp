@@ -17,6 +17,9 @@ int main(int argc,char** argv) {
         sim::World definitions;sim::registerMapFeatures(definitions,tnt::Map{},vfs,&registry);
         auto run=[&](const sim::UnitType& type,int death,bool warm,bool unfinished,
                      int expectedHandoff=-1,bool checkQuery=true) {
+            // An interpreter fault ends its thread and is counted, not thrown
+            // (cob/retailvm.h SCRIPT FAULTS): no shipped death may fault.
+            const uint64_t faultsBefore=cob::scriptFaults();
             sim::World w;
             w.setTerrain(std::vector<uint8_t>(64*64,100),64,64,20);
             const int ct=definitions.corpseTypeOf(&type);
@@ -68,6 +71,7 @@ int main(int argc,char** argv) {
             check(u->corpseAnimationTicks()!=std::numeric_limits<int32_t>::max(),"authored death retires within bounded trace");
             if(expectedHandoff>=0)check(u->corpseAnimationTicks()==expectedHandoff,"native retirement tick matches");
             if(!u->deathHasCorpse)check(u->corpseUntil<=u->corpseAnimationTicks(),"refused corpse never gains a reclaim window");
+            check(cob::scriptFaults()==faultsBefore,"no COB script fault (reported above)");
             std::printf("DEATH %s death=%d warm=%d unfinished=%d corpse=%d handoff=%d\n",
                         type.id.c_str(),death,warm,unfinished,u->deathHasCorpse,u->corpseAnimationTicks());
             ++cases;

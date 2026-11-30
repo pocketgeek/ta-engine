@@ -47,6 +47,9 @@ int main(int argc,char**argv) {
             const auto* file=type.script();if(!file)continue;
             for(size_t slot=0;slot<type.weapons.size();++slot) {
                 ++slots;
+                // An interpreter fault ends its thread and is counted, not thrown
+                // (cob/retailvm.h SCRIPT FAULTS): no shipped script may fault.
+                const uint64_t faultsBefore=ta::cob::scriptFaults();
                 ta::cob::Vm display(*file);display.enableRetailAnimation();
                 ta::cob::RetailScriptState reference(*file);Host host;
                 std::vector<Event> actual;
@@ -70,6 +73,10 @@ int main(int argc,char**argv) {
                         std::cerr<<"FAIL authored sound timeline "<<name<<" slot "<<slot<<" tick "<<host.tick<<'\n';
                         ++failures;break;
                     }
+                }
+                if(const uint64_t faults=ta::cob::scriptFaults()-faultsBefore) {
+                    std::cerr<<"FAIL "<<name<<" slot "<<slot<<": "<<faults<<" COB script fault(s) (reported above)\n";
+                    ++failures;
                 }
                 if(actual.empty())++silent;
                 for(auto [tick,index,flags]:actual) {

@@ -2152,12 +2152,14 @@ int main(int argc, char** argv) {
         const int endOutcome = gameView->outcomePublic();
         // result=: the tick the result landed (0 = none). A concluded run stops there, so it
         // equals tick= -- whatever the load, the end hash is that tick's.
-        std::fprintf(stderr, "mp-headless done: tick=%u hash=%016llx units=%zu err=%s end=%s result=%u\n",
+        // scriptfaults=: unit-script threads this process ended on a fault (its simulation
+        // and its display VMs; cob/retailvm.h SCRIPT FAULTS). 0 on shipped data.
+        std::fprintf(stderr, "mp-headless done: tick=%u hash=%016llx units=%zu err=%s end=%s result=%u scriptfaults=%llu\n",
                      gameView->netTick(), (unsigned long long)gameView->worldHashPublic(),
                      gameView->aliveUnits(),
                      gameView->netError().empty() ? "none" : gameView->netError().c_str(),
                      endOutcome != 0 ? "concluded" : gameView->watchOverPublic() ? "gameover" : "timelimit",
-                     gameView->outcomeTickPublic());
+                     gameView->outcomeTickPublic(), (unsigned long long)ta::cob::scriptFaults());
         if (const auto* legion = gameView->legionPublic()) {
             // Which mission goals Legion routed in this game (legs taken on,
             // arrivals raised, failed approaches handed back), by kind.
