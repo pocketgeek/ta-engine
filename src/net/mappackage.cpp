@@ -7,6 +7,7 @@
 #include "crt/crt.h"
 #include "util/virtualpath.h"
 #include "util/storagequota.h"
+#include "sim/taeconomy.h"
 #include <algorithm>
 #include <fstream>
 #include <set>
@@ -363,6 +364,13 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     sc.planet = mapgen::taPlanetFor(params.mapType);
     sc.sizeW = g.map.width / 32; sc.sizeH = g.map.height / 32;
     sc.minWindSpeed = 100; sc.maxWindSpeed = 2000; sc.gravity = 112;
+    // The copy plays as the id does (sim/matchsetup.cpp, a "~gen1~" mapPath): the
+    // world's SurfaceMetal, the tide of a map that names none, and a lava world's sea.
+    // The .ota's own defaults (SurfaceMetal 3, tide 0) starved both AIs of a saved Metal
+    // world, whose ground is its metal.
+    sc.surfaceMetal = mapgen::surfaceMetal(params.mapType);
+    sc.tidalStrength = sim::econ::kTidalDefault;
+    sc.lavaWorld = mapgen::lavaWorld(params.mapType) ? 1 : 0;
     for (size_t i = 0; i < g.starts.size(); ++i)
         sc.starts.push_back({int(i) + 1, g.starts[i].first, g.starts[i].second});
     std::string ota = sc.write();

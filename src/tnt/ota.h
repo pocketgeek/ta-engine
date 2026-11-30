@@ -25,7 +25,10 @@ struct Scenario {
     std::string generatorRecipe;      // optional TA engine extension, independent of the description
     std::string planet;               // the world: [GlobalHeader] planet= (Green Planet, Red Planet, Metal...)
     // Total Annihilation [GlobalHeader] / [Schema 0] economy and environment.
-    int tidalStrength = 0, solarStrength = 0, minWindSpeed = 0, maxWindSpeed = 2000, gravity = 112;
+    // tidalstrength is a number, not an integer: retail reads it as a double (TotalA.exe
+    // 0x436565), and a map without the key plays at 0.5 (docs/retail-economy.md section 6).
+    double tidalStrength = 0;
+    int solarStrength = 0, minWindSpeed = 0, maxWindSpeed = 2000, gravity = 112;
     int lavaWorld = 0, killMul = 50;
     int surfaceMetal = 3, mohoMetal = 40;
     int humanMetal = 1000, computerMetal = 1000, humanEnergy = 1000, computerEnergy = 1000;

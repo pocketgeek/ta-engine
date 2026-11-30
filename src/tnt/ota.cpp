@@ -2,6 +2,7 @@
 
 #include "tdf/tdf.h"
 
+#include <cmath>
 #include <cstdio>
 #include <iterator>
 #include <cctype>
@@ -70,6 +71,16 @@ const char* const kHeaderModelled[] = {"copyright", "missionname", "missiondescr
     "maxwindspeed", "gravity", "numplayers", "size", "useonlyunits", "hasscenario", "schemacount"};
 const char* const kSchemaModelled[] = {"type", "aiprofile", "surfacemetal", "mohometal", "humanmetal",
     "computermetal", "humanenergy", "computerenergy"};
+// A header number as the shipped maps write one: an integer without a point
+// ("tidalstrength=20;"), anything else in the fewest digits that read back the same.
+std::string numberText(double v) {
+    if (!std::isfinite(v)) return "0";
+    if (v == std::floor(v) && std::fabs(v) < 1e15) return std::to_string(static_cast<long long>(v));
+    char text[32];
+    std::snprintf(text, sizeof text, "%.9g", v);
+    for (char& ch : text) if (ch == ',') ch = '.';   // whatever the C locale's point is
+    return text;
+}
 template <size_t N> bool modelled(const char* const (&keys)[N], const std::string& k) {
     for (const char* m : keys) if (k == m) return true;
     return false;
@@ -86,7 +97,7 @@ Scenario Scenario::parse(const std::string& text) {
     s.missionDescription = gh->valueOr("missiondescription", "");
     s.generatorRecipe = gh->valueOr("tageneratorrecipe", "");
     s.planet = gh->valueOr("planet", "");
-    s.tidalStrength = gh->intOr("tidalstrength", s.tidalStrength);
+    s.tidalStrength = gh->numberOr("tidalstrength", s.tidalStrength);
     s.solarStrength = gh->intOr("solarstrength", s.solarStrength);
     s.minWindSpeed = gh->intOr("minwindspeed", s.minWindSpeed);
     s.maxWindSpeed = gh->intOr("maxwindspeed", s.maxWindSpeed);
@@ -218,7 +229,7 @@ std::string Scenario::write() const {
     line(1, "glamour=" + headerOr("glamour", "") + ";");
     line(1, "lineofsight=" + headerOr("lineofsight", "0") + ";");
     line(1, "mapping=" + headerOr("mapping", "0") + ";");
-    line(1, "tidalstrength=" + std::to_string(tidalStrength) + ";");
+    line(1, "tidalstrength=" + numberText(tidalStrength) + ";");
     line(1, "solarstrength=" + std::to_string(solarStrength) + ";");
     line(1, "lavaworld=" + std::to_string(lavaWorld) + ";");
     line(1, "killmul=" + std::to_string(killMul) + ";");

@@ -1143,6 +1143,15 @@ int main(int argc, char** argv) try {
             const auto size="size="+std::to_string(generated.map.width/32)+" x "+std::to_string(generated.map.height/32)+";";
             check(std::string(ota.begin(),ota.end()).find(size)!=std::string::npos,"saved generated map has no size");
         }
+        // The copy plays as its id does (setupMatch): the world's SurfaceMetal, the tide
+        // of a map that names none (0.5), a lava world's sea.
+        const auto economyAsId=[&](const hpi::Vfs& from,const std::string& map,uint8_t world) {
+            const auto ota=from.read(vpath::replaceExtension(map,".ota"));
+            const auto sc=tnt::Scenario::parse(std::string(ota.begin(),ota.end()));
+            return sc.surfaceMetal==mapgen::surfaceMetal(world) && sc.tidalStrength==0.5 &&
+                   (sc.lavaWorld!=0)==mapgen::lavaWorld(world);
+        };
+        check(economyAsId(saved,path,params.mapType),"saved generated map's economy is not its id's");
         auto starts=sim::parseStartPositions(saved,path);
         check(starts.size()==generated.starts.size(),"saved start count");
         for(size_t i=0;i<starts.size();++i) check(starts[i].first==generated.starts[i].first*16 && starts[i].second==generated.starts[i].second*16,"saved start location");
@@ -1153,6 +1162,7 @@ int main(int argc, char** argv) try {
         for (int i=0;i<2;++i) {
             auto other=params; other.seed+=i+1;
             if (i) other.name="my lake";
+            other.mapType=i ? mapgen::Lava : mapgen::Metal;   // SurfaceMetal 50 and lava, 250
             const auto otherRecipe=mapgen::encodeMapId(other);
             const auto otherOutput=net::maps::saveGenerated(root,vfs,otherRecipe);
             check(otherOutput!=output,"duplicate title overwrote archive");
@@ -1168,6 +1178,7 @@ int main(int argc, char** argv) try {
                 if (title==otherName) {
                     ++found;
                     check(hpi::findMap(both,title)==pth,"duplicate title cannot be selected");
+                    check(economyAsId(both,pth,other.mapType),"saved Metal / Lava map's economy is not its id's");
                     check(geometry(tnt::Map::load(both.read(pth)))==mapgen::generate(other,vfs).map.save(),"duplicate title loaded wrong geometry");
                     check(net::maps::build(both,title)->mapPath==hpi::MountSet::key(pth),"duplicate title package resolved wrong map");
                 }
