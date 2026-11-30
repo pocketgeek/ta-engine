@@ -241,7 +241,10 @@ def main():
             bad = [l for l in lines if l.startswith(('RECONNECTING', 'FAILED'))]
             assert not bad, f'the upload stalled: {bad}'
             assert proxy.accepted == 1, f'{proxy.accepted} TLS connections, expected one'
-            assert frames >= SECONDS * 30 // 2, f'only {frames} frames encoded in {SECONDS}s'
+            # Real progress, not a speed: the client offers ~30 frames a second and a
+            # slow shared runner (macOS arm64 CI encoded 147 in 10 s) drops what its
+            # encoder cannot keep up with. A stalled encoder or upload makes almost none.
+            assert frames >= SECONDS * 30 // 6, f'only {frames} frames encoded in {SECONDS}s'
             # Nearly all the stream sent arrived (the last packets may still be in flight
             # when the client stops). libx264 pads its
             # 6 Mbit/s CBR, so there a working upload moves megabytes; hardware encoders
