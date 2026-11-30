@@ -54,14 +54,19 @@ void cart::Editor::openModal(Modal m, int unitIdx) {
         // (refreshGeneratorFields, each frame): the appended ones keep the first six's
         // TAB order.
         mTitle="RANDOM MAP SETTINGS";mN=kGeneratorModalFields;
+        // A new map's recipe moves to the world New Map chose, by the planet's name
+        // ("red planet" is mars) -- and with it to that world's own sea, as the game's
+        // RANDOM MAP picker and --new --random do (mapgen::changeWorld: Archipelago
+        // starts mostly water with islands; a sea already set is kept). The recipe of
+        // the open map is shown as it was saved.
+        if(!regeneratingCurrent)ta::mapgen::changeWorld(generatorParams,cart::generatorWorldOf(generatorDraft[3]));
         const auto fields=cart::generatorFields(generatorParams);
         for(int i=0;i<mN;++i)if(const int g=generatorFieldOf(i);g>=0) {mf[i]=fields[size_t(g)];mfNumeric[i]=true;}
         mLabel[3]="WIDTH (1-64 UNITS)";mf[3]=generatorDraft[1];mfNumeric[3]=true;
         mLabel[4]="HEIGHT (1-64 UNITS)";mf[4]=generatorDraft[2];mfNumeric[4]=true;
-        // The generator's worlds are TA's; a New Map world it has no sections for shows the recipe's.
-        const bool known=std::find(generatorWorlds.begin(),generatorWorlds.end(),generatorDraft[3])!=generatorWorlds.end();
-        mLabel[5]="WORLD";mf[5]=known?generatorDraft[3]:std::string(ta::mapgen::worldKey(generatorParams.mapType));
+        mLabel[5]="WORLD";mf[5]=ta::mapgen::worldKey(generatorParams.mapType);
         mfNumeric[5]=false;mfChoices[5]=&generatorWorlds;
+        generatorSeaWorld=generatorParams.mapType;
         refreshGeneratorFields();
     } else if(m==M_SYMMETRIZE) {
         setupSymmetrizeFields();
@@ -242,6 +247,29 @@ bool cart::Editor::generatorFieldShown(int field) const {
 // does not show.
 void cart::Editor::refreshGeneratorFields() {
     const uint8_t world=generatorWorld();
+    // The WORLD field moved to another world: the three sea fields follow it as the
+    // recipe would (mapgen::changeWorld) -- still at the old world's own sea, they
+    // become the new world's; a sea typed here is kept. Fields that are no numbers
+    // (mid-edit) are left alone.
+    if(world!=generatorSeaWorld) {
+        ta::mapgen::Params sea;sea.mapType=generatorSeaWorld;
+        uint8_t* const values[3]={&sea.waterDensity,&sea.shoreline,&sea.islands};
+        bool numbers=true;
+        for(int i=0;i<3 && numbers;++i) {
+            int value=0;const auto& text=mf[6+i];
+            const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value);
+            numbers=parsed.ec==std::errc{} && parsed.ptr==text.data()+text.size() && value>=0 && value<=255;
+            if(numbers)*values[i]=uint8_t(value);
+        }
+        if(numbers) {
+            ta::mapgen::changeWorld(sea,world);
+            for(int i=0;i<3;++i)if(const auto text=std::to_string(*values[i]);text!=mf[6+i]) {
+                mf[6+i]=text;
+                if(mfocus==6+i)fieldEditor.focus(mf[mfocus]);
+            }
+        }
+        generatorSeaWorld=world;
+    }
     const bool sea=!mf[6].empty() && mf[6].find_first_not_of('0')!=std::string::npos;   // WATER typed and not 0
     for(int i=0;i<kGeneratorModalFields;++i)if(const int g=generatorFieldOf(i);g>=0) {
         generatorLabel[size_t(i)]=cart::generatorFieldLabel(size_t(g),world,sea);

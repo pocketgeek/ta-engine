@@ -1356,7 +1356,8 @@ the Cartographer's RANDOM MAP SETTINGS. `kNetVersion` 377 -> 378.
   named and dimmed by world; the TYPE cycle brings a world's own sea -- Archipelago
   starts mostly water with islands -- unless the player set one), the room's recipe
   lines, and the Cartographer's settings (a field per slider, shown and named by the
-  WORLD chosen in the dialog). A version-10 recipe opened in either becomes version
+  WORLD chosen in the dialog; New Map's planet and the dialog's WORLD field bring a
+  world's own sea the same way, `mapgen::changeWorld`). A version-10 recipe opened in either becomes version
   11 with its first change; the Cartographer regenerates an unchanged one as it was.
 - `tagen` builds a map from an id or from recipe fields and prints its hash and the
   sea / land-mass / relief / feature numbers; `TA_ROOM_SCRIPT` has `panel:<id>` (the

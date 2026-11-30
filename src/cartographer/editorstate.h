@@ -411,6 +411,7 @@ struct Editor : Session {
     uint8_t generatorWorld() const;
     bool generatorFieldShown(int field) const;
     void refreshGeneratorFields();
+    uint8_t generatorSeaWorld=0;   // the world the dialog's WATER / SHORELINE / ISLANDS fields were last settled for
     bool regeneratingCurrent=false;
     std::array<std::string,4> generatorDraft;
     std::vector<std::string> generatorWorlds;   // mapgen::worldKey of each TA world

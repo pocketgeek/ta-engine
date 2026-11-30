@@ -2557,6 +2557,62 @@ static int blankLaunchWorkflow(const char* data) {
     std::cout<<"PASS: bare launch opens empty (welcome, no New Map, clean, map commands off and inert), New/Open map cancel back to empty, no recovery, quit asks nothing\n";return 0;
 }
 
+// RANDOM MAP SETTINGS gives a world its own sea (mapgen::changeWorld), as the game's
+// picker does: New Map > archipelago > RANDOM opens mostly water with islands, the
+// dialog's own WORLD field carries the sea along, a sea typed there is kept, and a New
+// Map planet is its generator world ("red planet" is mars).
+static int generatorSeaWorkflow(const char* data) {
+    namespace fs=std::filesystem;
+    const auto root=fs::temp_directory_path()/("ta-editor-gensea-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directory(root);isolateProfile(root.string().c_str());
+    std::vector<std::string> args={"cartographer","--data",data,"--out",root.string()};
+    std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
+    cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
+    std::string failure;int stage=0;
+    auto check=[&](bool value,const std::string& message) {if(!value && failure.empty())failure="stage "+std::to_string(stage)+": "+message;};
+    const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window*,SDL_Renderer* renderer,int frame) {
+        if(!failure.empty() || frame>60) {if(frame>60)failure+=" (did not finish)";std::cerr<<"FAIL: "<<failure<<'\n';std::_Exit(3);}
+        float sx=1,sy=1;SDL_RenderGetScale(renderer,&sx,&sy);
+        auto click=[&](const SDL_Rect& r) {
+            if(r.w<=0) {check(false,"target not drawn");return;}
+            SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;e.button.clicks=1;
+            e.button.x=int((r.x+r.w/2)*sx);e.button.y=int((r.y+r.h/2)*sy);SDL_PushEvent(&e);e.type=SDL_MOUSEBUTTONUP;SDL_PushEvent(&e);
+        };
+        // The sea fields as the dialog shows them: WATER / SHORELINE / ISLANDS.
+        auto sea=[&] {return editor->mf[6]+" "+editor->mf[7]+" "+editor->mf[8];};
+        using M=cart::Editor::Modal;
+        switch(stage) {
+        case 0:check(editor->modal==M::M_MESSAGE,"the first run's welcome is not up");key(SDLK_RETURN);break;
+        case 1:key(SDLK_n,KMOD_CTRL);break;
+        case 2:check(editor->modal==M::M_NEW,"Ctrl+N did not open New Map");editor->mf[3]="archipelago";click(editor->mRandom);break;
+        case 3:
+            check(editor->modal==M::M_GENERATOR && editor->mf[5]=="archipelago","RANDOM did not open the settings on Archipelago: "+editor->mf[5]);
+            check(sea()=="200 128 160","a new Archipelago does not start with its own sea (200 128 160): "+sea());
+            check(std::string(editor->mLabel[8])=="ISLANDS (0-255)","ISLANDS still says it needs water: "+std::string(editor->mLabel[8]));
+            editor->mf[5]="greenworld";break;   // the dialog's own WORLD dropdown
+        case 4:check(sea()=="0 128 0","leaving Archipelago with its sea untouched does not go back to dry: "+sea());
+            check(std::string(editor->mLabel[8])=="ISLANDS (NEEDS WATER)","a dry Green's ISLANDS: "+std::string(editor->mLabel[8]));
+            editor->mf[6]="90";editor->mf[5]="archipelago";break;
+        case 5:check(sea()=="90 128 0","a sea typed in the dialog was not kept across worlds: "+sea());
+            editor->mf[6]="9x";editor->mf[5]="mars";break;   // mid-edit: no number to settle
+        case 6:check(sea()=="9x 128 0","a field that is no number was rewritten: "+sea());key(SDLK_ESCAPE);break;
+        case 7:check(editor->modal==M::M_NONE,"Esc did not close the settings");key(SDLK_n,KMOD_CTRL);break;
+        case 8:check(editor->modal==M::M_NEW,"Ctrl+N did not open New Map again");editor->mf[3]="red planet";click(editor->mRandom);break;
+        case 9:check(editor->modal==M::M_GENERATOR && editor->mf[5]=="mars","New Map's red planet is not the generator's mars: "+editor->mf[5]);
+            check(sea()=="0 128 0","Mars does not start dry: "+sea());key(SDLK_ESCAPE);break;
+        case 10:key(SDLK_n,KMOD_CTRL);break;
+        case 11:editor->mf[3]="archipelago";click(editor->mRandom);break;
+        case 12:check(editor->modal==M::M_GENERATOR && sea()=="200 128 160","a later Archipelago does not get its sea: "+sea());key(SDLK_ESCAPE);break;
+        case 13:{SDL_Event quit{};quit.type=SDL_QUIT;SDL_PushEvent(&quit);}break;
+        default:break;
+        }
+        ++stage;
+    },hooks);
+    fs::remove_all(root);
+    if(result || !failure.empty() || stage<14) {std::cerr<<"FAIL: "<<(failure.empty()?"the editor did not finish (stage "+std::to_string(stage)+")":failure)<<'\n';return 1;}
+    std::cout<<"PASS: RANDOM MAP SETTINGS opens on the chosen world's own sea, carries it across the WORLD field, keeps a typed one\n";return 0;
+}
+
 // A map named at launch that cannot be opened: OPEN FAILED, then the same empty editor as a bare launch.
 static int failedOpenWorkflow(const char* data) {
     namespace fs=std::filesystem;
@@ -2602,6 +2658,7 @@ int main(int argc,char** argv) {
     }
     if(argc>1 && std::string(argv[1])=="--data")return recordTestClient(argc,argv);   // TEST IN GAME's client
     if(argc==3 && std::string(argv[2])=="blank-launch")return blankLaunchWorkflow(argv[1]);
+    if(argc==3 && std::string(argv[2])=="generator-sea")return generatorSeaWorkflow(argv[1]);
     if(argc==3 && std::string(argv[2])=="failed-open")return failedOpenWorkflow(argv[1]);
     if(argc==3 && std::string(argv[2])=="aimod-nomap")return aiModNoMapWorkflow(argv[1],argv[0]);
     if(argc==5 && std::string(argv[2])=="recovery")return recoveryWorkflow(argv[1],argv[3],argv[4]);
