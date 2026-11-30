@@ -1169,7 +1169,14 @@ region words, `scoreAutomaticDisabled_` (only `World::setScriptScore` sets it,
 and no script calls that now), `PowerCode` 2, `Cmd::SetWeapon` and
 `Cmd::RetiredAreaBuild`, and the `pad*_` fields. Also left: `ai/builtinprofile.*`
 and the Cartographer's TA ENGINE AI tab, which edit and carry an
-`ai/taengine.txt` no game reads.
+`ai/taengine.txt` no game reads. The tab, the map-package comment and the
+editor's help say so (NOT PLAYED: every AI level plays the DEFAULT AI profile),
+and the tab's "limit in play" preview, which mirrored `paramsFor`, is gone.
+
+Removed afterwards, with no producer or reader left: the client's in-mission
+objectives panel (`missionObjectives_`, the O key), `World::requestShake` with
+the client's `shakeReq` copy (the ScreenShake verb was its only caller), and
+`MissionSetup::playerDefs`. None was hashed or on the wire.
 
 ## Resolved (Kingdoms leftovers in the client, 2026-11-30)
 
