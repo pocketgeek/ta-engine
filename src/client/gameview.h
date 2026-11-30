@@ -4223,6 +4223,22 @@ private:
     std::vector<FeatureInst> features_;
     ta::FeatureIndex featureIndex_;
     bool featureIndexDirty_=true;
+    // The same list by where each feature STANDS (the painter's index is by where it is
+    // drawn, lifted by the terrain), for the reclaim cursor's point pick: it asks every
+    // frame a reclaimer is selected, and a forest map has tens of thousands of features.
+    // Rebuilt on the first pick after the list changed. featurePickMaxFoot_ is the
+    // largest footprint side in it: the widest pick circle a query has to reach.
+    mutable ta::FeatureIndex featurePickIndex_;
+    mutable bool featurePickDirty_=true;
+    mutable int featurePickMaxFoot_=0;
+    void markFeatureIndexesDirty() { featureIndexDirty_=true; featurePickDirty_=true; }
+    // Sim id -> the first features_ entry with it (addFeature; the lists are cleared
+    // and cut together), for the lookups that were scans of the whole list.
+    std::unordered_map<int,uint32_t> featIndexById_;
+    const FeatureInst* featureBySimId(int simId) const {
+        const auto it=featIndexById_.find(simId);
+        return it==featIndexById_.end() ? nullptr : &features_[it->second];
+    }
     // Unit broad phase (workstream L). Frame::unitGrid holds the snapshot's index;
     // unitCandidates() answers "which live units may have a lifted anchor in this
     // screen band" (unitpass::*Band, client/unitindex.h) from it (indices into front().live, ascending) and the caller keeps

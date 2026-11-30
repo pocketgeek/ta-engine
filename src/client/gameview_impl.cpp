@@ -384,10 +384,10 @@
             caster.player != localPlayer_ || !caster.type->canMove || caster.type->isStructure())
             return 0;
         const auto& feats = worldTables().featureTypes();
-        for (const auto& f : features_)
-            if (f.hasSim && f.simId == featureId && f.aliveVis && f.reclaimable &&
-                f.simType >= 0 && size_t(f.simType) < feats.size())
-                return ta::sim::reviveKindFor(*caster.type, feats[size_t(f.simType)]);
+        if (const FeatureInst* f = featureBySimId(featureId);
+            f && f->hasSim && f->aliveVis && f->reclaimable &&
+            f->simType >= 0 && size_t(f->simType) < feats.size())
+            return ta::sim::reviveKindFor(*caster.type, feats[size_t(f->simType)]);
         return 0;
     }
 
@@ -866,7 +866,8 @@
         // Features the game added (corpses) go, and the map's own re-sync from the world.
         for (size_t i = featuresAtLoad_; i < features_.size(); ++i) featInstIds_.erase(features_[i].simId);
         if (features_.size() > featuresAtLoad_) features_.erase(features_.begin() + std::ptrdiff_t(featuresAtLoad_), features_.end());
-        featureIndexDirty_ = true;
+        std::erase_if(featIndexById_, [&](const auto& e) { return e.second >= features_.size(); });
+        markFeatureIndexesDirty();
         featSimState_.clear();forceFeatureResync();   // the corpses dropped above are looked for again
         registerEveryUnit_ = true;
     }
@@ -2431,8 +2432,7 @@
                                 if (const int t = u.buildSiteId ? u.buildSiteId : u.repairId; t)
                                     if (const UnitR* target = frameUnitP(t)) { tx = target->x; tz = target->z; have = true; }
                                 if (!have && u.reclaimId)
-                                    for (const auto& f : features_)
-                                        if (f.simId == u.reclaimId) { tx = f.x; tz = f.z; have = true; break; }
+                                    if (const FeatureInst* f = featureBySimId(u.reclaimId)) { tx = f->x; tz = f->z; have = true; }
                                 if (have) {
                                     const uint16_t direction = uint16_t(ta::sim::retailDirection(
                                         ta::sim::Fixed::fromFloat(u.x - tx), ta::sim::Fixed::fromFloat(u.z - tz)).v);
@@ -4780,8 +4780,8 @@
             nano::Box box{};
             int n = 0;
             const auto featureAt = [&](int simId) -> const FeatureInst* {
-                for (const auto& fi : features_) if (fi.simId == simId && fi.aliveVis) return &fi;
-                return nullptr;
+                const FeatureInst* fi = featureBySimId(simId);
+                return fi && fi->aliveVis ? fi : nullptr;
             };
             if (u->productionSiteId) {
                 // A factory's (or a conjurer's) own output: no wake count, so

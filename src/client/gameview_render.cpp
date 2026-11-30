@@ -4462,8 +4462,8 @@
 
         // FeatArt: .tex ALIASES frames[0] (see featureArtFor) -- destroy the
         // body/shadow frame arrays only; FeatureInst merely borrows these pointers.
-        features_.clear();
-        featureIndexDirty_=true;
+        features_.clear();featIndexById_.clear();
+        markFeatureIndexesDirty();
         for (auto& [n, a] : featureArt_) a.destroyTextures();
         featureArt_.clear();
         for (auto& [n, ea] : effectAnims_)
@@ -6197,8 +6197,9 @@
         inst.low = ta::hiddenunits::lowFeature(di->second.intOr("height", 0));
         inst.tdfHeight = uint8_t(di->second.intOr("height", 0));
         inst.noDrawUnderGray = di->second.numberOr("nodrawundergray", 0) != 0;
+        featIndexById_.try_emplace(inst.simId, uint32_t(features_.size()));   // the first one keeps the id
         features_.push_back(inst);
-        featureIndexDirty_=true;
+        markFeatureIndexesDirty();
         // NO NAV BLOCKING HERE. Feature blocking belongs to the SIM, and
         // registerMapFeatures/setupMatch already does it -- into the shared obst_
         // overlay, with this exact rule and footprint. Doing it again here wrote to
@@ -6312,7 +6313,7 @@
             const FeatSim st = simState[fidx++];
             fi.aliveVis = st.alive ? 1 : 0;   // what the draw loop reads
             if (st.hasSim) {
-                if(fi.fx!=st.fx || fi.fz!=st.fz)featureIndexDirty_=true;
+                if(fi.fx!=st.fx || fi.fz!=st.fz)markFeatureIndexesDirty();
                 fi.fx = st.fx; fi.fz = st.fz;
                 fi.x = float((fi.simId % mapView_.map().width) * 16 + fi.fx * 8);
                 fi.z = float((fi.simId / mapView_.map().width) * 16 + fi.fz * 8);
@@ -6376,7 +6377,8 @@
 
     void GameView::loadFeatures() {
         features_.clear();   // full rebuild -- safe to call again on a map change
-        featureIndexDirty_=true;
+        featIndexById_.clear();
+        markFeatureIndexesDirty();
         featInstIds_.clear();
         featSimState_.clear();forceFeatureResync();
         burnNames_.clear();

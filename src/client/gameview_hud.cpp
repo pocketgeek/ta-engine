@@ -35,7 +35,23 @@
     // validates the target when it applies the Reclaim (a gone feature is dropped).
     std::optional<int> GameView::reclaimTargetAt(float wx,float wz) const {
         ta::client::ReclaimPick pick{wx,wz};
-        for (const auto& f:features_) {
+        // The features whose pick circle can hold the point, in list order (nearest
+        // wins, the earlier one a tie): those within the widest circle of the list.
+        if (featurePickDirty_) {
+            int maxFoot=0;
+            featurePickIndex_.rebuild(features_.size(),[&](size_t i) {
+                const auto& f=features_[i];
+                maxFoot=std::max({maxFoot,f.fx,f.fz});
+                return std::pair{f.x,f.z};
+            });
+            featurePickMaxFoot_=maxFoot;
+            featurePickDirty_=false;
+        }
+        const float reach=ta::client::reclaimPickRadius(featurePickMaxFoot_,featurePickMaxFoot_);
+        const auto nearby=ta::devFlag("TA_FEATURE_FULL_SCAN") ? featurePickIndex_.all() :
+            featurePickIndex_.query(wx-reach,wz-reach,wx+reach,wz+reach);
+        for (size_t index:nearby) {
+            const auto& f=features_[index];
             if (!f.hasSim || !f.aliveVis || !f.reclaimable || !canPickPoint(f.x,f.z)) continue;
             pick.offer(f.simId,f.x,f.z,f.fx,f.fz);
         }
