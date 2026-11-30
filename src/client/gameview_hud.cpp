@@ -9,7 +9,6 @@
 #include "client/artscale.h"
 #include "client/cursorpath.h"
 #include "client/cursorrange.h"
-#include "client/unitstatus.h"
 #include "client/cursorrules.h"
 #include "sim/retailflyerspread.h"
 #include "client/reclaimpick.h"
@@ -967,28 +966,6 @@
             return true;
         }
         return false;
-    }
-
-    std::string GameView::conjureTargetName(const UnitR* u) const {
-        if (!u || !u->type) return {};
-        if (u->buildSiteId != 0)
-            if (const auto* site = frameUnitP(u->buildSiteId); site && site->type)
-                return site->type->name;
-        if (!u->buildQueue.empty() && u->buildQueue.front())
-            return u->buildQueue.front()->name;
-        return {};
-    }
-
-    void GameView::drawBar(float x, float y, float w, float h, float frac, SDL_Color c) {
-        frac = std::clamp(frac, 0.0f, 1.0f);
-        SDL_FRect r{x, y, w, h};
-        SDL_SetRenderDrawColor(ren_, 8, 8, 8, 235);
-        SDL_RenderFillRectF(ren_, &r);
-        SDL_FRect f{x, y, w * frac, h};
-        SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, 255);
-        SDL_RenderFillRectF(ren_, &f);
-        SDL_SetRenderDrawColor(ren_, 0, 0, 0, 200);
-        SDL_RenderDrawRectF(ren_, &r);
     }
 
     void GameView::colorSwatch(float x, float y, float s, int color, std::function<void(int)> action) {

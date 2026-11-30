@@ -4460,8 +4460,6 @@
         for (auto& [n, t] : modelIcons_) if (t) gpuvram::destroy(t);
         modelIcons_.clear();
 
-        for (auto& [n, s] : shadowTex_) if (s.tex) gpuvram::destroy(s.tex);
-        shadowTex_.clear();
         // FeatArt: .tex ALIASES frames[0] (see featureArtFor) -- destroy the
         // body/shadow frame arrays only; FeatureInst merely borrows these pointers.
         features_.clear();
@@ -4471,7 +4469,6 @@
         for (auto& [n, ea] : effectAnims_)
             for (auto& f : ea.frames) if (f.tex) gpuvram::destroy(f.tex);
         effectAnims_.clear();
-        explosionsLoaded_ = false;
         fogSubmit_.clear();fogUpload_.clear();miniFogUpload_.clear();
         fogRemap_.release();fogArtLoaded_=false;
         kill(fogDummy_);
@@ -4532,7 +4529,6 @@
             for (SDL_Texture* t : art.fadeFrames) set(t);
         }
         for (auto& [name, anim] : effectAnims_) for (auto& f : anim.frames) set(f.tex);
-        for (auto& [name, shadow] : shadowTex_) set(shadow.tex);
         mapView_.setBilinear(on);
     }
 
@@ -5893,51 +5889,6 @@
         pushQuad(b, c.x - half, c.y - half, side, side, col);
     }
 
-    void GameView::drawRing(float wx, float wz, float r) {
-        float zm = mapView_.zoom();
-        float lift = terrainLift(wx, wz) * zm;
-        float liftX = terrainLiftX(wx, wz) * zm;
-        SDL_SetRenderDrawColor(ren_, 90, 255, 120, 255);
-        SDL_FPoint pts[25];
-        for (int i = 0; i <= 24; ++i) {
-            float a = float(i) / 24 * 2 * 3.14159f;
-            pts[i] = {(wx + std::cos(a) * r - mapView_.offX()) * zm - liftX,
-                      (wz + std::sin(a) * r * 0.7f - mapView_.offY()) * zm - lift};
-        }
-        SDL_RenderDrawLinesF(ren_, pts, 25);
-    }
-
-    const GameView::ShadowTex* GameView::shadowFor(const std::string& art) {
-        if (art.empty()) return nullptr;
-        if (!shadowsLoaded_) {
-            shadowsLoaded_ = true;
-            const auto* pal = featurePalette("");   // TA: the game palette (palettes/palette.pal)
-            if (pal) try {
-                for (auto& sq : ta::gaf::load(vread("anims/shadows.gaf"), *pal, -1,
-                                               "anims/shadows.gaf")) {
-                    if (sq.frames.empty() || sq.frames[0].width == 0) continue;
-                    auto& fr = sq.frames[0];
-                    std::vector<uint8_t> px = fr.rgba;   // silhouette -> translucent black
-                    for (size_t i = 0; i + 3 < px.size(); i += 4) {
-                        px[i] = px[i + 1] = px[i + 2] = 0;
-                        px[i + 3] = px[i + 3] ? 90 : 0;
-                    }
-                    SDL_Texture* t = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32,
-                                                       SDL_TEXTUREACCESS_STATIC,
-                                                       fr.width, fr.height);
-                    SDL_UpdateTexture(t, nullptr, px.data(), fr.width * 4);
-                    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-                    SDL_SetTextureScaleMode(t, worldScaleMode());
-                    std::string name = sq.name;
-                    std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-                    shadowTex_[name] = {t, fr.width, fr.height, fr.xoff, fr.yoff};
-                }
-            } catch (const std::exception&) {}
-        }
-        auto it = shadowTex_.find(art);
-        return it != shadowTex_.end() ? &it->second : nullptr;
-    }
-
     void GameView::loadFeatureDefs() {
         if (!featureDefs_.empty()) return;
         try {
@@ -6628,19 +6579,6 @@
                 SDL_RenderDrawLineF(ren_, sx - 30, occ, sx + 30, occ);
             }
         }
-    }
-
-    double GameView::fogSeconds() {
-        // Retail times RollingFog and WavyFog with the real clock (0x5ba760), not the
-        // game's: the mist keeps moving while the game is paused. TA_FOG_STILL holds
-        // it at t = 0 for captures that compare frames.
-        static const bool still = ta::devFlag("TA_FOG_STILL");
-        static const char* fixed = ta::devEnv("TA_FOG_TIME");   // captures: a chosen moment
-        if (fixed) return std::atof(fixed);
-        if (still || fogStill_) return 0.0;
-        const uint64_t now = SDL_GetPerformanceCounter();
-        if (!fogClock0_) fogClock0_ = now;
-        return double(now - fogClock0_) / double(SDL_GetPerformanceFrequency());
     }
 
     bool GameView::syncFogTexture(SDL_Texture*& texture, ta::FogUpload& upload, uint32_t& generation) {

@@ -505,7 +505,6 @@
             };
             constexpr int W=1280,H=960;
             noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=0;
-            fogStill_=true;
             writableWorld().setPlayerCount(2);
             // A Peewee sees 280 px (armpw.fbi), far enough that its bounding box and the
             // 32 px cells do not keep an enemy in view past 1.1x; the radar tower is armrad.
@@ -1488,7 +1487,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 std::fprintf(stderr,"PASS: depth fx: %s\n",what.c_str());
             };
             constexpr int W=1280,H=960;
-            noFog_=true;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=0;fogStill_=true;
+            noFog_=true;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=0;
             hiddenUnitsMode_=hu::kOff;
             const bool swayWas=settings_ && settings_->treeSway;
             if (settings_) settings_->treeSway=false;   // a still crown: exact cover points
@@ -1570,17 +1569,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             if (capture) {
                 // The picture (not checked): a spear and an explosion behind the tree
                 // on its left, the same in front of it on its right.
-                loadExplosionClasses();
-                std::string anim;int tallest=0;
-                for (const auto& [cls,names]:explosionClasses_)
-                    for (const auto& name:names)
-                        if (const auto* a=effectFor(name); a && a->frames.size()>4) {
-                            const int h=a->frames[a->frames.size()/3].h;
-                            if (h>tallest && h<160) {tallest=h;anim=name;}
-                        }
                 for (const auto& [dx,z,up]:{std::tuple{-16.0f,zBehind,-14.0f},std::tuple{16.0f,zFront,14.0f}}) {
-                    spawnEffectAnim(anim,x0+dx,z,0,0,1,altFor(z)+up+6);
-                    effects_.back().age=effLoopLen(effects_.back())*0.3f;
+                    const size_t before=effects_.size();
+                    spawnEffectAnim("fx:h2oboom2",x0+dx,z,0,0,1,altFor(z)+up+6);
+                    if (effects_.size()>before) effects_.back().age=effLoopLen(effects_.back())*0.3f;
                 }
                 frame(shot("scene-explosions"),2.0f);
                 effects_.clear();
@@ -1879,7 +1871,6 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             constexpr int W=1280,H=960;
             float zoom=1.0f;
             noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=0;
-            fogStill_=true;   // frames are compared pixel for pixel: hold the rolling fog
             const bool swayWas=settings_ && settings_->treeSway;
             if (settings_) settings_->treeSway=false;   // a still crown: exact cover points
             writableWorld().setPlayerCount(2);

@@ -1774,14 +1774,6 @@
         fogRadarJam_.finish();
     }
 
-    bool GameView::effectVisibleR(const std::array<int32_t,3>& position) const {
-        if (noFog_) return true;
-        const auto& frame=front();
-        if (frame.effectVisibility.empty()) return false;
-        return ta::RetailEffectVisibility::visible(frame.effectVisibility,
-            frame.effectVisW,frame.effectVisH,position);
-    }
-
     bool GameView::unitSoundVisibleR(int player,bool hidden,const ta::sim::UnitType* type,
                                      const std::array<int32_t,3>& position) const {
         if (noFog_) return true;
@@ -4235,11 +4227,6 @@
         }
     }
 
-    // The status line (unitstatus.h).
-    const char* GameView::unitStatusText(const UnitR* u) const {
-        return u ? ta::client::unitStatusLabel(*u) : "";
-    }
-
     bool GameView::handleKey(SDL_Keycode key, uint16_t mod) {
         ClickScope click(*this);   // one click: a Legion net game sends it as explicit orders
         bool ctrl = (mod & KMOD_CTRL) != 0;
@@ -4680,28 +4667,6 @@
         }
     }
 
-    void GameView::loadExplosionClasses() {
-        if (explosionsLoaded_) return;
-        explosionsLoaded_ = true;
-        explosionClasses_.clear();explosionClassOrder_.clear();
-        try {
-            auto root = vtdf("gamedata/explosions/explosions.tdf");
-            for (const auto& cls : root.childOrder) {
-                explosionClassOrder_.push_back(cls);
-                const auto& node = root.children.at(cls);
-                auto& list = explosionClasses_[cls];   // cls is already lowercased
-                for (const auto& vn : node.childOrder) {
-                    const auto& v = node.children.at(vn);
-                    std::string a = v.valueOr("anim", v.valueOr("gaf", ""));
-                    if (!a.empty()) {
-                        std::transform(a.begin(), a.end(), a.begin(), ::tolower);
-                        list.push_back(a);
-                    }
-                }
-            }
-        } catch (const std::exception&) {}
-    }
-
     void GameView::spawnWeaponImpact(const ta::sim::Weapon& weapon,
                                      float x, float z, float alt,
                                      std::optional<std::array<int32_t,3>> position, bool struckUnit) {
@@ -4822,26 +4787,6 @@
         outX = u.x + rx;
         outZ = u.z;
         outAlt = ry;
-        return true;
-    }
-
-    bool GameView::spawnEffect(const std::string& cls, float x, float z, float alt) {
-        if (cls.empty()) return false;
-        loadExplosionClasses();
-        auto it = explosionClasses_.find(cls);
-        if (it == explosionClasses_.end() || it->second.empty()) return false;
-        // Native 492fd0 scales one CRT draw into the class variant list.
-        const size_t variant = uint64_t(ta::sim::retailCrtRandom(smokeRandom_)) *
-                               it->second.size() / 32768u;
-        const std::string& anim = it->second[variant];
-        const EffectAnim* ea = effectFor(anim);
-        if (!ea) return false;
-        // Native explosion classes advance their authored clock once per sim tick.
-        effects_.push_back({ea, x, z, 0.0f, 0.0f, 0.0f, 1, alt,
-                            true, front().gameTick});
-        static const bool kLog = ta::devEnv("TA_FXLOG") != nullptr;
-        if (kLog) std::fprintf(stderr, "t=%.2f effect '%s' anim '%s' (%zu frames)\n",
-                               animClock_, cls.c_str(), anim.c_str(), ea->frames.size());
         return true;
     }
 

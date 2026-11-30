@@ -926,7 +926,6 @@ public:
     // LosOn passes on the local plane (UnitR::losSeen); own, sight-sharing allies'
     // (every ally but a passive neutral) and spectated units always.
     bool unitShownR(const UnitR& u) const { return noFog_ || u.sightShared || u.losSeen; }
-    bool effectVisibleR(const std::array<int32_t,3>& position) const;
     // The native unit sound host 50def0's sight test on the effect plane, which keeps
     // a dying local unit's sight for 60 ticks: display fog drops it at once, and
     // silenced the cry of a unit no other local unit was watching.
@@ -2499,8 +2498,6 @@ private:
             pieceWorldFx(u, a, (*a.pieceNames)[size_t(piece)], x, z, alt);
 
     }
-
-    void drawRing(float wx, float wz, float r);
 
     SDL_Renderer* ren_;
     // vfs_ is declared BEFORE mapView_ so its Compositor can borrow it; it is owned
@@ -4264,13 +4261,6 @@ private:
     std::map<std::string, ta::gaf::Palette> featurePals_;
     std::map<std::array<std::string, 6>, FeatArt> featureArt_;
 
-    // Unit ground shadows: the sprites from data/anims/shadows.gaf named by each
-    // unit's FBI `shadowart`, recoloured to translucent black. Loaded once.
-    struct ShadowTex { SDL_Texture* tex = nullptr; int w = 0, h = 0, xoff = 0, yoff = 0; };
-    std::map<std::string, ShadowTex> shadowTex_;
-    bool shadowsLoaded_ = false;
-    const ShadowTex* shadowFor(const std::string& art);
-
     void loadFeatureDefs();
 
     const ta::gaf::Palette* featurePalette(std::string world);
@@ -4353,15 +4343,6 @@ private:
     // A click on that strip: plain = select only that type, Shift = drop it. Consumes
     // any press on a portrait (or the overflow tile) so it never reaches the world.
     bool selPortraitClick(float mx, float my, bool lmb);
-
-    // A one-word description of what the selected unit is doing, for the info bar.
-    const char* unitStatusText(const UnitR* u) const;
-
-    // What a builder is currently conjuring/building, for the info bar (else "").
-    std::string conjureTargetName(const UnitR* u) const;
-
-    // A simple filled bar (HP) at explicit pixel coords.
-    void drawBar(float x, float y, float w, float h, float frac, SDL_Color c);
 
     SDL_Texture* iconFor(const std::string& typeId);
 
@@ -4916,9 +4897,6 @@ private:
     SDL_Texture* fogDummy_ = nullptr;
     bool fogArtLoaded_ = false;
     void loadFogArt();
-    uint64_t fogClock0_ = 0;          // kept for fixtures (fogSeconds); the fog does not move
-    double fogSeconds();
-    bool fogStill_ = false;
     // Capture side (sim thread): the local plane, its generation, and the minimap
     // radar. captureFog fills them for the frame being written.
     void captureFog(Frame& fb);
@@ -4981,10 +4959,7 @@ private:
     std::vector<BeamFx> beams_;
     struct EFrame { SDL_Texture* tex = nullptr; int w = 0, h = 0, ax = 0, ay = 0, ticks = 2; uint8_t encoding = 0; };
     struct EffectAnim { std::vector<EFrame> frames; std::vector<uint16_t> durations; bool loop=false; };
-    std::vector<std::string> explosionClassOrder_; // numeric COB classes follow authored order
-    std::map<std::string, std::vector<std::string>> explosionClasses_;  // class -> anim names
     std::map<std::string, EffectAnim> effectAnims_;                     // anim name -> frames
-    bool explosionsLoaded_ = false;
     struct EffectInst {
         const EffectAnim* anim = nullptr;
         float x = 0, z = 0, age = 0;
@@ -5063,7 +5038,6 @@ private:
                                    authoredTiming, started.value_or(front().gameTick), worldPosition});
     }
 
-    void loadExplosionClasses();
     // Route a resolved weapon hit through its authored land/water explosion class,
     // Missing classes/art remain silent, as in the native impact dispatcher.
     void spawnWeaponImpact(const ta::sim::Weapon& weapon, float x, float z, float alt = 0,
@@ -5072,9 +5046,6 @@ private:
     // `palettePath` replaces fx.pcx: shot art blits through the game palette
     // (palettes/palette.pal; TotalA.exe 0x49be60's 0x4b7f90 / 0x4b8500).
     const EffectAnim* effectFor(const std::string& animName, const char* palettePath = nullptr);
-    // Play the named explosion class (a random variant) at (x,z). Returns false
-    // if the class/art is unavailable; absence does not request substitute art.
-    bool spawnEffect(const std::string& cls, float x, float z, float alt = 0);
     // TotalA.exe's effect list entry 0x420a30(point, sequence, light, quiet): the
     // GAF sequence `anim` ("bank:sequence", through the game palette) played on its
     // own frame clock at `position`, plus explosion glow `light` (0..2, -1 none).
