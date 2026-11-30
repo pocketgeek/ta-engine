@@ -1454,7 +1454,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
     // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept
     // by id: this was a walk of every unit each tick, to the end of the list -- every
     // tick, for the rest of the game -- once the Commander was dead (an AI plays on
-    // without one unless the Monarch rule is set) or the player was out. One that is
+    // without one unless the Commander rule is set) or the player was out. One that is
     // gone is looked for at once, and after that once a second.
     {
         auto mine = [&](const sim::Unit& u) { return u.alive() && u.type && u.player == player_ && u.type->commander; };
