@@ -4506,7 +4506,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             for(int i=0;i<count;++i) {
                 const char* name=only ? only : roster[size_t(i)%roster.size()].c_str();
                 const auto* type=registry_.find(name);
-                if(!type || world_.atUnitCap(localPlayer_) || world_.atTypeCap(localPlayer_,type)) continue;
+                if(!type || world_.atUnitCap(localPlayer_)) continue;
                 const float x=centerX+(float(i%columns)-float(columns-1)*0.5f)*spacing;
                 const float z=centerZ+(float(i/columns)-float(rows-1)*0.5f)*spacing;
                 if(std::any_of(coverRects.begin(),coverRects.end(),[&](const std::array<float,4>& r) {

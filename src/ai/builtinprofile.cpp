@@ -71,7 +71,6 @@ void applyProfileText(std::string_view text, Profile& prof) {
         std::istringstream ss(line);
         if (!(ss >> kw >> unit >> v)) continue;
         std::transform(unit.begin(), unit.end(), unit.begin(), ::tolower);
-        unit = classicUnitSpelling(unit);   // the shipped files' araseige
         if (kw == "weight") prof.weight[unit] = v;
         else if (kw == "limit") prof.limit[unit] = v;
     }

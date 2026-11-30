@@ -1538,20 +1538,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
             }
         }
 #endif
-        // Reserve per-type slots for both immediate stress spawns and the future
-        // benchmark plan. Continue round-robin with eligible types so unique
-        // units do not either multiply or shrink the requested workload.
-        std::map<const UnitType*,int> allocated;
-        for (const auto& u:world.units())
-            if (u.alive() && u.player==i) ++allocated[u.type];
+        // The next type of a roster, round-robin, for both the immediate stress
+        // spawns and the future benchmark plan.
         auto nextType=[&](const std::vector<const UnitType*>& roster,size_t& cursor) -> const UnitType* {
-            for (size_t attempt=0;attempt<roster.size();++attempt) {
-                const auto* type=roster[cursor++ % roster.size()];
-                if (type->totalAllowed>0 && allocated[type]>=type->totalAllowed) continue;
-                ++allocated[type];
-                return type;
-            }
-            return nullptr;
+            return roster.empty() ? nullptr : roster[cursor++ % roster.size()];
         };
 
         // Stress test: fill this player to ~95% of the unit cap with its faction's

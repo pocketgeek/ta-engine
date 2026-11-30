@@ -4164,7 +4164,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         stats.joinIterations+=joins;stats.groupLoopIters+=joins;
         if(!joined) {
             Group g;g.id=nextGroup++;g.player=u.player;g.plane=planeIndex;g.issuedTick=issue;g.compCell=m.goal;g.approach=m.approach;g.kind=kind;
-            g.command=commandKey(u.player,std::get<1>(m.point));g.soft=!u.type->wanders;
+            g.command=commandKey(u.player,std::get<1>(m.point));g.soft=true;
             g.minX=g.maxX=x;g.minZ=g.maxZ=z;
             if(ringKind) {g.reachTarget=ringTarget;g.reachBucket=ringBucket;g.reachCentre=m.goal;}
             joined=&groups.emplace(g.id,std::move(g)).first->second;

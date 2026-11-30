@@ -517,8 +517,8 @@ resumes Standby. Same situation:
 Move, Roam → plain). Keep that. Changes for TA:
 1. Mission-scan radius = `sightdistance` only (0x40b81f..: type+0x202), not
    `max(sight, range)`; scanning slot = 0x4897e0 (first slot with a weapon).
-2. TA has no Standby_Wander: `retailWanderScan`'s "drop a hit at/after the leash from the
-   post" is Kingdoms; a TA ground unit always uses Standby. Standby period: 30 + rand(30).
+2. TA has no Standby_Wander (the engine's Kingdoms wander scan is removed); a TA ground
+   unit always uses Standby. Standby period: 30 + rand(30).
 3. Chase end: retire the attack when `trunc(hypot(int dx, int dz)) ≥ leash` between the
    unit's whole-pixel position and the post (already `chaseLeash`), then the return Move.
 4. **`tools/retailgap_test.cpp` "a leashed unit advances on an enemy inside its leash"

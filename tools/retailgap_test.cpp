@@ -1301,15 +1301,10 @@ int main(int argc, char** argv) {
     }
 
     // ---- auto-acquisition is deterministic ----------------------------------
-    // Kingdoms' fireatwillrandom (missile troops scattering their fire) has no TA
-    // counterpart: no TA FBI carries the key. What stays is the property the
-    // spread check leaned on: auto-acquired picks come from the synced draws, so
-    // the same world picks the same targets on every peer.
+    // Auto-acquired picks come from the synced draws, so the same world picks
+    // the same targets on every peer.
     if (want("fireatwill")) {
         std::printf("[auto-acquisition]\n");
-        int flagged = 0;
-        for (const auto& [id, t] : reg.types()) if (t.fireAtWillRandom) ++flagged;
-        check(flagged == 0, "no TA unit carries Kingdoms' fireatwillrandom", std::to_string(flagged));
         auto rank = [&](const char* who, uint32_t seed, int& distinct, int& maxOnOne, int& picks) {
             const sim::UnitType* sh = reg.find(who);
             const sim::UnitType* prey = reg.find("armpw");

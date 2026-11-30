@@ -186,7 +186,7 @@ if [ "${STAGE_STATUS[build-release]}" = 0 ]; then
 fi
 
 # ---------------------------------------------------------------- scenarios
-# One legion_scenario per file (plus the wanderers-on probe), JOBS at a time, each
+# One legion_scenario per file, JOBS at a time, each
 # pinned to its own core of the list. Exit codes land in scn/NAME.rc.
 run_scenarios() {
     local cores=() part a b i f n idx=0 slot
@@ -201,19 +201,13 @@ run_scenarios() {
     [ -n "$OFFSETS" ] && extra+=(--offsets "$OFFSETS")
     local -a list=()
     for f in "$SCN_DIR"/$SCN_GLOB.scn; do list+=("$f"); done
-    case "motion-wall" in $SCN_GLOB) list+=("$SCN_DIR/motion-wall.scn@wanderers-on");; esac
     for f in "${list[@]}"; do
         slot=$((idx % ${#cores[@]}))
         if [ "$idx" -ge "${#cores[@]}" ]; then wait "${pids[$slot]}"; fi
-        local flags=()
-        n=$(basename "${f%@*}" .scn)
-        if [ "$f" != "${f%@*}" ]; then
-            [ -d "$DATA" ] || continue
-            flags=(--wanderers on); n=$n-wanderers-on
-        fi
+        n=$(basename "$f" .scn)
         (
-            nice -n 10 taskset -c "${cores[$slot]}" "$O2/legion_scenario" "${f%@*}" --mode both --json \
-                "${extra[@]}" "${flags[@]}" > "$OUT/scn/$n.jsonl" 2> "$OUT/scn/$n.err"
+            nice -n 10 taskset -c "${cores[$slot]}" "$O2/legion_scenario" "$f" --mode both --json \
+                "${extra[@]}" > "$OUT/scn/$n.jsonl" 2> "$OUT/scn/$n.err"
             echo $? > "$OUT/scn/$n.rc"
         ) &
         pids[$slot]=$!
@@ -225,9 +219,8 @@ if [ "${STAGE_STATUS[build-o2]}" = 0 ]; then
     run_stage scenarios "$STAGE_TIMEOUT" bash -c "$(declare -f run_scenarios); \
         CORES='$CORES'; SCN_GLOB='$SCN_GLOB'; OFFSETS='$OFFSETS'; SCN_DIR='$SCN_DIR'; O2='$O2'; OUT='$OUT'; DATA='$DATA'; run_scenarios"
     # Join in file-name order so the result is a pure function of the simulation.
-    # The wanderers-on variant repeats motion-wall's name (a probe, not a gated run): kept out.
     : > "$OUT/scenarios.jsonl"
-    for f in $(ls "$OUT/scn"/*.jsonl | grep -v wanderers-on | LC_ALL=C sort); do cat "$f" >> "$OUT/scenarios.jsonl"; done
+    for f in $(ls "$OUT/scn"/*.jsonl | LC_ALL=C sort); do cat "$f" >> "$OUT/scenarios.jsonl"; done
     : > "$OUT/scn-problems.txt"
     for f in "$OUT/scn"/*.rc; do
         n=$(basename "$f" .rc); rc=$(cat "$f")

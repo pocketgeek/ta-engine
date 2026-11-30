@@ -503,8 +503,8 @@ void sites() {
 // The oracle for tools/re/check_fire_sweep_picker.py. One case per stdin line:
 //   seed sweep fawr melee cls ai sight range damage sx sz k para
 //   {x z unfinished paralyzed bad immune pimmune}*k
-// melee and cls (Kingdoms' melee and stone / freeze / charm classes) are
-// read and ignored: the generator must keep them 0; para: the paralyzer damage type;
+// fawr, melee and cls (Kingdoms' fireatwillrandom, melee and stone / freeze /
+// charm classes) are read and ignored: the generator must keep them 0; para: the paralyzer damage type;
 // pimmune: immunetoparalyzer. The shooter is a structure of
 // player 0 (no turn penalty) and every candidate an enemy unit, listed on
 // player 0's visible-enemy list in id order, in range of the shooter.
@@ -517,9 +517,9 @@ int pickerOracle() {
         uint32_t seed=0;int sweep=0,fawr=0,melee=0,cls=0,ai=0,sight=0,range=0,damage=0,sx=0,sz=0,k=0,para=0;
         in>>seed>>sweep>>fawr>>melee>>cls>>ai>>sight>>range>>damage>>sx>>sz>>k>>para;
         sim::UnitType shooter;shooter.id="shooter";shooter.maxHp=500;shooter.footX=shooter.footZ=2;
-        shooter.sight=sight;shooter.sightHeight=24;shooter.fireAtWillRandom=fawr!=0;
+        shooter.sight=sight;shooter.sightHeight=24;
         shooter.badTargetCats[0]={"BAD"};
-        (void)melee;(void)cls;
+        (void)fawr;(void)melee;(void)cls;
         sim::Weapon wp;wp.name="w";wp.range=range;wp.damage=damage;wp.reload=1;wp.dmgType=para ? 4 : 1;
         shooter.weapon=wp;shooter.weapons={wp};
         // The eight candidate kinds: bad target or not, immune to the class
@@ -565,7 +565,7 @@ int pickerOracle() {
 // The oracle for tools/re/check_mission_scan.py. One case per stdin line:
 //   seed fire armed switcher sel fawr ai kamikaze sight damage para sx sz
 //   nslots {range melee}*nslots k {x z listed flyer shootme paralyzed pimmune}*k
-// (switcher, sel and melee were Kingdoms' and are read and ignored.)
+// (switcher, sel, fawr and melee were Kingdoms' and are read and ignored.)
 // The shooter is a structure of player 0 (no turn penalty) with `nslots`
 // weapons (none when unarmed); every candidate an enemy unit of player 1,
 // on player 0's visible-enemy list when `listed`. Prints the picked
@@ -580,9 +580,9 @@ int scanOracle() {
         in>>seed>>fire>>armed>>switcher>>sel>>fawr>>ai>>kamikaze>>sight>>damage>>para>>sx>>sz>>nslots;
         sim::UnitType shooter;shooter.id="shooter";shooter.maxHp=500;shooter.footX=shooter.footZ=2;
         shooter.canMove=false;shooter.maxVel=sim::Fixed();
-        shooter.sight=sight;shooter.sightHeight=24;shooter.fireAtWillRandom=fawr!=0;
+        shooter.sight=sight;shooter.sightHeight=24;
         shooter.kamikaze=kamikaze!=0;
-        (void)switcher;(void)sel;
+        (void)switcher;(void)sel;(void)fawr;
         for (int s=0;s<nslots;++s) {
             int range=0,melee=0;in>>range>>melee;
             sim::Weapon wp;wp.name="w"+std::to_string(s);wp.range=range;wp.damage=uint16_t(damage);wp.reload=1;

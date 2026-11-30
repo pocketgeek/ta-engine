@@ -104,25 +104,6 @@ void runCase(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, const Case& c) {
     }
     sim::setupMatch(world, reg, cfg);
 
-    std::map<std::pair<int,const sim::UnitType*>,int> counts;
-    for (const auto& u:world.units()) if (u.alive() && u.type) {
-        const int n=++counts[{u.player,u.type}];
-        if (u.type->totalAllowed>0 && n>u.type->totalAllowed) {
-            std::printf("      player %d exceeds %s totalallowed=%d\n",u.player,
-                        u.type->id.c_str(),u.type->totalAllowed);
-            ++failures;
-        }
-    }
-    for (const auto& stage:sim::RetailReplayProbe::plan(world))
-        for (const auto& spawn:stage.units) {
-            const int n=++counts[{spawn.player,spawn.type}];
-            if (spawn.type->totalAllowed>0 && n>spawn.type->totalAllowed) {
-                std::printf("      benchmark plan exceeds %s totalallowed=%d for player %d\n",
-                            spawn.type->id.c_str(),spawn.type->totalAllowed,spawn.player);
-                ++failures;
-            }
-        }
-
     int total = 0, bad = 0, badMonarch = 0;
     for (const auto& u : world.units()) {
         if (!u.alive() || !u.type) continue;

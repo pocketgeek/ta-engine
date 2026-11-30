@@ -366,7 +366,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.selfDestructCountdown = info->value("selfdestructcountdown")
                 ? (int32_t(info->numberOr("selfdestructcountdown", 5)) & 7) : 5;
             t.radar = float(info->numberOr("radardistance", 0));
-            t.builderLimited = info->numberOr("builderlimited", 0) != 0;
             t.canGuard = info->numberOr("canguard", 0) != 0;
             t.canPatrol = info->numberOr("canpatrol", 0) != 0;
             // TA's key is CanReclamate (flagsB bit 10, docs/retail-data.md 2.2).
@@ -389,7 +388,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             t.minCloakDist = float(int16_t(int32_t(info->numberOr("mincloakdistance", 0))));
             if (t.cloakCost > 0 && t.minCloakDist == 0) t.minCloakDist = 80;
             // Boolean in retail too: the parser does `and eax,1`.
-            t.fireAtWillRandom = (int(info->numberOr("fireatwillrandom", 0)) & 1) != 0;
 
             t.kamikaze = info->numberOr("kamikaze", 0) != 0;
             t.kamikazeDist = int32_t(uint16_t(int(info->numberOr("kamikazedistance", 0))));
@@ -539,11 +537,7 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
                 if (t.isBuilder && t.maxVel <= Fixed()) { f |= UnitType::kOrderGuard; t.canGuard = true; }
                 t.orderFlags = f;
             }
-            {
-                std::string dmt = lower(info->valueOr("defaultmissiontype", ""));
-                t.wanders = dmt == "standby_wander";
-                t.vtolStandby = dmt == "vtol_standby";
-            }
+            t.vtolStandby = lower(info->valueOr("defaultmissiontype", "")) == "vtol_standby";
             t.pitchScale = Fixed::fromRetailNumber(info->numberOr("pitchscale", t.canFly?0.0:0.5));
             // weapon1/2/3, explodeas, selfdestructas name weapons/*.tdf SECTIONS
             // (0x49e5b0); missing, empty or unknown -> slot 0 (NOWEAPON). A unit
@@ -570,7 +564,6 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
             }
             // totalallowed: per-player cap on live units of this type (the five
             // dragons, the five gods and the Aerial Juggernaut all carry 1).
-            t.totalAllowed = int(info->numberOr("totalallowed", 0));
             // Target-category tokens for weapons' per-category damage: split
             // `category`, plus `damagecategory` and `tedclass`, all lowercased.
             {
@@ -3882,7 +3875,7 @@ int World::legionStandbyCheck(Unit& u) {
 // scatters a packed flyer formation's touchdowns (legion_flyerfront 56 -> 171px).
 bool World::standbyEligible(const Unit& u) const {
     return u.standbyAllowed && u.type && (!u.type->canFly || u.type->vtolStandby) && !u.type->isStructure() &&
-           !(u.type->wanders && u.type->canFly) && !u.buildSiteId && !u.repairId && !u.reclaimId &&
+           !u.buildSiteId && !u.repairId && !u.reclaimId &&
            u.buildQueue.empty() && !u.repeatType && u.orders.empty() &&
            (!u.retainedFlightGoal || u.retainedFlightControllerActive);
 }
@@ -3890,9 +3883,8 @@ bool World::standbyEligible(const Unit& u) const {
 void World::beginStandby(Unit& u) {
     if (!standbyEligible(u)) return;
     u.standbyState = {};
-    // Standby's registry flags; Standby_Wander's row (5eb826) differs from
-    // Standby's (5eb7f4) only in its last flag byte, 0 for 5 (I: 0x0012000).
-    if (!u.type->canFly) u.standbyState.flags=u.type->wanders ? 0x0012000u : 0x5012000u;
+    // Standby's registry flags (5eb7f4).
+    if (!u.type->canFly) u.standbyState.flags=0x5012000u;
     u.standbyActive = true;
 }
 
@@ -3987,9 +3979,8 @@ void World::tickGroundMission(Unit& u,bool attackWalk) {
             // 407779: 51d1e0(unit, 1, 2)), at every wake: out of the slot
             // VTOL_Move_FormationStandby, or Move_Ground_FormationStandby
             // with response mode -1, goes ahead at level -1, and the standby
-            // starts again at stage 0 when it retires. (Standby_Wander has
-            // none.)
-            if (&m==&u.standbyState && (u.type->canFly || !u.type->wanders))
+            // starts again at stage 0 when it retires.
+            if (&m==&u.standbyState)
                 if (const int result=standbyGroupCheck(u.type->canFly ? RetailStandbyCheck::VtolStandby
                         : RetailStandbyCheck::Standby);result>=0) return result;
             if (&m==&u.standbyState && u.type->canFly)
@@ -4019,9 +4010,6 @@ void World::tickGroundMission(Unit& u,bool attackWalk) {
                         goal.flags=0x28;
                         u.retainedFlightGoal=goal;u.retainedFlightControllerActive=true;
                     },[&]{u.landing.emplace();});
-            if (&m==&u.standbyState && u.type->wanders)
-                return retailStandbyWander(m,w.tickCounter_,true,u.moveState==0,[&](int n) { return random(n); },
-                    [&] { w.setSlotsAuto(u); },[&] { return w.retailWanderScan(u); });
             if (&m == &u.standbyState)
                 return retailStandby(m,w.tickCounter_,true,[&](int n) { return random(n); },
                     [&] { w.cancelPath(u); }, [&] {
@@ -8283,16 +8271,9 @@ int World::retailSelectTarget(Unit& u,int slot,bool sweep) {
         if (insideMin && !mobile) continue;
         if (eff<=0) continue;   // 531e50
         // Score, lower wins, in retail's wrapping int32 arithmetic.
-        uint32_t score;
-        if (u.type->fireAtWillRandom) {
-            const uint32_t n=uint32_t(INT32_MAX/eff);
-            score=fireRand(n)/2;
-            score+=fireRand(n);
-        } else {
-            const uint32_t q=uint32_t(int32_t(retailCentreDist2(u,t))/eff);
-            score=fireRand(q)/2;
-            score+=fireRand(q);
-        }
+        const uint32_t q=uint32_t(int32_t(retailCentreDist2(u,t))/eff);
+        uint32_t score=fireRand(q)/2;
+        score+=fireRand(q);
         if (mobile) {
             // Turn penalty, on the turn rate the mover's terrain bits scale
             // (412a77..412ae2: road, else water multiplier).
@@ -8452,32 +8433,6 @@ std::optional<Order> World::retailBuiltAttack(const Unit& u,int targetId,bool au
     attack.goal=true;attack.autoTarget=automatic;attack.issuedTick=tickCounter_;
     if (leash) { attack.chaseLeashed=true;attack.chaseLeash=leash;attack.chaseOrigin=origin; }
     return attack;
-}
-
-bool World::retailWanderScan(Unit& u) {
-    // 40797e: 4d8370; on Maneuver (+0x130 & 0x30000 == 0x10000) a hit at or
-    // beyond maneuverleashlength from the post is dropped (4079a2..4079e8).
-    // Then 4de530 kind 3 and 4d6c40(kind, target, 0, 0, Maneuver, Maneuver ?
-    // leash : 0) with origin the post, put ahead (407aac..407b7f): no return
-    // move. World's post is the unit's home: its stroll orders end the
-    // mission, so stage 0 runs again after each, while home stays where the
-    // unit was placed, as retail's post does.
-    const int found=retailHostScan(u);
-    if (!found) return false;
-    const bool maneuver=u.moveState==1;
-    const uint16_t leash=uint16_t(std::clamp(u.type->leash,0,65535));
-    const RetailGroundPoint post{int16_t(u.homeX.floorInt()),int16_t(u.homeZ.floorInt())};
-    const Unit* t=unit(found);
-    if (maneuver && retailGroundDistance({int16_t(t->x.floorInt()),int16_t(t->z.floorInt())},post)>=leash)
-        return false;
-    auto attack=retailBuiltAttack(u,found,maneuver,maneuver ? leash : 0,post);
-    if (!attack) return false;
-    // 4d4d40(0), then the attack ahead; its stage 0 makes the slots manual.
-    cancelPath(u);u.routeStamp=-1;
-    u.orders.insert(u.orders.begin(),*attack);
-    setSlotsManual(u,kSlotsAttack);
-    noteOrders(u.id);
-    return true;
 }
 
 // 40f330's slot part, for one player: a budget of N/30+1 counted units per
@@ -9016,19 +8971,9 @@ void World::tickCombat(Unit& u, float /*dt*/, bool& groundMovementHandled) {
     }
     float dx = (target->x - u.x).toFloat(), dz = (target->z - u.z).toFloat();
     float dist = std::sqrt(dx * dx + dz * dz);
-    // Which weapon(s) this unit fights with. Retail splits multi-weapon units in
-    // two, on the FBI `weaponswitching` flag (unitdef+0x264 bit 26):
-    //   weaponswitching=1 (24 units, incl. every Monarch and dragon) -- ONE active
-    //     weapon at a time, chosen by the PLAYER from the command panel and held
-    //     until switched. There is no cleverness: it starts on WEAPON1 and stays
-    //     there. (An earlier pass here had the sim auto-pick the biggest usable
-    //     weapon, which made these units markedly stronger than retail.)
-    //   no flag (10 units: araat, aragod, arasiege, creaeri, cregod, creiron,
-    //     targod, verat, verball, vergod) -- every weapon fires INDEPENDENTLY, each
-    //     with its own reload, its own range band and its own mana check, so an
-    //     AA/ground turret really does work both barrels at once.
-    // (`fireatwillrandom` is unrelated to this -- it scatters auto-acquired TARGET
-    // choice; see UnitType::fireAtWillRandom.)
+    // Which weapon(s) this unit fights with: TA has no weaponswitching, so every
+    // weapon of a multi-weapon unit fires independently, each with its own
+    // reload and range band.
     // The reach it fights at (combatReach): the longest weapon's range when
     // they all fire; the arc for a ballistic weapon.
     const bool allWeapons = u.type->weapons.size() > 1;
@@ -9704,7 +9649,7 @@ bool World::canGiveUnit(int unitId, int fromPlayer, int toPlayer) const {
     // passengers, loaded carriers and commanders. Never transfer unfinished sites.
     return u && u->alive() && u->hp > Fixed() && u->type && u->player == fromPlayer &&
         !u->type->commander && !u->underConstruction && u->flightGroundMode != 2 &&
-        !u->inTransport && u->cargo.empty() && !atUnitCap(toPlayer) && !atTypeCap(toPlayer, u->type);
+        !u->inTransport && u->cargo.empty() && !atUnitCap(toPlayer);
 }
 
 bool World::giveUnit(int unitId, int fromPlayer, int toPlayer) {
@@ -9870,7 +9815,7 @@ bool World::changeOwner(Unit& u, int newPlayer, MissionScript* notify) {
     if (!u.type || u.player == newPlayer || !u.alive() || u.hp <= Fixed() || !validUnitOwner(newPlayer))
         return false;
     if (notify) notify->unitCaptured(*this, u.id);
-    if (atUnitCap(newPlayer) || atTypeCap(newPlayer, u.type)) return false;
+    if (atUnitCap(newPlayer)) return false;
     const int unitId = u.id, oldPlayer = u.player;
     // The old object's death: its builders lose their target, a factory's
     // BuildingBuild aborts and its unfinished output dies.
@@ -11639,7 +11584,6 @@ int World::startBuild(int builderId, const UnitType* type, float x, float z,
         b->underConstruction)
         return 0;
     if (atUnitCap(b->player)) return 0;
-    if (atTypeCap(b->player, type)) return 0;   // totalallowed: already fielding one
     if (!canPlaceSite(type, x, z, b->player)) {
         if (mobileBlocked)
             *mobileBlocked=placementCheck(type,x,z,b->player,nullptr,nullptr,0,true,-1,true);
@@ -11857,14 +11801,12 @@ void World::cancelBuilds(int builderId) {
 bool World::canHelpBuild(const Unit& b, const Unit& site) const {
     // 0x519e60, emulated: the target is alive, unfinished and not the helper,
     // and has the helper's OWNER -- an ally's site does not qualify. The helper
-    // is a builder with a mover (a structure never helps); a builderlimited
-    // one needs the target's type on its own build menu. Nothing about the
+    // is a builder with a mover (a structure never helps). Nothing about the
     // helper's queue, repeat build or current job is consulted.
     if (b.id==site.id || !b.alive() || !b.type || !b.type->isBuilder || b.type->isStructure() ||
         !site.alive() || !site.type || !site.underConstruction || site.hp<=Fixed() || site.player!=b.player)
         return false;
-    const auto& menu=b.type->buildMenu;
-    return !b.type->builderLimited || std::find(menu.begin(),menu.end(),site.type->id)!=menu.end();
+    return true;
 }
 
 bool World::canProduce(const Unit& b, const UnitType* type, bool placed) const {
@@ -15764,12 +15706,7 @@ void World::tickAbilities(float) {
         if (!out || player < 0 || player >= int(players_.size())) return true;
         if (unitCap_ > 0 && players_[size_t(player)].unitCount + pendingRevives[size_t(player)] >= unitCap_)
             return true;
-        if (out->totalAllowed <= 0) return false;
-        int n = 0;
-        for (const auto& r : revives) n += r.player == player && r.type == out;
-        for (const auto& o : units_)
-            if (o.alive() && o.type == out && o.player == player) ++n;
-        return n >= out->totalAllowed;
+        return false;
     };
 
     // Nothing raises or clears a body on its own. Retail creates a
@@ -19295,7 +19232,7 @@ void World::tickProduction(Unit& u, float dt) {
     }
     if (!site) {
         if (auto it=unitScripts_.find(u.id);u.type->productionScript && it!=unitScripts_.end() && !it->second.ready) return;
-        if (atUnitCap(player) || atTypeCap(player,t)) return;
+        if (atUnitCap(player)) return;
         // 401df4..401e19: a refused site sleeps the BUILD mission rand(15)+7
         // ticks before stage 2 runs QueryBuildInfo and the footprint test again.
         // (A rallied mobile producer's room search sets this tick too.)
@@ -20066,10 +20003,7 @@ void World::tick(float dt) {
     // identical plan (built in setupMatch) and gets the same commands, so lockstep holds.
     // It IS hashed (real sim state), which is fine: every peer agrees.
     auto fire = [&](const BenchStage& stage) {
-        for (const auto& bs : stage.units)
-            // A player/AI may have conjured this limited type since planning.
-            // Recheck live counts; dead units release their slot normally.
-            if (!atTypeCap(bs.player,bs.type)) spawn(bs.type, bs.x, bs.z, 0, bs.player);
+        for (const auto& bs : stage.units) spawn(bs.type, bs.x, bs.z, 0, bs.player);
     };
     while (benchCursor_ < benchPlan_.size() && benchPlan_[benchCursor_].tick <= tickCounter_)
         fire(benchPlan_[benchCursor_++]);
@@ -20605,9 +20539,7 @@ void World::tick(float dt) {
                                        retailInverseBuildTime(u.type->buildTime), maxHp), maxHp);
             u.hp = fxMin(Fixed::fromInt(int32_t(maxHp)), u.hp + Fixed::fromInt(int32_t(healed) - whole));
         }
-        // A WANDERER keeps its spawn point as home -- that anchor is what stops its
-        // stroll turning into a migration.
-        if (u.orders.empty() && !u.type->wanders) { u.homeX = u.x; u.homeZ = u.z; }
+        if (u.orders.empty()) { u.homeX = u.x; u.homeZ = u.z; }
         // Retail dispatches each unit's missions immediately before its mover,
         // not all ground missions before every other unit's activity.
         // TotalA.exe's second mission list (0x43bad0) runs after the main
@@ -20770,19 +20702,6 @@ void World::tick(float dt) {
             tickScriptedOrder(u);
             // SelfDestructFG's hit: the update ends with the death (51e36c).
             if (u.hp<=Fixed()) { sweepDeath(u); continue; }
-        }
-
-        // Wildlife and villagers roam. Retail gives them Standby_wander and they
-        // amble; ours stood like statues on every campaign and scenario map. An idle
-        // wanderer strolls every ~8 seconds, staggered by id so a herd doesn't move
-        // as one, rolled on the sim's deterministic RNG -- and always to a point
-        // near HOME, so they mill about their patch instead of drifting off it.
-        if (u.type->wanders && u.orders.empty() && !u.underConstruction &&
-            u.type->maxVel > Fixed() && (uint32_t(u.id) + tickCounter_) % 240 == 0) {
-            float ang = float(burnRand(628)) / 100.0f;
-            float r = float(burnRand(96));
-            order(u.id, u.homeX.toFloat() + detmath::sin(ang) * r,
-                  u.homeZ.toFloat() + detmath::cos(ang) * r, false);
         }
 
         // TA pays the cloak from stored energy at each player settle (taSettle,

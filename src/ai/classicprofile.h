@@ -17,9 +17,7 @@
 //   * Unknown words do nothing, and so do commands other than weight/limit (retail
 //     runs the script with every console command enabled, but no shipped profile
 //     holds anything else, and `plan` is a no-op). A type the file never names
-//     keeps 100 / -1. That includes misspellings, with one exception that departs
-//     from retail: the shipped profiles' `araseige` is read as the Rolling Tower
-//     (arasiege), which retail leaves unlimited (unless a type is named araseige).
+//     keeps 100 / -1. That includes misspellings.
 //   * Lines split at '\n'; tokens at C isspace; '#' ends a line; a line whose
 //     first token starts with "//" is skipped; extra tokens are ignored.
 //
@@ -76,10 +74,6 @@ struct ClassicProfile {
     }
 };
 
-// The unit a misspelt name in the shipped profiles means (lowercased in and out:
-// "araseige" -> "arasiege"), else `name` itself. Both profile readers apply it
-// to a name no type has, so either spelling works.
-std::string_view classicUnitSpelling(std::string_view name);
 // retail's C-library number readers as the profile executor uses them.
 float classicAtof(std::string_view token);
 int32_t classicAtoi(std::string_view token);

@@ -41,7 +41,6 @@ int main() {
     check(w.player(1).unitCount==1,"duplicate stale gift rejected");
     int second=w.spawn(&type,192,128,std::nullopt,0);
     w.setUnitCap(1);check(!w.giveUnit(second,0,1),"recipient population cap");w.setUnitCap(0);
-    type.totalAllowed=1;check(!w.giveUnit(second,0,1),"recipient type cap");type.totalAllowed=0;
     check(w.giveUnit(second,0,1),"eligible remainder transfers");
     sim::UnitType structure=type;structure.id="factory";structure.maxVel=sim::Fixed();
     int building=w.spawn(&structure,320,128,std::nullopt,0);

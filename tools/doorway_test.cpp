@@ -189,11 +189,10 @@ int main(int argc,char** argv) {
             const UnitType* helper=nullptr;
             for(const auto& [bn,b]:registry.types())
                 if(b.isBuilder && !b.isStructure() && !b.canFly && b.side==type.side && b.domain==UnitType::Domain::Ground &&
-                   (!b.builderLimited || std::find(b.buildMenu.begin(),b.buildMenu.end(),small->id)!=b.buildMenu.end()) &&
                    (!helper || b.buildDist<helper->buildDist))helper=&b;
-            // (A side whose builders are all builderlimited without the output: any side's.)
+            // (A side with no ground builder: any side's.)
             if(!helper)for(const auto& [bn,b]:registry.types())
-                if(b.isBuilder && !b.isStructure() && !b.canFly && b.domain==UnitType::Domain::Ground && !b.builderLimited &&
+                if(b.isBuilder && !b.isStructure() && !b.canFly && b.domain==UnitType::Domain::Ground &&
                    (!helper || b.buildDist<helper->buildDist))helper=&b;
             if(!helper){std::printf("FAIL: %s has no helper for %s\n",name.c_str(),small->id.c_str());++failures;continue;}
             // A Gantry makes only the Krogoth (buildtime 382193): capped so four

@@ -259,7 +259,6 @@ struct UnitType {
     bool canGuard = false, canPatrol = false; // authored command capability flags
     uint8_t buildMovementCode=0; // Authored bmcode byte (retail default 0), used by construction visuals.
     bool isBuilder = false;
-    bool builderLimited = false; // native assist is restricted to the build menu only when set
     // The type's canbuild/<id>/ menu (TypeRegistry::loadBuildTree), so the sim
     // can apply HelpBuild's builderlimited test (0x519e60) without a registry.
     std::vector<std::string> buildMenu;
@@ -311,10 +310,6 @@ struct UnitType {
     // pitch participates in the mover's ramp speed limit.
     // 16.16 in retail: bankscale/pitchscale go through the fixed-point reader.
     Fixed bankScale = Fixed(), pitchScale = Fixed();
-    // defaultmissiontype = Standby_wander: cows, deer, wolves, boar, peasants and
-    // villagers drift around instead of standing still. 16 types, and the missions
-    // place hundreds of them.
-    bool  wanders = false;
     int32_t cruiseAlt = 0;    // world units above ground when flying (readInt)
     bool hoverAttack = false;
     int32_t hoverAttackDistance = 0, hoverAttackAltitude = 0;
@@ -455,15 +450,6 @@ struct UnitType {
     float cloakCost = 0;          // cloakcost: energy per second while cloaked and idle (taSettle)
     float cloakCostMove = 0;      // cloakcostmoving: the same while moving (default cloakcost/30)
     int32_t minCloakDist = 0;     // mincloakdistance (readInt): a seen enemy this close blocks the cloak (World::tickCloakProximity)
-    // FBI fireatwillrandom (icd: UnitDef+0x264 bit 24, parsed at 0x4c0a3a; its ONLY
-    // reader is the auto-target scorer at 0x4129bc). Retail scores each candidate
-    // n = dist^2 / damageVsTarget and keeps the lowest of rand(n)/2 + rand(n); this
-    // flag swaps the numerator for INT_MAX, which dwarfs any real squared distance,
-    // so the pick stops preferring what is NEAREST and becomes a random draw
-    // weighted by damage. Set on the 16 missile troops (every faction's archers,
-    // the Crossbowman, Musketeer and Cannoneer): a rank of them sprays a crowd
-    // instead of every last one focusing the same closest body.
-    bool fireAtWillRandom = false;
     // kamikaze (UnitDef+0x260 bit 28): the sweep's selector skips the in-range
     // test for these (icd 412789).
     bool kamikaze = false;
@@ -529,9 +515,6 @@ struct UnitType {
     // fallback when [SELFDESTRUCTAS] is absent (native UnitDef+1ba).
     Weapon selfDestructAs;
     bool hasSelfDestructAs = false;
-    // totalallowed: per-player cap on LIVE units of this type (dragons/gods/
-    // juggernaut carry 1). 0 = unlimited.
-    int totalAllowed = 0;
     // Raw FBI words only the Classic AI reads (src/ai/classictypes.cpp derives
     // retail's own type flags from them, which differ in detail from the fields
     // above: retail's default bmcode is 0, its yardmap is read only for bmcode 0,
@@ -2996,19 +2979,6 @@ public:
         return unitCap_ > 0 && player >= 0 && player < int(players_.size()) &&
                players_[size_t(player)].unitCount >= unitCap_;
     }
-    // FBI `totalallowed`: a per-player cap on LIVE units of one type (the five
-    // dragons, the five gods and the Aerial Juggernaut ship 1). Retail refuses to
-    // finish a conjure that would exceed it, so a player fields only one. Counts
-    // units under construction too, so queuing two dragons can't sneak both out.
-    bool atTypeCap(int player, const UnitType* t) const {
-        if (!t || t->totalAllowed <= 0) return false;
-        int n = 0;
-        for (const auto& u : units_)
-            if (u.alive() && u.type == t && u.player == player &&
-                ++n >= t->totalAllowed)
-                return true;
-        return false;
-    }
 
     // Win/defeat, computed sim-side so every lockstep peer agrees on the same
     // tick. A player is defeated when it has no living units; a team is out when
@@ -4472,14 +4442,11 @@ public:
     int retailMoveFallback(const Unit& u) const;
     // The attack a mission builds itself (4de530 kind 3, then 4d6c40(kind,
     // target, 0, 0, mode, leash) with origin +0x2e/+0x30): Move_Ground,
-    // Move_Ground_Formation, VTOL_Move and Standby_Wander. mode != 0 is an
+    // Move_Ground_Formation and VTOL_Move. mode != 0 is an
     // automatic chase; a leash retires it that far from `origin`. Not
     // inserted: the caller inserts it once its own mission state is safe.
     std::optional<Order> retailBuiltAttack(const Unit& u,int targetId,bool automatic,uint16_t leash,
                                            RetailGroundPoint origin) const;
-    // Standby_Wander's scan (40797e): 4d8370, the Maneuver post's leash on
-    // the pick, then the attack it builds (no return move). Whether it went in.
-    bool retailWanderScan(Unit& u);
     // Guard_NoMove's armed step (401a90): no pick. When a shot of a slot
     // posted 0x200000 << slot to the mission event word (4099e0: it did the
     // other side no more than twice what it did its own), rand(3) == 0

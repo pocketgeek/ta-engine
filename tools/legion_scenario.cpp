@@ -4,7 +4,7 @@
 //   legion_scenario <file.scn | builtin:NAME>... [--mode legion|retail|both]
 //       [--offsets 0,1,-1] [--workers|--serial|--both-exec] [--window R]
 //       [--data <install>] [--json] [--ticks N] [--no-observer] [--neutral]
-//       [--wanderers on|off]   (fbi types keep / lose Standby_wander; default: the file's)
+//       [--wanderers on|off]   (accepted, no effect: TA has no Standby_wander)
 //       [--no-vertex-probe]    (as the game: the W8 vertex probe off, its lanes.vertex_* keys 0;
 //                               LegionNavigator::setInstrumentProbes, on by default here)
 //       [--budget-div N]       (test: the registration / plane-build / awareness budgets divided by N,

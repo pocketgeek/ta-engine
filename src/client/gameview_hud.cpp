@@ -58,8 +58,7 @@
             !b.type || !b.type->isBuilder || b.type->isStructure() ||
             !site.alive() || !site.type || !site.underConstruction ||
             b.player!=site.player) return false;
-        const auto& menu=registry_.buildable(b.type->id);
-        return !b.type->builderLimited || std::find(menu.begin(),menu.end(),site.type->id)!=menu.end();
+        return true;
     }
 
     bool GameView::canLoadPassenger(const UnitR& u,const UnitR& t) const {

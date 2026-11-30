@@ -144,7 +144,7 @@ struct Scenario {
     std::vector<std::pair<int, int>> teams;
     bool weapons = false, explored = true;
     std::vector<std::pair<uint32_t, uint16_t>> exploredRle;   // `explored rle N:HEX ...`: the recording's per-cell owner masks
-    bool wanderers = true;            // `wanderers off`: fbi types lose Standby_wander (their home-pull)
+    bool wanderers = true;            // `wanderers on|off`: read and written, no effect (TA has no Standby_wander)
     int roundTrip = -1;               // `uplink R`: the 512-command window
     uint64_t navBytes = 0;            // `navbytes N`: the Legion field byte allowance (0: the game's)
     bool probeApproach = false;       // `probe approach`: the runner reports per-unit approach arrival and order completion
@@ -1061,7 +1061,6 @@ inline std::unique_ptr<Built> build(const Scenario& s, const BuildOptions& opt) 
             auto copy = *real;
             copy.weapons.clear();
             copy.weapon.damage = 0;
-            if (!s.wanderers) copy.wanders = false;   // the motion cases' wanderer knob
             b->types.push_back(copy);
             return made[key] = &b->types.back();
         }

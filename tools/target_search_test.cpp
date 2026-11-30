@@ -126,16 +126,13 @@ struct Flat {
 };
 
 // The FBI's defaultmissiontype as World reads it, and the World host that
-// runs an idle unit of the type (sim.cpp standbyEligible, tickGuardNoMove,
-// the wander stroll in tick).
+// runs an idle unit of the type (sim.cpp standbyEligible, tickGuardNoMove).
 const char* fbiMission(const sim::UnitType& t) {
-    if (t.wanders) return "Standby_Wander";
     if (t.vtolStandby) return "VTOL_Standby";
     return t.canFly ? "(other flyer)" : "Standby";
 }
 const char* worldHost(const sim::UnitType& t) {
     if (t.isStructure()) return "Guard_NoMove";
-    if (t.wanders) return "Standby_Wander";
     if (t.canFly && !t.vtolStandby) return "none";
     return t.canFly ? "VTOL_Standby" : "Standby";
 }
