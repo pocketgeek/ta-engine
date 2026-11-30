@@ -267,8 +267,15 @@ private:
             case 0x10005000: case 0x10006000: case 0x10007000: case 0x10008000:
             case 0x10009000: case 0x1000a000: case 0x1000d000: case 0x1000e000:
                 host.effect(op,int(arg(0)),0); t.pc()+=2; break;
-            case 0x1000f000: case 0x10071000:
-                host.effect(op,int(arg(0)),signedWord(t.pop())); t.pc()+=2; break;
+            case 0x1000f000: case 0x10071000: {
+                // The pop, then the operand: either may fault, and the ended
+                // thread's stack top is hashed, so the order is fixed here (as
+                // an argument list it was the compiler's: GCC right to left,
+                // Clang left to right).
+                const auto value=signedWord(t.pop());
+                const int piece=int(arg(0));
+                host.effect(op,piece,value); t.pc()+=2; break;
+            }
             case 0x10072000: {
                 const auto priority=signedWord(t.pop());
                 t.push(host.sound(int(arg(0)),priority)); t.pc()+=2; break;

@@ -278,6 +278,21 @@ int main(int argc, char** argv) {
                 try { vm.start("Bad");vm.start("Good");for(int i=0;i<3;++i)vm.tick(1.0f/30.0f);vm.call("Bad"); } catch(...) { threw=true; }
                 check(!threw && vm.getStatic(0)==7,std::string("display VM contained: ")+f.what);
             }
+            // EMIT_SFX / EXPLODE as the last code word, their piece operand cut off by
+            // the end of the code, with a word on the stack: the value is popped, then
+            // the operand read faults. The ended thread's record is hashed, so the
+            // order is one fixed order (not the compiler's argument order).
+            for(const uint32_t op:{0x1000f000u,0x10071000u}) {
+                cob::File file;file.pieces={"base"};file.origin="fault-test";
+                file.code={PUSH,3,op};file.scripts={{"Cut",0}};
+                cob::RetailScriptState state(file);
+                const int slot=state.vm.start(file,0);
+                const uint64_t before=cob::scriptFaults();
+                state.tick(file,1,host);
+                const auto& t=state.vm.threads[size_t(slot)];
+                check(cob::scriptFaults()==before+1 && state.vm.active==0 && t.words[0]==0,"a cut-off effect operand ends the thread");
+                check(t.words[1]==2 && t.words[2]==0xffffffffu && t.words[9]==3,"the effect's value is popped before its operand faults");
+            }
         }
         // Flags must survive the integer VM's sparse pose export. RENDER_OFF
         // gates shadows only; DONT_CACHE moves body rendering to the other pass.
