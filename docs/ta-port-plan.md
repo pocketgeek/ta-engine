@@ -1277,7 +1277,8 @@ Left as they are:
   tile graphics (`stampSection`, `copyTerrain`, `SectionMatcher::attribute`,
   `mirrorTerrain`). No TA section lacks tiles, so only `cartographer_document_test`
   reaches it; a TA map mirrors through `mirrorOwnTiles`. `newBlankMap` also keeps a
-  Kingdoms sea-level ladder behind the same test.
+  Kingdoms sea-level ladder for a fill section without tiles, which no loaded
+  section is.
 
 Found on the way, not Kingdoms leftovers:
 
