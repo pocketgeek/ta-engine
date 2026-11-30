@@ -1825,7 +1825,6 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
         out->difficulty = difficulty;
         out->aiProfile = schema->valueOr("aiprofile", "");
         std::transform(out->aiProfile.begin(), out->aiProfile.end(), out->aiProfile.begin(), ::tolower);
-        out->playerDefs = {"", "strategic opponent"};
         out->fullVision = gh->numberOr("lineofsight", 1) == 0;   // LOS off (Permanent)
         out->preMapped = gh->numberOr("mapping", 1) == 0;        // the shroud off: map revealed
         out->slotPos.assign(size_t(kMaxPlayers), {0.0f, 0.0f});

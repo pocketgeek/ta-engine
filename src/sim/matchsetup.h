@@ -188,17 +188,14 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
 // found; sets humanOut to the human player index -- always 0, as in retail. See
 // docs/retail-campaign.md.
 // What a mission needs beyond the world itself: which player slots the server
-// should run a skirmish AI for, where each slot's forces are, and which build
-// profile to give them. EVERY shipped mission marks at least one player
-// "strategic opponent" -- without an AI those bases never build or counterattack
-// and the mission plays as a static set-piece.
+// should run the AI for, where each slot's forces are, and which build profile to
+// give them. A TA mission has one computer player, the .ota's Player=2, world
+// slot 1 (docs/retail-campaign.md sections 2.6 and 5.6): without an AI its base never
+// builds or counterattacks and the mission plays as a static set-piece.
 struct MissionSetup {
     std::vector<int> aiSlots;                        // world slots to drive with AI
     std::vector<std::pair<float, float>> slotPos;    // per-slot centroid of placed units
     std::string aiProfile;                           // .ota aiprofile= (ai/<name>.txt)
-    // Per world slot, the .ota Player<N> value as written (empty for none): the
-    // Classic AI reads a computer player's `massattack` keyword from it.
-    std::vector<std::string> playerDefs;
     bool fullVision = false;   // .ota lineofsight=0: LOS off (explored cells stay in view)
     bool preMapped = false;    // .ota mapping=0: the shroud off, the map starts revealed
     int difficulty = 1;        // a TA campaign mission's difficulty (0 Easy, 1 Medium, 2 Hard)

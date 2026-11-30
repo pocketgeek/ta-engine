@@ -2462,14 +2462,12 @@ void Server::tryStart(Client& c) {
                 undoStart();
                 return;
             } else {
-                // Give every "strategic opponent" a brain. The mission script places
-                // and choreographs units, but nothing made those bases BUILD or
-                // counterattack -- every one of the shipped missions declares at
-                // least one strategic player, so they all played as static
-                // set-pieces. The AI lives server-side and emits ordinary commands
+                // Give the mission's computer player (MissionSetup::aiSlots) a brain.
+                // The mission places its units, but without an AI that base never
+                // builds or counterattacks and the mission plays as a static
+                // set-piece. The AI lives server-side and emits ordinary commands
                 // into the tick stream, exactly as it does for a skirmish, so
-                // lockstep is unaffected. A "passive neutral" gets nothing: it is
-                // scenery. Mission opponents play retail's own AI at the mission's
+                // lockstep is unaffected. Mission opponents play retail's own AI at the mission's
                 // difficulty (RETAIL EASY / CLASSIC (Medium) / RETAIL HARD): it bakes the
                 // mission's aiprofile file (ai/<aiprofile>.txt, else ai/default.txt, by
                 // the data set's precedence), reads its plan sections for that
