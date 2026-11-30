@@ -1182,7 +1182,7 @@ int main(int argc, char** argv) {
     std::string pendingCampaign, pendingCampaignId;
     ta::MenuMusic menuMusic;   // persists across menu -> lobby so the track doesn't restart
     menuMusic.setVolume(settings.masterVol, settings.bgmVol);
-    // TA_SHOT_RESULT=<png> [TA_SHOT_RESULT_SIDE=<sidedata index>] [TA_SHOT_RESULT_LOSE=1]:
+    // TA_SHOT_RESULT=<png> [TA_SHOT_RESULT_LOSE=1]:
     // render the end-of-game plate with a sample table and exit. Playing a whole match
     // out just to look at the screen isn't practical, so this is how its layout gets
     // verified against the retail art. TA_SHOT_RESULT_WATCH=1 renders a watcher's plate
@@ -1190,7 +1190,6 @@ int main(int argc, char** argv) {
     if (const char* rs = ta::devEnv("TA_SHOT_RESULT"); rs && *rs) {
         ta::ResultStats st;
         st.matchSec = 17 * 60 + 42;
-        if (const char* sd = ta::devEnv("TA_SHOT_RESULT_SIDE")) st.faction = std::atoi(sd);
         const char* names[5] = {"Curtis", "Bruce", "Ludwin", "Pat", "Alex"};
         for (int i = 0; i < 5; ++i) {
             ta::ResultRow r;
@@ -1218,7 +1217,7 @@ int main(int argc, char** argv) {
             else {
                 st.rows[1].isLocal = true;
                 st.watchLine = st.rows[1].name + " wins";
-                if (!ta::devEnv("TA_SHOT_RESULT_SIDE")) st.faction = 1;
+                st.faction = 1;
             }
         }
         ta::ResultScreen::run(ren, vfs, victory, watch ? "" : "MISSION 7", false, &settings, nullptr, &st);

@@ -42,11 +42,6 @@ int main(int argc,char** argv) try {
                 campaign.render(640,480);
             }
             ta::releaseUiTextGlyphs();check(gpuvram::bytes()==bytes && gpuvram::count()==count,"campaign screen leaks textures");
-            // A broken heading font exercises the results screen's fallback to
-            // its body font without giving two owners the same glyph textures.
-            auto files=std::make_shared<ta::hpi::Vfs::Files>();
-            (*files)["fonts/lombardic (cd).gaf"]={0};
-            vfs.setMapFiles(files);
             SDL_Event event{};event.type=SDL_KEYDOWN;event.key.keysym.sym=SDLK_ESCAPE;
             SDL_PushEvent(&event);
             ta::ResultStats stats;
@@ -55,7 +50,6 @@ int main(int argc,char** argv) try {
                 stats.rows.push_back(row);
             }
             ta::ResultScreen::run(renderer,vfs,true,"",false,nullptr,nullptr,&stats);
-            vfs.setMapFiles({});
             ta::releaseUiTextGlyphs();check(gpuvram::bytes()==bytes && gpuvram::count()==count,"results screen leaks textures");
         }
         ta::releaseUiTextGlyphs();SDL_DestroyRenderer(renderer);
