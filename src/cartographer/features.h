@@ -1,7 +1,7 @@
 #pragma once
 
 // Cartographer's Features palette: the placeable map objects (trees, rocks,
-// mana, ruins...) defined by features/<world>/*.tdf + features/all worlds/*.tdf.
+// metal, wreckage...) defined by features/<world>/*.tdf + features/all worlds/*.tdf.
 // Placing one writes its NAME into the .tnt feature plane (interned into the
 // feature-name table); the game resolves the same name at load.
 
@@ -17,7 +17,7 @@ namespace cart {
 
 struct FeatureRef {
     std::string name;       // TDF section name (what goes in the feature table)
-    std::string category;   // e.g. trees / rocks / mana
+    std::string category;   // e.g. trees / rocks / metal
     std::string filename;   // GAF stem (anims/<filename>.gaf)
     std::string seqname;    // sequence within the GAF
     int footX = 1, footZ = 1;   // footprintx/z cells from the anchor (symmetry)

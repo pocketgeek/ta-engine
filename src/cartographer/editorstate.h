@@ -100,7 +100,7 @@ inline std::string unitGroupOf(const ta::sim::UnitType* type) {
 
 // A fresh map for the New dialog / --new launch: either a flat ground stamp or
 // procedural terrain from the engine's map generator (the "~gen1~" generator the
-// lobby uses -- coastlines, relief, trees/rocks/mana, and start positions).
+// lobby uses -- coastlines, relief, trees/rocks/metal, and start positions).
 struct FreshMap {
     ta::tnt::Map map;
     std::string recipe;

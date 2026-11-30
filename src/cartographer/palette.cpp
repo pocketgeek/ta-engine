@@ -50,7 +50,7 @@ std::string cart::Editor::paletteLabel(int index) {
 void cart::Editor::refreshPalette() {
     if(tool==TERRAIN && (catalogWorld!=world || catalogSize!=sections.list().size() || catalogGeneration!=sections.generation())) {
         sectionCatalog.build(sections.list());catalogWorld=world;catalogSize=sections.list().size();catalogGeneration=sections.generation();
-        const auto remembered=preferences.sectionGroups.find(lowerText(world));   // retail "Zhon", new maps "zhon"
+        const auto remembered=preferences.sectionGroups.find(lowerText(world));   // world names compare lowercased
         sectionGroup=remembered!=preferences.sectionGroups.end() && sectionCatalog.group(remembered->second)?remembered->second:"";
         sectionMenuOpen=false;
     }

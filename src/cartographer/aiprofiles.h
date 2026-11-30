@@ -128,8 +128,8 @@ struct AiRoster {
     const ta::ai::ClassicCatalogue* catalogue = nullptr;
     const ta::sim::TypeRegistry* registry = nullptr;
 };
-// The units some builder of their side can make, from each side's Monarch
-// (TypeRegistry::buildable, which counts the Zhon's mobile builders); Monarchs
+// The units some builder of their side can make, from each side's Commander
+// (TypeRegistry::buildable, mobile builders included); Commanders
 // themselves are not included. The window hides the rest by default.
 std::set<std::string> aiReachableUnits(const ta::sim::TypeRegistry&);
 struct AiIssue {

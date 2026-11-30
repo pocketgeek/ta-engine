@@ -184,20 +184,20 @@ std::vector<MapIssue> validateMap(const ta::tnt::Map& map,
     // blocked endpoint to nearby occupiable ground, so these are approach-route
     // warnings, not guarantees about the exact destination cell or build site.
     if(metadata.starts.size()<=size_t(ta::crt::kMaxOwners))for(const auto& side:ta::sides::all()) {
-        const auto* monarch=registry.find(side.commander);if(!monarch || monarch->canFly)continue;
+        const auto* commander=registry.find(side.commander);if(!commander || commander->canFly)continue;
         for(size_t i=0;i<metadata.starts.size();++i) {
             const auto& start=metadata.starts[i];const float x=start.xpos*16.f,z=start.zpos*16.f;
             if(!inside(x,z))continue;
             bool connected=false;
             for(size_t j=0;j<metadata.starts.size();++j)if(i!=j) {
                 const auto& other=metadata.starts[j];const float ox=other.xpos*16.f,oz=other.zpos*16.f;
-                if(inside(ox,oz) && world->pathExists(monarch,ox,oz,x,z)) {connected=true;break;}
+                if(inside(ox,oz) && world->pathExists(commander,ox,oz,x,z)) {connected=true;break;}
             }
-            const auto label="Start "+std::to_string(start.number)+" ("+monarch->name+")";
+            const auto label="Start "+std::to_string(start.number)+" ("+commander->name+")";
             if(metadata.starts.size()>1 && !connected)issue(label+": no ground approach route to another start; transports may be intentional",x,z);
             if(world->hasDepositSpots()) {
                 bool reachable=false;
-                for(const auto& [mx,mz]:world->depositSpots())if(world->pathExists(monarch,mx,mz,x,z)) {reachable=true;break;}
+                for(const auto& [mx,mz]:world->depositSpots())if(world->pathExists(commander,mx,mz,x,z)) {reachable=true;break;}
                 if(!reachable)issue(label+": no ground approach route to a metal deposit",x,z);
             }
         }

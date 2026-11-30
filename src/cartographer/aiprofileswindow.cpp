@@ -137,7 +137,7 @@ void cart::Editor::aiBuildRoster() {
     aiRoster.clear();
     for(size_t i=1;i<aiCatalogue->size();++i) {
         const auto* type=aiCatalogue->types[i];
-        if(type && type->commander)continue;   // the AI never builds a Monarch
+        if(type && type->commander)continue;   // the AI never builds a Commander
         auto r=row(aiCatalogue->names[i],type);
         r.variant=type && lowerText(type->classicFbi.unitName.empty()?type->id:type->classicFbi.unitName)!=r.key;
         r.locked=!cart::classicCanSingleOut(*aiCatalogue,r.key);

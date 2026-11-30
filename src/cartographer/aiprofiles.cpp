@@ -380,8 +380,8 @@ std::string aiModDefaultHeader(const std::string& pack, const std::string& mapNa
 
 namespace {
 
-// What one side's builders can reach from its Monarch (TypeRegistry::buildable,
-// which also covers the Zhon's mobile builders).
+// What one side's builders can reach from its Commander (TypeRegistry::buildable,
+// mobile builders included).
 struct SideRoster { std::string side; std::vector<const ta::sim::UnitType*> units; };
 std::vector<SideRoster> sideRosters(const ta::sim::TypeRegistry& registry) {
     std::map<std::string, std::set<std::string>> reach;
