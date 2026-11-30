@@ -54,8 +54,8 @@ def broken_install(root, data, hpitool):
     src = root / 'broken-src'
     (src / 'kmap').mkdir(parents=True)
     # Ashap Plateau with its tile count (TNT header +0x18) zeroed: the map parses, so it is
-    # found by name, but with no tiles of its own it names section art (terrain/*.jpg) that
-    # does not exist, and the package cannot be built ("missing art is an error").
+    # found by name, but a map without tiles is refused outright when its package is built
+    # (net::maps::buildUncached, "map has no tile graphics").
     tnt = bytearray(hpi_read(hpitool, Path(data), 'maps/Ashap Plateau.tnt'))
     tnt[0x18:0x1c] = bytes(4)
     (src / 'kmap' / 'Broken Map.tnt').write_bytes(bytes(tnt))
