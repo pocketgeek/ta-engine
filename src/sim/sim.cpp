@@ -5212,8 +5212,9 @@ RetailGetUnit World::retailGetWords(const Unit& unit,const UnitScript* factory) 
 RetailGetUnit World::scriptGetWords(int unitId) const {
     const Unit* u=unit(unitId);
     if (!u || !u->type) return {};
-    const auto it=unitScripts_.find(unitId);
-    return retailGetWords(*u,it!=unitScripts_.end() ? &it->second : nullptr);
+    // The dense mirror, not the id-ordered map: this runs for every unit of every
+    // render snapshot (GameView::captureUnit).
+    return retailGetWords(*u,unitScript(unitId));
 }
 
 bool World::scriptYardOpen(int unitId) const {

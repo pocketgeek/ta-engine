@@ -42,7 +42,8 @@ public:
             }
             return;
         }
-        auto& tracked=revealers_[id];
+        // One hash per unit per tick: the lookup above already found (or missed) it.
+        auto& tracked=found!=revealers_.end() ? found->second : revealers_.try_emplace(id).first->second;
         auto& old=tracked.sight;
         if (tracked.owner==owner && old.x==next.x && old.z==next.z &&
             old.eyeHeight==next.eyeHeight && old.distance==next.distance &&
