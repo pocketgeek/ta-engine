@@ -579,9 +579,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         return mult;
     }
     static_assert(kSoftNear-1<255&&kSoftFactor-1<255&&kBehindFactor-1<255,"corridor multiplier memo: 1 + mult in a byte");
-    static uint32_t corridorChargeOf(const std::vector<Corridor>& avoid,int x,int z,int fx,int fz,uint32_t base) {
-        return base*corridorMultOf(avoid,x,z,fx,fz);
-    }
+    static_assert(kSoftNear>1&&kSoftFactor>1&&kBehindFactor>1&&kOrthogonal>0,"a corridor level of 1 or 2 always charges (tileKey tests level()>0)");
     // ---- stage 6: shared tiles of tile chains -------------------------------------------------------------------
     // A TILE is the field of one hierarchy region (sim/legion_hier.h) toward the far side of one of its portals: the
     // exact distance from every origin of the region, inside its sector, to those seed origins, each seed starting at
@@ -5977,10 +5975,14 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         }
         // The route's mover corridors that charge some origin of the region (group awareness) are part of the key:
         // the tile is then this route's local correction; a region no corridor reaches keeps the shared tile.
+        // (A corridor charges an origin exactly where its level there is 1 or 2, see corridorMultOf: tested on the
+        // corridor itself. A one-corridor vector handed to the charge function was an allocation and a copy for
+        // every origin of the region a corridor did not reach.)
+        const int64_t ox=p.footX*8,oz=p.footZ*8;
         for(const Corridor& c:f.avoid) {
             bool reaches=false;
             for(int z=r[1];z<r[3]&&!reaches;++z)for(int x=r[0];x<r[2]&&!reaches;++x)
-                reaches=mine(x,z)&&corridorChargeOf({c},x,z,p.footX,p.footZ,kOrthogonal)>0;
+                reaches=mine(x,z)&&c.level(int64_t(x)*16+ox,int64_t(z)*16+oz)>0;
             spent+=uint64_t(r[2]-r[0])*uint64_t(r[3]-r[1]);
             if(reaches)key.avoid.push_back(c);
         }
