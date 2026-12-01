@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "ai/ai.h"
@@ -133,8 +134,10 @@ private:
     // door: the first cell reached `doorRing` cells clear of the source, as a point.
     struct Flood { bool open = false; bool escaped = false; int seen = 0; int escCX = 0, escCZ = 0;
                    bool door = false; float doorX = 0, doorZ = 0; };
+    // from: (a yard's) start where the mover fits nearest that point, not its centre.
     Flood flood(const ta::sim::World& world, const ta::sim::UnitType& mover, const ta::sim::UnitType* yard,
-                float x, float z, const SiteBox* extra, int doorRing, int need = -1) const;
+                float x, float z, const SiteBox* extra, int doorRing, int need = -1,
+                const std::pair<float, float>* from = nullptr) const;
     // Out of the window is not yet out: from cell (cx, cz) a `mover` reaches 2500 cells
     // or 64 cells away (a start area of 600 cells held a vehicle plant's output), past
     // the pending sites and `extra`.
@@ -147,7 +150,7 @@ private:
     std::unordered_map<const ta::sim::UnitType*, std::vector<const ta::sim::UnitType*>> exitOuts_;
     // This player's factories (standing or pending) and whether their exits were open
     // this think before any new site (-1: not looked at yet).
-    struct OwnFactory { const ta::sim::UnitType* type; float x, z; int open; };
+    struct OwnFactory { const ta::sim::UnitType* type; float x, z; int open; bool built = false; };
     std::vector<OwnFactory> factories_;
     // Smart builders: can it get to the base (kReachBase), is it somewhere else with room
     // to move (kElsewhere: a naval builder, one across the water), or is it shut in?
@@ -187,6 +190,43 @@ private:
     // Its march (plain moves) was given under 900 ticks ago: kept wherever the new point.
     bool recentMarch(const ta::sim::Unit& u) const;
     std::unordered_map<int, uint32_t> orderedAt_;     // unit -> tick of its last march or strike order
+    // Smart: a ground unit standing in one of its own finished factories (its centre on
+    // the footprint: the yard lane) leaves by the door before anything else. Ordered
+    // from the lane toward a point beside or behind the factory, it stepped diagonally
+    // into the yard's closed cells or back wall, was refused for good, and held the pad:
+    // 1170 of 1247 blocked samples of one Arm AI's factories (gen2) were its own outputs
+    // so. inFactory: such a unit, and the point just outside the way out nearest it
+    // (kept for the think). exitFirst: if so, a Move there goes at the head of its
+    // orders (Ctrl, kQueueFront), the rest -- the order just given -- left after it.
+    bool inFactory(const ta::sim::World& world, const ta::sim::Unit& u, float& x, float& z);
+    bool exitFirst(const ta::sim::World& world, const ta::sim::Unit& u, const CommandSink& sink);
+    // Every 30 ticks: own units standing in a factory -- idle, or held (the mover
+    // refused) under an order -- get exitFirst's Move, at most once per 450 ticks.
+    void clearYards(const ta::sim::World& world, const CommandSink& sink);
+    struct DoorAt { bool in; float x, z; };
+    std::unordered_map<int, DoorAt> doorAt_;          // this think's inFactory answers
+    std::unordered_map<int, uint32_t> doorSent_;      // clearYards: unit -> tick it was last sent out
+    // Smart: the way round. The retail route search (docs/retail-pathfinding.md 2.2-3.1:
+    // a wall-following tracer, a partial route to the nearest point, an empty one after
+    // that) does not take an army round a lake: units marching or attacking across one
+    // stood on the near shore for the rest of the game (gen2: 100+ a side). A unit that
+    // has stood still kStillTicks under a march or an attack whose goal is out of reach
+    // and far round (its way on a 64 px grid over 1.2 times the straight line) is given
+    // Moves along that way, a point wherever it turns, its order after them; the strike
+    // and march tasks leave it on them for up to kDetourHold.
+    static constexpr uint32_t kStillTicks = 600, kDetourHold = 5400;
+    void detours(const ta::sim::World& world, const CommandSink& sink);
+    struct Still { float x, z; uint32_t since; };
+    std::unordered_map<int, Still> still_;            // unit -> where it has stood since when
+    std::unordered_map<int, uint32_t> detourAt_;      // unit -> tick it was last sent round
+    // The 64 px grid (4x4 cells, open where the body fits on the ground) for a movement
+    // grid and footprint, built once; and the cost (8 ways, 2 a side step, 3 a diagonal)
+    // to a goal over it, kept 300 ticks.
+    struct Coarse { const ta::sim::NavGrid* grid; int foot; uint32_t built; int w, h; std::vector<uint8_t> open; };
+    std::vector<Coarse> coarse_;
+    size_t coarseFor(const ta::sim::NavGrid& g, int foot);   // index in coarse_
+    struct Field { size_t coarse; int gx, gz, reach; uint32_t built; std::vector<int32_t> steps; };
+    std::vector<Field> fields_;
     // A march order to (x, z) -- smart: to the open spot from there -- unless keepMarch.
     // With no spot it can get to, the point itself, once (unitSpot): sent each strike, a
     // unit shut in got a Move every 300 ticks for good.
@@ -200,7 +240,8 @@ private:
     bool centroid(const ta::sim::World& world, int squad, float& x, float& z) const;
     // outside: the defensive levels' point outside the base, whatever the level.
     bool rallyPoint(const ta::sim::World& world, float& x, float& z, bool outside = false) const;
-    int nearestEnemy(const ta::sim::World& world, float x, float z) const;
+    // grounded: no aircraft in flight (the smart strikes' targets).
+    int nearestEnemy(const ta::sim::World& world, float x, float z, bool grounded = false) const;
     // Smart strikes (engine levels): the squad split into bands by position, each
     // band's units on the enemy nearest its centre, a unit's live target kept while
     // it is within 12.5% of that best (ideas from Open Annihilation 0.9.3).

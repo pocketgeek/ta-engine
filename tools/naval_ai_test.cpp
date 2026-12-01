@@ -143,10 +143,14 @@ int main(int argc,char** argv) {
         // factory outputs began to ride their turning pad (0x402948 /
         // 0x43d78e; the first Core difference, a Kbot lab's constructor taking
         // its order 90 ticks later, came at tick 11,790 and the yard draw it
-        // had made at 49,770 went elsewhere). Over 16 seeds (0x1230..0x123f,
-        // measured 2026-11-25) a side tried one in 13 (Arm) and 10 (Core) of
-        // them. So every one of four seeds must field and launch an army and
-        // hold no builder on a yard site, and at least one must try a yard.
+        // had made at 49,770 went elsewhere), and 0x1238..0x123b for Arm when
+        // the smart levels began to walk a unit standing in its factory out of
+        // the door first (over 0x1230..0x124f the draw went the other way in 14
+        // seeds for Arm and 19 for Core, but Arm tried a yard in 12 of the 32
+        // before and 10 after, Core in 16 and 17; measured 2026-11-30). Over 16 seeds (0x1230..0x123f, measured
+        // 2026-11-25) a side tried one in 13 (Arm) and 10 (Core) of them. So
+        // every one of four seeds must field and launch an army and hold no
+        // builder on a yard site, and at least one must try a yard.
         // Launched: Seven Islands gives the army no enemy it can get to by land,
         // and the smart levels (Normal is one) give no Attack a unit can never
         // carry out (TaRetailBrain::engageable): with none, the army is sent out
@@ -155,7 +159,7 @@ int main(int argc,char** argv) {
         // at the defences and the defensive levels' rally are Moves too.
         for (int faction=0;faction<2;++faction) {
           int yardSeeds=0;
-          for (uint32_t seed:{0x1238u,0x1239u,0x123au,0x123bu}) {
+          for (uint32_t seed:{0x1240u,0x1241u,0x1242u,0x1243u}) {
             sim::World world;
             sim::MatchConfig config;config.vfs=&vfs;config.mapPath=hpi::findMap(vfs,"Seven Islands");
             config.roomMapRevealed=true;   // FOG OF WAR: EXPLORED, the room's default

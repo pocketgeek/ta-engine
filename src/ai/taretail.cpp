@@ -23,6 +23,8 @@ std::string lower(std::string s) {
     return s;
 }
 bool armed(const sim::UnitType& t) { return !t.weapons.empty(); }
+// An aircraft in flight (not one landed on a pad or the ground).
+bool airborne(const sim::Unit& u) { return u.type && u.type->canFly && u.flightGroundMode == 2; }
 // Smart: the live enemy unit its current explicit attack order names, or 0.
 int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
     if (u.orders.empty()) return 0;
@@ -31,6 +33,28 @@ int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
     const sim::Unit* t = world.unit(o.targetId);
     if (!t || !t->alive() || t->player == player || world.allied(t->player, player)) return 0;
     return o.targetId;
+}
+// Smart: the target at the end of a way round (detours: plain moves, then the Attack).
+int detourTarget(const sim::World& world, const sim::Unit& u, int player) {
+    if (u.orders.size() < 2) return 0;
+    for (size_t i = 0; i + 1 < u.orders.size(); ++i) {
+        const auto& o = u.orders[i];
+        if (o.targetId || o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload || o.park) return 0;
+    }
+    const auto& o = u.orders.back();
+    if (!o.targetId || o.autoTarget) return 0;
+    const sim::Unit* t = world.unit(o.targetId);
+    if (!t || !t->alive() || t->player == player || world.allied(t->player, player)) return 0;
+    return o.targetId;
+}
+// Smart: on a way round (detours): plain moves ahead of its last order, a march or an
+// Attack.
+bool onWayRound(const sim::Unit& u) {
+    if (u.orders.size() < 2) return false;
+    for (const auto& o : u.orders)
+        if (o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload || o.park) return false;
+    for (size_t i = 0; i + 1 < u.orders.size(); ++i) if (u.orders[i].targetId) return false;
+    return true;
 }
 // A nuclear silo: a stockpile commandfire weapon (Retaliator / Silencer); an anti-nuke:
 // a stockpile interceptor (Protector / Fortitude). By their weapons, so a mod's count.
@@ -674,7 +698,7 @@ void TaRetailBrain::siteBoxes(const sim::World& world) {
         standing_.push_back(b);
         if (builds(*u.type)) {
             zoneOf(world, u.x.toFloat(), u.z.toFloat(), *u.type, keepOut_);
-            if (u.player == player_) factories_.push_back({u.type, u.x.toFloat(), u.z.toFloat(), -1});
+            if (u.player == player_) factories_.push_back({u.type, u.x.toFloat(), u.z.toFloat(), -1, !u.underConstruction});
         } else keepOut_.push_back(b);
     }
     // The sites builders were sent to and have not begun: they stand there soon.
@@ -707,7 +731,8 @@ const std::vector<const sim::UnitType*>& TaRetailBrain::exitOutputs(const sim::W
 }
 
 TaRetailBrain::Flood TaRetailBrain::flood(const sim::World& world, const sim::UnitType& mover, const sim::UnitType* yard,
-                                          float x, float z, const SiteBox* extra, int doorRing, int need) const {
+                                          float x, float z, const SiteBox* extra, int doorRing, int need,
+                                          const std::pair<float, float>* from) const {
     Flood r;
     const sim::NavGrid& g = world.navFor(&mover);
     if (g.empty()) { r.open = true; return r; }
@@ -777,10 +802,13 @@ TaRetailBrain::Flood TaRetailBrain::flood(const sim::World& world, const sim::Un
     if (yard) {
         int best = -1, bestD = 0;
         const int f0 = foot / 2;
+        // In cells relative to the window, doubled: the yard's centre, or `from`.
+        const int ox = from ? 2 * (sim::footprintCell(from->first, foot) - wx0) : 2 * half + sw - 1;
+        const int oz = from ? 2 * (sim::footprintCell(from->second, foot) - wz0) : 2 * half + sh - 1;
         for (int lz = half + f0; lz + (foot - f0) <= half + sh; ++lz)
             for (int lx = half + f0; lx + (foot - f0) <= half + sw; ++lx) {
                 if (!fits(lx, lz)) continue;
-                const int dx = 2 * (lx - half) + 1 - sw, dz = 2 * (lz - half) + 1 - sh, d = dx * dx + dz * dz;
+                const int dx = 2 * lx - ox, dz = 2 * lz - oz, d = dx * dx + dz * dz;
                 if (best < 0 || d < bestD) { best = lz * W + lx; bestD = d; }
             }
         if (best >= 0) { seen[size_t(best)] = 1; queue.push_back(best); }
@@ -887,6 +915,248 @@ bool TaRetailBrain::doorPoint(const sim::World& world, const sim::Unit& u, float
     return false;
 }
 
+bool TaRetailBrain::inFactory(const sim::World& world, const sim::Unit& u, float& x, float& z) {
+    if (!smart_ || !u.type || u.type->canFly || u.type->isStructure() || u.embarked() || u.underConstruction) return false;
+    if (const auto it = doorAt_.find(u.id); it != doorAt_.end()) {
+        x = it->second.x; z = it->second.z;
+        return it->second.in;
+    }
+    siteBoxes(world);
+    DoorAt d{false, 0, 0};
+    const float ux = u.x.toFloat(), uz = u.z.toFloat();
+    const int foot = std::clamp(std::max(u.type->footX, u.type->footZ), 1, 15);
+    for (const OwnFactory& f : factories_) {
+        // Its centre on the footprint of a finished one (one beside it, or by a site,
+        // is in no lane; sent to the door, a Commander at work was pulled off it).
+        const SiteBox b = boxOf(f.x, f.z, *f.type);
+        if (!f.built || ux <= b.x0 || ux >= b.x1 || uz <= b.z0 || uz >= b.z1) continue;
+        // The way out nearest where it stands: from the pad's centre, a ship on the
+        // shipyard's north edge was sent west past the corner and held there.
+        const std::pair<float, float> at{ux, uz};
+        const Flood fl = flood(world, *u.type, f.type, f.x, f.z, nullptr, foot / 2 + 2, -1, &at);
+        if (!fl.door) continue;
+        d = {true, fl.doorX, fl.doorZ};
+        break;
+    }
+    doorAt_.emplace(u.id, d);
+    x = d.x; z = d.z;
+    return d.in;
+}
+
+bool TaRetailBrain::exitFirst(const sim::World& world, const sim::Unit& u, const CommandSink& sink) {
+    float x, z;
+    if (!inFactory(world, u, x, z)) return false;
+    // At the head of its list, the rest left as it is (Ctrl, TotalA.exe 4d7a09 -> 4d7750).
+    net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = u.id; c.x = x; c.z = z;
+    c.queue = net::kQueueFront;
+    sink(c);
+    return true;
+}
+
+void TaRetailBrain::clearYards(const sim::World& world, const CommandSink& sink) {
+    siteBoxes(world);
+    if (factories_.empty()) return;
+    for (const auto& u : world.units()) {
+        if (!u.alive() || u.player != player_ || !u.type || u.type->isStructure() || u.type->canFly) continue;
+        // Idle, or held by the mover (bodyBlockStreak: its step refused), not building
+        // there (a constructor helping its plant stands still with an order on purpose).
+        if (u.buildSiteId || (!u.orders.empty() && u.bodyBlockStreak < 2)) continue;
+        float x, z;
+        if (!inFactory(world, u, x, z)) continue;
+        // Sent out under 450 ticks ago, or on its way out (a Move to the door in its queue).
+        if (const auto it = doorSent_.find(u.id); it != doorSent_.end() && now_ - it->second < 450) continue;
+        if (std::any_of(u.orders.begin(), u.orders.end(), [&](const sim::Order& o) {
+                return !o.targetId && !o.buildType && !o.park && std::hypot(o.x.toFloat() - x, o.z.toFloat() - z) < 32.0f; }))
+            continue;
+        doorSent_[u.id] = now_;
+        exitFirst(world, u, sink);
+        if (kAiLog) std::fprintf(stderr, "ai p%d t%u: %s %d out of the factory to %.0f,%.0f\n", player_, now_, u.type->id.c_str(), u.id, x, z);
+    }
+}
+
+size_t TaRetailBrain::coarseFor(const sim::NavGrid& g, int foot) {
+    for (size_t i = 0; i < coarse_.size(); ++i)
+        if (coarse_[i].grid == &g && coarse_[i].foot == foot) return i;
+    // The ground alone (not buildings or features: a base's buildings made a maze of it
+    // and sent units the long way round their own base). A 64 px cell is open where the
+    // body fits on the ground centred on any of its four quarters.
+    Coarse c{&g, foot, now_, g.width() / 4, g.height() / 4, {}};
+    const int W = g.width(), H = g.height();
+    std::vector<int32_t> sum(size_t(W + 1) * size_t(H + 1), 0);   // walkable cells above-left
+    for (int z = 0; z < H; ++z)
+        for (int x = 0; x < W; ++x)
+            sum[size_t(z + 1) * size_t(W + 1) + size_t(x + 1)] = (g.terrainWalkable(x, z) ? 1 : 0) +
+                sum[size_t(z) * size_t(W + 1) + size_t(x + 1)] + sum[size_t(z + 1) * size_t(W + 1) + size_t(x)] -
+                sum[size_t(z) * size_t(W + 1) + size_t(x)];
+    auto fits = [&](int cx, int cz) {
+        const int x0 = cx - foot / 2, z0 = cz - foot / 2, x1 = x0 + foot, z1 = z0 + foot;
+        if (x0 < 0 || z0 < 0 || x1 > W || z1 > H) return false;
+        const int32_t n = sum[size_t(z1) * size_t(W + 1) + size_t(x1)] - sum[size_t(z0) * size_t(W + 1) + size_t(x1)] -
+                          sum[size_t(z1) * size_t(W + 1) + size_t(x0)] + sum[size_t(z0) * size_t(W + 1) + size_t(x0)];
+        return n == foot * foot;
+    };
+    c.open.assign(size_t(c.w) * size_t(c.h), 0);
+    for (int z = 0; z < c.h; ++z)
+        for (int x = 0; x < c.w; ++x)
+            c.open[size_t(z) * size_t(c.w) + size_t(x)] =
+                fits(x * 4 + 1, z * 4 + 1) || fits(x * 4 + 3, z * 4 + 1) || fits(x * 4 + 1, z * 4 + 3) || fits(x * 4 + 3, z * 4 + 3);
+    coarse_.push_back(std::move(c));
+    return coarse_.size() - 1;
+}
+
+void TaRetailBrain::detours(const sim::World& world, const CommandSink& sink) {
+    // Where each unit has stood since when (a move of 96 px or more starts it again).
+    for (const auto& u : world.units()) {
+        if (!u.alive() || u.player != player_ || !u.type || u.type->isStructure() || u.type->canFly || u.underConstruction) continue;
+        const float x = u.x.toFloat(), z = u.z.toFloat();
+        auto [it, fresh] = still_.try_emplace(u.id, Still{x, z, now_});
+        if (!fresh && std::hypot(x - it->second.x, z - it->second.z) > 96.0f) it->second = {x, z, now_};
+    }
+    std::erase_if(still_, [&](const auto& e) { const sim::Unit* u = world.unit(e.first); return !u || !u->alive(); });
+    // A way round is held while the unit is on it (its waypoints still ahead of the
+    // order), up to kDetourHold.
+    std::erase_if(detourAt_, [&](const auto& e) {
+        const sim::Unit* u = world.unit(e.first);
+        return !u || !u->alive() || now_ - e.second >= kDetourHold || !onWayRound(*u);
+    });
+    std::erase_if(fields_, [&](const Field& f) { return now_ - f.built >= 300; });
+    int newFields = 0;
+    for (auto& [id, st] : still_) {
+        if (now_ - st.since < kStillTicks) continue;   // (sent round: counted again from there)
+        const sim::Unit* u = world.unit(id);
+        if (!u || u->orders.empty() || u->embarked() || u->buildSiteId) continue;
+        // A march (plain moves) or an attack on a unit not in the air; the goal its last order.
+        const sim::Order& last = u->orders.back();
+        if (std::any_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) {
+                return o.park || o.guard || o.patrol || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload; }))
+            continue;
+        float gx = last.x.toFloat(), gz = last.z.toFloat();
+        int reach = 128;
+        const sim::Unit* target = nullptr;
+        if (last.targetId) {
+            target = world.unit(last.targetId);
+            if (last.autoTarget || !target || !target->alive() || airborne(*target) || target->player == player_ ||
+                world.allied(target->player, player_)) continue;
+            gx = target->x.toFloat(); gz = target->z.toFloat();
+            int range = 0;
+            for (const auto& w : u->type->weapons) range = std::max(range, int(w.range));
+            reach = std::max(reach, int(0.8f * float(range)));
+        }
+        const float ux = u->x.toFloat(), uz = u->z.toFloat();
+        const float straight = std::hypot(gx - ux, gz - uz) - float(reach);
+        if (straight < 320.0f) continue;   // there, or in range
+        float dx, dz;
+        if (inFactory(world, *u, dx, dz)) continue;   // clearYards's
+        const sim::NavGrid& g = world.navFor(u->type);
+        if (g.empty()) continue;
+        const int foot = std::clamp(std::max(u->type->footX, u->type->footZ), 1, 15);
+        const size_t ci = coarseFor(g, foot);
+        const Coarse& c = coarse_[ci];
+        if (c.w <= 0 || c.h <= 0) continue;
+        auto at = [&](int x, int z) { return size_t(z) * size_t(c.w) + size_t(x); };
+        auto inside = [&](int x, int z) { return x >= 0 && z >= 0 && x < c.w && z < c.h; };
+        const int tcx = std::clamp(int(gx) / 64, 0, c.w - 1), tcz = std::clamp(int(gz) / 64, 0, c.h - 1);
+        const int rc = std::max(1, reach / 64);
+        // The cost to the goal from every open cell within reach of it (one goal within
+        // 192 px of another shares it: a squad's centre moves a little each think).
+        const Field* field = nullptr;
+        for (const Field& f : fields_)
+            if (f.coarse == ci && std::abs(f.gx - tcx) <= 3 && std::abs(f.gz - tcz) <= 3 && f.reach == rc) { field = &f; break; }
+        if (!field) {
+            if (newFields >= 4) continue;   // the rest next think
+            ++newFields;
+            // Costs 2 a side step, 3 a diagonal one (about the way's length, in half cells),
+            // settled cheapest first from buckets by cost.
+            Field f{ci, tcx, tcz, rc, now_, std::vector<int32_t>(c.open.size(), -1)};
+            std::vector<std::vector<int>> bucket(1);
+            for (int z = tcz - rc; z <= tcz + rc; ++z)
+                for (int x = tcx - rc; x <= tcx + rc; ++x)
+                    if (inside(x, z) && c.open[at(x, z)] && (x - tcx) * (x - tcx) + (z - tcz) * (z - tcz) <= rc * rc) {
+                        f.steps[at(x, z)] = 0; bucket[0].push_back(z * c.w + x);
+                    }
+            std::vector<uint8_t> done(c.open.size(), 0);
+            for (size_t d = 0; d < bucket.size(); ++d)
+                for (size_t k = 0; k < bucket[d].size(); ++k) {
+                    const int cell = bucket[d][k];
+                    if (done[size_t(cell)] || f.steps[size_t(cell)] != int32_t(d)) continue;
+                    done[size_t(cell)] = 1;
+                    const int x = cell % c.w, z = cell / c.w;
+                    for (int n = 0; n < 8; ++n) {
+                        static constexpr int kDx[8] = {1, -1, 0, 0, 1, 1, -1, -1}, kDz[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+                        const int nx = x + kDx[n], nz = z + kDz[n];
+                        if (!inside(nx, nz) || !c.open[at(nx, nz)] || done[at(nx, nz)]) continue;
+                        const int32_t nd = int32_t(d) + (n < 4 ? 2 : 3);
+                        if (f.steps[at(nx, nz)] >= 0 && f.steps[at(nx, nz)] <= nd) continue;
+                        f.steps[at(nx, nz)] = nd;
+                        if (bucket.size() <= size_t(nd)) bucket.resize(size_t(nd) + 1);
+                        bucket[size_t(nd)].push_back(nz * c.w + nx);
+                    }
+                }
+            fields_.push_back(std::move(f));
+            field = &fields_.back();
+        }
+        // The unit's own cell, or an open one beside it (shoved off the one it fits).
+        int cx = -1, cz = -1;
+        for (int r = 0; r <= 1 && cx < 0; ++r)
+            for (int j = -r; j <= r && cx < 0; ++j)
+                for (int i = -r; i <= r; ++i) {
+                    const int x = int(ux) / 64 + i, z = int(uz) / 64 + j;
+                    if (inside(x, z) && field->steps[at(x, z)] >= 0) { cx = x; cz = z; break; }
+                }
+        if (cx < 0) continue;   // no way there on this grid
+        const float way = float(field->steps[at(cx, cz)]) * 32.0f;   // half cells
+        // No way round: a crowd, not a lake.
+        if (way <= straight * 1.2f + 384.0f) continue;
+        // Down the steps: a waypoint wherever the way stops being straight (every 64 px
+        // cell on the line from the last one open), until what is left of it is about as
+        // short as the straight line (the order's own route takes it from there). One
+        // point 3000 px on was not enough: the Attack after it led back to the near shore.
+        auto clear = [&](int x0, int z0, int x1, int z1) {
+            const int n = std::max(std::abs(x1 - x0), std::abs(z1 - z0));
+            for (int k = 1; k <= n; ++k) {
+                const int x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n;
+                if (!c.open[at(x, z)]) return false;
+            }
+            return true;
+        };
+        std::vector<std::pair<int, int>> points;
+        int x = cx, z = cz, ax = cx, az = cz, vx = cx, vz = cz;   // where it is, the last waypoint, the last it saw
+        for (int step = 0; step < 1024 && field->steps[at(x, z)] > 0 && points.size() < 12; ++step) {
+            int bx = x, bz = z;
+            for (int j = -1; j <= 1; ++j)
+                for (int i = -1; i <= 1; ++i) {
+                    const int nx = x + i, nz = z + j;
+                    if (!inside(nx, nz) || field->steps[at(nx, nz)] < 0) continue;
+                    if (field->steps[at(nx, nz)] < field->steps[at(bx, bz)]) { bx = nx; bz = nz; }
+                }
+            if (bx == x && bz == z) break;
+            x = bx; z = bz;
+            if (clear(ax, az, x, z)) { vx = x; vz = z; }
+            else { points.push_back({vx, vz}); ax = vx; az = vz; vx = x; vz = z; }
+            const float left = float(field->steps[at(x, z)]) * 32.0f;
+            const float direct = std::hypot(gx - float(x * 64 + 32), gz - float(z * 64 + 32)) - float(reach);
+            if (left <= direct * 1.1f + 256.0f) break;   // straight on from here
+        }
+        if (vx != ax || vz != az) points.push_back({vx, vz});
+        if (points.empty() || std::max(std::abs(points.back().first - cx), std::abs(points.back().second - cz)) < 3) continue;
+        if (kAiLog) std::fprintf(stderr, "ai p%d t%u: %s %d round by %zu points to %d,%d (way %.0f, straight %.0f)\n", player_, now_,
+                                 u->type->id.c_str(), id, points.size(), points.back().first * 64 + 32, points.back().second * 64 + 32, way, straight);
+        for (size_t k = 0; k < points.size(); ++k) {
+            net::Command m; m.kind = net::Cmd::Move; m.player = uint8_t(player_); m.unitId = id;
+            m.x = float(points[k].first * 64 + 32); m.z = float(points[k].second * 64 + 32);
+            if (k) m.queue = net::kQueueAppend;
+            sink(m);
+        }
+        net::Command n; n.player = uint8_t(player_); n.unitId = id; n.queue = net::kQueueAppend;
+        if (target) { n.kind = net::Cmd::Attack; n.targetId = target->id; }
+        else { n.kind = net::Cmd::Move; n.x = gx; n.z = gz; }
+        sink(n);
+        detourAt_[id] = now_;
+        orderedAt_[id] = now_;
+        st = {ux, uz, now_};
+    }
+}
+
 bool TaRetailBrain::openSpot(const sim::World& world, const sim::UnitType& type, float refX, float refZ,
                              float fromX, float fromZ, float& x, float& z) {
     const sim::NavGrid& g = world.navFor(&type);
@@ -959,14 +1229,27 @@ bool TaRetailBrain::nearFactory(const sim::World& world, const sim::Unit& u) {
 
 bool TaRetailBrain::engageable(const sim::World& world, const sim::Unit& u, const sim::Unit& t) const {
     if (!u.type || u.type->canFly) return true;
+    // Each point only where the body stands on that ground itself (buildings and features
+    // aside): pathExists takes a goal it cannot stand on as the nearest cell it can, up
+    // to 24 cells off, so a hovercraft or ship on a lake within that of the shore counted
+    // as in reach of a land army, and 112 tanks stood on the near shore under Attacks.
+    const sim::NavGrid& g = world.navFor(u.type);
+    const int foot = std::clamp(std::max(u.type->footX, u.type->footZ), 1, 15);
+    auto standsOn = [&](float x, float z) {
+        const int cx = sim::footprintCell(x, foot) - foot / 2, cz = sim::footprintCell(z, foot) - foot / 2;
+        for (int j = 0; j < foot; ++j)
+            for (int i = 0; i < foot; ++i) if (!g.terrainWalkable(cx + i, cz + j)) return false;
+        return true;
+    };
     const float ux = u.x.toFloat(), uz = u.z.toFloat(), tx = t.x.toFloat(), tz = t.z.toFloat();
-    if (world.pathExists(u.type, tx, tz, ux, uz)) return true;
+    if ((g.empty() || standsOn(tx, tz)) && world.pathExists(u.type, tx, tz, ux, uz)) return true;
     int range = 0;
     for (const auto& w : u.type->weapons) range = std::max(range, int(w.range));
     if (range <= 0) return false;
     const float dx = ux - tx, dz = uz - tz, d = std::hypot(dx, dz), reach = 0.8f * float(range);
     if (d <= reach) return true;   // in reach where it stands
-    return world.pathExists(u.type, tx + dx / d * reach, tz + dz / d * reach, ux, uz);
+    const float px = tx + dx / d * reach, pz = tz + dz / d * reach;
+    return (g.empty() || standsOn(px, pz)) && world.pathExists(u.type, px, pz, ux, uz);
 }
 
 // A march is plain moves: the route's waypoints, then the point it was sent to (the
@@ -1001,6 +1284,7 @@ void TaRetailBrain::moveTo(const sim::World& world, int id, float x, float z, co
         z += float(int((uint32_t(id) * 61u) % 17u) - 8) * spread / 8.0f;
     }
     if (smart_) {
+        if (detourAt_.count(id) && !u->orders.empty()) return;   // on its way round (detours)
         if (recentMarch(*u)) return;   // kept wherever the point (keepMarch), so before any search
         if (!u->type->canFly) {   // else the point as given
             if (!unitSpot(world, *u, x, z, x, z)) {
@@ -1013,6 +1297,7 @@ void TaRetailBrain::moveTo(const sim::World& world, int id, float x, float z, co
     }
     net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
     sink(c);
+    exitFirst(world, *u, sink);
     orderedAt_[id] = now_;
 }
 
@@ -1317,12 +1602,13 @@ bool TaRetailBrain::centroid(const sim::World& world, int squad, float& x, float
     return true;
 }
 
-int TaRetailBrain::nearestEnemy(const sim::World& world, float x, float z) const {
+int TaRetailBrain::nearestEnemy(const sim::World& world, float x, float z, bool grounded) const {
     int best = 0;
     double bd = 1e30;
     for (const auto& u : world.units()) {   // no visibility test, as retail (0x4071f0)
         if (!u.alive() || !u.type || u.player < 0 || u.player >= world.numPlayers()) continue;
         if (u.player == player_ || world.allied(u.player, player_)) continue;
+        if (grounded && airborne(u)) continue;
         const double dx = u.x.toFloat() - x, dz = u.z.toFloat() - z, d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = u.id; }
     }
@@ -1528,6 +1814,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         std::strncpy(c.type, t->id.c_str(), sizeof c.type - 1);
         c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
         sink(c);
+        exitFirst(world, *u, sink);
         if (smart_) { issued_[id] = {t, sx, sz, now}; noteSite(world, *t, sx, sz); }
     }
     for (int id : squads_[4].units) {   // pass 2: idle builders patrol the base
@@ -1767,6 +2054,7 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
             if (kAiLog) std::fprintf(stderr, "ai p%d t%u: defend %s -> %s\n", player_, now_, d->type->id.c_str(), best->type->id.c_str());
             net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = id; c.targetId = best->id;
             sink(c);
+            exitFirst(world, *d, sink);
         }
 }
 
@@ -1801,6 +2089,7 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
         for (const auto& o : world.units()) {
             if (!o.alive() || !o.type || o.player < 0 || o.player >= world.numPlayers()) continue;
             if (o.player == player_ || world.allied(o.player, player_) || !world.canHitNow(u, o)) continue;
+            if (!u.type->canFly && airborne(o)) continue;
             const double dx = o.x.toFloat() - u.x.toFloat(), dz = o.z.toFloat() - u.z.toFloat();
             near.push_back({dx * dx + dz * dz, o.id});
         }
@@ -1815,7 +2104,10 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
         float cx = 0, cz = 0;
         for (size_t i = lo; i < hi; ++i) { cx += ms[i].x; cz += ms[i].z; }
         cx /= float(hi - lo); cz /= float(hi - lo);
-        const int target = nearestEnemy(world, cx, cz);
+        // Smart: an aircraft in the air is no strike target. A land army sent after the
+        // nearest enemy chased a fighter over the lake and stood on the shore under it:
+        // 112 Arm units at one sample (gen2). Its own guns still fire at what flies by.
+        const int target = nearestEnemy(world, cx, cz, true);
         const sim::Unit* t = target ? world.unit(target) : nullptr;
         // Every way out below settles the unit's entry in strikeGiven_ -- the target it
         // is left on, or none. An entry left naming a dead target kept tick()'s "lost a
@@ -1829,6 +2121,11 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
         for (size_t i = lo; i < hi; ++i) {
             const sim::Unit* u = world.unit(ms[i].id);
             if (!u) continue;
+            if (detourAt_.count(ms[i].id)) {   // on its way round (detours) to the target it has
+                if (const int dt = detourTarget(world, *u, player_)) { strikeGiven_[ms[i].id] = dt; continue; }
+                strikeGiven_.erase(ms[i].id);
+                if (!u->orders.empty() && u->orders.back().targetId == 0) continue;   // a march round
+            }
             // A unit that cannot hit the band's target where it stands (a submarine and a
             // tank on the shore), or cannot get to it (an island across the water), takes
             // the nearest enemy it can hit and get to. With none it goes to its rally
@@ -1850,6 +2147,7 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
                 if (attackingTarget(world, *u, player_) == mine) { strikeGiven_[ms[i].id] = mine; continue; }
                 net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = mine;
                 sink(c);
+                exitFirst(world, *u, sink);
                 strikeGiven_[ms[i].id] = mine;
                 orderedAt_[ms[i].id] = now_;
                 continue;
@@ -1859,19 +2157,24 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
                 if (it == strikeGiven_.end()) continue;
                 if (const sim::Unit* g = world.unit(it->second); g && g->alive()) continue;
             }
-            if (const int cur = attackingTarget(world, *u, player_)) {
+            int cur = attackingTarget(world, *u, player_);
+            if (!cur) cur = detourTarget(world, *u, player_);   // on its way round to it
+            if (cur) {
                 const sim::Unit* c = world.unit(cur);
                 // It keeps the target it is on: the best, one nearly as near, or one given
-                // less than 900 ticks ago that it can still get to.
+                // less than 900 ticks ago that it can still get to; not an aircraft in the
+                // air (the ground unit's own).
                 const auto at = orderedAt_.find(ms[i].id);
-                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f ||
-                    (at != orderedAt_.end() && now_ - at->second < 900 && engageable(world, *u, *c))) {
+                if ((u->type->canFly || !airborne(*c)) &&
+                    (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f ||
+                     (at != orderedAt_.end() && now_ - at->second < 900 && engageable(world, *u, *c)))) {
                     strikeGiven_[ms[i].id] = cur;
                     continue;
                 }
             }
             net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = target;
             sink(c);
+            exitFirst(world, *u, sink);
             strikeGiven_[ms[i].id] = target;
             orderedAt_[ms[i].id] = now_;
         }
@@ -1926,6 +2229,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
     censusValid_ = boxesValid_ = false;   // counted and boxed afresh for this think
     reach_.clear();
     spots_.clear();
+    doorAt_.clear();
     if (!latticeBuilt_) { buildTypeInfo(); buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
     if (smart_ && !dryBlocked_) blockDryTypes(world);
     // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept
@@ -1955,6 +2259,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
             if (!u || !u->alive()) it = spotFail_.erase(it);
             else ++it;
         }
+        std::erase_if(doorSent_, [&](const auto& e) { return now - e.second >= 450; });
         // Smart: a striking squad's units whose target died get a new one now, not at
         // the next 300-tick strike (Open Annihilation's "replacing a lost strike").
         if (smart_ && aggressive_)
@@ -1967,6 +2272,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
                     if (lost) strikeTargets(world, sq, sink, true);
                 }
         if (smart_ && !aggressive_) taskDefend(world, sink);
+        if (smart_) { clearYards(world, sink); detours(world, sink); }
     }
     for (int k = 1; k <= 9; ++k) {
         Task& T = tasks_[size_t(k)];
