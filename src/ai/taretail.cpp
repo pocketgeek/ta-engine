@@ -855,8 +855,14 @@ bool TaRetailBrain::roomBeyond(const sim::World& world, const sim::UnitType& mov
 int TaRetailBrain::builderReach(const sim::World& world, const sim::Unit& u) {
     if (const auto it = reach_.find(u.id); it != reach_.end()) return it->second;
     int r = kReachBase;
+    // A water-only builder gets to the base only if the base centre is water it can
+    // float on: pathExists takes a goal it cannot stand on as the nearest cell it can,
+    // up to 24 cells off, so a coastal base counted as in reach for a naval builder and
+    // it patrolled between its yards and the shore.
+    const bool dryBase = u.type && waterOnly(*u.type) &&
+        !world.navFor(u.type).terrainWalkable(int(baseX_) / 16, int(baseZ_) / 16);
     if (smart_ && haveBase_ && u.type && !u.type->canFly && !u.embarked() &&
-        !world.pathExists(u.type, baseX_, baseZ_, u.x.toFloat(), u.z.toFloat())) {
+        (dryBase || !world.pathExists(u.type, baseX_, baseZ_, u.x.toFloat(), u.z.toFloat()))) {
         siteBoxes(world);
         r = flood(world, *u.type, nullptr, u.x.toFloat(), u.z.toFloat(), nullptr, 0).open ? kElsewhere : kTrapped;
     }
