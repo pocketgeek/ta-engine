@@ -1016,8 +1016,10 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
         // refused every site near a cramped one.
         auto exitOpen = [&](const OwnFactory& f, const Box* extra) {
             for (const sim::UnitType* o : exitOutputs(world, *f.type)) {
+                // Open without escaping: nothing fits on its pad (not this test's to
+                // judge), and escCX/escCZ are no cell to start the room test from.
                 const Flood fl = flood(world, *o, f.type, f.x, f.z, extra, 0, 150);
-                if (!fl.open || !roomBeyond(world, *o, fl.escCX, fl.escCZ, extra)) return false;
+                if (!fl.open || (fl.escaped && !roomBeyond(world, *o, fl.escCX, fl.escCZ, extra))) return false;
             }
             return true;
         };
