@@ -3141,9 +3141,13 @@ public:
     std::array<int32_t,3> queryUnitScriptPoint(int unitId,bool sweetSpot,int slot=0);
     // The piece that query answers (0x43e1e0): 0 with no script.
     int32_t queryUnitScriptPiece(int unitId,bool sweetSpot,int slot=0);
+    // The piece a SweetSpot call-in names, asked of a COPY of the unit's VM: a
+    // const query that leaves the World exactly as it found it (see sim.cpp).
+    int32_t peekSweetSpotPiece(const Unit& u) const;
     // A script piece's world point (0x43def0; a SweetSpot's drawn centre);
-    // a piece out of range is the unit origin.
-    std::array<int32_t,3> unitPiecePoint(Unit& u,int32_t piece,bool sweetSpot);
+    // a piece out of range is the unit origin. Const: the drawn-centre cache it
+    // fills (UnitScript::sweetSpotCache) is a memo, not state.
+    std::array<int32_t,3> unitPiecePoint(const Unit& u,int32_t piece,bool sweetSpot) const;
     // Native collision result: 0 clear/bounce, 1 outside map, 2 environmental hit.
     int projectileEnvironment(const std::array<int32_t,3>& point,int32_t& verticalSpeed,
                               uint32_t weaponFlags) const;
@@ -5067,7 +5071,7 @@ private:
         bool dying=false;
         int deathStopValue=0;
         // Last SweetSpot drawn centre (queryUnitScriptPoint): derived, not hashed.
-        RetailDrawnCenterCache sweetSpotCache;
+        mutable RetailDrawnCenterCache sweetSpotCache;
         explicit UnitScript(const cob::File& file):state_(file) {
 #ifndef NDEBUG
             file_=&file;

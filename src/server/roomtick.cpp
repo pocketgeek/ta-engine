@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
 namespace ta::srv {
 TickResult simulateRoomTick(sim::World& world,const sim::TypeRegistry& registry,
                             std::vector<ai::Controller>& controllers,TickInput input) {
@@ -25,8 +26,22 @@ TickResult simulateRoomTick(sim::World& world,const sim::TypeRegistry& registry,
         world.setSimCpus(std::move(input.simCpus));
     }
     const auto start=std::chrono::steady_clock::now();
+#ifndef NDEBUG
+    // TA_VERIFY_AI_PURE (debug): the AI runs here, on the referee, and on no other
+    // peer, so a const World it reads must come out bit-identical: a question that
+    // wrote state stateHash folds splits the referee from every client and from its
+    // own replay (World::peekSweetSpotPiece). Checked every tick, at a whole hash each.
+    static const bool verifyPure=ta::devFlag("TA_VERIFY_AI_PURE");
+    const uint64_t pureBefore=verifyPure && !controllers.empty() ? world.stateHash() : 0;
+#endif
     for(auto& controller:controllers)
         controller.tick(world,input.tick,[&](const Command& command) {input.commands.push_back(command);});
+#ifndef NDEBUG
+    if(verifyPure && !controllers.empty() && world.stateHash()!=pureBefore) {
+        std::fprintf(stderr,"TA_VERIFY_AI_PURE: the AI changed the referee's state at tick %u\n",input.tick);
+        throw std::runtime_error("TA_VERIFY_AI_PURE: an AI query wrote the World");
+    }
+#endif
     static const bool report=ta::devEnv("TA_AIPHASE")!=nullptr;
     if(report) {
         const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();

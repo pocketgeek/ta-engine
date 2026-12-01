@@ -7986,7 +7986,10 @@ bool World::aimPointSubmerged(const Weapon& w,const Unit& t) const {
     if (retailTerrainHeight(t.x.v,t.z.v,terW_,terH_,[&](int x,int z) {
             return int(heights_[size_t(z)*size_t(terW_)+size_t(x)]);
         })>=int(uint8_t(seaLevel_))) return false;
-    const auto aim=const_cast<World*>(this)->queryUnitScriptPoint(t.id,true);
+    // Asked of a copy of the target's VM (peekSweetSpotPiece), never of the VM:
+    // this test is const and the AI's target choice (canHitNow) runs it on the
+    // server's referee between ticks, where no peer runs the AI.
+    const auto aim=unitPiecePoint(t,peekSweetSpotPiece(t),true);
     return std::bit_cast<int16_t>(uint16_t(uint32_t(aim[1])>>16))<int(uint8_t(seaLevel_));
 }
 
@@ -17990,7 +17993,7 @@ int World::projectileEnvironment(const std::array<int32_t,3>& point,int32_t& ver
         uint8_t(seaLevel_),height,noSeaLevelTrigger_) ? 2 : 0;
 }
 
-std::array<int32_t,3> World::unitPiecePoint(Unit& u,int32_t piece,bool sweetSpot) {
+std::array<int32_t,3> World::unitPiecePoint(const Unit& u,int32_t piece,bool sweetSpot) const {
     std::array<int32_t,3> point{u.x.v,(u.type->canFly ? u.flightY : u.groundY).v,u.z.v};
     const auto it=unitScript(u.id);
     // 0x43df16 -> 0x43e01d: a piece out of range is the unit origin.
@@ -18057,6 +18060,71 @@ int32_t World::queryUnitScriptPiece(int unitId,bool sweetSpot,int slot) {
         ScriptHost host{*this,*u,*it};
         it->state().query(file,script,args,host);
     }
+    return std::bit_cast<int32_t>(args[0]);
+}
+
+// The SweetSpot piece (0x43e3c0's answer) for a CONST caller, asked of a copy of
+// the unit's VM. The real query (queryUnitScriptPiece) is a call into the VM: it
+// pays the VM's skipped-tick debt, starts a thread and leaves the finished
+// thread's words in its slot, and stateHash folds all of it. aimPointSubmerged
+// asked it through a const_cast, and the AI's target choice (canHitNow) reaches
+// aimPointSubmerged between ticks on the server's referee only -- no client, and
+// no replay, runs the AI -- so on a map with water every AI look at a submerged
+// body changed the referee's hash and nobody else's: the referee's replay trail
+// diverged on playback, and a human's lockstep hash was the referee's no longer
+// (positions never differed; nothing reads a dead thread's words). The copy
+// answers the same piece: every stock SweetSpot only sets its argument (258 of
+// 258 in TA's scripts/*.cob), and the call starts its own thread, which reads no
+// other thread's sleep count (the copy's debt is left unpaid). Whatever else a
+// modded SweetSpot asks goes nowhere: GET reads the world as the VM's own host
+// does, RAND answers its low bound (no draw on the game's RNG), and SET, sounds
+// and effects are dropped.
+int32_t World::peekSweetSpotPiece(const Unit& u) const {
+    const UnitScript* const factory=u.type ? unitScript(u.id) : nullptr;
+    if(!factory)return 0;
+    const auto& file=*u.type->script();
+    const int script=file.scriptIndexExact("SweetSpot");
+    if(script<0)return 0;
+    // One scratch VM per thread, its buffers reused from one query to the next.
+    thread_local std::optional<cob::RetailScriptState> scratch;
+    if(scratch)*scratch=factory->peek();
+    else scratch.emplace(factory->peek());
+    struct PeekHost {
+        const World& world; const Unit& unit; const UnitScript& factory; const cob::RetailScriptState& vm;
+        uint32_t random(int32_t) { return 0; }
+        uint32_t get(int id,const std::array<uint32_t,4>& args) {
+            struct Queries {
+                PeekHost& h;
+                // The copy's pose, as the VM's own host reads the VM it runs on.
+                std::array<int32_t,3> piecePoint(int32_t piece) {
+                    const Unit& v=h.unit;
+                    std::array<int32_t,3> point{v.x.v,(v.type->canFly ? v.flightY : v.groundY).v,v.z.v};
+                    if(piece<0 || size_t(piece)>=h.vm.pieces.size())return point;
+                    const auto offset=retailPieceOrigin(v.type->productionModel,h.vm.pieces,piece,
+                        portHeadingToRetail(v.heading),v.groundPitch,v.groundRoll);
+                    for(size_t axis=0;axis<3;++axis)point[axis]=satAdd32(point[axis],offset[axis]);
+                    return point;
+                }
+                bool unit(int id,RetailGetOther& out) {
+                    const Unit* o=h.world.unit(id);
+                    if (!o || !o->type || !o->alive()) return false;
+                    out={o->x.v,(o->type->canFly ? o->flightY : o->groundY).v,o->z.v,o->type->modelTop};
+                    return true;
+                }
+                int groundHeight(int32_t x,int32_t z) {
+                    const World& w=h.world;
+                    return w.heights_.empty() ? 0 : retailTerrainHeight(x,z,w.terW_,w.terH_,
+                        [&](int cx,int cz){return int(w.heights_[size_t(cz)*size_t(w.terW_)+size_t(cx)]);});
+                }
+            } queries{*this};
+            return retailScriptGet(id,args,World::retailGetWords(unit,&factory),queries);
+        }
+        void set(int,int) {}
+        uint32_t sound(int,int32_t) { return 0; }
+        void effect(uint32_t,int,int32_t) {}
+    } host{*this,u,*factory,*scratch};
+    std::array<uint32_t,4> args{0,0,0,0};
+    scratch->query(file,script,args,host);
     return std::bit_cast<int32_t>(args[0]);
 }
 
@@ -21854,6 +21922,22 @@ uint64_t World::stateHash() const {
     mix(scripts.size());
     for (uint64_t digest:scriptDigests) mix(digest);
     checkpoint("scripts");
+#ifndef NDEBUG
+    // TA_HASHDETAIL_SCRIPTS (with TA_HASHDETAIL): every script's digest, so a
+    // "scripts" section two sides disagree on names its units (diff the HASHSCRIPT
+    // lines). The debt is printed as a hint; the digest already folds it.
+    if (static const bool each=std::getenv("TA_HASHDETAIL_SCRIPTS")!=nullptr; each) {
+        static const char* limit=std::getenv("TA_HASHDETAIL");
+        if (limit && tickCounter_<=std::strtoul(limit,nullptr,10))
+            for (size_t s=0;s<scripts.size();++s) {
+                const auto& [id,factory]=*scripts[s];
+                const Unit* owner=unit(id);
+                std::fprintf(stderr,"HASHSCRIPT t=%u id=%d type=%s digest=%016llx debt=%u\n",tickCounter_,id,
+                    owner && owner->type ? owner->type->name.c_str() : "?",
+                    static_cast<unsigned long long>(scriptDigests[s]),factory.debt());
+            }
+    }
+#endif
     mix(searchGrades_.size()); mix(uint32_t(activeSearchGrade_));
     for (const auto& plane:searchGrades_) {
         mix(plane.footX); mix(plane.footZ); mix(plane.navVersion); mix(plane.checksum);

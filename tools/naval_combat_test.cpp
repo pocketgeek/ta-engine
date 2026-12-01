@@ -376,10 +376,16 @@ int main(int argc,char**argv) {
             ++cases;if (!ok) ++failures;
             std::printf("[%s] %s\n",ok?"PASS":"FAIL",what);
         };
+        // Asking changes nothing. The AI asks on the server's referee between ticks
+        // and no other peer runs the AI, so a question that wrote the World (the
+        // submarine's SweetSpot, once asked of its VM itself) left the referee's
+        // state hash apart from every client's and from its own replay's.
+        const uint64_t before=w.stateHash();
         expect(!w.canHitNow(*w.unit(sub),*w.unit(gun)),"a submarine cannot hit a land structure");
         expect(w.canHitNow(*w.unit(sub),*w.unit(ship)),"a submarine can hit a ship");
         expect(!w.canHitNow(*w.unit(sub),*w.unit(hover)),"a submarine cannot hit a hovercraft over the water");
         expect(!w.canHitNow(*w.unit(tank),*w.unit(sub)),"a land tank cannot hit a submerged submarine");
+        expect(w.stateHash()==before,"the AI's questions leave the World's state hash as it was");
     }
     std::printf("naval combat: %d cases, %d failures\n",cases,failures);
     return failures?1:0;
