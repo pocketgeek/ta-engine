@@ -54,6 +54,8 @@ public:
     // The tick until which a type that found no site is not picked again (0: free,
     // UINT32_MAX: never on this map).
     uint32_t noSiteUntilOf(const std::string& unit) const;
+    // A squad's state: 0 gathering at the rally point, 1 on the attack (taskStrike).
+    int squadState(int squad) const { return squad >= 0 && squad < int(squads_.size()) ? squads_[size_t(squad)].state : 0; }
 
 private:
     struct Squad { std::vector<int> units; int state = 0; };

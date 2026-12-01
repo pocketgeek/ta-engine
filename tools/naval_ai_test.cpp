@@ -1,6 +1,7 @@
 // Use the shipped build trees, scripts and movement profiles. A naval planner
 // that merely emits Train can still leave every ship stuck inside its factory.
 #include "ai/ai.h"
+#include "ai/taretail.h"
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
 #include <algorithm>
@@ -149,7 +150,9 @@ int main(int argc,char** argv) {
         // Launched: Seven Islands gives the army no enemy it can get to by land,
         // and the smart levels (Normal is one) give no Attack a unit can never
         // carry out (TaRetailBrain::engageable): with none, the army is sent out
-        // to its rally point. So an Attack, or a Move for an armed unit, counts.
+        // to its rally point. So an Attack counts, or the land or naval strike
+        // squad going over to the attack (state 1); a Move does not -- the gather
+        // at the defences and the defensive levels' rally are Moves too.
         for (int faction=0;faction<2;++faction) {
           int yardSeeds=0;
           for (uint32_t seed:{0x1238u,0x1239u,0x123au,0x123bu}) {
@@ -166,19 +169,19 @@ int main(int argc,char** argv) {
                         c->domain==sim::UnitType::Domain::Water) return true;
                 return false;
             };
-            std::set<int> army;int attacks=0,yardOrders=0;
+            std::set<int> army;int attacks=0,yardOrders=0;bool launched=false;
             std::map<int,uint32_t> heldSince;   // builder -> first tick seen on an unstarted yard order
             uint32_t longestHold=0;
             for (uint32_t tick=0;tick<54000;++tick) {
                 controller.tick(world,tick,[&](const auto& c) {
                     const auto* u=world.unit(c.unitId);
-                    if (u && u->type && !u->type->isBuilder && (c.kind==net::Cmd::AttackMove || c.kind==net::Cmd::Attack ||
-                                                                 (c.kind==net::Cmd::Move && !u->type->weapons.empty()))) ++attacks;
+                    if (u && u->type && !u->type->isBuilder && (c.kind==net::Cmd::AttackMove || c.kind==net::Cmd::Attack)) ++attacks;
                     if (c.kind==net::Cmd::Build && isYard(registry.find(c.type))) ++yardOrders;
                     sim::applyCommand(world,registry,c);
                 });
                 world.tick(1.f/30.f);
                 if (tick%30) continue;
+                if (const auto* b=controller.retailBrain(); b && (b->squadState(2)==1 || b->squadState(6)==1)) launched=true;
                 std::map<int,uint32_t> now;
                 for (const auto& u:world.units()) {
                     if (u.player!=1 || !u.alive() || u.underConstruction || !u.type) continue;
@@ -192,9 +195,9 @@ int main(int argc,char** argv) {
                 }
                 heldSince=std::move(now);
             }
-            std::printf("faction=%d seed=%#x army=%zu attacks/marches=%d yard orders=%d longest unstarted yard hold %u ticks: ",
-                        faction,seed,army.size(),attacks,yardOrders,longestHold);
-            check(!army.empty() && attacks>0 && longestHold<9000,
+            std::printf("faction=%d seed=%#x army=%zu attacks=%d launched=%d yard orders=%d longest unstarted yard hold %u ticks: ",
+                        faction,seed,army.size(),attacks,int(launched),yardOrders,longestHold);
+            check(!army.empty() && (attacks>0 || launched) && longestHold<9000,
                   "natural AI opening fields and launches an army, and no builder stays held on a yard site");
             yardSeeds+=yardOrders>0;
           }
