@@ -17,7 +17,7 @@
 
 #include "ai/ai.h"
 
-namespace ta::sim { class World; class TypeRegistry; struct UnitType; struct Unit; }
+namespace ta::sim { class World; class TypeRegistry; struct UnitType; struct Unit; class NavGrid; }
 
 namespace ta::ai {
 
@@ -114,6 +114,30 @@ private:
     struct SiteBox { float x0, z0, x1, z1; };
     std::vector<SiteBox> keepOut_, standing_;
     bool boxesValid_ = false;                     // cleared at each tick()
+    void siteBoxes(const ta::sim::World& world);  // fills the above once a think
+    // A box, and a factory's keep-out zone (zone: appended to `out`).
+    static SiteBox boxOf(float x, float z, const ta::sim::UnitType& u);
+    void zoneOf(const ta::sim::World& world, float x, float z, const ta::sim::UnitType& u, std::vector<SiteBox>& out);
+    // Smart: a factory's way out. flood() fills, from a source -- a factory's open yard
+    // cells, or the cells round a mobile unit -- the cells a `mover` fits in, over the
+    // movement grid's terrain, features and buildings and `extra`, within a window
+    // round the source (24 cells, a mobile one's 32).
+    // open: it got 20 cells clear of the source and saw `need` cells (-1: 300; a water
+    // factory a quarter of its window, where the widest ship must have open water).
+    // door: the first cell reached `doorRing` cells clear of the source, as a point.
+    struct Flood { bool open = false; bool escaped = false; int seen = 0; int escCX = 0, escCZ = 0;
+                   bool door = false; float doorX = 0, doorZ = 0; };
+    Flood flood(const ta::sim::World& world, const ta::sim::UnitType& mover, const ta::sim::UnitType* yard,
+                float x, float z, const SiteBox* extra, int doorRing, int need = -1) const;
+    // Out of the window is not yet out: from cell (cx, cz) a `mover` reaches 2500 cells
+    // or 64 cells away (a start area of 600 cells held a vehicle plant's output), past
+    // `extra`.
+    bool roomBeyond(const ta::sim::World& world, const ta::sim::UnitType& mover, int cx, int cz,
+                    const SiteBox* extra) const;
+    // The outputs an exit check floods for: on each movement grid the factory's menu
+    // uses, its widest mobile output (flyers need no door). Once per type.
+    const std::vector<const ta::sim::UnitType*>& exitOutputs(const ta::sim::World& world, const ta::sim::UnitType& f);
+    std::unordered_map<const ta::sim::UnitType*, std::vector<const ta::sim::UnitType*>> exitOuts_;
     std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;
     std::vector<uint16_t> tflags_;
     std::vector<std::vector<const ta::sim::UnitType*>> menu_;

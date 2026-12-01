@@ -636,6 +636,188 @@ const sim::UnitType* TaRetailBrain::choose(const sim::World& world, const sim::U
     return choice;
 }
 
+TaRetailBrain::SiteBox TaRetailBrain::boxOf(float x, float z, const sim::UnitType& u) {
+    const float hx = float(u.footX) * 8.0f, hz = float(u.footZ) * 8.0f;
+    return SiteBox{x - hx, z - hz, x + hx, z + hz};
+}
+
+// A factory's zone: the box 2 cells wider all round plus its door -- a TA factory lets
+// its output out of its south (+z) side, buildings never turn -- a lane its width
+// running 10 cells on.
+void TaRetailBrain::zoneOf(const sim::World&, float x, float z, const sim::UnitType& u, std::vector<SiteBox>& out) {
+    const float hx = float(u.footX) * 8.0f + 32.0f, hz = float(u.footZ) * 8.0f + 32.0f;
+    out.push_back({x - hx, z - hz, x + hx, z + hz});
+    out.push_back({x - hx, z, x + hx, z + hz + 160.0f});
+}
+
+void TaRetailBrain::siteBoxes(const sim::World& world) {
+    if (boxesValid_) return;
+    boxesValid_ = true;
+    keepOut_.clear(); standing_.clear();
+    if (!smart_) return;
+    for (const auto& u : world.units()) {
+        if (!u.alive() || !u.type || !u.type->isStructure()) continue;
+        const SiteBox b = boxOf(u.x.toFloat(), u.z.toFloat(), *u.type);
+        standing_.push_back(b);
+        if (builds(*u.type)) zoneOf(world, u.x.toFloat(), u.z.toFloat(), *u.type, keepOut_);
+        else keepOut_.push_back(b);
+    }
+}
+
+const std::vector<const sim::UnitType*>& TaRetailBrain::exitOutputs(const sim::World& world, const sim::UnitType& f) {
+    if (const auto it = exitOuts_.find(&f); it != exitOuts_.end()) return it->second;
+    std::vector<const sim::UnitType*> outs;
+    std::vector<const sim::NavGrid*> grids;
+    for (const sim::UnitType* o : menuOf(f)) {
+        if (o->isStructure() || o->canFly) continue;
+        const sim::NavGrid* g = &world.navFor(o);
+        const int foot = std::max(o->footX, o->footZ);
+        const auto at = std::find(grids.begin(), grids.end(), g);
+        if (at == grids.end()) { grids.push_back(g); outs.push_back(o); continue; }
+        const sim::UnitType*& cur = outs[size_t(at - grids.begin())];
+        if (foot > std::max(cur->footX, cur->footZ)) cur = o;
+    }
+    return exitOuts_.emplace(&f, std::move(outs)).first->second;
+}
+
+TaRetailBrain::Flood TaRetailBrain::flood(const sim::World& world, const sim::UnitType& mover, const sim::UnitType* yard,
+                                          float x, float z, const SiteBox* extra, int doorRing, int need) const {
+    Flood r;
+    const sim::NavGrid& g = world.navFor(&mover);
+    if (g.empty()) { r.open = true; return r; }
+    const int foot = std::clamp(std::max(mover.footX, mover.footZ), 1, 15);
+    // The source in cells: the yard's footprint, or the mover's own.
+    int sx0, sz0, sw, sh;
+    if (yard) {
+        sx0 = sim::footprintOrigin(x, yard->footX); sz0 = sim::footprintOrigin(z, yard->footZ);
+        sw = yard->footX; sh = yard->footZ;
+    } else {
+        sx0 = sim::footprintCell(x, foot) - foot / 2; sz0 = sim::footprintCell(z, foot) - foot / 2;
+        sw = sh = foot;
+    }
+    // Out is 20 cells clear: a pocket of a few hundred cells reaches 10 (one at Luschaven
+    // held a vehicle plant's 3-cell output for 40 minutes), seldom 20.
+    const int half = yard ? 24 : 32, kEscape = 20;
+    const int wx0 = sx0 - half, wz0 = sz0 - half, W = sw + 2 * half, H = sh + 2 * half;
+    const bool yardOk = yard && yard->yardMap.size() == size_t(sw) * size_t(sh);
+    // Walkable cells, then (as NavGrid's clearance) the side of the open square each
+    // is the min corner of: a mover fits centred on c when the square at c - foot/2
+    // is foot wide. The yard's own cells are open where its yard map lets units by
+    // (what World::blockCells leaves open), whatever stands there now.
+    std::vector<uint8_t> clr(size_t(W) * size_t(H), 0);
+    for (int lz = 0; lz < H; ++lz)
+        for (int lx = 0; lx < W; ++lx) {
+            const int gx = wx0 + lx, gz = wz0 + lz;
+            bool ok;
+            if (yard && gx >= sx0 && gx < sx0 + sw && gz >= sz0 && gz < sz0 + sh) {
+                if (!yardOk) ok = false;
+                else {
+                    const char c = yard->yardMap[size_t(gz - sz0) * size_t(sw) + size_t(gx - sx0)];
+                    ok = !(sim::retailYardAlwaysBlocks(c) || c == 'O') && g.terrainWalkable(gx, gz);
+                }
+            } else {
+                ok = g.walkable(gx, gz);
+                const float cx = float(gx * 16 + 8), cz = float(gz * 16 + 8);
+                if (ok && extra && cx > extra->x0 && cx < extra->x1 && cz > extra->z0 && cz < extra->z1) ok = false;
+            }
+            clr[size_t(lz) * size_t(W) + size_t(lx)] = ok ? 1 : 0;
+        }
+    for (int lz = H - 1; lz >= 0; --lz)
+        for (int lx = W - 1; lx >= 0; --lx) {
+            const size_t i = size_t(lz) * size_t(W) + size_t(lx);
+            if (!clr[i]) continue;
+            const int rgt = lx + 1 < W ? clr[i + 1] : 0, up = lz + 1 < H ? clr[i + size_t(W)] : 0;
+            const int ru = lx + 1 < W && lz + 1 < H ? clr[i + size_t(W) + 1] : 0;
+            clr[i] = uint8_t(std::min(15, 1 + std::min({rgt, up, ru})));
+        }
+    auto fits = [&](int lx, int lz) {
+        const int bx = lx - foot / 2, bz = lz - foot / 2;
+        return bx >= 0 && bz >= 0 && bx + foot <= W && bz + foot <= H && clr[size_t(bz) * size_t(W) + size_t(bx)] >= foot;
+    };
+    // How far a cell is outside the source (Chebyshev, cells).
+    auto clearOf = [&](int lx, int lz) {
+        const int gx = wx0 + lx, gz = wz0 + lz;
+        const int dx = std::max({sx0 - gx, gx - (sx0 + sw - 1), 0}), dz = std::max({sz0 - gz, gz - (sz0 + sh - 1), 0});
+        return std::max(dx, dz);
+    };
+    std::vector<uint8_t> seen(clr.size(), 0);
+    std::vector<int> queue;
+    // Seeds: a yard's output starts at its centre -- the place nearest it where the
+    // mover's whole body is on the yard (an open corner cell with open ground beside it
+    // is not the pad); a mobile source anywhere within 2 cells of it (shoved off the
+    // cell it fits).
+    if (yard) {
+        int best = -1, bestD = 0;
+        const int f0 = foot / 2;
+        for (int lz = half + f0; lz + (foot - f0) <= half + sh; ++lz)
+            for (int lx = half + f0; lx + (foot - f0) <= half + sw; ++lx) {
+                if (!fits(lx, lz)) continue;
+                const int dx = 2 * (lx - half) + 1 - sw, dz = 2 * (lz - half) + 1 - sh, d = dx * dx + dz * dz;
+                if (best < 0 || d < bestD) { best = lz * W + lx; bestD = d; }
+            }
+        if (best >= 0) { seen[size_t(best)] = 1; queue.push_back(best); }
+    } else
+        for (int lz = half - 2; lz < half + sh + 2; ++lz)
+            for (int lx = half - 2; lx < half + sw + 2; ++lx)
+                if (fits(lx, lz)) { seen[size_t(lz) * size_t(W) + size_t(lx)] = 1; queue.push_back(lz * W + lx); }
+    if (queue.empty()) { r.open = true; return r; }   // nothing fits there at all: not this test's to judge
+    if (need < 0) need = yard && waterOnly(*yard) ? W * H / 4 : 300;
+    auto point = [&](int g0) { return float(g0 * 16 + (foot % 2 ? 8 : 0)); };
+    for (size_t head = 0; head < queue.size(); ++head) {
+        const int lx = queue[head] % W, lz = queue[head] / W;
+        ++r.seen;
+        const int d = clearOf(lx, lz);
+        if (!r.escaped && d >= kEscape) { r.escaped = true; r.escCX = wx0 + lx; r.escCZ = wz0 + lz; }
+        if (doorRing > 0 && !r.door && d >= doorRing) { r.door = true; r.doorX = point(wx0 + lx); r.doorZ = point(wz0 + lz); }
+        if (r.escaped && r.seen >= need && (doorRing <= 0 || r.door)) break;
+        static constexpr int kDx[4] = {1, -1, 0, 0}, kDz[4] = {0, 0, 1, -1};
+        for (int k = 0; k < 4; ++k) {
+            const int nx = lx + kDx[k], nz = lz + kDz[k];
+            if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+            const size_t ni = size_t(nz) * size_t(W) + size_t(nx);
+            if (seen[ni] || !fits(nx, nz)) continue;
+            seen[ni] = 1;
+            queue.push_back(nz * W + nx);
+        }
+    }
+    r.open = r.escaped && r.seen >= need;
+    return r;
+}
+
+bool TaRetailBrain::roomBeyond(const sim::World& world, const sim::UnitType& mover, int cx, int cz,
+                               const SiteBox* extra) const {
+    const sim::NavGrid& g = world.navFor(&mover);
+    const int foot = std::clamp(std::max(mover.footX, mover.footZ), 1, 15);
+    constexpr int R = 64, S = 2 * R + 1, kRoom = 2500;
+    // The body centred on cell (x, z) clear of a box (by its cells, as flood()).
+    auto clearOf = [&](const SiteBox& b, int x, int z) {
+        const float x0 = float((x - foot / 2) * 16), z0 = float((z - foot / 2) * 16);
+        const float x1 = x0 + float(foot * 16), z1 = z0 + float(foot * 16);
+        return !(x0 + 8 < b.x1 && b.x0 < x1 - 8 && z0 + 8 < b.z1 && b.z0 < z1 - 8);
+    };
+    auto fits = [&](int x, int z) {
+        if (!g.fits(x, z, foot) || (extra && !clearOf(*extra, x, z))) return false;
+        return true;
+    };
+    std::vector<uint8_t> seen(size_t(S) * size_t(S), 0);
+    std::vector<int> queue{R * S + R};
+    seen[size_t(R * S + R)] = 1;
+    for (size_t head = 0; head < queue.size(); ++head) {
+        if (int(head) >= kRoom) return true;
+        const int lx = queue[head] % S, lz = queue[head] / S;
+        static constexpr int kDx[4] = {1, -1, 0, 0}, kDz[4] = {0, 0, 1, -1};
+        for (int k = 0; k < 4; ++k) {
+            const int nx = lx + kDx[k], nz = lz + kDz[k];
+            if (nx < 0 || nz < 0 || nx >= S || nz >= S) return true;   // 64 cells out
+            const size_t ni = size_t(nz) * size_t(S) + size_t(nx);
+            if (seen[ni] || !fits(cx - R + nx, cz - R + nz)) continue;
+            seen[ni] = 1;
+            queue.push_back(nz * S + nx);
+        }
+    }
+    return false;
+}
+
 bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* builder, float px, float pz,
                              const sim::UnitType* t, float& outX, float& outZ) {
     const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
@@ -646,45 +828,29 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     (void)builder;
     // Smart: keep clear of buildings. No footprint overlaps another building's box (the
     // open pad of a factory or shipyard passes placement while its yard is open), and
-    // nothing comes within 2 cells of a factory's, so its output has a way out.
+    // nothing comes within a factory's zone (zoneOf), so its output has a way out.
     using Box = SiteBox;
     auto factoryType = [&](const sim::UnitType& u) { return u.isStructure() && builds(u); };
-    // A footprint's box, and a factory's zone: the box 2 cells wider all round plus its
-    // door -- a TA factory lets its output out of its south (+z) side, buildings never
-    // turn -- a lane its width running 10 cells on.
-    auto box = [](float x, float z, const sim::UnitType& u) {
-        const float hx = float(u.footX) * 8.0f, hz = float(u.footZ) * 8.0f;
-        return Box{x - hx, z - hz, x + hx, z + hz};
-    };
-    auto zone = [](float x, float z, const sim::UnitType& u, std::vector<Box>& out) {
-        const float hx = float(u.footX) * 8.0f + 32.0f, hz = float(u.footZ) * 8.0f + 32.0f;
-        out.push_back({x - hx, z - hz, x + hx, z + hz});
-        out.push_back({x - hx, z, x + hx, z + hz + 160.0f});
-    };
     auto hit = [](const Box& a, const Box& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1; };
     // Zones of factories (and other buildings' boxes); every building's box. Once a
     // think: what stands does not change inside one (boxesValid_).
-    std::vector<Box>& keepOut = keepOut_;
-    std::vector<Box>& standing = standing_;
-    if (!boxesValid_) {
-        keepOut.clear(); standing.clear();
-        if (smart_)
-            for (const auto& u : world.units()) {
-                if (!u.alive() || !u.type || !u.type->isStructure()) continue;
-                const Box b = box(u.x.toFloat(), u.z.toFloat(), *u.type);
-                standing.push_back(b);
-                if (factoryType(*u.type)) zone(u.x.toFloat(), u.z.toFloat(), *u.type, keepOut);
-                else keepOut.push_back(b);
-            }
-        boxesValid_ = true;
-    }
+    siteBoxes(world);
+    const std::vector<Box>& keepOut = keepOut_;
+    const std::vector<Box>& standing = standing_;
     const bool placingFactory = factoryType(*t);
     auto clearOk = [&](float x, float z) {
-        const Box me = box(x, z, *t);
+        const Box me = boxOf(x, z, *t);
         for (const Box& k : keepOut) if (hit(me, k)) return false;
         if (placingFactory) {   // and a new factory's own zone is clear of what stands
-            std::vector<Box> mine; zone(x, z, *t, mine);
+            std::vector<Box> mine; zoneOf(world, x, z, *t, mine);
             for (const Box& m : mine) for (const Box& b : standing) if (hit(m, b)) return false;
+            // ... and its output can drive out of it: a cliff, a slope or a rock two cells
+            // past a vehicle plant's door shut its first constructor in for the game, and a
+            // shipyard at the back of a bay let out nothing wider than a submarine.
+            for (const sim::UnitType* o : exitOutputs(world, *t)) {
+                const Flood f = flood(world, *o, t, x, z, nullptr, 0);
+                if (!f.open || (f.escaped && !roomBeyond(world, *o, f.escCX, f.escCZ, nullptr))) return false;
+            }
         }
         return true;
     };
