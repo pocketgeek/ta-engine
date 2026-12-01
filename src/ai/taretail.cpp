@@ -696,8 +696,12 @@ const std::vector<const sim::UnitType*>& TaRetailBrain::exitOutputs(const sim::W
         const int foot = std::max(o->footX, o->footZ);
         const auto at = std::find(grids.begin(), grids.end(), g);
         if (at == grids.end()) { grids.push_back(g); outs.push_back(o); continue; }
+        // A transport only where nothing else uses that grid: armsy and corsy list a
+        // 6-cell transport ship, which the AI seldom builds, and sizing the yard's water
+        // for it refused every inlet its 4-cell destroyers and constructors get out of.
         const sim::UnitType*& cur = outs[size_t(at - grids.begin())];
-        if (foot > std::max(cur->footX, cur->footZ)) cur = o;
+        const bool tO = o->transportCap > 0, tCur = cur->transportCap > 0;
+        if ((tCur && !tO) || (tO == tCur && foot > std::max(cur->footX, cur->footZ))) cur = o;
     }
     return exitOuts_.emplace(&f, std::move(outs)).first->second;
 }
@@ -1026,6 +1030,11 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
     const std::vector<Box>& keepOut = keepOut_;
     const std::vector<Box>& standing = standing_;
     const bool placingFactory = factoryType(*t);
+    // A water factory whose scan has searched out without a site (waterFails_) asks its
+    // widest ship for 300 cells by the yard, as a land factory, not a quarter of the
+    // window: a river or lake narrower than ~15 cells had no shipyard at all.
+    const size_t tIx = typeIndex(t);
+    const bool roomyWater = !(waterOnly(*t) && tIx < waterFails_.size() && waterFails_[tIx] > 0);
     auto clearOk = [&](float x, float z) {
         const Box me = boxOf(x, z, *t);
         for (const Box& k : keepOut) if (hit(me, k)) return false;
@@ -1036,7 +1045,7 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
             // past a vehicle plant's door shut its first constructor in for the game, and a
             // shipyard at the back of a bay let out nothing wider than a submarine.
             for (const sim::UnitType* o : exitOutputs(world, *t)) {
-                const Flood f = flood(world, *o, t, x, z, nullptr, 0);
+                const Flood f = flood(world, *o, t, x, z, nullptr, 0, roomyWater ? -1 : 300);
                 if (!f.open || (f.escaped && !roomBeyond(world, *o, f.escCX, f.escCZ, nullptr))) return false;
             }
         }

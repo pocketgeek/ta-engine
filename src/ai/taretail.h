@@ -139,7 +139,8 @@ private:
     bool roomBeyond(const ta::sim::World& world, const ta::sim::UnitType& mover, int cx, int cz,
                     const SiteBox* extra) const;
     // The outputs an exit check floods for: on each movement grid the factory's menu
-    // uses, its widest mobile output (flyers need no door). Once per type.
+    // uses, its widest mobile output (flyers need no door), a transport only where it
+    // is the grid's one output. Once per type.
     const std::vector<const ta::sim::UnitType*>& exitOutputs(const ta::sim::World& world, const ta::sim::UnitType& f);
     std::unordered_map<const ta::sim::UnitType*, std::vector<const ta::sim::UnitType*>> exitOuts_;
     // This player's factories (standing or pending) and whether their exits were open
