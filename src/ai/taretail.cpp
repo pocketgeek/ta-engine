@@ -23,15 +23,6 @@ std::string lower(std::string s) {
     return s;
 }
 bool armed(const sim::UnitType& t) { return !t.weapons.empty(); }
-// Smart: a unit whose current order is already a plain move to within `tol` px of
-// (x, z) -- re-sending it would only throw its route away.
-bool marchingTo(const sim::Unit& u, float x, float z, float tol) {
-    if (u.orders.empty()) return false;
-    const auto& o = u.orders.front();
-    if (o.targetId || o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload)
-        return false;
-    return std::hypot(o.x.toFloat() - x, o.z.toFloat() - z) <= tol;
-}
 // Smart: the live enemy unit its current explicit attack order names, or 0.
 int attackingTarget(const sim::World& world, const sim::Unit& u, int player) {
     if (u.orders.empty()) return 0;
@@ -886,6 +877,103 @@ bool TaRetailBrain::doorPoint(const sim::World& world, const sim::Unit& u, float
     return false;
 }
 
+bool TaRetailBrain::openSpot(const sim::World& world, const sim::UnitType& type, float refX, float refZ,
+                             float fromX, float fromZ, float& x, float& z) {
+    const sim::NavGrid& g = world.navFor(&type);
+    if (g.empty() || type.canFly) return false;
+    const int foot = std::clamp(std::max(type.footX, type.footZ), 1, 15);
+    for (const SpotPt& w : spots_)
+        if (w.grid == &g && w.foot == foot && std::abs(w.refX - refX) < 64.0f && std::abs(w.refZ - refZ) < 64.0f &&
+            (!w.found || world.pathExists(&type, w.x, w.z, fromX, fromZ))) {
+            if (w.found) { x = w.x; z = w.z; }
+            return w.found;
+        }
+    siteBoxes(world);
+    const int need = std::min(15, foot + 4);
+    const int rcx = int(refX) / 16, rcz = int(refZ) / 16;
+    // First a spot 320 px clear of every own factory (an army gathered there is in no
+    // factory's way); failing that one only clear of the zones.
+    bool strict = true;
+    auto tryCell = [&](int cx, int cz) {
+        if (!g.fits(cx, cz, need)) return false;
+        const float px = float(cx * 16 + 8), pz = float(cz * 16 + 8);
+        const float m = float(need) * 8.0f;   // its body clear of every box and zone
+        for (const SiteBox& b : keepOut_)
+            if (px + m > b.x0 && px - m < b.x1 && pz + m > b.z0 && pz - m < b.z1) return false;
+        if (strict)
+            for (const OwnFactory& f : factories_)
+                if (std::hypot(px - f.x, pz - f.z) < float(std::max(f.type->footX, f.type->footZ)) * 8.0f + 320.0f + m) return false;
+        if (!world.pathExists(&type, px, pz, fromX, fromZ)) return false;
+        x = px; z = pz;
+        return true;
+    };
+    bool found = false;
+    const float keepX = x, keepZ = z;
+    for (int pass = 0; pass < 2 && !found; ++pass, strict = false)
+        for (int r = 0; r <= 160 && !found; r += 2) {   // rings out to 2560 px, every other cell
+            if (r == 0) { found = tryCell(rcx, rcz); continue; }
+            for (int i = -r; i <= r && !found; i += 2)
+                found = tryCell(rcx + i, rcz - r) || tryCell(rcx + i, rcz + r) || tryCell(rcx - r, rcz + i) || tryCell(rcx + r, rcz + i);
+        }
+    if (!found) { x = keepX; z = keepZ; }
+    spots_.push_back({&g, foot, refX, refZ, x, z, found});
+    if (kAiLog) std::fprintf(stderr, "ai p%d t%u: rally spot for %s from %.0f,%.0f: %s %.0f,%.0f\n", player_, now_,
+                             type.id.c_str(), refX, refZ, found ? "at" : "none", found ? x : 0.0f, found ? z : 0.0f);
+    return found;
+}
+
+bool TaRetailBrain::nearFactory(const sim::World& world, const sim::Unit& u) {
+    siteBoxes(world);
+    for (const OwnFactory& f : factories_)
+        if (std::hypot(u.x.toFloat() - f.x, u.z.toFloat() - f.z) < float(std::max(f.type->footX, f.type->footZ)) * 8.0f + 320.0f)
+            return true;
+    return false;
+}
+
+bool TaRetailBrain::engageable(const sim::World& world, const sim::Unit& u, const sim::Unit& t) const {
+    if (!u.type || u.type->canFly) return true;
+    const float ux = u.x.toFloat(), uz = u.z.toFloat(), tx = t.x.toFloat(), tz = t.z.toFloat();
+    if (world.pathExists(u.type, tx, tz, ux, uz)) return true;
+    int range = 0;
+    for (const auto& w : u.type->weapons) range = std::max(range, int(w.range));
+    if (range <= 0) return false;
+    const float dx = ux - tx, dz = uz - tz, d = std::hypot(dx, dz), reach = 0.8f * float(range);
+    if (d <= reach) return true;   // in reach where it stands
+    return world.pathExists(u.type, tx + dx / d * reach, tz + dz / d * reach, ux, uz);
+}
+
+bool TaRetailBrain::keepMarch(const sim::Unit& u, float x, float z) const {
+    if (u.orders.empty()) return false;
+    // A march is plain moves: the route's waypoints, then the point it was sent to (the
+    // last). Comparing the first waypoint with the new point re-sent every long march
+    // each time, and its route search started over: 120 units stood still for minutes.
+    for (const auto& o : u.orders)
+        if (o.targetId || o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload)
+            return false;
+    const auto& o = u.orders.back();
+    const float ox = o.x.toFloat(), oz = o.z.toFloat();
+    const float left = std::hypot(u.x.toFloat() - ox, u.z.toFloat() - oz);
+    if (std::hypot(ox - x, oz - z) <= std::max(128.0f, 0.25f * left)) return true;
+    const auto it = orderedAt_.find(u.id);
+    return it != orderedAt_.end() && now_ - it->second < 900;
+}
+
+void TaRetailBrain::moveTo(const sim::World& world, int id, float x, float z, const CommandSink& sink, float spread) {
+    const sim::Unit* u = world.unit(id);
+    if (!u || !u->type) return;
+    if (spread > 0) {   // by its id, so keepMarch sees the same point next time
+        x += float(int((uint32_t(id) * 37u) % 17u) - 8) * spread / 8.0f;
+        z += float(int((uint32_t(id) * 61u) % 17u) - 8) * spread / 8.0f;
+    }
+    if (smart_) {
+        if (!u->type->canFly) openSpot(world, *u->type, x, z, u->x.toFloat(), u->z.toFloat(), x, z);   // else the point as given
+        if (keepMarch(*u, x, z)) return;
+    }
+    net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
+    sink(c);
+    orderedAt_[id] = now_;
+}
+
 bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* builder, float px, float pz,
                              const sim::UnitType* t, float& outX, float& outZ) {
     const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
@@ -1136,6 +1224,7 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
             strikeGiven_.erase(id);
             issued_.erase(id);
             builderHold_.erase(id);
+            orderedAt_.erase(id);
             return true;
         });
 }
@@ -1145,8 +1234,8 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
 // and in the middle of the base 500 idle units walled the builders in ("I can't reach
 // the construction site", 40 times in one game): theirs is just outside the base,
 // 320 px past its farthest building toward the nearest enemy.
-bool TaRetailBrain::rallyPoint(const sim::World& world, float& x, float& z) const {
-    if (!(smart_ && !aggressive_))
+bool TaRetailBrain::rallyPoint(const sim::World& world, float& x, float& z, bool outside) const {
+    if (!(smart_ && (!aggressive_ || outside)))
         return centroid(world, 5, x, z) || centroid(world, 1, x, z) || centroid(world, 4, x, z);
     double sx = 0, sz = 0; int n = 0;
     for (const auto& u : world.units())
@@ -1396,10 +1485,23 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !u->orders.empty() || !haveBase_) continue;
         if (std::find(ordered.begin(), ordered.end(), id) != ordered.end()) continue;   // ordered in pass 1
-        // Smart: one that cannot get to the base does not patrol to it (the route fails
-        // and it stands where it is).
-        if (smart_ && builderReach(world, *u) != kReachBase) continue;
         const float ux = u->x.toFloat(), uz = u->z.toFloat();
+        // Smart: one that cannot get to the base does not patrol to it (the route fails
+        // and it stands where it is, beside the shipyard that built it): a naval builder
+        // patrols open water off the base instead.
+        if (smart_ && builderReach(world, *u) != kReachBase) {
+            if (builderReach(world, *u) == kTrapped) continue;
+            float w1x, w1z, w2x, w2z;
+            if (!openSpot(world, *u->type, baseX_, baseZ_, ux, uz, w1x, w1z)) continue;
+            const float dx = w1x - baseX_, dz = w1z - baseZ_, dd = std::max(1.0f, std::hypot(dx, dz));
+            if (!openSpot(world, *u->type, w1x + dx / dd * 320.0f, w1z + dz / dd * 320.0f, ux, uz, w2x, w2z)) continue;
+            net::Command m; m.kind = net::Cmd::Move; m.player = uint8_t(player_); m.unitId = id; m.x = w1x; m.z = w1z;
+            sink(m);
+            net::Command p; p.kind = net::Cmd::Patrol; p.player = uint8_t(player_); p.unitId = id;
+            p.x = w2x; p.z = w2z; p.queue = net::kQueueAppend;
+            sink(p);
+            continue;
+        }
         const float d = std::hypot(baseX_ - ux, baseZ_ - uz);
         float px, pz;
         if (u->type->commander) {
@@ -1420,7 +1522,16 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             const double a = double(random(65536)) * (2.0 * 3.14159265358979323846 / 65536.0);
             px = ux - 320 * float(std::sin(a)); pz = uz - 320 * float(std::cos(a));
         } else { px = ux + (baseX_ - ux) / d * 320; pz = uz + (baseZ_ - uz) / d * 320; }
+        // Smart: a patrol loops back to where it began; one begun in a factory's yard
+        // (a new constructor) came back to stand in it each round. Out of the door first.
+        float dx = 0, dz = 0;
+        const bool door = smart_ && doorPoint(world, *u, dx, dz);
+        if (door) {
+            net::Command m; m.kind = net::Cmd::Move; m.player = uint8_t(player_); m.unitId = id; m.x = dx; m.z = dz;
+            sink(m);
+        }
         net::Command p; p.kind = net::Cmd::Patrol; p.player = uint8_t(player_); p.unitId = id; p.x = px; p.z = pz;
+        if (door) p.queue = net::kQueueAppend;
         sink(p);
     }
 }
@@ -1477,9 +1588,9 @@ void TaRetailBrain::taskStrike(const sim::World& world, int squad, int src, int6
             S.state = 0;
             for (int id : S.units) {
                 if (defending_.count(id)) continue;   // out meeting an intruder (taskDefend)
-                if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, rx, rz, 128.0f)) continue;
-                net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = rx; c.z = rz;
-                sink(c);
+                // Smart: to open ground or water by the rally point (TotalA.exe 0x4077e0
+                // sends ships at the defences on land, and they stopped in the shipyards' bay).
+                moveTo(world, id, rx, rz, sink);
             }
             return;
         }
@@ -1542,8 +1653,7 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
         if (!d || !d->alive()) { it = defending_.erase(it); continue; }
         if (keep) { ++it; continue; }
         if (rally) {
-            net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = it->first; c.x = rx; c.z = rz;
-            sink(c);
+            moveTo(world, it->first, rx, rz, sink);
         }
         it = defending_.erase(it);
     }
@@ -1556,15 +1666,23 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
         const float bx = float(sx / double(mine.size())), bz = float(sz / double(mine.size()));
         float radius = 0;
         for (const sim::Unit* m : mine) radius = std::max(radius, std::hypot(m->x.toFloat() - bx, m->z.toFloat() - bz));
-        for (int sq : {2, 3})
+        // Ships too (squads 6 and 7), to open water off the rally point: up to 19 stood
+        // idle beside their shipyards.
+        for (int sq : {2, 3, 6, 7})
             for (int id : squads_[size_t(sq)].units) {
                 if (defending_.count(id)) continue;
                 const sim::Unit* u = world.unit(id);
                 if (!u || !u->alive() || !u->orders.empty() || u->type->canFly) continue;
                 if (std::hypot(u->x.toFloat() - bx, u->z.toFloat() - bz) > radius) continue;
-                net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id;
-                c.x = rx + float(int(random(321)) - 160); c.z = rz + float(int(random(321)) - 160);
-                sink(c);
+                if (sq >= 6) {   // the water off the rally point may lie within the base: one spot, kept
+                    float wx = rx, wz = rz;
+                    if (openSpot(world, *u->type, rx, rz, u->x.toFloat(), u->z.toFloat(), wx, wz) &&
+                        std::hypot(u->x.toFloat() - wx, u->z.toFloat() - wz) < 160.0f) continue;
+                    moveTo(world, id, wx, wz, sink);
+                    continue;
+                }
+                const float jx = float(int(random(321)) - 160), jz = float(int(random(321)) - 160);
+                moveTo(world, id, rx + jx, rz + jz, sink);
             }
     }
     if (intruders.empty()) return;
@@ -1590,7 +1708,7 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
                 const sim::Unit* e = intruders[j];
                 if (assigned[j] >= 3 || !world.canHitNow(*d, *e)) continue;
                 const float dx = e->x.toFloat() - dx0, dz = e->z.toFloat() - dz0, dd = dx * dx + dz * dz;
-                if (dd < bd) { bd = dd; best = e; bestAt = j; }
+                if (dd < bd && engageable(world, *d, *e)) { bd = dd; best = e; bestAt = j; }
             }
             if (!best) continue;
             ++assigned[bestAt];
@@ -1607,10 +1725,9 @@ void TaRetailBrain::taskFollow(const sim::World& world, int squad, int lead, con
     if (!centroid(world, lead, x, z)) return;
     for (int id : squads_[size_t(squad)].units) {
         if (defending_.count(id)) continue;   // out meeting an intruder (taskDefend)
-        // Smart: a unit already marching to about that point keeps its march.
-        if (smart_) if (const sim::Unit* u = world.unit(id); u && marchingTo(*u, x, z, 128.0f)) continue;
-        net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
-        sink(c);
+        // Smart: a unit already marching to about that point keeps its march (keepMarch);
+        // ships follow on open water (openSpot).
+        moveTo(world, id, x, z, sink);
     }
 }
 
@@ -1625,6 +1742,23 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
     const bool alongX = x1 - x0 >= z1 - z0;
     std::stable_sort(ms.begin(), ms.end(), [&](const Member& a, const Member& b) { return alongX ? a.x < b.x : a.z < b.z; });
     const size_t bands = size_t(std::clamp(int(ms.size()) / 6, 1, 4));
+    float rx = 0, rz = 0;
+    const bool rally = rallyPoint(world, rx, rz, true);
+    // The nearest enemy `u` can hit and get to, of the 16 nearest it can hit; 0: none.
+    auto reachableTarget = [&](const sim::Unit& u) {
+        std::vector<std::pair<double, int>> near;
+        for (const auto& o : world.units()) {
+            if (!o.alive() || !o.type || o.player < 0 || o.player >= world.numPlayers()) continue;
+            if (o.player == player_ || world.allied(o.player, player_) || !world.canHitNow(u, o)) continue;
+            const double dx = o.x.toFloat() - u.x.toFloat(), dz = o.z.toFloat() - u.z.toFloat();
+            near.push_back({dx * dx + dz * dz, o.id});
+        }
+        const size_t n = std::min<size_t>(16, near.size());
+        std::partial_sort(near.begin(), near.begin() + long(n), near.end());
+        for (size_t k = 0; k < n; ++k)
+            if (const sim::Unit* o = world.unit(near[k].second); o && engageable(world, u, *o)) return near[k].second;
+        return 0;
+    };
     for (size_t b = 0; b < bands; ++b) {
         const size_t lo = b * ms.size() / bands, hi = (b + 1) * ms.size() / bands;
         float cx = 0, cz = 0;
@@ -1645,22 +1779,28 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
             const sim::Unit* u = world.unit(ms[i].id);
             if (!u) continue;
             // A unit that cannot hit the band's target where it stands (a submarine and a
-            // tank on the shore) takes the nearest enemy it can hit, or none.
+            // tank on the shore), or cannot get to it (an island across the water), takes
+            // the nearest enemy it can hit and get to. With none it goes to its rally
+            // point (a ship to open water) rather than stand under an Attack it can never
+            // carry out: 167 land units of one AI stood so. (Its point outside the base,
+            // as the defensive levels': at the defences they stood in the factories' way.)
             int mine = target;
-            if (!world.canHitNow(*u, *t)) {
-                mine = 0;
-                double bd = 1e30;
-                for (const auto& o : world.units()) {
-                    if (!o.alive() || !o.type || o.player < 0 || o.player >= world.numPlayers()) continue;
-                    if (o.player == player_ || world.allied(o.player, player_) || !world.canHitNow(*u, o)) continue;
-                    const double dx = o.x.toFloat() - u->x.toFloat(), dz = o.z.toFloat() - u->z.toFloat(), d = dx * dx + dz * dz;
-                    if (d < bd) { bd = d; mine = o.id; }
+            if (!world.canHitNow(*u, *t) || !engageable(world, *u, *t)) {
+                mine = reachableTarget(*u);
+                if (!mine) {
+                    strikeGiven_.erase(ms[i].id);
+                    // One idle out of every factory's way stays where it is: sent back to
+                    // its point each strike, a unit stood on the sites the builders chose
+                    // there and none of them began.
+                    if (rally && (!u->orders.empty() || nearFactory(world, *u)))
+                        moveTo(world, ms[i].id, rx, rz, sink, 256.0f);   // spread: 130 stood in one blob
+                    continue;
                 }
-                if (!mine) { strikeGiven_.erase(ms[i].id); continue; }
                 if (attackingTarget(world, *u, player_) == mine) { strikeGiven_[ms[i].id] = mine; continue; }
                 net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = mine;
                 sink(c);
                 strikeGiven_[ms[i].id] = mine;
+                orderedAt_[ms[i].id] = now_;
                 continue;
             }
             if (onlyLost) {   // only a unit whose given target is gone
@@ -1670,14 +1810,19 @@ void TaRetailBrain::strikeTargets(const sim::World& world, int squad, const Comm
             }
             if (const int cur = attackingTarget(world, *u, player_)) {
                 const sim::Unit* c = world.unit(cur);
-                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f) {
-                    strikeGiven_[ms[i].id] = cur;   // it keeps the target it is on
+                // It keeps the target it is on: the best, one nearly as near, or one given
+                // less than 900 ticks ago that it can still get to.
+                const auto at = orderedAt_.find(ms[i].id);
+                if (cur == target || std::hypot(c->x.toFloat() - cx, c->z.toFloat() - cz) <= best * 1.125f ||
+                    (at != orderedAt_.end() && now_ - at->second < 900 && engageable(world, *u, *c))) {
+                    strikeGiven_[ms[i].id] = cur;
                     continue;
                 }
             }
             net::Command c; c.kind = net::Cmd::Attack; c.player = uint8_t(player_); c.unitId = ms[i].id; c.targetId = target;
             sink(c);
             strikeGiven_[ms[i].id] = target;
+            orderedAt_[ms[i].id] = now_;
         }
     }
 }
@@ -1729,6 +1874,7 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
     now_ = now;
     censusValid_ = boxesValid_ = false;   // counted and boxed afresh for this think
     reach_.clear();
+    spots_.clear();
     if (!latticeBuilt_) { buildTypeInfo(); buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
     if (smart_ && !dryBlocked_) blockDryTypes(world);
     // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept

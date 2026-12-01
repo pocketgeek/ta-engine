@@ -154,13 +154,36 @@ private:
     std::unordered_map<int, uint32_t> builderHold_;   // a builder whose own search failed: not until then
     // The point just outside the door of the own factory `u` stands in or beside.
     bool doorPoint(const ta::sim::World& world, const ta::sim::Unit& u, float& x, float& z);
+    // Smart: where an army gathers -- open ground or water (room for the unit and 4
+    // cells more) nearest (refX, refZ) that a unit of `type` at (fromX, fromZ) can get
+    // to, clear of the buildings and the factories' zones, and 320 px clear of its own
+    // factories where there is such a spot. Ships sent to the rally on land stopped at
+    // the nearest shore, the shipyards' bay. Answers kept for the think.
+    bool openSpot(const ta::sim::World& world, const ta::sim::UnitType& type, float refX, float refZ,
+                  float fromX, float fromZ, float& x, float& z);
+    struct SpotPt { const ta::sim::NavGrid* grid; int foot; float refX, refZ, x, z; bool found; };
+    std::vector<SpotPt> spots_;
+    // Within 320 px of one of its own factories' footprints.
+    bool nearFactory(const ta::sim::World& world, const ta::sim::Unit& u);
+    // Smart: a unit can get within reach of `t` (a path to it, or to 0.8 of its longest
+    // weapon's range short of it); flyers always.
+    bool engageable(const ta::sim::World& world, const ta::sim::Unit& u, const ta::sim::Unit& t) const;
+    // Smart: a march (a plain move) is not replaced for a new point within max(128 px,
+    // a quarter of what is left of it), nor more often than every 900 ticks: re-orders
+    // every 150 ticks threw a ship's route away before it had moved.
+    bool keepMarch(const ta::sim::Unit& u, float x, float z) const;
+    std::unordered_map<int, uint32_t> orderedAt_;     // unit -> tick of its last march or strike order
+    // A march order to (x, z) -- smart: to the open spot from there -- unless keepMarch.
+    // spread: each unit's point moved by up to that many px, the same for it each time.
+    void moveTo(const ta::sim::World& world, int id, float x, float z, const CommandSink& sink, float spread = 0);
     std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;
     std::vector<uint16_t> tflags_;
     std::vector<std::vector<const ta::sim::UnitType*>> menu_;
     std::vector<std::string> side_;               // lowercased
     mutable std::vector<const ta::sim::UnitType*> menuScratch_;
     bool centroid(const ta::sim::World& world, int squad, float& x, float& z) const;
-    bool rallyPoint(const ta::sim::World& world, float& x, float& z) const;
+    // outside: the defensive levels' point outside the base, whatever the level.
+    bool rallyPoint(const ta::sim::World& world, float& x, float& z, bool outside = false) const;
     int nearestEnemy(const ta::sim::World& world, float x, float z) const;
     // Smart strikes (engine levels): the squad split into bands by position, each
     // band's units on the enemy nearest its centre, a unit's live target kept while

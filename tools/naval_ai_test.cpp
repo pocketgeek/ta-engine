@@ -146,6 +146,10 @@ int main(int argc,char** argv) {
         // measured 2026-11-25) a side tried one in 13 (Arm) and 10 (Core) of
         // them. So every one of four seeds must field and launch an army and
         // hold no builder on a yard site, and at least one must try a yard.
+        // Launched: Seven Islands gives the army no enemy it can get to by land,
+        // and the smart levels (Normal is one) give no Attack a unit can never
+        // carry out (TaRetailBrain::engageable): with none, the army is sent out
+        // to its rally point. So an Attack, or a Move for an armed unit, counts.
         for (int faction=0;faction<2;++faction) {
           int yardSeeds=0;
           for (uint32_t seed:{0x1238u,0x1239u,0x123au,0x123bu}) {
@@ -168,7 +172,8 @@ int main(int argc,char** argv) {
             for (uint32_t tick=0;tick<54000;++tick) {
                 controller.tick(world,tick,[&](const auto& c) {
                     const auto* u=world.unit(c.unitId);
-                    if (u && u->type && !u->type->isBuilder && (c.kind==net::Cmd::AttackMove || c.kind==net::Cmd::Attack)) ++attacks;
+                    if (u && u->type && !u->type->isBuilder && (c.kind==net::Cmd::AttackMove || c.kind==net::Cmd::Attack ||
+                                                                 (c.kind==net::Cmd::Move && !u->type->weapons.empty()))) ++attacks;
                     if (c.kind==net::Cmd::Build && isYard(registry.find(c.type))) ++yardOrders;
                     sim::applyCommand(world,registry,c);
                 });
@@ -187,7 +192,7 @@ int main(int argc,char** argv) {
                 }
                 heldSince=std::move(now);
             }
-            std::printf("faction=%d seed=%#x army=%zu attacks=%d yard orders=%d longest unstarted yard hold %u ticks: ",
+            std::printf("faction=%d seed=%#x army=%zu attacks/marches=%d yard orders=%d longest unstarted yard hold %u ticks: ",
                         faction,seed,army.size(),attacks,yardOrders,longestHold);
             check(!army.empty() && attacks>0 && longestHold<9000,
                   "natural AI opening fields and launches an army, and no builder stays held on a yard site");
