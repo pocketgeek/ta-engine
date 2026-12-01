@@ -219,7 +219,9 @@ private:
     // and recall tasks free to order it.
     static constexpr uint32_t kStillTicks = 600, kDetourHold = 5400;
     void detours(const ta::sim::World& world, const CommandSink& sink);
-    struct Still { float x, z; uint32_t since; };
+    // Where and since when, under which order (its last order's target, else its goal):
+    // the time counts only under that order, not idle before it.
+    struct Still { float x, z; uint32_t since; int target; float gx, gz; };
     std::unordered_map<int, Still> still_;            // unit -> where it has stood since when
     std::unordered_map<int, uint32_t> detourAt_;      // unit -> tick it was first sent round (this hold)
     std::unordered_map<int, uint32_t> detourRest_;    // unit -> tick its hold ran out (no detour for kDetourHold)

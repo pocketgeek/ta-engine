@@ -1005,12 +1005,26 @@ size_t TaRetailBrain::coarseFor(const sim::NavGrid& g, int foot) {
 }
 
 void TaRetailBrain::detours(const sim::World& world, const CommandSink& sink) {
-    // Where each unit has stood since when (a move of 96 px or more starts it again).
+    // Where each unit has stood since when under its order (a move of 96 px or more, no
+    // order, or a new one -- another target, a goal 192 px or more from the last --
+    // starts it again). Counted idle too, a unit left 600 ticks at its rally point was
+    // sent round on the first think after its strike or march order, before its own
+    // route was tried.
     for (const auto& u : world.units()) {
         if (!u.alive() || u.player != player_ || !u.type || u.type->isStructure() || u.type->canFly || u.underConstruction) continue;
         const float x = u.x.toFloat(), z = u.z.toFloat();
-        auto [it, fresh] = still_.try_emplace(u.id, Still{x, z, now_});
-        if (!fresh && std::hypot(x - it->second.x, z - it->second.z) > 96.0f) it->second = {x, z, now_};
+        Still now{x, z, now_, 0, x, z};
+        if (!u.orders.empty()) {
+            const sim::Order& o = u.orders.back();
+            now.target = o.targetId;
+            if (!o.targetId) { now.gx = o.x.toFloat(); now.gz = o.z.toFloat(); }
+        }
+        auto [it, fresh] = still_.try_emplace(u.id, now);
+        if (fresh) continue;
+        Still& st = it->second;
+        if (u.orders.empty() || std::hypot(x - st.x, z - st.z) > 96.0f || now.target != st.target ||
+            (!now.target && std::hypot(now.gx - st.gx, now.gz - st.gz) >= 192.0f))
+            st = now;
     }
     std::erase_if(still_, [&](const auto& e) { const sim::Unit* u = world.unit(e.first); return !u || !u->alive(); });
     // A way round is held while the unit is on it (its waypoints still ahead of the
@@ -1176,7 +1190,7 @@ void TaRetailBrain::detours(const sim::World& world, const CommandSink& sink) {
         sink(n);
         detourAt_.try_emplace(id, now_);   // the hold counted from the first send
         orderedAt_[id] = now_;
-        st = {ux, uz, now_};
+        st.x = ux; st.z = uz; st.since = now_;
     }
 }
 
