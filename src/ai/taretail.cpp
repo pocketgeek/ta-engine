@@ -1014,17 +1014,40 @@ void TaRetailBrain::detours(const sim::World& world, const CommandSink& sink) {
     }
     std::erase_if(still_, [&](const auto& e) { const sim::Unit* u = world.unit(e.first); return !u || !u->alive(); });
     // A way round is held while the unit is on it (its waypoints still ahead of the
-    // order), up to kDetourHold.
-    std::erase_if(detourAt_, [&](const auto& e) {
+    // order), up to kDetourHold from the first time it was sent round: one stuck on a
+    // waypoint (a crowd on the shore, a building the 64 px grid leaves out) was sent
+    // round again every kStillTicks, each send a new hold, and no strike, march or
+    // recall reached it for the rest of the game. When the hold runs out the unit is
+    // left out of detours for kDetourHold; one standing still on the way round is given
+    // its order alone (the waypoints dropped, so the strike task does not keep it on
+    // them), one still walking it keeps them.
+    std::erase_if(detourRest_, [&](const auto& e) {
         const sim::Unit* u = world.unit(e.first);
-        return !u || !u->alive() || now_ - e.second >= kDetourHold || !onWayRound(*u);
+        return !u || !u->alive() || now_ - e.second >= kDetourHold;
     });
+    for (auto it = detourAt_.begin(); it != detourAt_.end();) {
+        const sim::Unit* u = world.unit(it->first);
+        if (!u || !u->alive() || !onWayRound(*u)) { it = detourAt_.erase(it); continue; }
+        if (now_ - it->second < kDetourHold) { ++it; continue; }
+        const auto st = still_.find(u->id);
+        const sim::Order& last = u->orders.back();
+        const sim::Unit* t = last.targetId ? world.unit(last.targetId) : nullptr;
+        if (st != still_.end() && now_ - st->second.since >= kStillTicks && (!last.targetId || (t && t->alive()))) {
+            net::Command n; n.player = uint8_t(player_); n.unitId = u->id;
+            if (last.targetId) { n.kind = net::Cmd::Attack; n.targetId = last.targetId; }
+            else { n.kind = net::Cmd::Move; n.x = last.x.toFloat(); n.z = last.z.toFloat(); }
+            sink(n);
+            orderedAt_[u->id] = now_;
+        }
+        detourRest_[u->id] = now_;
+        it = detourAt_.erase(it);
+    }
     std::erase_if(fields_, [&](const Field& f) { return now_ - f.built >= 300; });
     int newFields = 0;
     for (auto& [id, st] : still_) {
         if (now_ - st.since < kStillTicks) continue;   // (sent round: counted again from there)
         const sim::Unit* u = world.unit(id);
-        if (!u || u->orders.empty() || u->embarked() || u->buildSiteId) continue;
+        if (!u || u->orders.empty() || u->embarked() || u->buildSiteId || detourRest_.count(id)) continue;
         // A march (plain moves) or an attack on a unit not in the air; the goal its last order.
         const sim::Order& last = u->orders.back();
         if (std::any_of(u->orders.begin(), u->orders.end(), [](const sim::Order& o) {
@@ -1151,7 +1174,7 @@ void TaRetailBrain::detours(const sim::World& world, const CommandSink& sink) {
         if (target) { n.kind = net::Cmd::Attack; n.targetId = target->id; }
         else { n.kind = net::Cmd::Move; n.x = gx; n.z = gz; }
         sink(n);
-        detourAt_[id] = now_;
+        detourAt_.try_emplace(id, now_);   // the hold counted from the first send
         orderedAt_[id] = now_;
         st = {ux, uz, now_};
     }

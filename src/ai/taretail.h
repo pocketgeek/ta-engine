@@ -213,12 +213,16 @@ private:
     // has stood still kStillTicks under a march or an attack whose goal is out of reach
     // and far round (its way on a 64 px grid over 1.2 times the straight line) is given
     // Moves along that way, a point wherever it turns, its order after them; the strike
-    // and march tasks leave it on them for up to kDetourHold.
+    // and march tasks leave it on them for up to kDetourHold from the first time it was
+    // sent round (sent again, stuck on a waypoint, it is not held longer). Then it is
+    // given its order alone and left out of detours for kDetourHold, the strike, follow
+    // and recall tasks free to order it.
     static constexpr uint32_t kStillTicks = 600, kDetourHold = 5400;
     void detours(const ta::sim::World& world, const CommandSink& sink);
     struct Still { float x, z; uint32_t since; };
     std::unordered_map<int, Still> still_;            // unit -> where it has stood since when
-    std::unordered_map<int, uint32_t> detourAt_;      // unit -> tick it was last sent round
+    std::unordered_map<int, uint32_t> detourAt_;      // unit -> tick it was first sent round (this hold)
+    std::unordered_map<int, uint32_t> detourRest_;    // unit -> tick its hold ran out (no detour for kDetourHold)
     // The 64 px grid (4x4 cells, open where the body fits on the ground) for a movement
     // grid and footprint, built once; and the cost (8 ways, 2 a side step, 3 a diagonal)
     // to a goal over it, kept 300 ticks.
