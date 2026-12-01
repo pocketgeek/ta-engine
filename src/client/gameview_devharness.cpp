@@ -3640,31 +3640,31 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             show({ids["armpw"]},"armpw");
             {
                 const int f0=fireOf(ids["armpw"]);
-                handleKey(SDLK_f,0);
+                handleKey(SDLK_f,KMOD_LSHIFT);
                 for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
                 frame();
-                check(fireOf(ids["armpw"])==next(f0),"F steps FIRE ORDERS");
+                check(fireOf(ids["armpw"])==next(f0),"Shift+F steps FIRE ORDERS");
                 // A held key presses once: the desktop's auto-repeat (SDL_KEYDOWN with
                 // repeat set, through input()) neither steps FIRE ORDERS again nor
-                // disarms a held Shift+F (it toggled at the repeat rate).
+                // disarms a held F (it toggled at the repeat rate).
                 const auto key=[&](SDL_Keycode k,uint16_t mod,bool held) {
                     SDL_SetModState(SDL_Keymod(mod));
                     SDL_Event e{};e.type=SDL_KEYDOWN;e.key.keysym.sym=k;e.key.keysym.mod=mod;e.key.repeat=held;
                     input(e,winW_,winH_);
                     SDL_SetModState(KMOD_NONE);
                 };
-                for (int i=0;i<3;++i) key(SDLK_f,KMOD_NONE,true);
+                for (int i=0;i<3;++i) key(SDLK_f,KMOD_LSHIFT,true);
                 for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
                 frame();
-                check(fireOf(ids["armpw"])==next(f0),"F held: its repeats step FIRE ORDERS no further");
+                check(fireOf(ids["armpw"])==next(f0),"Shift+F held: its repeats step FIRE ORDERS no further");
                 pendingCmd_=0;
-                key(SDLK_f,KMOD_LSHIFT,false);frame();
-                check(pendingCmd_=='f' && taPage(taHudPage_)->pressed(pre+"MOVE"),"Shift+F arms FIGHT-MOVE (MOVE shows down)");
-                for (int i=0;i<3;++i) key(SDLK_f,KMOD_LSHIFT,true);
+                key(SDLK_f,KMOD_NONE,false);frame();
+                check(pendingCmd_=='f' && taPage(taHudPage_)->pressed(pre+"MOVE"),"F arms FIGHT-MOVE (MOVE shows down)");
+                for (int i=0;i<3;++i) key(SDLK_f,KMOD_NONE,true);
                 frame();
-                check(pendingCmd_=='f',"Shift+F held: its repeats leave FIGHT-MOVE armed");
-                key(SDLK_f,KMOD_LSHIFT,false);frame();
-                check(pendingCmd_==0,"Shift+F pressed again disarms it");
+                check(pendingCmd_=='f',"F held: its repeats leave FIGHT-MOVE armed");
+                key(SDLK_f,KMOD_NONE,false);frame();
+                check(pendingCmd_==0,"F pressed again disarms it");
                 // Every action key presses once when held. A held Ctrl+Shift+D sent a
                 // Destroy per repeat until the countdown showed in the frame, and each
                 // Destroy TOGGLES it: an even count left the unit disarmed.

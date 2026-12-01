@@ -12,11 +12,13 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
     // key chords use SDL keycodes; sections group the config screen.
     static const std::vector<HotkeyDef> defs = {
         // The sidebar's orders on their retail keys: <SIDE>GEN.GUI's `quickkey`s (M S P A G
-        // F V X C E R L K D U), which press the same buttons (GameView::taPressButton).
+        // F V X C E R L K D U; FIRE ORDERS moved to Shift+F, below), which press the same buttons (GameView::taPressButton).
         {Act::Move,           "order.move",         "MOVE",            "ORDERS",    {SDLK_m, 0}},
         {Act::Attack,         "order.attack",       "ATTACK",          "ORDERS",    {SDLK_a, 0}},
-        // Retail's MoveFight has no sidebar key; F is FIRE ORDERS there.
-        {Act::FightMove,      "order.fightmove",    "FIGHT-MOVE",      "ORDERS",    {SDLK_f, HK_SHIFT}},
+        // Retail's MoveFight has no sidebar key and F is FIRE ORDERS there; here F is
+        // FIGHT-MOVE and FIRE ORDERS is Shift+F (the player's choice: a stray F put an
+        // army on Hold Fire).
+        {Act::FightMove,      "order.fightmove",    "FIGHT-MOVE",      "ORDERS",    {SDLK_f, 0}},
         {Act::Patrol,         "order.patrol",       "PATROL",          "ORDERS",    {SDLK_p, 0}},
         {Act::Guard,          "order.guard",        "GUARD",           "ORDERS",    {SDLK_g, 0}},
         {Act::Stop,           "order.stop",         "STOP",            "ORDERS",    {SDLK_s, 0}},
@@ -26,7 +28,7 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         {Act::Load,           "order.load",         "LOAD",            "ORDERS",    {SDLK_l, 0}},
         {Act::Unload,         "order.unload",       "UNLOAD",          "ORDERS",    {SDLK_u, 0}},
         {Act::DGun,           "order.dgun",         "D-GUN",           "ORDERS",    {SDLK_d, 0}},
-        {Act::FireOrders,     "order.fireorders",   "FIRE ORDERS",     "ORDERS",    {SDLK_f, 0}},
+        {Act::FireOrders,     "order.fireorders",   "FIRE ORDERS",     "ORDERS",    {SDLK_f, HK_SHIFT}},
         {Act::MoveOrders,     "order.moveorders",   "MOVE ORDERS",     "ORDERS",    {SDLK_v, 0}},
         {Act::OnOff,          "unit.onoff",         "ON/OFF",          "ORDERS",    {SDLK_x, 0}},
         {Act::ToggleCloak,    "unit.togglecloak",   "CLOAK",           "ORDERS",    {SDLK_k, 0}},
