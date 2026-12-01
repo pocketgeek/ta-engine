@@ -882,9 +882,12 @@ bool TaRetailBrain::openSpot(const sim::World& world, const sim::UnitType& type,
     const sim::NavGrid& g = world.navFor(&type);
     if (g.empty() || type.canFly) return false;
     const int foot = std::clamp(std::max(type.footX, type.footZ), 1, 15);
+    // A spot is kept for any asker that can get to it; a failure only for one that can
+    // get to where its asker stood (the same component): a ship shut in a yard's pocket
+    // answered "none" for every ship in its squad, and they all went to the land point.
     for (const SpotPt& w : spots_)
         if (w.grid == &g && w.foot == foot && std::abs(w.refX - refX) < 64.0f && std::abs(w.refZ - refZ) < 64.0f &&
-            (!w.found || world.pathExists(&type, w.x, w.z, fromX, fromZ))) {
+            world.pathExists(&type, w.found ? w.x : w.fromX, w.found ? w.z : w.fromZ, fromX, fromZ)) {
             if (w.found) { x = w.x; z = w.z; }
             return w.found;
         }
@@ -916,7 +919,7 @@ bool TaRetailBrain::openSpot(const sim::World& world, const sim::UnitType& type,
                 found = tryCell(rcx + i, rcz - r) || tryCell(rcx + i, rcz + r) || tryCell(rcx - r, rcz + i) || tryCell(rcx + r, rcz + i);
         }
     if (!found) { x = keepX; z = keepZ; }
-    spots_.push_back({&g, foot, refX, refZ, x, z, found});
+    spots_.push_back({&g, foot, refX, refZ, x, z, fromX, fromZ, found});
     if (kAiLog) std::fprintf(stderr, "ai p%d t%u: rally spot for %s from %.0f,%.0f: %s %.0f,%.0f\n", player_, now_,
                              type.id.c_str(), refX, refZ, found ? "at" : "none", found ? x : 0.0f, found ? z : 0.0f);
     return found;

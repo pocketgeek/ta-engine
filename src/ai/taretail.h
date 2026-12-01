@@ -158,10 +158,11 @@ private:
     // cells more) nearest (refX, refZ) that a unit of `type` at (fromX, fromZ) can get
     // to, clear of the buildings and the factories' zones, and 320 px clear of its own
     // factories where there is such a spot. Ships sent to the rally on land stopped at
-    // the nearest shore, the shipyards' bay. Answers kept for the think.
+    // the nearest shore, the shipyards' bay. Answers kept for the think (a failure for
+    // askers in its asker's component only).
     bool openSpot(const ta::sim::World& world, const ta::sim::UnitType& type, float refX, float refZ,
                   float fromX, float fromZ, float& x, float& z);
-    struct SpotPt { const ta::sim::NavGrid* grid; int foot; float refX, refZ, x, z; bool found; };
+    struct SpotPt { const ta::sim::NavGrid* grid; int foot; float refX, refZ, x, z, fromX, fromZ; bool found; };
     std::vector<SpotPt> spots_;
     // Within 320 px of one of its own factories' footprints.
     bool nearFactory(const ta::sim::World& world, const ta::sim::Unit& u);
