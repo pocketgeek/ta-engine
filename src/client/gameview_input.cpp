@@ -239,7 +239,7 @@
                    replayHoldSwallows(e.key.keysym.sym)) {
             // Holding a transport key is not another press.
         } else if (e.type == SDL_KEYDOWN && handleKey(e.key.keysym.sym,
-                                                       SDL_GetModState())) {
+                                                       SDL_GetModState(), e.key.repeat != 0)) {
             // handled by the hotkey dispatcher
         } else if (e.type == SDL_MOUSEWHEEL && buildDrag_) {
             // Shift + left held on a build line: the wheel spaces the sites (up =

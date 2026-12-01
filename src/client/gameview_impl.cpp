@@ -4151,7 +4151,7 @@
         }
     }
 
-    bool GameView::handleKey(SDL_Keycode key, uint16_t mod) {
+    bool GameView::handleKey(SDL_Keycode key, uint16_t mod, bool repeat) {
         ClickScope click(*this);   // one click: a Legion net game sends it as explicit orders
         bool ctrl = (mod & KMOD_CTRL) != 0;
         bool shift = (mod & KMOD_SHIFT) != 0;
@@ -4367,7 +4367,10 @@
         // Order commands need at least one selected unit.
         if (selection_.empty()) return false;
         switch (hotkeys_.match(int32_t(key), mod)) {
-            case ta::Act::FightMove: pendingCmd_ = pendingCmd_ == 'f' ? 0 : 'f'; return true;
+            // A held order key presses once, as a held mouse button clicks once: these
+            // keys toggle (arm / disarm, the next fire or move state), so the desktop's
+            // auto-repeat disarmed a held Shift+F or stepped FIRE ORDERS on at its rate.
+            case ta::Act::FightMove: if (!repeat) pendingCmd_ = pendingCmd_ == 'f' ? 0 : 'f'; return true;
             // The sidebar's orders: their keys press the buttons (retail quickkeys), so
             // a key arms, disarms and shows exactly as the click does -- and only for a
             // selection whose page has the button lit.
@@ -4375,6 +4378,7 @@
             case ta::Act::Repair: case ta::Act::Reclaim: case ta::Act::Capture: case ta::Act::Load:
             case ta::Act::Unload: case ta::Act::DGun: case ta::Act::FireOrders: case ta::Act::MoveOrders:
             case ta::Act::OnOff: case ta::Act::ToggleCloak: {
+                if (repeat) return true;
                 const ta::Act act = hotkeys_.match(int32_t(key), mod);
                 const char* button = act == ta::Act::Move ? "MOVE" : act == ta::Act::Attack ? "ATTACK"
                     : act == ta::Act::Patrol ? "PATROL" : act == ta::Act::Guard ? "DEFEND"

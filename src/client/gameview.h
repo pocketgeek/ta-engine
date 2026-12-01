@@ -4422,8 +4422,9 @@ private:
     // Build controls belong to exactly one selected builder.
     const UnitR* selectedBuilder() const;
 
-    // Keys.TDF-derived hotkeys. Returns true when the key was consumed.
-    bool handleKey(SDL_Keycode key, uint16_t mod);
+    // Keys.TDF-derived hotkeys. Returns true when the key was consumed. `repeat`: the
+    // key is held (SDL's auto-repeat), which presses no order key again.
+    bool handleKey(SDL_Keycode key, uint16_t mod, bool repeat = false);
 
     // Replace the selection with every owned, living unit matching `pred`.
     template <class Pred>
