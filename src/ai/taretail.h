@@ -164,6 +164,14 @@ private:
                   float fromX, float fromZ, float& x, float& z);
     struct SpotPt { const ta::sim::NavGrid* grid; int foot; float refX, refZ, x, z, fromX, fromZ; bool found; };
     std::vector<SpotPt> spots_;
+    // openSpot for unit `u`, remembering its failures across thinks: one that found no
+    // spot is not searched for again for 1800 ticks for a point within 256 px of that
+    // one. A failing search looks at ~50k cells, each against every building box, and
+    // a ship shut in a yard's bay paid it every 30 ticks for the rest of the game.
+    bool unitSpot(const ta::sim::World& world, const ta::sim::Unit& u, float refX, float refZ, float& x, float& z);
+    // sent: moveTo has sent it to the point itself (its fallback), which goes once.
+    struct SpotFail { uint32_t until; float x, z; bool sent; };
+    std::unordered_map<int, SpotFail> spotFail_;
     // Within 320 px of one of its own factories' footprints.
     bool nearFactory(const ta::sim::World& world, const ta::sim::Unit& u);
     // Smart: a unit can get within reach of `t` (a path to it, or to 0.8 of its longest
@@ -173,8 +181,12 @@ private:
     // a quarter of what is left of it), nor more often than every 900 ticks: re-orders
     // every 150 ticks threw a ship's route away before it had moved.
     bool keepMarch(const ta::sim::Unit& u, float x, float z) const;
+    // Its march (plain moves) was given under 900 ticks ago: kept wherever the new point.
+    bool recentMarch(const ta::sim::Unit& u) const;
     std::unordered_map<int, uint32_t> orderedAt_;     // unit -> tick of its last march or strike order
     // A march order to (x, z) -- smart: to the open spot from there -- unless keepMarch.
+    // With no spot it can get to, the point itself, once (unitSpot): sent each strike, a
+    // unit shut in got a Move every 300 ticks for good.
     // spread: each unit's point moved by up to that many px, the same for it each time.
     void moveTo(const ta::sim::World& world, int id, float x, float z, const CommandSink& sink, float spread = 0);
     std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;

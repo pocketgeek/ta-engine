@@ -925,6 +925,20 @@ bool TaRetailBrain::openSpot(const sim::World& world, const sim::UnitType& type,
     return found;
 }
 
+bool TaRetailBrain::unitSpot(const sim::World& world, const sim::Unit& u, float refX, float refZ, float& x, float& z) {
+    if (!u.type) return false;
+    auto it = spotFail_.find(u.id);
+    const bool same = it != spotFail_.end() && std::abs(it->second.x - refX) < 256.0f && std::abs(it->second.z - refZ) < 256.0f;
+    if (same && now_ < it->second.until) return false;
+    if (openSpot(world, *u.type, refX, refZ, u.x.toFloat(), u.z.toFloat(), x, z)) {
+        if (it != spotFail_.end()) spotFail_.erase(it);
+        return true;
+    }
+    const bool sent = same && it->second.sent;
+    spotFail_[u.id] = {now_ + 1800, refX, refZ, sent};
+    return false;
+}
+
 bool TaRetailBrain::nearFactory(const sim::World& world, const sim::Unit& u) {
     siteBoxes(world);
     for (const OwnFactory& f : factories_)
@@ -945,20 +959,28 @@ bool TaRetailBrain::engageable(const sim::World& world, const sim::Unit& u, cons
     return world.pathExists(u.type, tx + dx / d * reach, tz + dz / d * reach, ux, uz);
 }
 
-bool TaRetailBrain::keepMarch(const sim::Unit& u, float x, float z) const {
+// A march is plain moves: the route's waypoints, then the point it was sent to (the
+// last). Comparing the first waypoint with the new point re-sent every long march each
+// time, and its route search started over: 120 units stood still for minutes.
+static bool plainMarch(const sim::Unit& u) {
     if (u.orders.empty()) return false;
-    // A march is plain moves: the route's waypoints, then the point it was sent to (the
-    // last). Comparing the first waypoint with the new point re-sent every long march
-    // each time, and its route search started over: 120 units stood still for minutes.
     for (const auto& o : u.orders)
         if (o.targetId || o.patrol || o.guard || o.buildType || o.reclaimFeat || o.repairTarget || o.load || o.unload)
             return false;
+    return true;
+}
+
+bool TaRetailBrain::recentMarch(const sim::Unit& u) const {
+    const auto it = orderedAt_.find(u.id);
+    return plainMarch(u) && it != orderedAt_.end() && now_ - it->second < 900;
+}
+
+bool TaRetailBrain::keepMarch(const sim::Unit& u, float x, float z) const {
+    if (!plainMarch(u)) return false;
     const auto& o = u.orders.back();
     const float ox = o.x.toFloat(), oz = o.z.toFloat();
     const float left = std::hypot(u.x.toFloat() - ox, u.z.toFloat() - oz);
-    if (std::hypot(ox - x, oz - z) <= std::max(128.0f, 0.25f * left)) return true;
-    const auto it = orderedAt_.find(u.id);
-    return it != orderedAt_.end() && now_ - it->second < 900;
+    return std::hypot(ox - x, oz - z) <= std::max(128.0f, 0.25f * left) || recentMarch(u);
 }
 
 void TaRetailBrain::moveTo(const sim::World& world, int id, float x, float z, const CommandSink& sink, float spread) {
@@ -969,7 +991,14 @@ void TaRetailBrain::moveTo(const sim::World& world, int id, float x, float z, co
         z += float(int((uint32_t(id) * 61u) % 17u) - 8) * spread / 8.0f;
     }
     if (smart_) {
-        if (!u->type->canFly) openSpot(world, *u->type, x, z, u->x.toFloat(), u->z.toFloat(), x, z);   // else the point as given
+        if (recentMarch(*u)) return;   // kept wherever the point (keepMarch), so before any search
+        if (!u->type->canFly) {   // else the point as given
+            if (!unitSpot(world, *u, x, z, x, z)) {
+                SpotFail& f = spotFail_[id];
+                if (f.sent) return;
+                f.sent = true;
+            }
+        }
         if (keepMarch(*u, x, z)) return;
     }
     net::Command c; c.kind = net::Cmd::Move; c.player = uint8_t(player_); c.unitId = id; c.x = x; c.z = z;
@@ -1497,7 +1526,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         if (smart_ && builderReach(world, *u) != kReachBase) {
             if (builderReach(world, *u) == kTrapped) continue;
             float w1x, w1z, w2x, w2z;
-            if (!openSpot(world, *u->type, baseX_, baseZ_, ux, uz, w1x, w1z)) continue;
+            if (!unitSpot(world, *u, baseX_, baseZ_, w1x, w1z)) continue;
             const float dx = w1x - baseX_, dz = w1z - baseZ_, dd = std::max(1.0f, std::hypot(dx, dz));
             if (!openSpot(world, *u->type, w1x + dx / dd * 320.0f, w1z + dz / dd * 320.0f, ux, uz, w2x, w2z)) continue;
             net::Command m; m.kind = net::Cmd::Move; m.player = uint8_t(player_); m.unitId = id; m.x = w1x; m.z = w1z;
@@ -1680,8 +1709,10 @@ void TaRetailBrain::taskDefend(const sim::World& world, const CommandSink& sink)
                 if (!u || !u->alive() || !u->orders.empty() || u->type->canFly) continue;
                 if (std::hypot(u->x.toFloat() - bx, u->z.toFloat() - bz) > radius) continue;
                 if (sq >= 6) {   // the water off the rally point may lie within the base: one spot, kept
+                    // One with no open water it can get to (a closed bay) stays: the rally
+                    // point is on land, and it would only go to the shore.
                     float wx = rx, wz = rz;
-                    if (openSpot(world, *u->type, rx, rz, u->x.toFloat(), u->z.toFloat(), wx, wz) &&
+                    if (!unitSpot(world, *u, rx, rz, wx, wz) ||
                         std::hypot(u->x.toFloat() - wx, u->z.toFloat() - wz) < 160.0f) continue;
                     moveTo(world, id, wx, wz, sink);
                     continue;
@@ -1904,6 +1935,11 @@ void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSin
     }
     if (--squadCountdown_ <= 0) {
         squadCountdown_ = 30; assignSquads(world);
+        for (auto it = spotFail_.begin(); it != spotFail_.end();) {   // the dead's
+            const sim::Unit* u = world.unit(it->first);
+            if (!u || !u->alive()) it = spotFail_.erase(it);
+            else ++it;
+        }
         // Smart: a striking squad's units whose target died get a new one now, not at
         // the next 300-tick strike (Open Annihilation's "replacing a lost strike").
         if (smart_ && aggressive_)
