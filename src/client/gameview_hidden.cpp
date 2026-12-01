@@ -136,6 +136,9 @@ namespace hu = ta::hiddenunits;
                 continue;
             }
             if (!u.alive() || u.corpsePhase) continue;
+            // A unit still being built is no hidden unit: in a factory it stands inside
+            // the factory's own body, which then faded for the whole build.
+            if (u.underConstruction) continue;
             const SDL_FRect& hb = unitHitBox(u.type);
             constexpr float kPad = 4.0f;
             const hu::Rect box = hu::Rect{g.ax + hb.x * zm - kPad, g.ay + hb.y * zm - kPad,
