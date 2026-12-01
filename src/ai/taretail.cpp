@@ -643,24 +643,55 @@ TaRetailBrain::SiteBox TaRetailBrain::boxOf(float x, float z, const sim::UnitTyp
 
 // A factory's zone: the box 2 cells wider all round plus its door -- a TA factory lets
 // its output out of its south (+z) side, buildings never turn -- a lane its width
-// running 10 cells on.
-void TaRetailBrain::zoneOf(const sim::World&, float x, float z, const sim::UnitType& u, std::vector<SiteBox>& out) {
+// running 10 cells on. A water factory's yard is open on every side (all C cells) and
+// its ships are up to 6 cells wide: its margin is its widest output plus 2 cells all
+// round, and no lane. The 2 cells let floating buildings ring a shipyard with gaps
+// a destroyer could not pass.
+void TaRetailBrain::zoneOf(const sim::World& world, float x, float z, const sim::UnitType& u, std::vector<SiteBox>& out) {
+    if (waterOnly(u)) {
+        int foot = 0;
+        for (const sim::UnitType* o : exitOutputs(world, u)) foot = std::max({foot, o->footX, o->footZ});
+        const float m = float(std::max(foot, 0) + 2) * 16.0f;
+        const float hx = float(u.footX) * 8.0f + m, hz = float(u.footZ) * 8.0f + m;
+        out.push_back({x - hx, z - hz, x + hx, z + hz});
+        return;
+    }
     const float hx = float(u.footX) * 8.0f + 32.0f, hz = float(u.footZ) * 8.0f + 32.0f;
     out.push_back({x - hx, z - hz, x + hx, z + hz});
     out.push_back({x - hx, z, x + hx, z + hz + 160.0f});
 }
 
+void TaRetailBrain::noteSite(const sim::World& world, const sim::UnitType& t, float x, float z) {
+    if (!smart_ || !boxesValid_) return;
+    const SiteBox b = boxOf(x, z, t);
+    pending_.push_back(b);
+    standing_.push_back(b);
+    if (builds(t)) {
+        zoneOf(world, x, z, t, keepOut_);
+        factories_.push_back({&t, x, z, -1});
+    } else keepOut_.push_back(b);
+}
+
 void TaRetailBrain::siteBoxes(const sim::World& world) {
     if (boxesValid_) return;
     boxesValid_ = true;
-    keepOut_.clear(); standing_.clear();
+    keepOut_.clear(); standing_.clear(); pending_.clear(); factories_.clear();
     if (!smart_) return;
     for (const auto& u : world.units()) {
         if (!u.alive() || !u.type || !u.type->isStructure()) continue;
         const SiteBox b = boxOf(u.x.toFloat(), u.z.toFloat(), *u.type);
         standing_.push_back(b);
-        if (builds(*u.type)) zoneOf(world, u.x.toFloat(), u.z.toFloat(), *u.type, keepOut_);
-        else keepOut_.push_back(b);
+        if (builds(*u.type)) {
+            zoneOf(world, u.x.toFloat(), u.z.toFloat(), *u.type, keepOut_);
+            if (u.player == player_) factories_.push_back({u.type, u.x.toFloat(), u.z.toFloat(), -1});
+        } else keepOut_.push_back(b);
+    }
+    // The sites builders were sent to and have not begun: they stand there soon.
+    for (const auto& [id, is] : issued_) {
+        const sim::Unit* b = world.unit(id);
+        if (!b || !b->alive() || b->buildSiteId || !is.type) continue;
+        if (std::none_of(b->orders.begin(), b->orders.end(), [&](const sim::Order& o) { return o.buildType == is.type; })) continue;
+        noteSite(world, *is.type, is.x, is.z);
     }
 }
 
@@ -718,7 +749,9 @@ TaRetailBrain::Flood TaRetailBrain::flood(const sim::World& world, const sim::Un
             } else {
                 ok = g.walkable(gx, gz);
                 const float cx = float(gx * 16 + 8), cz = float(gz * 16 + 8);
-                if (ok && extra && cx > extra->x0 && cx < extra->x1 && cz > extra->z0 && cz < extra->z1) ok = false;
+                auto in = [&](const SiteBox& b) { return cx > b.x0 && cx < b.x1 && cz > b.z0 && cz < b.z1; };
+                if (ok && extra && in(*extra)) ok = false;
+                for (size_t k = 0; ok && k < pending_.size(); ++k) if (in(pending_[k])) ok = false;
             }
             clr[size_t(lz) * size_t(W) + size_t(lx)] = ok ? 1 : 0;
         }
@@ -797,6 +830,7 @@ bool TaRetailBrain::roomBeyond(const sim::World& world, const sim::UnitType& mov
     };
     auto fits = [&](int x, int z) {
         if (!g.fits(x, z, foot) || (extra && !clearOf(*extra, x, z))) return false;
+        for (const SiteBox& b : pending_) if (!clearOf(b, x, z)) return false;
         return true;
     };
     std::vector<uint8_t> seen(size_t(S) * size_t(S), 0);
@@ -851,6 +885,26 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
                 const Flood f = flood(world, *o, t, x, z, nullptr, 0);
                 if (!f.open || (f.escaped && !roomBeyond(world, *o, f.escCX, f.escCZ, nullptr))) return false;
             }
+        }
+        // Nothing -- a factory included -- closes an exit that is open: the 2-cell margin
+        // let tidal generators, extractors and towers ring two shipyards in a channel
+        // until their destroyers could not get out, for the last 100 minutes of a game.
+        // Closing is the way out cut, to the room beyond (roomBeyond) or under 150 cells
+        // left by the door: a base fills the room round its factories, and the full test
+        // refused every site near a cramped one.
+        auto exitOpen = [&](const OwnFactory& f, const Box* extra) {
+            for (const sim::UnitType* o : exitOutputs(world, *f.type)) {
+                const Flood fl = flood(world, *o, f.type, f.x, f.z, extra, 0, 150);
+                if (!fl.open || !roomBeyond(world, *o, fl.escCX, fl.escCZ, extra)) return false;
+            }
+            return true;
+        };
+        for (OwnFactory& f : factories_) {
+            Box win = boxOf(f.x, f.z, *f.type);
+            win.x0 -= 24 * 16; win.z0 -= 24 * 16; win.x1 += 24 * 16; win.z1 += 24 * 16;   // flood()'s window
+            if (!hit(me, win)) continue;
+            if (f.open < 0) f.open = exitOpen(f, nullptr) ? 1 : 0;
+            if (f.open && !exitOpen(f, &me)) return false;
         }
         return true;
     };
@@ -1221,6 +1275,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
             c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
             sink(c);
             issued_[id] = {yard, sx, sz, now};
+            noteSite(world, *yard, sx, sz);
             continue;
         }
         // Smart: a builder only patrolling (pass 2 sends the idle ones round the base)
@@ -1280,7 +1335,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         std::strncpy(c.type, t->id.c_str(), sizeof c.type - 1);
         c.x = sx; c.z = sz; c.queue = net::kQueueReplace;
         sink(c);
-        if (smart_) issued_[id] = {t, sx, sz, now};
+        if (smart_) { issued_[id] = {t, sx, sz, now}; noteSite(world, *t, sx, sz); }
     }
     for (int id : squads_[4].units) {   // pass 2: idle builders patrol the base
         const sim::Unit* u = world.unit(id);

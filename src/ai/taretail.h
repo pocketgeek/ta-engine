@@ -114,14 +114,18 @@ private:
     struct SiteBox { float x0, z0, x1, z1; };
     std::vector<SiteBox> keepOut_, standing_;
     bool boxesValid_ = false;                     // cleared at each tick()
-    void siteBoxes(const ta::sim::World& world);  // fills the above once a think
+    void siteBoxes(const ta::sim::World& world);  // fills the above (and factories_, pending_) once a think
     // A box, and a factory's keep-out zone (zone: appended to `out`).
     static SiteBox boxOf(float x, float z, const ta::sim::UnitType& u);
     void zoneOf(const ta::sim::World& world, float x, float z, const ta::sim::UnitType& u, std::vector<SiteBox>& out);
+    // A site this player's builders are on their way to (ordered, not begun): not yet on
+    // the map, so the exit floods block it themselves.
+    void noteSite(const ta::sim::World& world, const ta::sim::UnitType& t, float x, float z);
+    std::vector<SiteBox> pending_;
     // Smart: a factory's way out. flood() fills, from a source -- a factory's open yard
     // cells, or the cells round a mobile unit -- the cells a `mover` fits in, over the
-    // movement grid's terrain, features and buildings and `extra`, within a window
-    // round the source (24 cells, a mobile one's 32).
+    // movement grid's terrain, features and buildings, the pending sites and `extra`,
+    // within a window round the source (24 cells, a mobile one's 32).
     // open: it got 20 cells clear of the source and saw `need` cells (-1: 300; a water
     // factory a quarter of its window, where the widest ship must have open water).
     // door: the first cell reached `doorRing` cells clear of the source, as a point.
@@ -131,13 +135,17 @@ private:
                 float x, float z, const SiteBox* extra, int doorRing, int need = -1) const;
     // Out of the window is not yet out: from cell (cx, cz) a `mover` reaches 2500 cells
     // or 64 cells away (a start area of 600 cells held a vehicle plant's output), past
-    // `extra`.
+    // the pending sites and `extra`.
     bool roomBeyond(const ta::sim::World& world, const ta::sim::UnitType& mover, int cx, int cz,
                     const SiteBox* extra) const;
     // The outputs an exit check floods for: on each movement grid the factory's menu
     // uses, its widest mobile output (flyers need no door). Once per type.
     const std::vector<const ta::sim::UnitType*>& exitOutputs(const ta::sim::World& world, const ta::sim::UnitType& f);
     std::unordered_map<const ta::sim::UnitType*, std::vector<const ta::sim::UnitType*>> exitOuts_;
+    // This player's factories (standing or pending) and whether their exits were open
+    // this think before any new site (-1: not looked at yet).
+    struct OwnFactory { const ta::sim::UnitType* type; float x, z; int open; };
+    std::vector<OwnFactory> factories_;
     std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;
     std::vector<uint16_t> tflags_;
     std::vector<std::vector<const ta::sim::UnitType*>> menu_;
