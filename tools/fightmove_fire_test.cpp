@@ -20,6 +20,8 @@
 //   - Legion: it keeps firing, at least kSustained shots in the 60 s, here
 //     and from every one of kPhases start phases (the order tick and its
 //     start point varied). Retail mode is not checked for continued fire;
+//   - on a Hold Fire attack-move past it the Peewee chases no attacker, holds
+//     its fire and walks on to the goal (World::retailMoveFallback);
 //   - on a plain move past it the Peewee fires (the sweep aims its automatic
 //     slot as it walks).
 // --trace prints its script state per tick of the attack-move; --pre and
@@ -82,6 +84,8 @@ struct Run {
     float dist = 0;         // centre distance at the end
     bool standing = false;  // speed 0 at the end
     bool aiming = false;    // its selected slot's aim started (flags 0xe0) at the end
+    int chased = 0;         // ticks the front order was an automatic attack on the A.K.
+    float goalDist = 0;     // px from the order's goal at the end
 };
 
 struct Phase {
@@ -96,7 +100,7 @@ std::string describe(const Run& r) {
     return b;
 }
 
-Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Phase phase = {}) {
+Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Phase phase = {}, int fireState = 2) {
     tnt::Map map;
     map.width = map.height = 128;
     map.seaLevel = 0;
@@ -118,6 +122,7 @@ Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Ph
     w.unit(foe)->hp = sim::Fixed::fromInt(30000);
     const int me = w.spawn(shooterType, sx - phase.dx, sz, 1.5707963f, 0);
     w.unit(me)->moveState = 1;   // Maneuver
+    w.unit(me)->fireState = uint8_t(fireState);
     // A second unit of the shooter's player, far off and passive: the sweep
     // skips a player's only unit.
     const int other = w.spawn(spotterType, 150, 1900, 0.f, 0);
@@ -137,6 +142,7 @@ Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Ph
             r.acquired = int(w.tickCount());
             r.seenAtAcquire = w.playerSees(0, *t);
         }
+        r.chased += !u->orders.empty() && u->orders.front().autoTarget && u->orders.front().targetId == foe;
         r.shots += u->firedWeapons != 0;
         r.hits += u->hp < hp;
         // Both sides are kept alive: a Peewee (250 hp) would fall to the A.K.
@@ -144,6 +150,7 @@ Run fight(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool attackMove, Ph
         r.dealt += 30000 - t->hp.floorInt();
         w.unit(foe)->hp = sim::Fixed::fromInt(30000);
         r.dist = std::hypot((t->x - u->x).toFloat(), (t->z - u->z).toFloat());
+        r.goalDist = std::hypot(u->x.toFloat() - (sx + 1800), u->z.toFloat() - sz);
         r.standing = u->speed.v == 0;
         r.aiming = (u->weaponAim[0].flags & 0xe0) != 0;
         if (trace && attackMove) {
@@ -222,6 +229,19 @@ int main(int argc, char** argv) {
         check(sustained == kPhases, "Legion: it keeps firing from every start phase (" + std::to_string(sustained) + " of " +
               std::to_string(kPhases) + ")", worst);
     }
+
+    // Hold Fire: the fight-move's wake answers no attacker. The scan takes
+    // nothing at Hold Fire and the hit response drops it (slotHitResponse);
+    // the stored-attacker fallback did not, so the Peewee left its leg to
+    // chase the A.K. it would never shoot, came back, and went again.
+    const Run hf = fight(vfs, reg, true, base, 0);
+    std::printf("  attack-move, Hold Fire: %s, chased %d ticks, %.1f px from the goal\n", describe(hf).c_str(), hf.chased,
+                hf.goalDist);
+    check(hf.hits > 0, "Hold Fire: the A.K. hits the Peewee on the way", describe(hf));
+    check(hf.chased == 0 && hf.shots == 0, "Hold Fire: the Peewee chases no attacker and holds its fire", describe(hf));
+    // Its arrival circle: a plain move past the A.K. stops as far (100 px).
+    check(hf.goalDist < 160 && hf.standing, "Hold Fire: it walks on to the fight-move's goal",
+          std::to_string(int(hf.goalDist)) + " px off");
 
     const Run mv = fight(vfs, reg, false);
     std::printf("  plain move: %s\n", describe(mv).c_str());

@@ -8429,6 +8429,13 @@ int World::retailMoveFallback(const Unit& u) const {
     // carried. Then the hit response's reach and weapon tests on the scanning
     // slot (402f9f..40302b).
     if (!u.lastHitBy || u.type->weapons.empty() || !u.selectable || u.embarked() || u.underConstruction) return 0;
+    // Hold Fire answers no attacker, as the scan before it (4d8370's
+    // fireState gate) and TotalA.exe's hit response (0x4070f2..0x4071aa:
+    // nothing at Hold Fire, slotHitResponse) answer none. Without it a Hold
+    // Fire unit on a fight-move left its leg at every wake to chase whoever
+    // last hit it, returned, and went again (the response is the engine's
+    // fight-move, not a TotalA.exe rule).
+    if (u.fireState==0) return 0;
     const Unit* a=unit(u.lastHitBy);
     if (!a || a==&u || !a->alive() || a->hp<=Fixed() || !a->type || a->underConstruction ||
         allied(u.player,a->player)) return 0;
