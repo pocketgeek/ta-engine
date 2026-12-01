@@ -4163,8 +4163,10 @@
         if (spectating_ && (key == SDLK_PAUSE || speedKey) &&
             !ta::client::watchMayPace(singlePlayer_, mp_ && mp_->room().hostId == mp_->myClientId()))
             return true;
-        // Pause toggle works without a selection.
+        // Pause toggle works without a selection. A held Pause pauses once (each
+        // repeat flipped it, and a net game sent setPause at the repeat rate).
         if (key == SDLK_PAUSE) {
+            if (repeat) return true;
             paused_ = !paused_;
             // In a net game (which single-player also is -- it runs a private local
             // server) the sim is driven by delivered ticks, not by update(), so a
@@ -4226,6 +4228,16 @@
 
         // Everything below is a REBINDABLE action: resolve the pressed chord to an
         // Act via the user's hotkey config (src/client/hotkeys) and dispatch.
+        // A held action key presses once, as a held mouse button clicks once: the
+        // desktop's auto-repeat toggled FIGHT-MOVE, FIRE ORDERS, the full-screen map
+        // and the score table at its rate, and a held self-destruct chord sent a
+        // Destroy (which TOGGLES the countdown) per repeat until the first one came
+        // back in the frame. Only NEXT UNIT steps on while held; the speed keys (+/-)
+        // above repeat too. An unbound key still falls through to the map view.
+        if (repeat) {
+            const ta::Act held = hotkeys_.match(int32_t(key), mod);
+            if (held != ta::Act::Count && held != ta::Act::NextUnit) return true;
+        }
         // A watcher's order key does nothing at all, not even a notice.
         if (watchOnly() && !ta::client::watchAllows(hotkeys_.match(int32_t(key), mod))) return true;
         switch (hotkeys_.match(int32_t(key), mod)) {
@@ -4367,10 +4379,7 @@
         // Order commands need at least one selected unit.
         if (selection_.empty()) return false;
         switch (hotkeys_.match(int32_t(key), mod)) {
-            // A held order key presses once, as a held mouse button clicks once: these
-            // keys toggle (arm / disarm, the next fire or move state), so the desktop's
-            // auto-repeat disarmed a held Shift+F or stepped FIRE ORDERS on at its rate.
-            case ta::Act::FightMove: if (!repeat) pendingCmd_ = pendingCmd_ == 'f' ? 0 : 'f'; return true;
+            case ta::Act::FightMove: pendingCmd_ = pendingCmd_ == 'f' ? 0 : 'f'; return true;
             // The sidebar's orders: their keys press the buttons (retail quickkeys), so
             // a key arms, disarms and shows exactly as the click does -- and only for a
             // selection whose page has the button lit.
@@ -4378,7 +4387,6 @@
             case ta::Act::Repair: case ta::Act::Reclaim: case ta::Act::Capture: case ta::Act::Load:
             case ta::Act::Unload: case ta::Act::DGun: case ta::Act::FireOrders: case ta::Act::MoveOrders:
             case ta::Act::OnOff: case ta::Act::ToggleCloak: {
-                if (repeat) return true;
                 const ta::Act act = hotkeys_.match(int32_t(key), mod);
                 const char* button = act == ta::Act::Move ? "MOVE" : act == ta::Act::Attack ? "ATTACK"
                     : act == ta::Act::Patrol ? "PATROL" : act == ta::Act::Guard ? "DEFEND"

@@ -3665,6 +3665,27 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(pendingCmd_=='f',"Shift+F held: its repeats leave FIGHT-MOVE armed");
                 key(SDLK_f,KMOD_LSHIFT,false);frame();
                 check(pendingCmd_==0,"Shift+F pressed again disarms it");
+                // Every action key presses once when held. A held Ctrl+Shift+D sent a
+                // Destroy per repeat until the countdown showed in the frame, and each
+                // Destroy TOGGLES it: an even count left the unit disarmed.
+                const auto sdT=[&]{ return world_.unit(ids["armpw"])->selfDestructT; };
+                key(SDLK_d,KMOD_LCTRL|KMOD_LSHIFT,false);
+                for (int i=0;i<3;++i) key(SDLK_d,KMOD_LCTRL|KMOD_LSHIFT,true);
+                for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                frame();
+                check(sdT()>=0,"Ctrl+Shift+D held: one Destroy goes out and the countdown runs");
+                key(SDLK_d,KMOD_LCTRL|KMOD_LSHIFT,false);
+                for (int i=0;i<3;++i) key(SDLK_d,KMOD_LCTRL|KMOD_LSHIFT,true);
+                for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                frame();
+                check(sdT()<0,"Ctrl+Shift+D pressed and held again: one Destroy cancels it");
+                const bool fs0=fsRadar_, counts0=showCounts_;
+                key(SDLK_TAB,KMOD_NONE,false);
+                for (int i=0;i<3;++i) key(SDLK_TAB,KMOD_NONE,true);
+                key(SDLK_F4,KMOD_NONE,false);
+                for (int i=0;i<3;++i) key(SDLK_F4,KMOD_NONE,true);
+                check(fsRadar_!=fs0 && showCounts_!=counts0,"Tab and F4 held flip the full-screen map and score table once");
+                key(SDLK_TAB,KMOD_NONE,false);key(SDLK_F4,KMOD_NONE,false);frame();
                 handleKey(SDLK_c,0);frame();
                 check(pendingCmd_==0,"C does nothing for a unit that cannot capture (the button is grey)");
             }

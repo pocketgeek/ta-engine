@@ -4423,7 +4423,8 @@ private:
     const UnitR* selectedBuilder() const;
 
     // Keys.TDF-derived hotkeys. Returns true when the key was consumed. `repeat`: the
-    // key is held (SDL's auto-repeat), which presses no order key again.
+    // key is held (SDL's auto-repeat), which presses no action key (but NEXT UNIT and
+    // the speed keys) or Pause again.
     bool handleKey(SDL_Keycode key, uint16_t mod, bool repeat = false);
 
     // Replace the selection with every owned, living unit matching `pred`.
