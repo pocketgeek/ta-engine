@@ -852,6 +852,40 @@ bool TaRetailBrain::roomBeyond(const sim::World& world, const sim::UnitType& mov
     return false;
 }
 
+// Smart: a builder that cannot path to the base centre either has room where it is (a
+// naval builder, one across the water: kElsewhere) or is shut in (kTrapped). Its
+// failures are its own: a constructor shut in beside its plant made every search fail
+// the reach test, and each failure blocked that type for every builder for a minute --
+// one AI chose nothing 6000 times and stopped at two extractors.
+int TaRetailBrain::builderReach(const sim::World& world, const sim::Unit& u) {
+    if (const auto it = reach_.find(u.id); it != reach_.end()) return it->second;
+    int r = kReachBase;
+    if (smart_ && haveBase_ && u.type && !u.type->canFly && !u.embarked() &&
+        !world.pathExists(u.type, baseX_, baseZ_, u.x.toFloat(), u.z.toFloat())) {
+        siteBoxes(world);
+        r = flood(world, *u.type, nullptr, u.x.toFloat(), u.z.toFloat(), nullptr, 0).open ? kElsewhere : kTrapped;
+    }
+    reach_.emplace(u.id, r);
+    return r;
+}
+
+bool TaRetailBrain::doorPoint(const sim::World& world, const sim::Unit& u, float& x, float& z) {
+    if (!u.type) return false;
+    siteBoxes(world);
+    const float ux = u.x.toFloat(), uz = u.z.toFloat();
+    const int foot = std::clamp(std::max(u.type->footX, u.type->footZ), 1, 15);
+    for (const OwnFactory& f : factories_) {
+        SiteBox b = boxOf(f.x, f.z, *f.type);
+        const float m = 32.0f + float(foot) * 8.0f;   // the footprint and 2 cells, by the unit's half size
+        if (ux < b.x0 - m || ux > b.x1 + m || uz < b.z0 - m || uz > b.z1 + m) continue;
+        const Flood fl = flood(world, *u.type, f.type, f.x, f.z, nullptr, foot / 2 + 2);
+        if (!fl.door) continue;
+        x = fl.doorX; z = fl.doorZ;
+        return true;
+    }
+    return false;
+}
+
 bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* builder, float px, float pz,
                              const sim::UnitType* t, float& outX, float& outZ) {
     const float W = float(world.mapW()) * 16.0f, H = float(world.mapH()) * 16.0f;
@@ -1101,6 +1135,7 @@ void TaRetailBrain::assignSquads(const sim::World& world) {
             if (u && u->alive() && u->player == player_) return false;
             strikeGiven_.erase(id);
             issued_.erase(id);
+            builderHold_.erase(id);
             return true;
         });
 }
@@ -1206,6 +1241,7 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
     if (kLogB) std::fprintf(stderr, "ai p%d t%u: builders %zu\n", player_, now, squads_[4].units.size());
     // Avoided spots that have run out (findSite reads the expiry itself: tidiness).
     std::erase_if(badSites_, [&](const auto& b) { return now >= uint32_t(b[2]); });
+    if (smart_) siteBoxes(world);
     for (int id : squads_[4].units) {   // pass 1: build
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !builds(*u->type)) continue;
@@ -1287,12 +1323,29 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         // waits a minute (a site its builder cannot reach).
         if (smart_ && !u->orders.empty() && u->orders.front().buildType && !u->buildSiteId &&
             world.tickCount() - u->orders.front().issuedTick > 2700) {
-            siteFailed(typeIndex(u->orders.front().buildType), false, false);
+            if (builderReach(world, *u) != kReachBase) builderHold_[id] = now + 1800;
+            else siteFailed(typeIndex(u->orders.front().buildType), false, false);
             net::Command st; st.kind = net::Cmd::Stop; st.player = uint8_t(player_); st.unitId = id;
             sink(st);
             continue;
         }
         if (!u->orders.empty() && !onlyPatrol) continue;
+        // Smart: a builder whose own search failed waits; one shut in goes to its
+        // factory's door if it stands in or beside one, and builds nothing from there.
+        if (smart_) {
+            if (const auto h = builderHold_.find(id); h != builderHold_.end() && now < h->second) continue;
+            if (builderReach(world, *u) == kTrapped) {
+                float dx = 0, dz = 0;
+                const bool door = doorPoint(world, *u, dx, dz);
+                if (kLogB) std::fprintf(stderr, "ai p%d t%u: %s %d shut in%s\n", player_, now, u->type->id.c_str(), id, door ? ": to the door" : "");
+                if (door) {
+                    net::Command m; m.kind = net::Cmd::Move; m.player = uint8_t(player_); m.unitId = id; m.x = dx; m.z = dz;
+                    sink(m);
+                }
+                builderHold_[id] = now + 900;
+                continue;
+            }
+        }
         const sim::UnitType* t = choose(world, u->type);
         const bool kLog = kAiLog;
         if (!t) { if (kLog) std::fprintf(stderr, "ai p%d t%u: %s chose nothing\n", player_, now, u->type->id.c_str()); continue; }
@@ -1319,8 +1372,10 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         if (smart_ && ti < typeR_.size()) typeR_[ti] = R_;
         if (!sited) {
             if (kLog) std::fprintf(stderr, "ai p%d t%u: no site for %s (R %.0f)\n", player_, now, t->id.c_str(), R_);
-            // Smart: not that type again for a minute (an underwater extractor on dry land).
-            if (smart_) siteFailed(ti, water, R_ >= waterReach);
+            // Smart: not that type again for a minute (an underwater extractor on dry land)
+            // -- when the builder is at the base; one away from it only waits itself.
+            if (smart_ && builderReach(world, *u) != kReachBase) builderHold_[id] = now + 1800;
+            else if (smart_) siteFailed(ti, water, R_ >= waterReach);
             continue;
         }
         if (water && ti < waterFails_.size()) waterFails_[ti] = 0;
@@ -1341,6 +1396,9 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         const sim::Unit* u = world.unit(id);
         if (!u || !u->type || !u->orders.empty() || !haveBase_) continue;
         if (std::find(ordered.begin(), ordered.end(), id) != ordered.end()) continue;   // ordered in pass 1
+        // Smart: one that cannot get to the base does not patrol to it (the route fails
+        // and it stands where it is).
+        if (smart_ && builderReach(world, *u) != kReachBase) continue;
         const float ux = u->x.toFloat(), uz = u->z.toFloat();
         const float d = std::hypot(baseX_ - ux, baseZ_ - uz);
         float px, pz;
@@ -1670,6 +1728,7 @@ void TaRetailBrain::taskAir(const sim::World& world, const CommandSink& sink) {
 void TaRetailBrain::tick(const sim::World& world, uint32_t now, const CommandSink& sink) {
     now_ = now;
     censusValid_ = boxesValid_ = false;   // counted and boxed afresh for this think
+    reach_.clear();
     if (!latticeBuilt_) { buildTypeInfo(); buildLattice(world); cache(world); tables(world); lastCache_ = now; cacheRan_ = true; }
     if (smart_ && !dryBlocked_) blockDryTypes(world);
     // Commander hit: hold new builds for 30 + Random(300) ticks. The Commander is kept

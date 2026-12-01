@@ -146,6 +146,14 @@ private:
     // this think before any new site (-1: not looked at yet).
     struct OwnFactory { const ta::sim::UnitType* type; float x, z; int open; };
     std::vector<OwnFactory> factories_;
+    // Smart builders: can it get to the base (kReachBase), is it somewhere else with room
+    // to move (kElsewhere: a naval builder, one across the water), or is it shut in?
+    enum { kReachBase = 0, kElsewhere = 1, kTrapped = 2 };
+    int builderReach(const ta::sim::World& world, const ta::sim::Unit& u);
+    std::unordered_map<int, int> reach_;          // this think's builderReach answers
+    std::unordered_map<int, uint32_t> builderHold_;   // a builder whose own search failed: not until then
+    // The point just outside the door of the own factory `u` stands in or beside.
+    bool doorPoint(const ta::sim::World& world, const ta::sim::Unit& u, float& x, float& z);
     std::unordered_map<const ta::sim::UnitType*, uint32_t> typeIx_;
     std::vector<uint16_t> tflags_;
     std::vector<std::vector<const ta::sim::UnitType*>> menu_;
