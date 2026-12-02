@@ -352,7 +352,10 @@ public:
         ~UnitInfoDialog() { if (pic) SDL_DestroyTexture(pic); }
     };
     std::vector<UnitInfoDialog> unitInfo_;
-    bool unitInfoDown_ = false;   // a left press began on the top dialog: its release is the dialog's too
+    // The mouse buttons (bit SDL_BUTTON(b)) whose press the top dialog took: their
+    // releases are the dialog's too. Any other release goes on to the game, which may
+    // be mid-drag from a press off the dialog.
+    uint32_t unitInfoPressed_ = 0;
     // What F1 shows: the unit type named by the picture under the pointer, else the
     // unit under it in the view or on the minimap when the viewer may see it; null
     // when the pointer is on any other piece of the interface.

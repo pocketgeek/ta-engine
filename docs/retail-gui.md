@@ -787,6 +787,11 @@ Emulated values (parser + `0x489280`):
 | armatlas | 2479 | 107 | 5500 | "84.0 m/s " | "0.48 m/s/s" | "21 deg/s" |
 | armsub | 3724 | 1151 | 9894 | "25.2 m/s " | "0.18 m/s/s" | "42 deg/s" |
 | armsolar | 760 | 145 | 2495 | "N/A" | "N/A" | "N/A" |
+| corlab | 1250 | 680 | 7000 | "N/A" | "N/A" | "N/A" |
+| corthud | 1161 | 147 | 2171 | "13.6 m/s " | "1.10 m/s/s" | "165 deg/s" |
+
+NAME from the same parse: armcom and corcom "Commander", armsolar "Solar Collector", corlab
+"Kbot Lab", corthud "Thud".
 
 **Closing (`0x494220`, GUI events `0x4aa660..0x4aa7e2`).** An activated gadget sets `ctx+0x60`
 to its index and calls the top GUI's handler; if `ctx+0x60` is still set afterwards the
@@ -797,7 +802,11 @@ other gadget goes to `0x4ab0a0`, which resets `ctx+0x60`, and it stays. DONE is 
 click, by Esc (`0x4a9b90` maps 0x1b to escdefault, `0x4a9c09`) and by Enter (the focused gadget
 or crdefault, `0x4a9c80`). A click outside does nothing (only the top GUI is hit-tested,
 `0x4aa15f`), and F1 again stacks another dialog. While it is on top the GUIs beneath (the
-sidebar) take no mouse input.
+sidebar) take no mouse input, so with a dialog up F1 over a build picture finds no gadget of
+the top GUI and takes the world path, which over the sidebar has no unit: nothing opens. Ours
+lets a press off the dialog through to the game; its release goes to the game too, even over
+the dialog (a right-click order still issues on it, `0x5281ad`); only the release of a press
+the dialog took is the dialog's.
 
 **Engine.** `Act::UnitInfo` (F1 by default, rebindable; a watcher may use it) runs the rules
 above on our frame: the build row's pictures, the selection's type portraits and the IDLE

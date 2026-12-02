@@ -24,17 +24,22 @@ namespace ui = ta::client::unitinfo;
 // or seen (not cloaked, not under the sea unless a sonar contact). The engine's own
 // type pictures (the selection's portraits, the IDLE BUILDERS icons) count as build
 // pictures; its other HUD pieces (the resource bar, the selection panel) as gadgets.
+// With a dialog up, the top GUI is that dialog: the pictures beneath are not its.
 const ta::sim::UnitType* GameView::unitInfoSubject() {
     using ta::client::PointerArea;
     const float sx = screenMouseX_, sy = screenMouseY_;
     if (sx < 0 || sy < 0) return nullptr;
     if (overRect(unitInfoRect(winW_, winH_), sx, sy)) return nullptr;   // the dialog's own gadgets
-    for (const auto& [r, type] : iconRects_)
-        if (type && overRect(r, sx, sy)) return type;
-    for (const auto& [r, id] : selPortraitRects_)
-        if (!id.empty() && overRect(r, sx, sy)) return registry_.find(id);
-    for (const auto& icon : idleRects_)
-        if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return icon.type;   // view coordinates
+    // ctx+0x68 is a gadget of the top GUI only: with a dialog up the sidebar's build
+    // pictures are under it, never hovered, and only a world or minimap unit opens another.
+    if (unitInfo_.empty()) {
+        for (const auto& [r, type] : iconRects_)
+            if (type && overRect(r, sx, sy)) return type;
+        for (const auto& [r, id] : selPortraitRects_)
+            if (!id.empty() && overRect(r, sx, sy)) return registry_.find(id);
+        for (const auto& icon : idleRects_)
+            if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return icon.type;   // view coordinates
+    }
     if (overBuildMenu(sx, sy) || overRect(taSelPanelRect_, sx, sy) || overRect(taOrdersRect_, sx, sy) ||
         (overRect(taResourceRect_, sx, sy) && !overRect(taGapRect_, sx, sy)))
         return nullptr;
@@ -106,7 +111,6 @@ void GameView::openUnitInfo(const ta::sim::UnitType* type) {
         };
     }
     unitInfo_.push_back(std::move(d));
-    unitInfoDown_ = false;
 }
 
 void GameView::closeUnitInfo() {
@@ -114,7 +118,6 @@ void GameView::closeUnitInfo() {
     // DONE (0x49fd60): smlbutton through 0x47f1a0, then the manager pops the GUI.
     playGuiSound(ta::guisound::kSmlButton, "unitinfo", "DONE");
     unitInfo_.pop_back();
-    unitInfoDown_ = false;
 }
 
 ta::GuiLayout GameView::unitInfoLayout(const UnitInfoDialog& d, int winW, int winH) const {
@@ -143,25 +146,32 @@ SDL_FRect GameView::unitInfoRect(int winW, int winH) const {
 // press on it is its own; Enter and Esc go to its crdefault / escdefault, DONE
 // (0x4a9c80 / 0x4a9c09). F1..F10 are left for the game's key handler (0x4aa019), so F1
 // over the world stacks another dialog. Ours lets a press off the dialog through to
-// the game (docs/ta-port-plan.md: retail's world mouse with a popup up is unread).
+// the game (docs/ta-port-plan.md: retail's world mouse with a popup up is unread), so
+// a release is the dialog's only when its press was: a world drag (a right-click
+// order, 0x5281ad, a box, a build line) that ends over the dialog still ends.
 bool GameView::unitInfoInput(const SDL_Event& e) {
-    if (unitInfo_.empty()) return false;
-    UnitInfoDialog& top = unitInfo_.back();
-    const SDL_FRect box = unitInfoRect(winW_, winH_);
-    bool mine = false;
-    if (e.type == SDL_MOUSEBUTTONDOWN) {
-        mine = overRect(box, float(e.button.x), float(e.button.y));
-        if (mine && e.button.button == SDL_BUTTON_LEFT) unitInfoDown_ = true;
+    const bool button = e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP;
+    const uint32_t bit = button ? uint32_t(SDL_BUTTON(e.button.button)) : 0;
+    if (e.type == SDL_MOUSEBUTTONUP && (unitInfoPressed_ & bit)) {
+        unitInfoPressed_ &= ~bit;
+        if (unitInfo_.empty()) return true;   // closed under the press (Esc): the release is still not the game's
+    } else if (unitInfo_.empty()) {
+        if (e.type == SDL_MOUSEBUTTONDOWN) unitInfoPressed_ &= ~bit;
+        return false;
     } else if (e.type == SDL_MOUSEBUTTONUP) {
-        mine = (e.button.button == SDL_BUTTON_LEFT && unitInfoDown_) || overRect(box, float(e.button.x), float(e.button.y));
-        if (e.button.button == SDL_BUTTON_LEFT) unitInfoDown_ = false;
+        return false;   // its press went to the game
+    }
+    UnitInfoDialog& top = unitInfo_.back();
+    bool mine = e.type == SDL_MOUSEBUTTONUP;
+    if (e.type == SDL_MOUSEBUTTONDOWN) {
+        mine = overRect(unitInfoRect(winW_, winH_), float(e.button.x), float(e.button.y));
+        unitInfoPressed_ = mine ? unitInfoPressed_ | bit : unitInfoPressed_ & ~bit;
     } else if (e.type == SDL_KEYDOWN && !chatTyping_) {
         const SDL_Keycode k = e.key.keysym.sym;
         mine = k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER;
     }
     if (!mine) return false;
-    if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.button != SDL_BUTTON_LEFT)
-        return true;   // the GUI answers the left button only
+    if (button && e.button.button != SDL_BUTTON_LEFT) return true;   // the GUI answers the left button only
     std::string hit = top.view->handle(e, unitInfoLayout(top, winW_, winH_));
     for (char& ch : hit) ch = char(std::toupper(static_cast<unsigned char>(ch)));
     if (hit == "DONE") closeUnitInfo();   // any other gadget: 0x4ab0a0, it stays
