@@ -494,6 +494,7 @@ std::string upperStr(std::string s) {
         detail = hc::Detail::None;
         if (!hoverCardOn_ || posterFrame_ || inLobbyPhase()) return nullptr;
         if (exitMenu_ || giveUnitsMenu_ || options_ || hotkeysScreen_ || benchmarkMode_) return nullptr;
+        if (!unitInfo_.empty()) return nullptr;   // an F1 dialog up: it is the player's focus
         if (!pointerInWindow_ || chatTyping_ || fsRadar_) return nullptr;   // the pointer off the window: its last place is stale
         if (placing_ || dragging_ || rightDrag_ || draggingMinimap_ || replayDragging_) return nullptr;
         const PointerArea area = pointerArea();

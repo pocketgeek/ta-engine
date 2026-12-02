@@ -3793,6 +3793,12 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(hoverCardShownId_<0,"no card while the CONTROLS screen is up");
                 hotkeysScreen_.reset();
             }
+            // An F1 unit-information dialog up: no card, on the dialog or off it.
+            openUnitInfo(frameUnitP(com)->type);
+            check(!unitInfo_.empty(),"fixture: the F1 dialog is up");
+            for (int i=0;i<4;++i) frame(i==3 ? "f1-open" : nullptr);
+            check(hoverCardShownId_<0,"no card while an F1 dialog is up");
+            closeUnitInfo();
             for (int i=0;i<4;++i) frame();
             check(hoverCardShownId_==com,"fixture: the card is up again");
             // The pointer leaves the window (or the window loses the focus): its last
