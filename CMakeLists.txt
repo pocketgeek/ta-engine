@@ -1839,6 +1839,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_GEO_SNAP_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: geo snap build"
             TIMEOUT 120)
+        # Metal Heck's vents are 3x3 MetalVents: one spot (and one plant from a box) a
+        # vent, not one a vent cell.
+        add_test(NAME geo_snap_multicell COMMAND taclient game "Metal Heck"
+            --data "${TA_TEST_DATA}" --testbuild --time 0
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/geo-snap-multicell-test.png")
+        set_tests_properties(geo_snap_multicell PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_GEO_SNAP_TEST=1;TA_GEO_SNAP_MULTICELL=1"
+            PASS_REGULAR_EXPRESSION "PASS: geo snap build"
+            TIMEOUT 120)
         # The sidebar's ORDERS page on the real page (client/orderpage.h; TotalA.exe
         # 0x41b2e0 / 0x41a120 / 0x41a490): greyed and hidden order buttons per unit,
         # and FIREORD / MOVEORD / ONOFF through taHudEvent.

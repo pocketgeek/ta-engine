@@ -3229,6 +3229,27 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(snapsToMetal(geo),"it snaps");
             const auto spots=metalSpots(geo);
             check(!spots.empty(),"the map's vents are its spots ("+std::to_string(spots.size())+")");
+            // One spot a vent, not one a vent cell (a 3x3 MetalVent, a 2x2 Manhole), and
+            // no two overlapping.
+            const auto overlap=[&](int ax,int az,int bx,int bz) {
+                return std::abs(ax-bx)<geo->footX && std::abs(az-bz)<geo->footZ;
+            };
+            {
+                std::vector<std::pair<int,int>> anchors;
+                const auto cells=liveWorld()->geothermalCells();
+                for (const auto& [x,z]:cells) {
+                    const auto a=liveWorld()->geothermalVent(x,z);
+                    if (std::find(anchors.begin(),anchors.end(),a)==anchors.end()) anchors.push_back(a);
+                }
+                if (ta::devFlag("TA_GEO_SNAP_MULTICELL"))
+                    check(cells.size()>anchors.size(),"the map has vents of more than one cell ("+
+                          std::to_string(cells.size())+" cells, "+std::to_string(anchors.size())+" vents)");
+                bool apart=true;
+                for (size_t i=0;i<spots.size();++i)
+                    for (size_t j=i+1;j<spots.size();++j) apart=apart && !overlap(spots[i].ox,spots[i].oz,spots[j].ox,spots[j].oz);
+                check(spots.size()<=anchors.size() && apart,"at most one spot a vent ("+std::to_string(spots.size())+
+                      " for "+std::to_string(anchors.size())+" vents), none overlapping");
+            }
             const auto& s0=spots.front();
             const int me=localPlayer_;
             const int cv=spawn("armcv",s0.x+96,s0.z+96,0,me);
@@ -3312,6 +3333,30 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             frame();
             const auto o=geoOrders();
             check(o.size()==1 && o[0].first==s0.x && o[0].second==s0.z,"a click by the vent queues the plant on it");
+            // A box over the whole view (a plain drag: it replaces that order): one plant
+            // on each vent inside, none overlapping another.
+            mapView_.setZoom(0.5f);
+            mapView_.setOffset(s0.x-vw,s0.z-vh);
+            frame();
+            {
+                float bx0,bz0,bx1,bz1;
+                pickWorld(10,10,bx0,bz0);pickWorld(vw-10,vh-10,bx1,bz1);
+                placing_=geo;
+                const size_t want=metalBoxSpots(bx0,bz0,bx1,bz1).size();
+                check(want>=1,"the box catches vents ("+std::to_string(want)+")");
+                mouse(SDL_MOUSEBUTTONDOWN,10,10,SDL_BUTTON_LEFT);
+                mouse(SDL_MOUSEMOTION,vw-10,vh-10,0);frame();
+                shot("box");
+                mouse(SDL_MOUSEBUTTONUP,vw-10,vh-10,SDL_BUTTON_LEFT);
+                frame();
+                const auto b=geoOrders();
+                bool apart=true;
+                for (size_t i=0;i<b.size();++i)
+                    for (size_t j=i+1;j<b.size();++j)
+                        apart=apart && !overlap(int(b[i].first)/16,int(b[i].second)/16,int(b[j].first)/16,int(b[j].second)/16);
+                check(b.size()==want && apart,"the box queues one plant a vent ("+std::to_string(b.size())+" for "+
+                      std::to_string(want)+"), none overlapping");
+            }
             placing_=nullptr;
             std::fprintf(stderr,"PASS: geo snap build\n");
             return;

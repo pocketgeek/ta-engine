@@ -11501,6 +11501,13 @@ bool World::geothermalAt(int gx, int gz) const {
     return feature < 0xfffb && feature < mapPlacementTypes_.size() && mapPlacementTypes_[feature].geothermal;
 }
 
+std::pair<int, int> World::geothermalVent(int gx, int gz) const {
+    if (!geothermalAt(gx, gz)) return {-1, -1};
+    const auto& cell = mapPlacementCells_[size_t(gz) * hW_ + gx];
+    if (cell.feature == 0xfffe) return {gx - cell.backX, gz - cell.backZ};
+    return {gx, gz};
+}
+
 std::vector<std::pair<int, int>> World::geothermalCells() const {
     std::vector<std::pair<int, int>> out;
     for (int z = 0; z < hH_; ++z)

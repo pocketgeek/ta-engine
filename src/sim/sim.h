@@ -2547,6 +2547,10 @@ public:
     // tail (0xfffe) followed back to its anchor. Off the map, a marker (0xfffb up) or
     // no feature: false.
     bool geothermalAt(int gx, int gz) const;
+    // The vent cell (gx, gz) belongs to: its feature's anchor cell, a footprint tail
+    // followed back as geothermalAt does; {-1, -1} for a cell that is not geothermal.
+    // A 3x3 MetalVent's nine cells name one anchor.
+    std::pair<int, int> geothermalVent(int gx, int gz) const;
     // Every map cell geothermalAt, row by row. A vent is indestructible in every
     // shipped feature file, so the list stays good for the match.
     std::vector<std::pair<int, int>> geothermalCells() const;

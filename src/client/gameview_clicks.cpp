@@ -401,18 +401,46 @@ namespace {
         if (!snapsToMetal(t)) return kNone;
         auto it = metalSpots_.find(t);
         if (it == metalSpots_.end() && t->needsGeothermal()) {
-            // One spot a vent: the origin most centred on it whose ground takes the
-            // plant (World::geothermalOrigins). The vents are indestructible and the
-            // heights fixed, so the list holds for the match; read once, under the lock.
+            // One spot a vent, not one a vent cell: a 3x3 MetalVent (Metal Heck) or a
+            // 2x2 Manhole is one feature (World::geothermalVent, its tails followed to
+            // the anchor), and nine spots a cell apart would have a box drag queue
+            // nine plants on it. Of the origins that put a 'G' cell on the vent and
+            // whose ground takes the plant (World::geothermalOrigins), the one most
+            // centred on the whole vent; none overlapping a spot already taken (two
+            // vents side by side). The vents are indestructible and the heights fixed,
+            // so the list holds for the match; read once, under the lock.
             std::vector<ta::client::metalspots::Spot> spots;
             {
                 const auto live = liveWorld();
-                for (const auto& [vx, vz] : live->geothermalCells()) {
-                    const auto origins = live->geothermalOrigins(t, vx, vz);
-                    if (origins.empty()) continue;
-                    const auto [ox, oz] = origins.front();
-                    const bool dup = std::any_of(spots.begin(), spots.end(), [&](const auto& s) { return s.ox == ox && s.oz == oz; });
-                    if (!dup) spots.push_back({ox, oz, 0, float(ox * 16 + t->footX * 8), float(oz * 16 + t->footZ * 8)});
+                struct Vent { std::pair<int, int> anchor; std::vector<std::pair<int, int>> cells; };
+                std::vector<Vent> vents;
+                for (const auto& c : live->geothermalCells()) {
+                    const auto a = live->geothermalVent(c.first, c.second);
+                    auto v = std::find_if(vents.begin(), vents.end(), [&](const Vent& e) { return e.anchor == a; });
+                    if (v == vents.end()) { vents.push_back({a, {}}); v = vents.end() - 1; }
+                    v->cells.push_back(c);
+                }
+                const int fx = t->footX, fz = t->footZ;
+                for (const auto& v : vents) {
+                    int x0 = v.cells.front().first, x1 = x0, z0 = v.cells.front().second, z1 = z0;
+                    for (const auto& [cx, cz] : v.cells) {
+                        x0 = std::min(x0, cx); x1 = std::max(x1, cx); z0 = std::min(z0, cz); z1 = std::max(z1, cz);
+                    }
+                    // In half cells (doubled): the vent's centre x0 + x1 + 1, the
+                    // footprint's 2o + f.
+                    std::pair<int, int> best{0, 0};
+                    int bestOff = -1;
+                    for (const auto& [cx, cz] : v.cells)
+                        for (const auto& [ox, oz] : live->geothermalOrigins(t, cx, cz)) {
+                            const bool overlaps = std::any_of(spots.begin(), spots.end(), [&](const auto& s) {
+                                return std::abs(s.ox - ox) < fx && std::abs(s.oz - oz) < fz;
+                            });
+                            if (overlaps) continue;
+                            const int off = std::abs(2 * ox + fx - x0 - x1 - 1) + std::abs(2 * oz + fz - z0 - z1 - 1);
+                            if (bestOff < 0 || off < bestOff) { bestOff = off; best = {ox, oz}; }
+                        }
+                    if (bestOff >= 0)
+                        spots.push_back({best.first, best.second, 0, float(best.first * 16 + fx * 8), float(best.second * 16 + fz * 8)});
                 }
             }
             it = metalSpots_.emplace(t, std::move(spots)).first;
@@ -514,9 +542,18 @@ namespace {
         const int builder = selectedBuilder() ? selectedBuilder()->id : selection_.front();
         const UnitR* b = frameUnitP(builder);
         const float fx = b ? b->x : (x0 + x1) / 2, fz = b ? b->z : (z0 + z1) / 2;
-        for (const auto& s : ta::client::metalspots::inBox(metalSpots(placing_), x0, z0, x1, z1, fx, fz))
+        // None overlapping one already caught: the spots of a type never overlap
+        // (metalspots::find's `taken`, the vents' own test), so this only guards
+        // against a box queueing two sites on one deposit or vent.
+        const int sx = std::max(1, placing_->footX), sz = std::max(1, placing_->footZ);
+        for (const auto& s : ta::client::metalspots::inBox(metalSpots(placing_), x0, z0, x1, z1, fx, fz)) {
+            const bool overlaps = std::any_of(out.begin(), out.end(), [&](const auto& o) {
+                return std::abs(o.ox - s.ox) < sx && std::abs(o.oz - s.oz) < sz;
+            });
+            if (overlaps) continue;
             if (canPlacePreview(placing_, s.x, s.z) || placePreviewClearable(placing_, s.x, s.z) ||
                 upgradableExtractorAt(placing_, builder, s.x, s.z)) out.push_back(s);
+        }
         return out;
     }
 
