@@ -191,10 +191,13 @@ Observed consumers:
   is no FBI key for it: TotalA.exe has no "needgeo" string, the yard code is the whole
   rule. `G` (0x8f) has no bit 5 or 6, so its cells run no blocking- or
   indestructible-feature test: the plant stands on the vent (every shipped vent is
-  `indestructible=1` with no `blocking`) [S]. Its wreck goes down through 0x495360, which
-  refuses a footprint over an indestructible feature (`retailMapInstall`, sim/retailmap.h):
-  the 4x4 `armgeo_dead` always covers the vent, so the plant leaves no wreck and the vent
-  outlives it and takes another.
+  `indestructible=1` with no `blocking`) [S]. Its corpse goes down through 0x495360, which
+  refuses a footprint over an indestructible feature (`retailMapInstall`, sim/retailmap.h).
+  armgeo.bos's Killed falls from `severity <= 25` (corpsetype 1, no return) into `<= 50`
+  (corpsetype 2), so it never yields `armgeo_dead`: at severity 50 or less it asks for the
+  4x4 `armgeo_heap` (corpsetype 2 walks featuredead once, 0x486360), above that for
+  nothing (3: the heap's featuredead, none). The heap always covers the vent and is
+  refused, so the plant leaves nothing and the vent outlives it and takes another.
   Engine: `UnitType::needsGeothermal`, `World::geothermalAt` and the taYard branch of
   `World::placementCheck` (whose blocker overlay still tests a `G` cell: a blocking
   feature under one is cleared or refuses, ours); `extractor_deposits` (King of the

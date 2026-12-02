@@ -252,8 +252,9 @@ static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, in
 // needs some 'G' cell on a geothermal feature (0x47d684..0x47d711, refused at
 // 0x47d769): the plant is refused on bare ground its terrain takes, accepted on a
 // vent; a construction vehicle told to build one off a vent puts no site down, on
-// one it builds it and the base makes 250 energy a second more; the vent outlives the plant
-// (the wreck's install is refused by the indestructible vent) and takes another.
+// one it builds it and the base makes 250 energy a second more; killed at a low severity
+// the plant asks for armgeo_heap (Killed's corpsetype 2, 0x486360), whose install the
+// indestructible vent refuses, and the vent outlives the plant and takes another.
 static void geothermal(const hpi::Vfs& vfs, const sim::TypeRegistry& reg) {
     std::printf("King of the Hill: geothermal plants on the vents\n");
     sim::World world;
@@ -371,10 +372,40 @@ static void geothermal(const hpi::Vfs& vfs, const sim::TypeRegistry& reg) {
     const float after = world.player(0).books.income[0];
     check(after - before >= 240.0f, "the base makes " + std::to_string(after - before) + " energy a second more (250)");
     if (!plant) return;
+    // Killed low: its HP worn to 1 for two of the 1-second samples, then the killing
+    // hit, so the severity is (0 overkill + 0%) / 2, clamped to 1 (TotalA.exe
+    // 0x486552..0x4865a4). armgeo.bos's Killed falls from severity <= 25 (corpsetype
+    // 1, no return) into <= 50: corpsetype 2, the wreck's featuredead armgeo_heap
+    // (0x486360), 4x4 and not blocking. Over the vent its install is refused
+    // (retailMapInstall: an indestructible feature under it), so the plant leaves
+    // nothing. (A self-destruct, 30000 against 880, is corpsetype 3: none at all.)
     const int plantId = plant->id;
-    world.destroy(plantId);
+    world.unit(plantId)->hp = sim::Fixed::fromInt(1);
+    for (int t = 0; t < 30 * 3; ++t) world.tick(1.0f / 30);
+    world.unit(plantId)->hp = {};
+    world.unit(plantId)->deathType = 1;
+    world.tick(1.0f / 30);
+    const sim::Unit* dead = world.unit(plantId);
+    check(dead && !dead->alive() && dead->severity >= 1 && dead->severity <= 25,
+          "the plant dies at severity " + std::to_string(dead ? dead->severity : 0));
+    const int heap = dead ? dead->deathCorpseFeat : -1;
+    const bool isHeap = heap >= 0 && size_t(heap) < world.featureTypes().size() &&
+                        sameName(world.featureTypes()[size_t(heap)].name, "armgeo_heap");
+    check(isHeap, "its Killed asks for armgeo_heap (corpsetype 2)");
     for (int t = 0; t < 30 * 10; ++t) world.tick(1.0f / 30);
-    check(!world.unit(plantId) || !world.unit(plantId)->alive(), "the plant is destroyed");
+    // The feature over each cell of the plant's footprint, a tail followed back.
+    const auto& cells = world.mapPlacementCells();
+    const auto& kinds = world.mapPlacementTypes();
+    bool heapDown = false;
+    for (int j = 0; j < geo->footZ; ++j)
+        for (int i = 0; i < geo->footX; ++i) {
+            const int x = ox + i, z = oz + j;
+            if (x < 0 || z < 0 || x >= world.mapW() || z >= world.mapH()) continue;
+            const auto* c = &cells[size_t(z) * size_t(world.mapW()) + size_t(x)];
+            if (c->feature == 0xfffe) c = &cells[size_t(z - c->backZ) * size_t(world.mapW()) + size_t(x - c->backX)];
+            heapDown = heapDown || (c->feature < kinds.size() && sameName(kinds[c->feature].name, "armgeo_heap"));
+        }
+    check(!heapDown, "the heap is refused over the indestructible vent");
     check(world.geothermalAt(vent.first, vent.second) && world.canPlaceOrder(geo, gx, gz, 0, builder),
           "the vent outlives it and takes another plant");
 }

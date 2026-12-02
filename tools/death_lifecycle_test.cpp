@@ -53,7 +53,10 @@ int main(int argc,char** argv) {
                 cob::Vm vm(*type.script());
                 vm.onGet=[](int32_t value,const std::vector<int32_t>&){return value==18?1:0;};
                 vm.call("Killed",{u->severity,0,death});
-                expectedCorpse=ct>=0 && vm.lastLocals().size()>1 && (vm.lastLocals()[1]&15)==1;
+                // Its corpsetype k: the corpse followed k - 1 times along
+                // featuredead (TotalA.exe 0x486360), 1 the wreck, 2 its heap.
+                expectedCorpse=ct>=0 && vm.lastLocals().size()>1 &&
+                    definitions.corpseChainOf(&type,int(vm.lastLocals()[1]&15))>=0;
             }
             if(checkQuery)check(u->deathHasCorpse==expectedCorpse,"corpse agrees with independent Killed output");
             const bool checkBlocking=type.id=="armsolar" && death==1 && !unfinished && ct>=0

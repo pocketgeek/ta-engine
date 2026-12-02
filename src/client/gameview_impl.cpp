@@ -1264,7 +1264,7 @@
                         u.deadFor >= u.corpseAnimationTicks();
         s.deathType = u.deathType;
         s.severity = u.severity;
-        s.corpseFeat = world_.corpseTypeOf(u.type);
+        s.corpseFeat = u.alive() ? world_.corpseTypeOf(u.type) : u.deathCorpseFeat;
         s.corpseReclaimable=false;
         s.corpseFading=u.corpseFading;
         // A water grave sinks to its sea bed (4959c0); the body is drawn at

@@ -1379,7 +1379,11 @@ struct alignas(64) Unit {
     bool deathPending = false;
     uint8_t hpPct1s = 100;   // HP% sampled every 30 ticks (previous sample -- the
     uint8_t hpPctCur = 100;  //  retail unit+0x111/+0x110 pair severity reads)
-    int padCorpseStatue_ = -1;   // was Kingdoms' statue corpse override; kept for the layout asserts
+    // The feature its corpse puts down (index into the feature types, -1 none), set
+    // at the death (beginUnitDeath): Killed's corpsetype k is the type's corpse
+    // followed k - 1 times along featuredead (TotalA.exe 0x486360), so 1 the wreck,
+    // 2 its heap. Hashed.
+    int deathCorpseFeat = -1;
     // A reclaim finished this body: it fades out (corpseUntil is the end of the
     // fade) and can no longer be reclaimed or raised. Hashed.
     bool corpseFading = false;
@@ -1763,7 +1767,7 @@ inline constexpr size_t kUnitPrefetchHot=9*64;
                   (offsetof(Unit, field) + sizeof(Unit::field) - 1) / 64 <= (last), \
                   "Unit::" #field " must sit on cache lines " #first "-" #last)
 TA_UNIT_LINE(standbyState, 8); TA_UNIT_LINE(guardNoMoveState, 8); TA_UNIT_LINE(standbyAllowed, 8);
-TA_UNIT_LINES(deathAnimationTicks, 8, 11); TA_UNIT_LINES(corpseUntil, 8, 11); TA_UNIT_LINES(padCorpseStatue_, 8, 11);
+TA_UNIT_LINES(deathAnimationTicks, 8, 11); TA_UNIT_LINES(corpseUntil, 8, 11); TA_UNIT_LINES(deathCorpseFeat, 8, 11);
 TA_UNIT_LINES(corpseFading, 8, 11); TA_UNIT_LINES(airOccupant, 9, 11);
 TA_UNIT_LINES(flightVelocity, 9, 11);
 TA_UNIT_LINES(flightAcceleration, 9, 11); TA_UNIT_LINES(flightNavigation, 9, 11);
@@ -2710,6 +2714,14 @@ public:
     int corpseTypeOf(const UnitType* t) const {
         auto it = corpseType_.find(t);
         return it == corpseType_.end() ? -1 : it->second;
+    }
+    // TotalA.exe 0x486360 (0x486375..0x4863b1): the feature a Killed corpsetype
+    // `k` puts down, the type's corpse (FBI corpse, +0x1bc) followed k - 1 times
+    // along featuredead (+0xf4); -1 for k 0 or a chain that runs out first.
+    int corpseChainOf(const UnitType* t, int k) const {
+        int ct = k >= 1 ? corpseTypeOf(t) : -1;
+        while (--k > 0 && ct >= 0) ct = size_t(ct) < featTypes_.size() ? featTypes_[size_t(ct)].deadType : -1;
+        return ct;
     }
     // Drop all registered features (setupMatch rebuilds authoritatively -- the
     // client ctor may have pre-registered the launch map's via registerMapFeatures).

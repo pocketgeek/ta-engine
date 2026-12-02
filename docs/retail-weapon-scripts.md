@@ -691,7 +691,14 @@ Checked against the binary [S]:
   (ebp = 0 at 0x48653d), so words 2/3 are 0. World passes the death type in word 2
   (Kingdoms' `Killed(severity, corpse, deathType)`); no shipped Killed declares a third
   local, so it is unread. Not changed. A following `Dying(deathType)` is Kingdoms; no TA
-  script has it.
+  script has it. The corpsetype's low nibble rides the death packet (0x4865f8..0x48661a,
+  byte +0xa with the kind in the high nibble); its handler 0x4866d0 hands a nonzero one
+  to 0x486360 (0x486d55..0x486d6f), which starts at the type's FBI corpse (+0x1bc) and
+  follows featuredead (+0xf4) k − 1 times (0x48637e..0x4863aa), stopping at a marker
+  (0xfffb up): 1 the wreck, 2 its heap, 3 the heap's featuredead (none shipped). 153 of
+  the 157 shipped .bos Killed scripts set corpsetype 2 somewhere. **Fixed** (2026-12-02): World
+  put down only a corpsetype 1 (the wreck) and nothing for a 2, so no unit left a heap
+  (`World::corpseChainOf`, `Unit::deathCorpseFeat`; `death_lifecycle`).
 - **Aim / Fire / RockUnit display angles**: AimX gets the whole heading and pitch words
   (0x49e2da..0x49e3ab), and even the multiplayer copy (packet 0x10, 0x456200) carries the
   script arguments as dwords. **Fixed**: the display callbacks kept only the high byte of

@@ -12211,6 +12211,7 @@ bool World::placeCorpse(Unit& corpse,int type) {
     if (!placeMapFeature(feature,uint8_t(corpse.player))) return false;
     corpseFootprints_[corpse.id]={cx,cz,type};
     corpseAnchors_[cz*terW_+cx]=corpse.id;
+    corpse.deathCorpseFeat=type;   // the body is this feature now (reclaim, resurrect)
     corpse.corpseBlocks=definition.blocking;
     if (definition.blocking) blockCells(cx,cz,definition.fx,definition.fz,true);
     // 512ee0 passes the original position and orientation to 495360.
@@ -12783,7 +12784,7 @@ void World::reclaim(int builderId, int featureId, bool queue) {
         // (the walk takes longer than the death anim anyway).
         if (!c || c->id == builderId || !c->type || (c->alive() && c->hp > Fixed()) || c->corpseFading)
             return;
-        int ct = corpseTypeOf(c->type);
+        const int ct = c->alive() ? corpseTypeOf(c->type) : c->deathCorpseFeat;
         if (ct < 0 || !featTypes_[size_t(ct)].reclaimable) return;
         tx = c->x.toFloat(); tz = c->z.toFloat();
         static const bool kRcLog = ta::devEnv("TA_BURNLOG") != nullptr;
@@ -12883,7 +12884,7 @@ uint8_t World::reviveKind(int casterId, int corpseId) const {
     if (!c || c->id == casterId || !c->type || c->corpseFading || (c->alive() && c->hp > Fixed()) ||
         (!c->alive() && c->deadFor >= c->corpseUntil))
         return 0;
-    const int ct = corpseTypeOf(c->type);
+    const int ct = c->alive() ? corpseTypeOf(c->type) : c->deathCorpseFeat;
     if (ct < 0 || size_t(ct) >= featTypes_.size()) return 0;
     return reviveKindFor(*b->type, featTypes_[size_t(ct)]);
 }
@@ -19451,7 +19452,7 @@ void World::updateCorpseWindow(Unit& u) {
     const int starts=u.corpseAnimationTicks();
     u.corpseUntil=starts;
     if (!u.deathHasCorpse || starts==INT32_MAX) return;
-    const int ct=corpseTypeOf(u.type);
+    const int ct=u.deathCorpseFeat;
     if (ct<0) return;
     // The type's decomposition runs, then the 60-update sink into the ground
     // (retailCorpseDecayLife). Retail loads it only on land (513027..513034):
@@ -19581,7 +19582,7 @@ void World::sweepDeath(Unit& u, int taKind) {
     // No Dying to run: 512610 retires the unit at once (512ac8).
     if (u.corpseAnimationTicks()==0) retireDeath(u);
     if (u.corpseAnimationTicks()==0 && u.deadFor<u.corpseUntil) {
-        const int corpse=corpseTypeOf(u.type);
+        const int corpse=u.deathCorpseFeat;
         if (corpse>=0 && !u.underConstruction && !placeCorpse(u,corpse)) retireCorpse(u);
     }
     // TotalA.exe's commander rule (0x48667e..0x4866b3): with "commander dies:
@@ -19597,7 +19598,7 @@ void World::sweepDeath(Unit& u, int taKind) {
 
 void World::beginUnitDeath(Unit& u) {
     u.deathAnimationTicks=0;
-    u.deathHasCorpse=false;
+    u.deathHasCorpse=false;u.deathCorpseFeat=-1;
     auto* script=unitScript(u.id);
     if (script) {
         const auto& file=*u.type->script();
@@ -19609,14 +19610,20 @@ void World::beginUnitDeath(Unit& u) {
         // makes no exception for a self-destruct (Kingdoms' 512610 did).
         if (u.severity)
             script->state().query(file,file.scriptIndex("Killed"),args,host);
-        u.deathHasCorpse=(args[1]&15)==1 && !u.underConstruction && corpseTypeOf(u.type)>=0;
+        // The low nibble of Killed's corpsetype rides the death packet (0x4865f8..
+        // 0x48661a); 0x4866d0 hands a nonzero one to 0x486360 (0x486d55..0x486d6f),
+        // which walks featuredead k - 1 times: 1 the wreck, 2 its heap (armgeo's
+        // Killed never returns 1), 3 the heap's dead, none shipped.
+        if (!u.underConstruction) u.deathCorpseFeat=corpseChainOf(u.type,int(args[1]&15));
+        u.deathHasCorpse=u.deathCorpseFeat>=0;
         const bool dying=u.severity && script->state().startArguments(
             file,file.scriptIndex("Dying"),{u.deathType,0,0,0},1);
         if (dying && !script->deathStopValue) script->state().tick(file,0,host);
         if (!dying && script->deathStopValue!=31) u.deathAnimationTicks=0;
     }
-    if (u.deathType==Unit::kDeathBecomeFeature && !u.underConstruction && corpseTypeOf(u.type)>=0)
-        u.deathHasCorpse=true;
+    if (u.deathType==Unit::kDeathBecomeFeature && !u.underConstruction && corpseTypeOf(u.type)>=0) {
+        u.deathHasCorpse=true;u.deathCorpseFeat=corpseTypeOf(u.type);
+    }
     updateCorpseWindow(u);
     if (u.corpseAnimationTicks()==0 && script) {
         unitScriptById_[size_t(u.id)]=nullptr;
@@ -20930,7 +20937,7 @@ void World::tick(float dt) {
             // Its Dying is over: retirement (512ae0), with the corpse below.
             if (u.deathPending && u.deadFor>=u.corpseAnimationTicks()) retireDeath(u);
             if (u.deadFor==u.corpseAnimationTicks() && u.deadFor<u.corpseUntil) {
-                if (!placeCorpse(u,corpseTypeOf(u.type))) retireCorpse(u);
+                if (!placeCorpse(u,u.deathCorpseFeat)) retireCorpse(u);
             }
             if (u.deadFor>=u.corpseUntil &&
                 (u.deadFor<kRetiredTicks-30 || corpseFootprints_.contains(u.id)))
@@ -22726,8 +22733,8 @@ uint64_t World::stateHash() const {
     for (const auto& corpse:units_) if (!corpse.alive() &&
         (corpse.deadFor<kRetiredTicks || corpseFootprints_.contains(corpse.id))) {
         mix(uint32_t(corpse.id));mix(uint32_t(corpse.deadFor));mix(uint32_t(corpse.corpseUntil));
-        // Kingdoms' statue override is gone: its fold (always -1) keeps the shape.
-        mix(uint32_t(-1));mix(corpse.corpseFading);mix(corpse.corpseBlocks);
+        // Where Kingdoms' statue override was folded (always -1): the feature put down.
+        mix(uint32_t(corpse.deathCorpseFeat));mix(corpse.corpseFading);mix(corpse.corpseBlocks);
         mix(uint32_t(corpse.deathAnimationTicks));mix(corpse.deathHasCorpse);
     }
     // Folded only when a grave sinks, so a game without one hashes as before.
@@ -22951,7 +22958,7 @@ void World::removeScenarioUnits(int player, uint8_t taKind) {
             u.deathAnimationTicks = u.deadFor;
             updateCorpseWindow(u);
             retireDeath(u);
-            if (u.deadFor<u.corpseUntil && !placeCorpse(u,corpseTypeOf(u.type))) retireCorpse(u);
+            if (u.deadFor<u.corpseUntil && !placeCorpse(u,u.deathCorpseFeat)) retireCorpse(u);
             continue;
         }
         stop(u.id);
