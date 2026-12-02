@@ -20,6 +20,9 @@ namespace ta::sim { struct RetailReplayProbe {
         w.applyHit(weapon,Fixed::raw(point[0]).toFloat(),Fixed::raw(point[2]).toFloat(),player,0,
                    struck ? w.unit(struck) : nullptr,point);
     }
+    static bool badTarget(World& w,int id,int slot,int target) {
+        return w.slotBadTarget(*w.unit(id),slot,*w.unit(target));
+    }
     static bool autoAllowed(World& w,int id,int target,bool forced) {
         return w.retailIssueAutoAttackAllowed(*w.unit(id),target,forced);
     }
@@ -901,6 +904,20 @@ int main(int argc,char** argv) {
                 veteran=veteran && loss==dealt;
             }
             check(veteran,"a veteran shooter's hits deal 6% more per five kills");
+        }
+        // The bad-target categories are per NATIVE slot (TotalA.exe type +
+        // slot*4 + 0x231, 0x408ae6): the commander's D-gun, weapon3 packed at
+        // local slot 1, reads wspe_badtargetcategory, not wsec_.
+        {
+            auto boss=*registry.find("armcom");
+            boss.badTargetCats[1]={"neverheard"};boss.badTargetCats[2]={"raider"};
+            auto raider=*registry.find("corak");raider.categories={"raider"};
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(128*128,100),128,128,20);w.buildNavClasses(registry);
+            const int b=w.spawn(&boss,900,900,0,0),r=w.spawn(&raider,1100,900,0,1);
+            check(boss.weapons.size()==2 && boss.nativeWeaponSlot(1)==2 &&
+                  ta::sim::RetailReplayProbe::badTarget(w,b,1,r) && !ta::sim::RetailReplayProbe::badTarget(w,b,0,r),
+                  "the D-gun's bad-target category is wspe_ (native slot 2)");
         }
         // A paralyzer (weapon +0x111 bit 7) sends a kind-2 record (TotalA.exe
         // 0x499e20..0x499e32) that 0x489ce0 turns off before the HP

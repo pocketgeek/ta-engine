@@ -386,11 +386,25 @@ void TypeRegistry::loadDir(const hpi::Vfs& vfs, const std::string& prefix) {
                     return out;
                 };
                 t.noTargetCats = tokens(info->valueOr("notargetcategory", ""));
+                // TotalA.exe's UnitInfo parser reads each of these as ONE
+                // category name (GetString 0x4c48c0, max 0x64 chars) and makes
+                // one lookup of it (0x488c50; 0x42c00f, 0x42c043, 0x42c067,
+                // 0x42c08d): no splitting on whitespace (docs/retail-data.md
+                // 2.2). A name no unit carries matches nothing.
+                auto one=[](std::string text) {
+                    std::vector<std::string> out;
+                    const auto first=text.find_first_not_of(" \t");
+                    if (first==std::string::npos) return out;
+                    text=text.substr(first,text.find_last_not_of(" \t")-first+1);
+                    for (char& c : text) c=char(std::tolower(static_cast<unsigned char>(c)));
+                    out.push_back(text);
+                    return out;
+                };
                 // TotalA.exe type +0x23d (docs/retail-data.md): the guard's
                 // answer skips an attacker of this category (VTOL_Follow 0x40fd7e).
-                t.noChaseCats = tokens(info->valueOr("nochasecategory", ""));
+                t.noChaseCats = one(info->valueOr("nochasecategory", ""));
                 const char* bad[3] = {"wpri_badtargetcategory","wsec_badtargetcategory","wspe_badtargetcategory"};
-                for (size_t i = 0; i < 3; ++i) t.badTargetCats[i] = tokens(info->valueOr(bad[i], ""));
+                for (size_t i = 0; i < 3; ++i) t.badTargetCats[i] = one(info->valueOr(bad[i], ""));
             }
             t.onOffable = info->numberOr("onoffable", 0) != 0;
             // Display only; the parser keeps bit 0 (`and eax, 1`, 0x42c88b / 0x42c5bb).
@@ -8242,7 +8256,11 @@ bool World::repositionForShot(Unit& u,const Unit& t,int slot) {
 }
 
 bool World::slotBadTarget(const Unit& u,int slot,const Unit& t) const {
-    return categoryMatch(u.type->badTargetCats[size_t(slot)],*t.type);
+    // [type + slot*4 + 0x231] by the NATIVE slot (0x408ae6, 0x40b9fd): a
+    // commander's D-gun (weapon3, packed at local 1) reads wspe_, not wsec_.
+    const int native=u.type->nativeWeaponSlot(slot);
+    if (native<0 || native>=3) return false;
+    return categoryMatch(u.type->badTargetCats[size_t(native)],*t.type);
 }
 
 // 40fc4b..40fd2c: a swept target is kept while it is a live, non-allied,
