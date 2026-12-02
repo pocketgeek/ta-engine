@@ -168,7 +168,6 @@ struct Weapon {
     int dmgType = 1;
     // Status effect this weapon inflicts (TA: paralyzer), None = none.
     enum class Status { None, Paralyzed } status = Status::None;
-    float statusDur = 0;     // seconds the inflicted status lasts
     std::string soundHit;    // soundhitclass: impact-sound class (arrow/sword/cannon..)
     // Projectile ART (display only -- never hashed, like explosionClass below).
     // Retail draws a shot as authored art: a GAF sprite (weaponart, 60
@@ -1691,6 +1690,11 @@ struct alignas(64) Unit {
     // again (hit points under this), healed past 3/4, or the switch is set.
     // Hashed when set.
     int32_t autoRepairHeldHp = 0;
+    // TotalA.exe's Paralyze mission counter (+0x36): paralyzer hit amounts
+    // (game ticks, 0x489e69 / 0x489e72) not yet waited. The unit update starts
+    // a period of min(this, 1800) when paralyzedFor runs out (0x402d10).
+    // Hashed when set.
+    int32_t paralyzePending = 0;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a

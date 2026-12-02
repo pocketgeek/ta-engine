@@ -2,6 +2,7 @@
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
 #include "sim/retailaim.h"
+#include "sim/taweapons.h"
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
@@ -864,6 +865,45 @@ int main(int argc,char** argv) {
             }
             std::printf("fight-move bomber %s engaged=%d bombed=%d\n",name,int(engaged),int(bombed));
             check(engaged && bombed,"a Fire At Will bomber on a fight-move bombs what its scan picks");
+        }
+        // A paralyzer (weapon +0x111 bit 7) sends a kind-2 record (TotalA.exe
+        // 0x499e20..0x499e32) that 0x489ce0 turns off before the HP
+        // subtraction (0x489deb, 0x489eb5): the amount is paralysis ticks on
+        // a Paralyze mission (0x489e72), capped at 1800 per wait (0x402d33),
+        // hits during it added for the next wait (0x489e69); a type with
+        // immunetoparalyzer is untouched (0x489e39). World took 900 HP.
+        {
+            const auto* spider=registry.find("armspid");
+            const ta::sim::Weapon* zap=spider && !spider->weapons.empty() ? &spider->weapons[0] : nullptr;
+            check(zap && zap->hasTaFlag(ta::sim::kWParalyzer),"armspid carries a paralyzer");
+            if (zap) {
+                ta::sim::World w;
+                w.setTerrain(std::vector<uint8_t>(128*128,100),128,128,20);w.buildNavClasses(registry);
+                const int from=w.spawn(spider,900,900,0,0);
+                w.unit(from)->fireState=0;w.unit(from)->moveState=0;   // only the hits below
+                const int tank=w.spawn(registry.find("corgol"),1100,900,0,1);
+                const int boss=w.spawn(registry.find("corcom"),1100,1100,0,1);
+                w.tick(1.f/30.f);
+                const auto hp0=w.unit(tank)->hp,boss0=w.unit(boss)->hp;
+                ta::sim::RetailReplayProbe::impact(w,*zap,from,tank);
+                ta::sim::RetailReplayProbe::impact(w,*zap,from,boss);
+                w.tick(1.f/30.f);
+                const int first=w.unit(tank)->paralyzedFor;
+                ta::sim::RetailReplayProbe::impact(w,*zap,from,tank);
+                const int pending=w.unit(tank)->paralyzePending;
+                std::printf("paralyzer: corgol hp %d->%d paralyzed=%d pending=%d; corcom hp %d->%d paralyzed=%d\n",
+                            hp0.floorInt(),w.unit(tank)->hp.floorInt(),first,pending,boss0.floorInt(),
+                            w.unit(boss)->hp.floorInt(),w.unit(boss)->paralyzedFor);
+                check(w.unit(tank)->hp==hp0 && first>0 && first<=1800 && pending>0,
+                      "a paralyzer hit takes no hit points and paralyzes, a second hit queues more");
+                check(w.unit(boss)->hp==boss0 && w.unit(boss)->paralyzedFor==0,
+                      "an immunetoparalyzer commander is untouched by a paralyzer");
+                int left=first;
+                while (left-- > 0) w.tick(1.f/30.f);
+                w.tick(1.f/30.f);
+                check(w.unit(tank)->paralyzedFor>0 && w.unit(tank)->paralyzePending==0,
+                      "hits during a paralysis are waited out after it");
+            }
         }
         // Preserve the intentional off switch for units that actually support it.
         auto turret=*registry.find("armstump");turret.onOffable=true;

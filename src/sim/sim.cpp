@@ -6980,6 +6980,13 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         const int previousHitPlayer = e.lastHitPlayer;
         const uint8_t previousHitKind = e.lastHitKind;
         retailHitResponse(e,attacker,w.dmgType);
+        // A paralyzer's record is kind 2 (TotalA.exe 0x499e20..0x499e32), and
+        // 0x489ce0 sends it off at 0x489deb before the only HP subtraction
+        // (0x489eb5): no hit points, no death, no HitByWeapon (kind 1 only,
+        // 0x489efa). It runs the response, the hitter and kind writes and the
+        // alert as any record (below), then paralyzes.
+        const bool paralyzer = w.hasTaFlag(kWParalyzer);
+        if (!paralyzer) {
         // Native HP is a 16-bit word that wraps; ours is 16.16 and saturates,
         // and `dealt` may exceed the whole-number range of fromInt (armour
         // and veterancy reach 33619). Subtract in 64 bits, clamped so that
@@ -7016,6 +7023,7 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
             e.overkill = fxMax(e.overkill, -e.hp);          // retail severity input
             e.deathType = uint8_t(w.dmgType);                  // 3 = explosion -> gib
         }
+        }
         // 51a35a: +0xf8 and +0xfc change only when the hit names a hitter;
         // otherwise the earlier hitter keeps the credit.
         if (attacker) { e.lastHitBy = fromId; e.lastHitPlayer = fromPlayer; }
@@ -7038,11 +7046,17 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         if (dealt > 0 && e.type && !retailTaAttackMission(e) &&
             (previousHitPlayer != e.player || previousHitKind == tadeath::kWeapon))
             hits_[hitIndex].hurtUnits.push_back(e.id);
-        // Stone and freeze returned above; the paralyzer is the one status left.
-        if (w.status == Weapon::Status::Paralyzed && e.type) {
-            e.paralyzedFor = std::max(e.paralyzedFor, int32_t(w.statusDur * kTick + 0.5f));
-            e.speed = Fixed();
-        }
+        // The kind-2 branch (TotalA.exe 0x489deb..0x489eae): only a finished
+        // unit (+0x110 & 0x10000000) of a playing owner (type 1 or 2) whose
+        // type lacks immunetoparalyzer (type+0x241 & 0x4000000, 0x489e39).
+        // The amount -- the record's, after the ARMORED modifier and the
+        // victim's veterancy -- is game ticks: it goes to the Paralyze
+        // mission's +0x36, added to a running one's (0x489e69) or a new one
+        // pushed (0x489e72..0x489e97). paralyzePending is that counter; the
+        // unit update consumes it as the mission 0x402d10 does.
+        if (paralyzer && e.type && !e.underConstruction && !isNeutralPlayer(e.player) &&
+            !e.type->immuneToParalyzer && dealt > 0)
+            e.paralyzePending = int32_t(std::min<int64_t>(int64_t(e.paralyzePending) + dealt, INT32_MAX));
     };
     // Retail 529c10: a shot that struck a unit with a weapon of areaofeffect
     // <= 16 is the direct hit 52a460 alone, full damage to that unit and no
@@ -9926,7 +9940,7 @@ bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
     legionFormationSlots_.erase(unitId);   // no squad, so no Legion formation slot
     u.selfDestructT = -1;
     u.scenarioName.clear();   // 511990 zeroes the name pointer +4 (51f4c0's)
-    u.paralyzedFor = 0;
+    u.paralyzedFor = 0; u.paralyzePending = 0;
     u.cloakOn = u.type->initCloaked; u.cloakBlockedUntil = 0;   // 511c77
     u.selectable = true;   // 511b21: a new object is selectable, whatever its script did
     u.hpPct1s = u.hpPctCur = 0;
@@ -20776,7 +20790,19 @@ void World::tick(float dt) {
             continue;
         }
         // The paralysis timer counts down; HP regenerates (healtime).
+        // TotalA.exe's Paralyze mission 0x402d10: when its wait ends with
+        // hits added to +0x36 meanwhile, it caps them at 1800 ticks
+        // (0x402d33), makes the slots manual, clears their targets and waits
+        // again (0x439e80), zeroing +0x36; with none left it clears the
+        // paralyzed bit (0x48b090(0x10,0)) and ends.
         if (u.paralyzedFor > 0) --u.paralyzedFor;
+        if (u.paralyzedFor == 0 && u.paralyzePending > 0) {
+            u.paralyzedFor = std::min<int32_t>(u.paralyzePending, 1800);
+            u.paralyzePending = 0;
+            u.speed = Fixed();
+            // (The slots go manual with their targets cleared in
+            // syncSlotMode, kSlotsStatus, while incapacitated.)
+        }
         // Deadly water (.ota waterdoesdamage, retailDeadlyWaterDamage): once a
         // second, whole hit points off anything at or below sea level that is
         // not canhover, through 51a140 with no hitter and damage kind 13: no
@@ -21740,6 +21766,8 @@ void World::hashTrace() const {
         if (u.autoRepair) hUnitMisc = fnv(hUnitMisc, 0x41525052u);
         if (u.autoRepairLock) hUnitMisc = fnv(hUnitMisc, 0x4152504cu);
         if (u.autoRepairHeldHp) hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(u.autoRepairHeldHp)));
+        if (u.paralyzedFor || u.paralyzePending)
+            hUnitMisc = fnv(fnv(fnv(hUnitMisc, 0x50415241u), uint32_t(u.paralyzedFor)), uint32_t(u.paralyzePending));
         hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(u.repairId)));
         hUnitMisc = fnv(hUnitMisc, u.workScriptWorking);
         hUnitMisc = fnv(hUnitMisc, uint64_t(uint32_t(int32_t(u.squad))));
@@ -22375,6 +22403,7 @@ uint64_t World::stateHash() const {
         if (u.autoRepair) mix(0x41525052u);
         if (u.autoRepairLock) mix(0x4152504cu);
         if (u.autoRepairHeldHp) mix(uint64_t(uint32_t(u.autoRepairHeldHp)));
+        if (u.paralyzedFor || u.paralyzePending) { mix(0x50415241u); mix(uint32_t(u.paralyzedFor)); mix(uint32_t(u.paralyzePending)); }
         // The personal pool gates casting and cloak; a double, so all eight bytes.
         if (u.cloakBlockedUntil) { mix(0x434c4f4bu); mix(u.cloakBlockedUntil); }
         if (u.guardHelpTick) { mix(0x47554152u); mix(u.guardHelpTick); }
