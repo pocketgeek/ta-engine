@@ -13,18 +13,22 @@
 //
 // Deliberate deviations (the owner's choice, docs/ta-port-plan.md "Known deviations"):
 // F1 with a dialog up closes it (retail stacks another); the container is a plain
-// dark panel with a stone bevel (kPanel*) instead of commongui BackTile tiled; and
-// Build Time is the game time one builder takes (buildTimeText), not the FBI number.
+// dark panel with a stone bevel (kPanel*) instead of commongui BackTile tiled;
+// Build Time is the game time one builder takes (buildTimeText), not the FBI number;
+// and the dialog is wider and grows to add Sensors and Weapons sections (sheet()).
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
+#include "client/rangerings.h"
 #include "sim/sim.h"
+#include "sim/taweapons.h"
 
 namespace ta::client::unitinfo {
 
@@ -159,6 +163,191 @@ inline std::vector<std::string> values(const sim::UnitType& t, const sim::UnitTy
     } else {
         for (int i = 0; i < 3; ++i) out.emplace_back("N/A");
     }
+    return out;
+}
+
+// ---- The engine's additions (the owner's request; not retail): a Sensors column
+// beside Cost / Statistics and a Weapons table under them, both as the sim applies
+// them. Distances are metres at retail's own 0.4 m a world pixel (the scale Max
+// Velocity uses, 0x4fd738), so ranges and speeds compare.
+inline constexpr double kMetresPerPx = 0.4;
+
+// A distance in world pixels as metres: one decimal under 10 m, else whole metres.
+inline std::string metres(double px) {
+    char b[32];
+    const double m = px * kMetresPerPx;
+    if (m < 9.95) std::snprintf(b, sizeof b, "%.1f m", m);
+    else std::snprintf(b, sizeof b, "%ld m", std::lround(m));
+    return b;
+}
+
+// A weapon's reload in game ticks: hundredths under 10 s ("0.83 s"), then
+// formatTicks.
+inline std::string reloadText(int32_t ticks) {
+    if (ticks >= 300) return formatTicks(ticks);
+    char b[32];
+    std::snprintf(b, sizeof b, "%.2f s", double(ticks) / kTicksPerSecond);
+    return b;
+}
+
+// The container: retail's 325 x 190 widened for the Sensors column and the
+// Weapons table; its height grows with the table (sheet()).
+inline constexpr int kWidth = 480;
+// Sensors: a header in line with "Cost", then a row per sensor the type has, its
+// value right-aligned on the table's last column (kColumnRight[3]).
+inline constexpr int kSensorHeadX = 315, kSensorLabelX = 325;
+// Weapons: under the eight retail rows and the picture, the full width. The
+// header row carries the column names, right-aligned on kColumnRight like the
+// numbers under them; a weapon's notes go on a second line, indented.
+inline constexpr int kWeaponsY = kValueY + kValueStep * 8 + 8;
+inline constexpr int kWeaponHeadX = 20, kWeaponNameX = 30, kWeaponNoteX = 40;
+inline constexpr int kColumnRight[4] = {280, 345, 410, 465};
+inline constexpr const char* kColumns[4] = {"Damage", "Range", "Reload", "Splash"};
+inline constexpr int kNameMaxW = 180;   // a longer name is cut with "..."
+// DONE stays at retail's (20, 145) when there is no table, and goes under one
+// when there is; the container ends 25 px under it, as retail's.
+inline constexpr int kDoneY = 145, kDoneH = 20, kDoneGap = 8, kBottomMargin = 25;
+inline constexpr const char* kVariesNote = "* default damage; some units take more or less";
+
+// The sensor rows: (label, value). Sight always; radar, sonar and the jammers
+// when the type has them. `s` is rangeRingStats: sight, radar and sonar as
+// World::sightDistance / radarDistance / sonarDistance give them (DOUBLE SIGHT
+// doubles them), radar's disc grown by 2 x the unit's height where it stands (the
+// sim's, World::rebuildVisibleLists) -- the type's own at height 0 for a picture.
+inline std::vector<std::pair<std::string, std::string>> sensorRows(const RangeRingStats& s) {
+    std::vector<std::pair<std::string, std::string>> out;
+    out.emplace_back("Sight", metres(s.sight));
+    if (s.radar > 0) out.emplace_back("Radar", metres(s.radar));
+    if (s.sonar > 0) out.emplace_back("Sonar", metres(s.sonar));
+    if (s.radarJam > 0) out.emplace_back("Radar Jammer", metres(s.radarJam));
+    if (s.sonarJam > 0) out.emplace_back("Sonar Jammer", metres(s.sonarJam));
+    return out;
+}
+
+// One weapon of the table, as World fires it (sim.cpp, the weapon update):
+//   damage  DAMAGE default (Weapon::damageVs with no category entry), " xN" for a
+//           burst of N shots (the burst emitter), "*" when some unit category
+//           takes another amount;
+//   range   Weapon::range; an interceptor's coverage instead (the square
+//           World::interceptorScan guards; its range reaches the whole map);
+//   reload  reloadtime in whole ticks (reloadTicks), "-" for a stockpile weapon
+//           (a shot spends stock and sets no reload);
+//   splash  the radius the blast hurts units in, areaofeffect / 2
+//           (retailSplashUnits); "-" for a direct hit only (aoe <= 16);
+//   note    D-gun (World::isDgunSlot), manual fire (commandfire), air only
+//           (toairweapon), water only (waterweapon), paralyzer, interceptor;
+//           a stockpile's build time and costs per missile, else the costs of
+//           a shot (energypershot / metalpershot).
+struct WeaponRow {
+    std::string name, damage, range, reload, splash, note;
+    bool varies = false;
+};
+
+inline std::string shotCost(float metal, float energy) {
+    char b[64];
+    std::string out;
+    if (metal > 0) { std::snprintf(b, sizeof b, "%.0f M", double(metal)); out = b; }
+    if (energy > 0) {
+        std::snprintf(b, sizeof b, "%.0f E", double(energy));
+        out += (out.empty() ? "" : " + ") + std::string(b);
+    }
+    return out;
+}
+
+// One row per distinct weapon slot (WEAPON1..3; a section met before is skipped).
+inline std::vector<WeaponRow> weaponRows(const sim::UnitType& t) {
+    std::vector<WeaponRow> out;
+    std::vector<int> seen;
+    for (size_t i = 0; i < t.weapons.size(); ++i) {
+        const sim::Weapon& w = t.weapons[i];
+        if (w.taId <= 0 || std::find(seen.begin(), seen.end(), w.taId) != seen.end()) continue;
+        seen.push_back(w.taId);
+        WeaponRow r;
+        r.name = w.name.empty() ? w.section : w.name;
+        for (const auto& [cat, amount] : w.dmgVs) r.varies = r.varies || amount != int32_t(w.damage);
+        r.damage = std::to_string(w.damage);
+        if (w.burst > 1) r.damage += " x" + std::to_string(w.burst);
+        if (r.varies) r.damage += "*";
+        const bool interceptor = w.hasTaFlag(sim::kWInterceptor) && w.coverage > 0;
+        r.range = metres(interceptor ? w.coverage : w.range);
+        const bool stockpile = w.hasTaFlag(sim::kWStockpile);
+        r.reload = stockpile ? std::string("-") : reloadText(w.reloadTicks);
+        r.splash = uint16_t(w.aoe) <= 16 ? std::string("-") : metres(double(uint16_t(w.aoe)) / 2);
+        std::vector<std::string> notes;
+        if (sim::World::isDgunSlot(t, int(i))) notes.emplace_back("D-gun");
+        else if (w.commandFire) notes.emplace_back("manual fire");
+        if (w.hasTaFlag(sim::kWToAirWeapon)) notes.emplace_back("air only");
+        if (w.hasTaFlag(sim::kWWaterWeapon)) notes.emplace_back("water only");
+        if (w.hasTaFlag(sim::kWParalyzer)) notes.emplace_back("paralyzer");
+        if (interceptor) notes.emplace_back("interceptor");
+        const std::string cost = shotCost(w.metalPerShot, w.energyPerShot);
+        if (stockpile) notes.push_back("stockpile: " + formatTicks(w.reloadTicks) + (cost.empty() ? "" : ", " + cost + " each"));
+        else if (!cost.empty()) notes.push_back(cost + " a shot");
+        for (size_t k = 0; k < notes.size(); ++k) r.note += (k ? ", " : "") + notes[k];
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+// `s` cut with "..." to fit `maxW` px.
+using Measure = std::function<int(const std::string&)>;
+inline std::string fit(const std::string& s, int maxW, const Measure& measure) {
+    if (measure(s) <= maxW) return s;
+    std::string t = s;
+    while (!t.empty() && measure(t + "...") > maxW) t.pop_back();
+    while (!t.empty() && t.back() == ' ') t.pop_back();
+    return t + "...";
+}
+
+// The whole dialog: every TEXT label in order (the retail rows and values, the
+// Sensors column, the Weapons table), DONE's y and the container's size.
+struct Text { std::string text; int x = 0, y = 0; };
+struct Sheet { int w = kWidth, h = 0, doneY = kDoneY; std::vector<Text> texts; };
+inline Sheet sheet(const sim::UnitType& t, const sim::UnitType* builder, const RangeRingStats& sensors,
+                   const Measure& measure) {
+    Sheet out;
+    for (const auto& l : kLabels) out.texts.push_back({l.text, l.x, l.y});
+    const auto v = values(t, builder);
+    for (size_t i = 0; i < v.size(); ++i) out.texts.push_back({v[i], kValueX, kValueY + kValueStep * int(i)});
+    const auto right = [&](const std::string& s, int col, int yy) {
+        out.texts.push_back({s, kColumnRight[col] - measure(s), yy});
+    };
+    out.texts.push_back({"Sensors", kSensorHeadX, kValueY});
+    int y = kValueY;
+    for (const auto& [label, value] : sensorRows(sensors)) {
+        y += kValueStep;
+        out.texts.push_back({label, kSensorLabelX, y});
+        right(value, 3, y);
+    }
+    const auto rows = weaponRows(t);
+    if (rows.empty()) {
+        out.h = kDoneY + kDoneH + kBottomMargin;
+        return out;
+    }
+    y = kWeaponsY;
+    out.texts.push_back({"Weapons", kWeaponHeadX, y});
+    for (int c = 0; c < 4; ++c) right(kColumns[c], c, y);
+    bool varies = false;
+    const int noteW = kWidth - kWeaponNoteX - 10;
+    for (const auto& r : rows) {
+        y += kValueStep;
+        out.texts.push_back({fit(r.name, kNameMaxW, measure), kWeaponNameX, y});
+        right(r.damage, 0, y);
+        right(r.range, 1, y);
+        right(r.reload, 2, y);
+        right(r.splash, 3, y);
+        if (!r.note.empty()) {
+            y += kValueStep;
+            out.texts.push_back({fit(r.note, noteW, measure), kWeaponNoteX, y});
+        }
+        varies = varies || r.varies;
+    }
+    if (varies) {
+        y += kValueStep;
+        out.texts.push_back({fit(kVariesNote, kWidth - kWeaponNameX - 10, measure), kWeaponNameX, y});
+    }
+    out.doneY = y + kValueStep + kDoneGap;
+    out.h = out.doneY + kDoneH + kBottomMargin;
     return out;
 }
 

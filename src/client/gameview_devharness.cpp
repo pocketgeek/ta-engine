@@ -4666,43 +4666,88 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     if (g.name=="NAME" || g.name=="TEXT") out.push_back(g.text);
                 return out;
             };
+            // TA_UNIT_INFO_CAPTURE=<prefix>: the frame with the dialog up, as
+            // <prefix>-<unit>[-<tag>].png.
+            const auto capture=[&](const ta::sim::UnitType* type,const char* tag) {
+                const char* cap=ta::devEnv("TA_UNIT_INFO_CAPTURE");
+                if (!cap) return;
+                captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
+                std::vector<uint8_t> px(size_t(W)*size_t(H)*4);
+                const SDL_Rect r{0,0,W,H};
+                if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
+                    ta::png::write(std::string(cap)+"-"+type->id+(tag ? std::string("-")+tag : "")+".png",W,H,px);
+                endFrame();
+            };
             // `name` and `values` are the retail parser's name and 0x489280's strings
             // under emulation (docs/retail-gui.md 3.2), as literals -- but Build Time,
             // worked by hand from the FBIs: ticks = the steps of floor(WorkerTime/30)
             // through BuildTime (World::econBuildFraction), at 30 a second.
+            // `extra` is the engine's Sensors column and Weapons table
+            // (unitinfo::sheet), worked by hand from the FBI and weapons TDF files:
+            // metres = px * 0.4 (sight, radar + 2 x height, sonar, jammers, range,
+            // splash = areaofeffect / 2, "-" at 16 and under), reload = trunc(30 x
+            // reloadtime) ticks.
             const auto expect=[&](const char* what,const ta::sim::UnitType* type,const char* name,
-                                  std::vector<std::string> values,const char* tag=nullptr) {
+                                  std::vector<std::string> values,std::vector<std::string> extra,
+                                  const char* tag=nullptr) {
                 std::vector<std::string> want{name};
                 for (const auto& l:ta::client::unitinfo::kLabels) want.emplace_back(l.text);
                 for (auto& v:values) want.push_back(std::move(v));
+                for (auto& v:extra) want.push_back(std::move(v));
                 const auto got=texts();
                 std::string shown;
                 for (const auto& s:got) shown+="["+s+"]";
                 check(unitInfo_ && unitInfo_->type==type && got==want,
                       std::string(what)+" fills the dialog: "+shown);
-                if (const char* cap=ta::devEnv("TA_UNIT_INFO_CAPTURE")) {
-                    captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
-                    std::vector<uint8_t> px(size_t(W)*size_t(H)*4);
-                    const SDL_Rect r{0,0,W,H};
-                    if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
-                        ta::png::write(std::string(cap)+"-"+type->id+(tag ? std::string("-")+tag : "")+".png",W,H,px);
-                    endFrame();
-                }
+                capture(type,tag);
+            };
+            // The engine's part alone (after NAME and the sixteen retail texts), for a
+            // type opened straight from the registry: as a picture, at height 0.
+            const auto expectSheet=[&](const char* what,const char* id,std::vector<std::string> extra) {
+                const ta::sim::UnitType* type=registry_.find(id);
+                check(type!=nullptr,std::string("fixture: ")+id+" is loaded");
+                openUnitInfo(type);
+                frame();
+                const auto got=texts();
+                std::string shown;
+                for (size_t i=std::min<size_t>(17,got.size());i<got.size();++i) shown+="["+got[i]+"]";
+                check(unitInfo_ && unitInfo_->type==type && got.size()>=17 &&
+                      std::vector<std::string>(got.begin()+17,got.end())==extra,
+                      std::string(what)+" fills the sensors and weapons: "+shown);
+                const SDL_FRect r=unitInfoRect(W,H);
+                check(r.x>=0 && r.y>=0 && r.x+r.w<=float(W) && r.y+r.h<=float(H),std::string(what)+": the dialog is on screen");
+                capture(type,nullptr);
+                key(SDLK_ESCAPE);
+                check(!unitInfo_,std::string(what)+": Esc closes it");
             };
             const size_t sent=outbox_.size();
             // An own unit under the pointer: the Commander (the parse's 1.2 / 0.15 / 1043).
             // Nothing's build menu lists a Commander: no build time.
+            // Sensors: SightDistance 290, RadarDistance 400 + 2 x its height (8 px
+            // where it stands: 416 px), SonarDistance 400. Weapons: ARMCOMLASER (J7
+            // Laser: default 60, range 200, reloadtime .85 = 25 ticks, aoe 16) and
+            // weapon3 ARM_DISINTEGRATOR (30000, 240, 1.2 = 36 ticks, aoe 48: 24 px,
+            // commandfire in weapon3: the D-gun, energypershot 400).
             const auto pc=over(com);
             check(pc.has_value(),"the Commander is under a view point");
+            check(int(frameUnitP(com)->worldPosition[1]>>16)==8,
+                  "fixture: the Commander stands 8 px up: "+std::to_string(int(frameUnitP(com)->worldPosition[1]>>16)));
             hover(pc->x,pc->y);
             key(SDLK_F1);
             expect("the own Commander",registry_.find("armcom"),"Commander",
-                   {"","34125","29854","N/A","","14.4 m/s ","1.80 m/s/s","172 deg/s"});
-            {   // open-flag 0x1000: centred beside the side panel, in integer halves
+                   {"","34125","29854","N/A","","14.4 m/s ","1.80 m/s/s","172 deg/s"},
+                   {"Sensors","Sight","116 m","Radar","166 m","Sonar","160 m",
+                    "Weapons","Damage","Range","Reload","Splash",
+                    "J7 Laser","60","80 m","0.83 s","-",
+                    "Disintegrator","30000","96 m","1.20 s","9.6 m","D-gun, 400 E a shot"});
+            {   // open-flag 0x1000: centred beside the side panel, in integer halves;
+                // 480 wide, and tall enough for the two weapons and the D-gun's note:
+                // DONE at 160 + 3 x 15 + 15 + 8 = 228, 25 px under it.
                 const ta::hud::Frame f=hudFrame(W);
                 const SDL_FRect r=unitInfoRect(W,H);
-                const int x=int(f.viewX)+(int(f.viewW)-325)/2,y=(H-190)/2;
-                check(int(r.x)==x && int(r.y)==y && int(r.w)==325 && int(r.h)==190,
+                // At 640x480 the view is narrower than the dialog: held on screen.
+                const int x=std::max(0,int(f.viewX)+(int(f.viewW)-480)/2),y=(H-273)/2;
+                check(int(r.x)==x && int(r.y)==y && int(r.w)==480 && int(r.h)==273,
                       "placed at ("+std::to_string(int(r.x))+","+std::to_string(int(r.y))+") want ("+
                       std::to_string(x)+","+std::to_string(y)+")");
             }
@@ -4715,8 +4760,16 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(pe.has_value(),"the enemy Commander is under a view point");
             hover(pe->x,pe->y);
             key(SDLK_F1);
+            // CORCOMLASER (XC Laser: 70, 200, 1.0 = 30 ticks, aoe 16), CORE_DISINTEGRATOR
+            // as Arm's. It stands 9 px up: radar 400 + 18 = 418 px, 167 m.
+            check(int(frameUnitP(enemy)->worldPosition[1]>>16)==9,
+                  "fixture: the enemy Commander stands 9 px up: "+std::to_string(int(frameUnitP(enemy)->worldPosition[1]>>16)));
             expect("the enemy Commander",registry_.find("corcom"),"Commander",
-                   {"","35838","23512","N/A","","12.8 m/s ","1.92 m/s/s","170 deg/s"});
+                   {"","35838","23512","N/A","","12.8 m/s ","1.92 m/s/s","170 deg/s"},
+                   {"Sensors","Sight","116 m","Radar","167 m","Sonar","160 m",
+                    "Weapons","Damage","Range","Reload","Splash",
+                    "XC Laser","70","80 m","1.00 s","-",
+                    "Disintegrator","30000","96 m","1.20 s","9.6 m","D-gun, 400 E a shot"});
             lastGuiSound_.clear();
             key(SDLK_RETURN);
             check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","Enter closes it with smlbutton");
@@ -4729,15 +4782,23 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(pl.has_value(),"the enemy lab is under a view point");
             hover(pl->x,pl->y);
             key(SDLK_F1);
-            expect("the Core lab",registry_.find("corlab"),"Kbot Lab",{"","1250","680","23 s","","N/A","N/A","N/A"});
+            expect("the Core lab",registry_.find("corlab"),"Kbot Lab",{"","1250","680","23 s","","N/A","N/A","N/A"},
+                   {"Sensors","Sight","88 m"});   // SightDistance 221; no weapon: no table
+            {
+                const SDL_FRect r=unitInfoRect(W,H);
+                check(int(r.w)==480 && int(r.h)==190,"with no weapon the dialog keeps retail's 190 px");
+            }
             check(unitInfo_->pic,"the Core lab has its picture");
             key(SDLK_ESCAPE);
             const auto pt=over(thud);
             check(pt.has_value(),"the enemy Thud is under a view point");
             hover(pt->x,pt->y);
             key(SDLK_F1);
+            // SightDistance 245; CORE_THUD (Plasma Cannon: 80, 230, 1.9 = 57 ticks, aoe 48).
             expect("the Core Thud",registry_.find("corthud"),"Thud",
-                   {"","1161","147","24 s","","13.6 m/s ","1.10 m/s/s","165 deg/s"});
+                   {"","1161","147","24 s","","13.6 m/s ","1.10 m/s/s","165 deg/s"},
+                   {"Sensors","Sight","98 m","Weapons","Damage","Range","Reload","Splash",
+                    "Plasma Cannon","80","92 m","1.90 s","9.6 m"});
             key(SDLK_ESCAPE);
             // Bare ground: nothing.
             {
@@ -4758,7 +4819,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hover(solar->x,solar->y);
             key(SDLK_F1);
             expect("the solar collector's picture",registry_.find("armsolar"),"Solar Collector",
-                   {"","760","145","8.3 s","","N/A","N/A","N/A"});
+                   {"","760","145","8.3 s","","N/A","N/A","N/A"},{"Sensors","Sight","84 m"});
             check(!placing_,"F1 over the picture arms nothing");
             // F1 again closes it (and opens no other), with smlbutton.
             lastGuiSound_.clear();
@@ -4802,12 +4863,27 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 std::optional<SDL_FPoint> pw;
                 for (int id:{com,enemy,lab,thud})
                     if (!pw) pw=over(id);
+                // The dialog may cover the whole fixture row: scroll the Commander out
+                // under it, else over it, and back afterwards.
+                const float offX0=mapView_.offX(),offY0=mapView_.offY();
+                if (!pw) {
+                    const SDL_FRect r=unitInfoRect(W,H);
+                    for (float ty:{r.y+r.h+20.f,r.y-20.f}) {
+                        if (pw) break;
+                        const SDL_FPoint p=unitScreen(*frameUnitP(com));
+                        mapView_.setOffset(offX0,offY0+p.y-(ty-float(viewY0())));
+                        frame();frame();
+                        pw=over(com);
+                    }
+                }
                 check(pw.has_value(),"a fixture unit is in view beside the dialog");
                 hover(pw->x,pw->y);
                 key(SDLK_F1);
                 check(!unitInfo_,"F1 over a unit with a dialog up closes it, no second one");
                 key(SDLK_F1);
                 check(unitInfo_.has_value(),"F1 there again opens one");
+                mapView_.setOffset(offX0,offY0);
+                frame();frame();
             }
             // Over the dialog: F1 closes it too.
             float ox=0,oy=0;
@@ -4821,8 +4897,11 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hover(solar->x,solar->y);
             key(SDLK_F1);
             check(unitInfo_.has_value(),"fixture: a dialog up for OK");
+            // Its own DONE: the dialogs' sizes differ with their tables.
+            check(unitInfo_->view->gadgetCentre("DONE",ox,oy),"the solar collector's dialog has DONE");
+            const ta::GuiLayout OL=unitInfoLayout(*unitInfo_,W,H);
             lastGuiSound_.clear();
-            click(L.px(ox),L.py(oy));
+            click(OL.px(ox),OL.py(oy));
             check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","OK closes it with smlbutton");
             // A selected builder's own time: an own Construction Kbot (WorkerTime 80, 2 a
             // tick) builds the solar collector's 2495 in 1248 ticks, 41.6 s.
@@ -4839,10 +4918,51 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 hover(ckSolar->x,ckSolar->y);
                 key(SDLK_F1);
                 expect("the solar collector for the Construction Kbot",registry_.find("armsolar"),"Solar Collector",
-                       {"","760","145","42 s","","N/A","N/A","N/A"},"armck");
+                       {"","760","145","42 s","","N/A","N/A","N/A"},{"Sensors","Sight","84 m"},"armck");
                 key(SDLK_ESCAPE);
                 check(!unitInfo_,"Esc closes it");
             }
+            // The Commander's radar tower picture: Sensors with radar, no Weapons. The
+            // Commander (WorkerTime 300, 10 a tick) builds its BuildTime 1137 in 114
+            // ticks, 3.8 s. SightDistance 350, RadarDistance 1440 (a picture: height 0).
+            {
+                selection_={com};
+                frame();frame();
+                std::optional<SDL_FPoint> rad;
+                for (const auto& [r,bt]:iconRects_)
+                    if (bt && bt->id=="armrad") rad=SDL_FPoint{r.x+r.w/2,r.y+r.h/2};
+                check(rad.has_value(),"the Commander's build row has the radar tower");
+                hover(rad->x,rad->y);
+                key(SDLK_F1);
+                expect("the radar tower's picture",registry_.find("armrad"),"Radar Tower",
+                       {"","750","49","3.8 s","","N/A","N/A","N/A"},{"Sensors","Sight","140 m","Radar","576 m"});
+                key(SDLK_ESCAPE);
+                check(!unitInfo_,"Esc closes it");
+            }
+            // The rest straight from the registry.
+            // Jammer: SightDistance 240, RadarDistanceJam 400 (jammers are not doubled).
+            expectSheet("the Jammer","armjam",{"Sensors","Sight","96 m","Radar Jammer","160 m"});
+            // Retaliator: SightDistance 350; NUCLEAR_MISSILE (default 5500, ARMCOM 2900:
+            // varies; range 32000; stockpile: reloadtime 180 = 5400 ticks, 3 min, of
+            // metalpershot 2000 + energypershot 180000; commandfire in weapon1; aoe 512).
+            expectSheet("the Retaliator","armsilo",
+                        {"Sensors","Sight","140 m","Weapons","Damage","Range","Reload","Splash",
+                         "Nuclear Missile","5500*","12800 m","-","102 m",
+                         "manual fire, stockpile: 3 min, 2000 M + 180000 E each",
+                         "* default damage; some units take more or less"});
+            // Protector: SightDistance 155; AMD_ROCKET (500; interceptor coverage 2000 in
+            // the range column; stockpile 120 s = 2 min of 200 M + 10000 E; aoe 96).
+            expectSheet("the Protector","armamd",
+                        {"Sensors","Sight","62 m","Weapons","Damage","Range","Reload","Splash",
+                         "Rocket","500","800 m","-","19 m",
+                         "interceptor, stockpile: 2 min, 200 M + 10000 E each"});
+            // Crusader: SightDistance 330, SonarDistance 305; ARM_ROY (Heavy Cannon: 165,
+            // 660, 2 = 60 ticks, aoe 48) and ARMDEPTHCHARGE (70, 410, 2.8 = 84 ticks,
+            // aoe 16, waterweapon).
+            expectSheet("the Crusader","armroy",
+                        {"Sensors","Sight","132 m","Sonar","122 m","Weapons","Damage","Range","Reload","Splash",
+                         "Heavy Cannon","165","264 m","2.00 s","9.6 m",
+                         "Depth Charge","70","164 m","2.80 s","-","water only"});
             std::fprintf(stderr,"PASS: unit info dialog\n");
             return;
         }

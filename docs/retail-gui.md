@@ -818,6 +818,11 @@ at UI SCALE, and drawn by the .GUI runtime. It does not follow retail in three w
 owner chose (docs/ta-port-plan.md "Known deviations"): F1 with the dialog up closes it
 instead of stacking another, the container is a plain dark panel with a stone bevel instead
 of BackTile tiled, and Build Time is the game time one builder takes, not the FBI number.
+At the owner's request it also shows what retail's does not: the container widens to 480 px
+for a Sensors column (sight, radar, sonar, jammers) beside Cost / Statistics, and grows
+down for a Weapons table (damage, range, reload, splash and notes per distinct weapon),
+DONE under it; all as the sim applies them, distances in metres at 0.4 m a pixel
+(`client/unitinfo.h` `sheet`).
 Test: `unit_info_dialog`. Other differences: docs/ta-port-plan.md.
 
 ### 3.x Chat commands (`+NAME args`) [S]

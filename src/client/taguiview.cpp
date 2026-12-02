@@ -292,6 +292,11 @@ void TaGuiView::drawFrame(const Frames& f, int frame, const SDL_FRect& r, const 
     SDL_RenderCopyF(ren_, f.tex[size_t(frame)], nullptr, &dst);
 }
 
+int TaGuiView::textWidth(const std::string& s, int fontNumber) const {
+    const TaFont& f = (fontNumber == 1 && font11_->height()) ? *font11_ : *font_;
+    return f.width(s);
+}
+
 void TaGuiView::drawText(const tagui::Gadget& g, const std::string& s, float x, float y, bool centre,
                          const GuiLayout& L) {
     if (s.empty()) return;

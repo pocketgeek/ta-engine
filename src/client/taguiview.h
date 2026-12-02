@@ -61,6 +61,8 @@ public:
     void place(int screenW = 640, int screenH = 480);
     int originX() const { return ox_; }
     int originY() const { return oy_; }
+    // The width drawText gives `s` in the font a gadget with `fontNumber` uses.
+    int textWidth(const std::string& s, int fontNumber = 0) const;
 
     // Widget state.
     void setText(const std::string& gadget, const std::string& text);

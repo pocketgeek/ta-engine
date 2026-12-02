@@ -167,6 +167,22 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
     a factory that lists it, else a mobile constructor, the highest WorkerTime of
     those (ties in name order); a type nothing builds (the Commanders) shows "N/A".
     Assist is not counted.
+  - Sensors and Weapons (the owner's request, 2026-12-02; unitinfo.h `sheet`): the
+    container is 480 px wide (retail 325) and grows with a weapon table; DONE stays at
+    retail's (20, 145) for a type with no weapon (190 px tall, as retail) and moves
+    under the table otherwise. A Sensors column beside Cost / Statistics: Sight, and
+    Radar, Sonar, Radar Jammer, Sonar Jammer when non-zero, as the sim applies them
+    (World::sightDistance / radarDistance / sonarDistance with DOUBLE SIGHT; radar
+    grown by 2 x the unit's height where it stands, as the range rings; a picture's
+    type at height 0). A Weapons table, one row per distinct WEAPON1..3: the TDF
+    `name` (cut with "..." past 180 px), DAMAGE default (" xN" for a burst, "*" and a
+    footnote when some unit takes another amount), range (an interceptor's coverage),
+    reload in whole ticks ("-" for a stockpile weapon), splash radius areaofeffect / 2
+    ("-" at 16 and under: a direct hit), and a note line: D-gun, manual fire, air only,
+    water only, paralyzer, interceptor, a stockpile's build time and cost per missile,
+    else the cost of a shot. Distances are metres at retail's 0.4 m a pixel, the scale
+    of Max Velocity. At 640x480 the dialog is wider than the world view: it is held on
+    screen over the side column's edge and the build row.
   - The engine's own type pictures (the selection's portraits, the IDLE BUILDERS
     icons) count as build pictures; its resource bar, selection panel and order
     page as other gadgets (nothing opens over them).

@@ -1834,7 +1834,8 @@ if(TA_TEST_DATA)
             PASS_REGULAR_EXPRESSION "PASS: factory build menu"
             TIMEOUT 120)
         # TA's F1 unit-information dialog (UNITINFOx.GUI, client/unitinfo.h): own and
-        # enemy units, a build picture, bare ground; the texts, build times, Esc / Enter / OK / F1 close.
+        # enemy units, a build picture, bare ground; the texts, build times, sensors and
+        # weapons, Esc / Enter / OK / F1 close.
         add_test(NAME unit_info_dialog COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0
             --shot "${CMAKE_CURRENT_BINARY_DIR}/unit-info-test.png")

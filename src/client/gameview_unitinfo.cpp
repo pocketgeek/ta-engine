@@ -25,35 +25,38 @@ namespace ui = ta::client::unitinfo;
 // type pictures (the selection's portraits, the IDLE BUILDERS icons) count as build
 // pictures; its other HUD pieces (the resource bar, the selection panel) as gadgets.
 // Asked only with no dialog up (F1 with one up closes it, toggleUnitInfo).
-const ta::sim::UnitType* GameView::unitInfoSubject() {
+GameView::UnitInfoSubject GameView::unitInfoSubject() {
     using ta::client::PointerArea;
     const float sx = screenMouseX_, sy = screenMouseY_;
-    if (sx < 0 || sy < 0) return nullptr;
+    if (sx < 0 || sy < 0) return {};
     for (const auto& [r, type] : iconRects_)
-        if (type && overRect(r, sx, sy)) return type;
+        if (type && overRect(r, sx, sy)) return {type};
     for (const auto& [r, id] : selPortraitRects_)
-        if (!id.empty() && overRect(r, sx, sy)) return registry_.find(id);
+        if (!id.empty() && overRect(r, sx, sy)) return {registry_.find(id)};
     for (const auto& icon : idleRects_)
-        if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return icon.type;   // view coordinates
+        if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return {icon.type};   // view coordinates
     if (overBuildMenu(sx, sy) || overRect(taSelPanelRect_, sx, sy) || overRect(taOrdersRect_, sx, sy) ||
         (overRect(taResourceRect_, sx, sy) && !overRect(taGapRect_, sx, sy)))
-        return nullptr;
+        return {};
     const PointerArea area = pointerArea();
-    if (area != PointerArea::World && area != PointerArea::Minimap) return nullptr;
+    if (area != PointerArea::World && area != PointerArea::Minimap) return {};
     const UnitR* u = hoveredUnit(area);
     // 0x465ac0: a cloaked unit only for its owner (ours: and the players it shares
     // sight with), and otherwise what the viewer's sight shows -- a radar dot is not
     // enough. The view's pick already asks canPickUnit; the minimap's takes radar.
-    if (!u || !u->alive() || !u->type || (u->cloaked && !u->sightShared) || !canPickUnit(*u)) return nullptr;
-    return u->type;
+    if (!u || !u->alive() || !u->type || (u->cloaked && !u->sightShared) || !canPickUnit(*u)) return {};
+    return {u->type, int(u->worldPosition[1] >> 16)};   // the height the range rings take
 }
 
 void GameView::toggleUnitInfo() {
     if (unitInfo_) closeUnitInfo();
-    else openUnitInfo(unitInfoSubject());
+    else {
+        const UnitInfoSubject s = unitInfoSubject();
+        openUnitInfo(s.type, s.heightPx);
+    }
 }
 
-void GameView::openUnitInfo(const ta::sim::UnitType* type) {
+void GameView::openUnitInfo(const ta::sim::UnitType* type, int heightPx) {
     if (!type) return;
     UnitInfoDialog d;
     d.type = type;
@@ -68,6 +71,19 @@ void GameView::openUnitInfo(const ta::sim::UnitType* type) {
         return;
     }
     auto& gadgets = d.view->screen().gadgets;
+    // Build Time is for one of the player's own selected builders that can build it,
+    // else the type's usual builder (ui::builderFor). The engine's Sensors and
+    // Weapons (ui::sheet) widen the container and grow it to fit, DONE under them.
+    std::vector<const ta::sim::UnitType*> selected;
+    for (int id : selection_)
+        if (const UnitR* u = frameUnitP(id); u && u->type && u->player == localPlayer_) selected.push_back(u->type);
+    const ta::TaGuiView& view = *d.view;
+    const ui::Sheet sheet = ui::sheet(*type, ui::builderFor(registry_, *type, selected),
+                                      ta::client::rangeRingStats(worldTables(), *type, heightPx, true),
+                                      [&view](const std::string& s) { return view.textWidth(s); });
+    gadgets.front().w = sheet.w;
+    gadgets.front().h = sheet.h;
+    if (ta::tagui::Gadget* done = d.view->screen().find("DONE")) done->y = sheet.doneY;
     const int containerW = gadgets.front().w;
     // 0x4ab1b0 appends a type-5 "TEXT" label; the re-init that follows (flags 0x40)
     // skips the per-gadget init, so each keeps colour 15 and attribs 0x411.
@@ -84,15 +100,7 @@ void GameView::openUnitInfo(const ta::sim::UnitType* type) {
         g.text = text;
         gadgets.push_back(std::move(g));
     };
-    for (const auto& l : ui::kLabels) addText(l.text, l.x, l.y);
-    // Build Time is for one of the player's own selected builders that can build it,
-    // else the type's usual builder (ui::builderFor).
-    std::vector<const ta::sim::UnitType*> selected;
-    for (int id : selection_)
-        if (const UnitR* u = frameUnitP(id); u && u->type && u->player == localPlayer_) selected.push_back(u->type);
-    const auto values = ui::values(*type, ui::builderFor(registry_, *type, selected));
-    for (size_t i = 0; i < values.size(); ++i)
-        addText(values[i], ui::kValueX, ui::kValueY + ui::kValueStep * int(i));
+    for (const auto& t : sheet.texts) addText(t.text, t.x, t.y);
     d.view->setText("NAME", ui::name(*type));
     // HOTR: [HOTR+0xba] = the picture, [HOTR+0xb6] = 0x494290, which blits it 1:1 at
     // the gadget's top-left; a picture that failed to load draws nothing.

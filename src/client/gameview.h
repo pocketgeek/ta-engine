@@ -359,8 +359,11 @@ public:
     // What F1 shows: the unit type named by the picture under the pointer, else the
     // unit under it in the view or on the minimap when the viewer may see it; null
     // when the pointer is on any other piece of the interface.
-    const ta::sim::UnitType* unitInfoSubject();
-    void openUnitInfo(const ta::sim::UnitType* type);
+    // `heightPx` is a world unit's whole-pixel height (its radar disc grows by twice
+    // it, client/unitinfo.h sensorRows); a picture's type is shown at height 0.
+    struct UnitInfoSubject { const ta::sim::UnitType* type = nullptr; int heightPx = 0; };
+    UnitInfoSubject unitInfoSubject();
+    void openUnitInfo(const ta::sim::UnitType* type, int heightPx = 0);
     void closeUnitInfo();   // smlbutton, as its DONE handler (0x494220)
     // F1 (Act::UnitInfo): closes the dialog when one is up, else opens one for
     // unitInfoSubject().
