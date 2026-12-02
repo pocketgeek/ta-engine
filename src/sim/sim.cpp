@@ -18573,6 +18573,20 @@ void World::flyAirPadGoal(Unit& u,Order& o) {
 // 51aa50 for a unit target: its SweetSpot (4dd4f0) plus 80% of its mover's
 // motion over the shot's flight time from the shooter's origin; no lead for
 // dontleadtargets, a zero speed, a target without a mover or no weapon.
+// TotalA.exe's own lead (0x48a324..0x48a42a, taAimLead): the same SweetSpot
+// and mover velocity, the flight time from the weapon's 16.16 velocity
+// (+0x68) by 64-bit integer division.
+std::array<int32_t,3> World::taLeadPoint(const Unit& u,const Unit& target,const Weapon& weapon) {
+    const std::array<int32_t,3> origin{u.x.v,(u.type->canFly ? u.flightY : u.groundY).v,u.z.v};
+    const auto sweetSpot=queryUnitScriptPoint(target.id,true);
+    const auto step=retailGroundStep(target.heading,target.speed);
+    const std::array<int32_t,3> velocity=target.type->canFly ?
+        std::array<int32_t,3>{target.flightVelocity.x,target.flightVelocity.y,target.flightVelocity.z} :
+        std::array<int32_t,3>{step.s.v,0,step.c.v};
+    return ta::taAimLead(origin,sweetSpot,velocity,weapon.velocityFx,
+        weapon.noLead || target.type->isStructure());
+}
+
 std::array<int32_t,3> World::retailLeadPoint(const Unit& u,const Unit& target,const Weapon* weapon) {
     const std::array<int32_t,3> origin{u.x.v,(u.type->canFly ? u.flightY : u.groundY).v,u.z.v};
     const auto sweetSpot=queryUnitScriptPoint(target.id,true);
@@ -18726,7 +18740,7 @@ std::array<int32_t,3> World::taTargetPoint(Unit& u,const WeaponTarget& t,const W
     if(!t.unit)return t.point;
     // 0x48a324..: a shooter with more than 5 kills leads the target's motion
     // (a cruise weapon never does); everyone else aims at the SweetSpot.
-    if(u.kills>5 && !w.hasTaFlag(25))return retailLeadPoint(u,*t.unit,&w);
+    if(u.kills>5 && !w.hasTaFlag(25))return taLeadPoint(u,*t.unit,w);
     return queryUnitScriptPoint(t.unit->id,true);
 }
 

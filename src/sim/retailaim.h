@@ -36,6 +36,30 @@ inline std::array<int32_t,3> retailAimLead(const std::array<int32_t,3>& shooter,
     return target;
 }
 
+// TotalA.exe 0x48a324..0x48a42a, a veteran's lead (more than 5 kills, no
+// cruise, velocity +0x68 nonzero): d = shooter - target, wrapping int32;
+// dist = _ftol(sqrt((dx^2 + dy^2) + dz^2)) (0x48a36c..0x48a37a); the flight
+// time is the 64-bit (dist << 16) / velocity (0x4e44f0, 0x4e4440), `velocity`
+// the weapon's 16.16 px per tick (+0x68, Weapon::velocityFx); lead = ticks x
+// 0xcccc >> 16 (0x4e4400, 0x4e43d0); each axis moves by velocity x lead >> 16.
+inline std::array<int32_t,3> taAimLead(const std::array<int32_t,3>& shooter,
+        std::array<int32_t,3> target,const std::array<int32_t,3>& velocity,
+        int32_t weaponVelocity,bool noLead) {
+    if(noLead || !weaponVelocity)return target;
+    double sum=0;
+    for(size_t axis=0;axis<3;++axis) {
+        const double d=double(std::bit_cast<int32_t>(uint32_t(shooter[axis])-uint32_t(target[axis])));
+        sum+=d*d;
+    }
+    const double distance=std::sqrt(sum);
+    const int64_t rawDistance=distance<=INT32_MAX ? int64_t(distance):int64_t(INT32_MIN);
+    const int64_t ticks=(rawDistance*65536)/weaponVelocity;
+    const int32_t lead=std::bit_cast<int32_t>(uint32_t((ticks*0xcccc)>>16));
+    for(size_t axis=0;axis<3;++axis)
+        target[axis]=std::bit_cast<int32_t>(uint32_t(target[axis])+uint32_t((int64_t(velocity[axis])*lead)>>16));
+    return target;
+}
+
 // 52bd10: ballistic elevation shared by simulation and display. Inputs use world units/tick,
 // with the native float boundary before the double-precision trajectory solve.
 // 0x8000 is the native unreachable/vertical-shot sentinel.

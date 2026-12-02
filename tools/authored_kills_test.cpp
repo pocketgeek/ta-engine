@@ -16,6 +16,7 @@
 #include "sim/sim.h"
 #include "tnt/tnt.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -32,7 +33,7 @@ namespace ta::sim { struct RetailReplayProbe {
         return w.taTargetPoint(u,{&target,{}},weapon);
     }
     static std::array<int32_t,3> leadPoint(World& w,const Unit& u,const Unit& target,const Weapon& weapon) {
-        return w.retailLeadPoint(u,target,&weapon);
+        return w.taLeadPoint(u,target,weapon);
     }
     static std::array<int32_t,3> sweetSpot(World& w,int target) { return w.queryUnitScriptPoint(target,true); }
 }; }
@@ -147,14 +148,19 @@ static void match(const char* dataDir) {
     const int fresh=hit(*plain),scaled=hit(*veteran);
     check(fresh>0 && scaled==sim::retailTaVeteranDamage(fresh,10) && scaled==fresh*92/100,
           "a 10-kill unit did not take 8% less ("+std::to_string(fresh)+" vs "+std::to_string(scaled)+")");
-    // Its own hits are not scaled by its kills (no Kingdoms attack multiplier).
+    // Its own hits gain 6% per five kills (TotalA.exe 0x499d9d..0x499dec,
+    // retailTaShooterDamage).
     auto shoot=[&](sim::World& w) {
         sim::Unit& target=*w.unit(id(w,1));
         const int before=target.hp.floorInt();
         RetailReplayProbe::hit(w,gun,target.x.toFloat(),target.z.toFloat(),0,id(w,0),&target);
         return before-target.hp.floorInt();
     };
-    check(shoot(*plain)==shoot(*veteran),"a 10-kill shooter's hit was scaled");
+    {
+        const int base=shoot(*plain),vet=shoot(*veteran);
+        check(vet==sim::retailTaShooterDamage(base,10),"a 10-kill shooter's hit was not scaled by its kills ("+
+              std::to_string(base)+" vs "+std::to_string(vet)+")");
+    }
     // Accuracy: more than 5 kills leads the target (0x48a324); 0 kills, and
     // 5 (rank 1), aim at the SweetSpot.
     {
@@ -167,6 +173,33 @@ static void match(const char* dataDir) {
         check(RetailReplayProbe::aimPoint(w,u,t,gun)==RetailReplayProbe::sweetSpot(w,t.id),
               "a 5-kill shooter led its target");
         u.kills=10;
+        // TotalA.exe 0x48a324..0x48a42a: the lead's flight time is the
+        // 64-bit integer (dist << 16) / weapon +0x68 (velocityFx, 0x4e44f0 /
+        // 0x4e4440), dist = _ftol(sqrt((dx^2 + dy^2) + dz^2)); lead = ticks x
+        // 0xcccc >> 16; the point moves by velocity x lead >> 16. The sniper's
+        // 1000 px/s is 2184533 there; the Kingdoms speed rounding gave 2184531.
+        const sim::Weapon& snipe=reg.find("armsnipe")->weapons.at(0);
+        const auto reference=[&]() {
+            const std::array<int32_t,3> origin{u.x.v,u.groundY.v,u.z.v};
+            auto point=RetailReplayProbe::sweetSpot(w,t.id);
+            const auto step=sim::retailGroundStep(t.heading,t.speed);
+            const std::array<int32_t,3> velocity{step.s.v,0,step.c.v};
+            double sum=0;
+            for(size_t a=0;a<3;++a) { const double d=double(int32_t(uint32_t(origin[a])-uint32_t(point[a])));sum+=d*d; }
+            const int64_t dist=int64_t(std::sqrt(sum));
+            const int64_t ticks=(dist<<16)/snipe.velocityFx;
+            const int32_t lead=int32_t(uint32_t((ticks*0xcccc)>>16));
+            for(size_t a=0;a<3;++a) point[a]=int32_t(uint32_t(point[a])+uint32_t((int64_t(velocity[a])*lead)>>16));
+            return point;
+        };
+        int same=0;
+        const sim::Fixed x0=t.x;
+        for(int i=0;i<64;++i) {
+            t.x=x0+sim::Fixed::raw(i*7*65536+i*977);
+            same+=RetailReplayProbe::aimPoint(w,u,t,snipe)==reference();
+        }
+        t.x=x0;
+        check(same==64,"a veteran's lead does not use the weapon's fixed-point velocity ("+std::to_string(same)+"/64)");
     }
     // A mission's `v F` is the same kill count: v 1.2 is rank 2, 10 kills.
     check(sim::MissionScript::missionVeteranKills(1.2f)==10,"v 1.2 is not 10 kills");

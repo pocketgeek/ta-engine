@@ -3149,6 +3149,7 @@ public:
     std::array<int32_t,3> pointAimPoint(RetailGroundPoint p) const;
     // 51aa50 for a unit target: its SweetSpot plus the weapon's lead.
     std::array<int32_t,3> retailLeadPoint(const Unit& u,const Unit& target,const Weapon* weapon);
+    std::array<int32_t,3> taLeadPoint(const Unit& u,const Unit& target,const Weapon& weapon);
     std::array<int32_t,3> queryUnitScriptPoint(int unitId,bool sweetSpot,int slot=0);
     // The piece that query answers (0x43e1e0): 0 with no script.
     int32_t queryUnitScriptPiece(int unitId,bool sweetSpot,int slot=0);
