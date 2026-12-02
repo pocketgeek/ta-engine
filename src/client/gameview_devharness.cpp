@@ -2720,6 +2720,97 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 clickAt(p.x,p.y,SDL_BUTTON_LEFT);
                 check(selection_==std::vector<int>{sword},"P1 a click over overlapping units selects the smallest");
             }
+            // The D-gun (BLAST, mode 4; docs/retail-weapon-scripts.md 8.2). TotalA.exe's
+            // cursor 0x43e850 tests no target: Attack over ground, an enemy and an own
+            // unit alike, TooFar while the stores cannot pay weapon3's shot. The click
+            // (0x43f7e8 -> AttackSpecial 0x403190): the enemy, else the point (Cmd::DGun
+            // with targetId 0); it disarms unless Shift is held (0x498f70).
+            {
+                const int com=spawn("armcom",cx-40,cz+160,0,localPlayer_);
+                const int foe=spawn("corstorm",cx+120,cz+160,0,1);
+                check(com>=0 && foe>=0,"fixture: a Commander and an enemy for the D-gun");
+                auto& books=writableWorld().player(localPlayer_).books;
+                books.stored[0]=std::max(books.cap[0],2000.f);books.cap[0]=books.stored[0];
+                books.stored[1]=std::max(books.cap[1],200.f);books.cap[1]=books.stored[1];
+                for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                selection_={com};pendingCmd_='d';publish();
+                const float gx=float(W)/2-180,gy=float(H)/2+150;   // clear of the build strip
+                float wx=0,wz=0;pickWorld(gx,gy,wx,wz);
+                check(!hoveredUnitAt(ta::client::PointerArea::World,gx,gy),"fixture: bare ground in the D-gun's reach");
+                event(SDL_MOUSEMOTION,0,gx,gy);
+                check(desiredCursor(tint)==ta::CursorId::Attack,"D-gun armed over ground: Attack");
+                auto cmds=capture([&] {clickAt(gx,gy,SDL_BUTTON_LEFT);});
+                check(cmds.size()==1 && cmds[0].kind==ta::net::Cmd::DGun && cmds[0].unitId==com && cmds[0].targetId==0 &&
+                      std::abs(cmds[0].x-wx)<2 && std::abs(cmds[0].z-wz)<2 && pendingCmd_==0,
+                      "D-gun on ground: Cmd::DGun at the click point, and the click disarms");
+                const auto groundCmd=cmds[0];
+                pendingCmd_='d';publish();
+                const auto e=at(foe);
+                event(SDL_MOUSEMOTION,0,e.x,e.y);
+                check(desiredCursor(tint)==ta::CursorId::Attack,"D-gun armed over an enemy: Attack");
+                SDL_SetModState(KMOD_LSHIFT);
+                cmds=capture([&] {clickAt(e.x,e.y,SDL_BUTTON_LEFT);});
+                SDL_SetModState(KMOD_NONE);
+                check(cmds.size()==1 && cmds[0].kind==ta::net::Cmd::DGun && cmds[0].targetId==foe && pendingCmd_=='d',
+                      "D-gun on an enemy: Cmd::DGun on it; Shift keeps the D-gun armed");
+                const auto unitCmd=cmds[0];
+                pendingCmd_='d';shiftOrderArmed_=false;publish();
+                const auto a=at(archer);
+                event(SDL_MOUSEMOTION,0,a.x,a.y);
+                check(desiredCursor(tint)==ta::CursorId::Attack,"D-gun armed over an own unit: Attack");
+                cmds=capture([&] {clickAt(a.x,a.y,SDL_BUTTON_LEFT);});
+                check(cmds.size()==1 && cmds[0].kind==ta::net::Cmd::DGun && cmds[0].targetId==0,
+                      "D-gun on an own unit: the point under it, not the unit");
+                const float e0=books.stored[0];
+                books.stored[0]=0;publish();
+                pendingCmd_='d';event(SDL_MOUSEMOTION,0,gx,gy);
+                check(desiredCursor(tint)==ta::CursorId::TooFar,"D-gun armed with no energy for a shot: TooFar");
+                books.stored[0]=e0;
+                selection_={archer};pendingCmd_='d';publish();
+                check(desiredCursor(tint)==ta::CursorId::Normal,"D-gun armed for a unit without candgun: Normal");
+                // A right-click disarms it (retail 0x499100: mode 1 again).
+                selection_={com};pendingCmd_='d';publish();
+                const auto right=capture([&] {clickAt(gx,gy,SDL_BUTTON_RIGHT);});
+                check(pendingCmd_==0 && right.empty(),"a right-click disarms the D-gun and orders nothing");
+                pendingCmd_=0;
+                // The orders through the sim: one commandfire shot each, and the laser
+                // stays silent (Suppress / Attack_Chase with FBI slot 2).
+                const auto run=[&](ta::net::Command c,const char* what) {
+                    c.player=uint8_t(localPlayer_);c.queue=0;
+                    for (auto& r:writableWorld().unit(com)->reloads) r=0;
+                    ta::sim::applyCommand(writableWorld(),registry_,c);
+                    const auto* u=world_.unit(com);
+                    check(u && !u->orders.empty(),std::string(what)+": the Commander takes the order");
+                    bool dgunShot=false,laserShot=false;
+                    for (int i=0;i<300 && !dgunShot;++i) {
+                        writableWorld().tick(1.f/30);
+                        u=world_.unit(com);
+                        dgunShot=u->reloads[1]>0;laserShot=laserShot || u->reloads[0]>0;
+                    }
+                    for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+                    u=world_.unit(com);
+                    const bool open=!u->orders.empty() && (u->orders.front().suppress || u->orders.front().dgun);
+                    check(dgunShot && !laserShot && !open,std::string(what)+": the D-gun fires once, the laser does not, the order ends");
+                };
+                run(groundCmd,"D-gun at a ground point");
+                run(unitCmd,"D-gun at an enemy");
+                // A plain ATTACK at a ground point is weapon1's: the laser, never the D-gun.
+                {
+                    ta::net::Command c;c.kind=ta::net::Cmd::AttackGround;c.unitId=com;c.x=groundCmd.x;c.z=groundCmd.z;
+                    c.player=uint8_t(localPlayer_);
+                    for (auto& r:writableWorld().unit(com)->reloads) r=0;
+                    ta::sim::applyCommand(writableWorld(),registry_,c);
+                    bool dgunShot=false,laserShot=false;
+                    for (int i=0;i<150;++i) {
+                        writableWorld().tick(1.f/30);
+                        const auto* u=world_.unit(com);
+                        dgunShot=dgunShot || u->reloads[1]>0;laserShot=laserShot || u->reloads[0]>0;
+                    }
+                    check(laserShot && !dgunShot,"a Commander's ground ATTACK fires the laser, not the D-gun");
+                    writableWorld().stop(com);
+                }
+                selection_.clear();publish();
+            }
             // 2.11 / C6 / C7: left-click select rules.
             selection_={archer};publish();
             {
@@ -3635,7 +3726,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             handleKey(SDLK_c,0);frame();
             check(pendingCmd_==0,"C again disarms it");
             handleKey(SDLK_d,0);frame();
-            check(pendingCmd_=='d',"D arms the D-gun");
+            check(pendingCmd_=='d' && taPage(taHudPage_)->pressed(pre+"BLAST"),"D arms the D-gun and BLAST shows down");
+            handleKey(SDLK_d,0);frame();
+            check(pendingCmd_==0 && !taPage(taHudPage_)->pressed(pre+"BLAST"),"D again disarms it");
             pendingCmd_=0;
             show({ids["armpw"]},"armpw");
             {

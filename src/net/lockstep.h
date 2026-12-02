@@ -73,7 +73,8 @@ enum class Cmd : uint8_t {
     // accepted from a client.
     BenchClock,
     // Protocol 339: a candgun unit (the Commander) fires its commandfire weapon
-    // once at unit targetId (TotalA.exe AttackSpecial 0x403190; World::dgun).
+    // once at unit targetId (TotalA.exe AttackSpecial 0x403190; World::dgun);
+    // protocol 402: with targetId 0, once at the ground point x / z.
     // An ordinary PlayerCommands item (base layout); an order verb.
     DGun,
     // Protocol 340: the reclaimer unitId takes live unit targetId apart

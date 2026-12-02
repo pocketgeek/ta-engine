@@ -38,6 +38,9 @@ enum class ClickOrder : uint8_t {
     Land,
     // CAPTURE on the hovered unit (Cmd::Capture; 0x43f0e0 action 13).
     Capture,
+    // The D-gun (Cmd::DGun; 0x43f0e0 action 4, ATTACKSPECIAL): on the hovered
+    // enemy, or at the click point (targetId 0) over anything else.
+    DGun, DGunGround,
 };
 
 // The hovered unit (P1, GameView::hoveredUnit), from the local player's side.
@@ -76,6 +79,10 @@ struct ClickUnit {
     // take it apart (0x43f6aa, 0x43fa13; World::reclaimUnit).
     bool reclaimUnit = false;
     bool land = false;          // it can fly and the hovered unit is an air base (isairbase)
+    bool dgun = false;          // candgun (type +0x245 bit 14): the BLAST button's D-gun
+    // Its owner's stores cannot pay one shot of weapon3 (energypershot /
+    // metalpershot against stored energy / metal; the D-gun cursor 0x43e861).
+    bool dgunBroke = false;
 };
 
 // The resolver's friendly branch (0x4de530 mode 1/2 over an own or allied unit,
@@ -234,6 +241,22 @@ inline UnitClick armedClick(char cmd, const ClickTarget& t, const ClickUnit& u, 
             // Armed CAPTURE, TotalA.exe 0x43f0e0 action 13 (0x43f6d1): a cancapture
             // unit on a unit of any other player (allied too); else nothing.
             return u.capture ? UnitClick{ClickOrder::Capture, CursorId::Capture} : UnitClick{};
+        case 'd':
+            // The D-gun (BLAST, action mode 4). TotalA.exe's per-unit cursor
+            // 0x43e490 case 4 (0x43e850..0x43e8ab) reads no target, range or
+            // ground at all: a candgun unit shows Attack, or TooFar while its
+            // owner's stored energy or metal is below weapon3's energypershot /
+            // metalpershot (0x43e861..0x43e892); any other unit Normal
+            // (0x43f098). The resolver's action 4 (0x43f7e8) gives a candgun
+            // unit ATTACKSPECIAL for any target or none, and AttackSpecial
+            // (0x403190) resolves it again as action 3 with slot 2: an enemy is
+            // chased and shot, anything else -- ground, a feature, an own or
+            // allied unit (0x43f17a: no enemy -> the point branch) -- is a
+            // SUPPRESS at the click point. TooFar is an order cursor (below
+            // Select), so a click while the stores are low still orders it.
+            if (!u.dgun) return {};
+            return {t.kind == HoverKind::Enemy ? ClickOrder::DGun : ClickOrder::DGunGround,
+                    u.dgunBroke ? CursorId::TooFar : CursorId::Attack};
         case 'c':
             // TotalA.exe 0x43f0e0 action 12 (0x43f4f7): a canreclamate unit
             // only; a reclaimable feature seen at the point is RESURRECT for a

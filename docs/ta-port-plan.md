@@ -261,6 +261,11 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
 - D-gun: a plain Attack never fires the Commander's slot-2 commandfire weapon; the
   new D-gun order (Cmd::DGun, the BLAST button; AttackSpecial 0x403190) fires it
   once and ends. A bomber's slot-0 commandfire bombs still fire on Attack.
+  BLAST armed (protocol 402): the cursor is Attack (TooFar while the stores cannot
+  pay weapon3's shot) over anything, as TotalA.exe's 0x43e850 shows it; the click
+  D-guns an enemy, else the point (SUPPRESS with FBI slot 2, one shot). A ground
+  ATTACK's slots 0 and 1 are FBI slots, so a Commander's leaves the D-gun alone. A
+  right press with any order armed only disarms it (0x499100).
 - armwar / armcom sharing one aim signal: confirmed by emulating TotalA.exe's COB
   VM (tools/re/cob_signal_emu.py) -- the later AimX kills the earlier one, which
   never reports, so retail itself often fires only one of the two. Kept.

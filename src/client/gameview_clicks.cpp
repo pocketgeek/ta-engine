@@ -131,6 +131,16 @@ namespace {
                 if (mode == 'k') f.capture = t.canCapture && f.mobile && !t.canFly && hovered->alive() &&
                                              hovered->player != u.player;
             }
+            if (mode == 'd' && t.canDgun) {
+                // The D-gun cursor's cost test (0x43e861..0x43e892): weapon3's
+                // energypershot / metalpershot against its owner's stores.
+                f.dgun = true;
+                const auto& pl = front().players[size_t(u.player)];
+                for (int s = 0; s < int(std::min<size_t>(3, t.weapons.size())); ++s)
+                    if (t.nativeWeaponSlot(s) == 2)
+                        f.dgunBroke = pl.energy < t.weapons[size_t(s)].energyPerShot ||
+                                      pl.metal < t.weapons[size_t(s)].metalPerShot;
+            }
             if (body) f.raise = reviveKindOn(u, *body) != 0;
             else if (plan.body < 0) f.raise = reviveKindOnFeature(u, -plan.body) != 0;
             if (plan.reclaim) f.reclaim = canReclaimAsLocal(u, localPlayer_);
@@ -164,7 +174,7 @@ namespace {
         static constexpr ClickOrder kRuns[] = {
             ClickOrder::Attack, ClickOrder::AttackGround, ClickOrder::Assist, ClickOrder::Repair, ClickOrder::Land,
             ClickOrder::Pickup, ClickOrder::Guard, ClickOrder::Resurrect, ClickOrder::Reclaim, ClickOrder::ReclaimUnit,
-            ClickOrder::Capture,
+            ClickOrder::Capture, ClickOrder::DGun, ClickOrder::DGunGround,
             ClickOrder::Unload,
             ClickOrder::AttackMove, ClickOrder::Patrol, ClickOrder::Move,
         };
@@ -178,6 +188,7 @@ namespace {
             // A fight-move's AttackMove is a resolved Move_Ground / VTOL_Move /
             // QMove, so it voices that mission's sound, as armed MOVE does.
             attacked |= kind == ClickOrder::Attack || kind == ClickOrder::AttackGround ||
+                        kind == ClickOrder::DGun || kind == ClickOrder::DGunGround ||
                         (kind == ClickOrder::AttackMove && mode != 'f');
             const auto send = [&](ta::net::Cmd k, int unit, int targetId) {
                 ta::net::Command c;
@@ -211,6 +222,17 @@ namespace {
                     break;
                 case ClickOrder::ReclaimUnit:
                     for (int id : ids) send(ta::net::Cmd::ReclaimUnit, id, plan.target);
+                    break;
+                // The D-gun: on the enemy (Attack_Chase with slot 2), or at the
+                // click point with no target (SUPPRESS with slot 2).
+                case ClickOrder::DGun: for (int id : ids) send(ta::net::Cmd::DGun, id, plan.target); break;
+                case ClickOrder::DGunGround:
+                    for (int id : ids) {
+                        ta::net::Command c;
+                        c.kind = ta::net::Cmd::DGun;
+                        c.unitId = id; c.x = plan.wx; c.z = plan.wz; c.queue = queue;
+                        issue(c);
+                    }
                     break;
                 case ClickOrder::Unload:
                     for (int id : ids) {
@@ -294,23 +316,6 @@ namespace {
 
     bool GameView::armedClickAt(char cmd, float wx, float wz, const UnitR* hovered, uint8_t queue, bool pointTargets) {
         ClickScope click(*this);
-        if (cmd == 'd') {
-            // TA's D-gun (the Commander's BLAST button; AttackSpecial 0x403190):
-            // a unit target only, one commandfire shot per order.
-            if (!hovered || !hovered->alive()) return false;
-            for (int id : selection_) {
-                const UnitR* u = frameUnitP(id);
-                if (!u || !u->type || !u->type->canDgun || id == hovered->id) continue;
-                ta::net::Command c;
-                c.kind = ta::net::Cmd::DGun;
-                c.unitId = id;
-                c.targetId = hovered->id;
-                c.queue = queue & 3;
-                issue(c);
-            }
-            pendingCmd_ = 0;
-            return true;
-        }
         const ClickPlan plan = planClick(cmd, wx, wz, hovered, queue, false, pointTargets);
         // P4 (0x527dd0 S): only an order cursor issues; Normal leaves it armed.
         if (!ta::client::isOrderCursor(plan.cursor)) return false;

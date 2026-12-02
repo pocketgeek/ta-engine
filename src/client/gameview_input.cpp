@@ -436,6 +436,14 @@
                 mouseX_ = mx; mouseY_ = my;
             }
         } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT &&
+                   pendingCmd_ && !placing_) {
+            // A right press with an order armed only disarms it: TotalA.exe's
+            // WM_RBUTTONDOWN (0x49939f -> 0x499100) sets action mode 1 again
+            // whenever the mode is not 1 and issues nothing; only in mode 1 does
+            // the right button order.
+            pendingCmd_ = 0;
+            shiftOrderArmed_ = false;
+        } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT &&
                    placing_) {
             placing_ = nullptr;
             buildDrag_ = false;

@@ -36,6 +36,8 @@ const char* name(ClickOrder o) {
         case ClickOrder::ReclaimUnit: return "ReclaimUnit";
         case ClickOrder::Land: return "Land";
         case ClickOrder::Capture: return "Capture";
+        case ClickOrder::DGun: return "DGun";
+        case ClickOrder::DGunGround: return "DGunGround";
     }
     return "?";
 }
@@ -146,6 +148,30 @@ UnitClick armed(char cmd, HoverKind k, const ClickUnit& u, ArmedSelection sel = 
 
 // 2.3-2.8 armed commands.
 void armedRows() {
+    // The D-gun (BLAST, mode 4). TotalA.exe's cursor 0x43e850..0x43e8ab reads no
+    // target: Attack for a candgun unit, TooFar while its owner cannot pay
+    // weapon3's shot, Normal for the rest. The resolver 0x43f7e8 then
+    // AttackSpecial 0x403190: an enemy is chased, anything else is the point.
+    {
+        ClickUnit com = soldier(); com.dgun = true;
+        for (HoverKind k : {HoverKind::None, HoverKind::OwnSelectable, HoverKind::Friendly, HoverKind::Enemy}) {
+            const UnitClick d = armedClick('d', target(k), com, ArmedSelection{});
+            expectCursor(d.cursor, CursorId::Attack, "D-gun: Attack over every target kind");
+            expect(d.order, k == HoverKind::Enemy ? ClickOrder::DGun : ClickOrder::DGunGround,
+                   "D-gun: the enemy is the target, anything else the point");
+        }
+        ClickUnit broke = com; broke.dgunBroke = true;
+        const UnitClick b = armedClick('d', target(HoverKind::None), broke, ArmedSelection{});
+        expectCursor(b.cursor, CursorId::TooFar, "D-gun with the stores below weapon3's shot: TooFar");
+        expect(b.order, ClickOrder::DGunGround, "D-gun with low stores still orders (TooFar is an order cursor)");
+        const UnitClick n = armedClick('d', target(HoverKind::Enemy), soldier(), ArmedSelection{});
+        expectCursor(n.cursor, CursorId::Normal, "D-gun: a unit without candgun shows Normal");
+        expect(n.order, ClickOrder::None, "D-gun: a unit without candgun gets nothing");
+        ClickUnit self = com; self.self = true;
+        expect(armedClick('d', target(HoverKind::OwnSelectable), self, ArmedSelection{}).order, ClickOrder::None,
+               "D-gun: the hovered Commander itself is left out");
+    }
+
     // 2.3 / C8: armed MOVE.
     ClickUnit repair = builder(); repair.friendly = FriendlyOrder::Repair;
     auto c = armed('m', HoverKind::Friendly, repair);
@@ -418,6 +444,7 @@ bool cursorNames(CursorId c, ClickOrder o) {
         case ClickOrder::Unload: return c == CursorId::Unload;
         case ClickOrder::Land: return false;   // right-click only: never armed
         case ClickOrder::Capture: return c == CursorId::Capture;
+        case ClickOrder::DGun: case ClickOrder::DGunGround: return c == CursorId::Attack || c == CursorId::TooFar;
         case ClickOrder::None: return !isOrderCursor(c) || c == CursorId::TooFar;
     }
     return false;
@@ -436,7 +463,8 @@ void parity() {
         u.reclaim = bits & 8192; u.friendly = friendlies[(bits >> 14) & 3];
         for (int extra = 0; extra < 4; ++extra) {
         u.pointFire = extra & 1; u.reclaimUnit = extra & 2;
-        for (char cmd : {'a', 'm', 'f', 'p', 'g', 'r', 'l', 'u', 'c'})
+        u.dgun = bits & 1024; u.dgunBroke = extra & 2;
+        for (char cmd : {'a', 'm', 'f', 'p', 'g', 'r', 'l', 'u', 'c', 'd'})
             for (HoverKind k : {HoverKind::None, HoverKind::OwnSelectable, HoverKind::Friendly, HoverKind::Enemy})
                 for (int s = 0; s < 8; ++s) {
                     ArmedSelection sel; sel.guardOk = s & 1; sel.singleTransport = s & 2; sel.queue = s & 4;

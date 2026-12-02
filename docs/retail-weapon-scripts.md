@@ -552,8 +552,20 @@ Move, Roam → plain). Keep that. Changes for TA:
     A commandfire shot posts fired bit **0x800** (0x49e4f2; others 0x400) and
     Attack_Chase finishes on 0x800 (0x4034af): **one D-gun shot per order**.
   - ground → Suppress with slot 2: **all** slots manual, only slot 2 gets the point
-    (0x40396b..0x40398a). Suppress does not finish on 0x800; it walks its counter
-    (order +0x3a = range, minus rand(range/3) per shot event, 0x40392e..) [shot count U].
+    (0x40396b..0x40398a). Suppress's head ends it on 0x800 (0x4038a7: `test bh, 8` ->
+    return 5), so a ground D-gun is also **one shot per order**; between shots it walks
+    its counter (order +0x3a = range, minus rand(range/3) per shot event, 0x40392e..).
+    A ground ATTACK's "slots 0 and 1" are FBI slots: the Commanders (weapon1 and
+    weapon3, no weapon2) put only the laser on the point.
+  - the click (0x43f0e0 action 4, 0x43f7e8): ATTACKSPECIAL for a `candgun` unit with
+    any target or none -- an enemy is chased, anything else (ground, a feature, an own
+    or allied unit: 0x43f17a's no-enemy branch) is the point. The cursor (0x43e490
+    case 4, 0x43e850..0x43e8ab) tests no target or range: Attack for a `candgun` unit,
+    TooFar while the owner's stored energy or metal (player +0x8c / +0x98) is below
+    weapon3's energypershot / metalpershot (weapon +0xc0 / +0xc4, unit +0x48 = slot 2's
+    weapon), Normal for any other unit. The left-click (0x498f70) issues under any
+    cursor below Select and drops back to mode 1 unless Shift is held, as every armed
+    order does.
   - the fire itself is the normal weapon update (§2-4): reload, 400 energy per shot.
 - **AI owners** never issue AttackSpecial (the AI controller's 0x43f0e0 calls use
   actions 2, 3, 9, 0xe: 0x40804c, 0x408299, 0x408403, 0x408435, 0x408589). Their D-gun

@@ -277,7 +277,7 @@ void applyCommand(World& world, const TypeRegistry& reg, const ta::net::Command&
             if (owns(c.unitId)) { redirect(); world.attack(c.unitId, c.targetId, c.queue); }
             break;
         case Cmd::DGun:
-            if (owns(c.unitId)) { redirect(); world.dgun(c.unitId, c.targetId, c.queue); }
+            if (owns(c.unitId)) { redirect(); world.dgun(c.unitId, c.targetId, c.queue, c.x, c.z); }
             break;
         case Cmd::Land:
             // Shift (append) and Ctrl (front) both queue it behind the work.

@@ -3357,7 +3357,8 @@ public:
     // feature; nothing for a toairweapon, or a melee weapon elsewhere. A
     // flyer gets AIRSTRIKE, AIRTOGROUNDHOVER or AIRTOGROUND at the point
     // (Order::airPoint). Whether an order was given.
-    bool suppress(int unitId, float x, float z, bool queue);
+    // `slot` is the mission's +0x36: 0 for ATTACK, 2 for the D-gun (dgun).
+    bool suppress(int unitId, float x, float z, bool queue, int slot = 0);
     bool suppressAccepts(int unitId, float x, float z) const;
     // The resolver's rule by the type alone (slot 0's weapon, 0x43f177),
     // shared with the client's click (clickrules.h): Fire gives the order.
@@ -3513,8 +3514,11 @@ public:
     }
     // Attack order on an enemy unit.
     void attack(int unitId, int targetId, bool queue);
-    // D-gun (candgun units): AttackSpecial on a unit, one commandfire shot.
-    void dgun(int unitId, int targetId, bool queue);
+    // D-gun (candgun units): AttackSpecial (TotalA.exe 0x403190). On a unit
+    // (targetId), Attack_Chase with slot 2 until its one commandfire shot; with
+    // no target (targetId 0), SUPPRESS at (x, z) with slot 2, which also ends
+    // on its commandfire shot (0x4038a7).
+    void dgun(int unitId, int targetId, bool queue, float x = 0, float z = 0);
     // TotalA.exe's default order on an allied air base (0x43f0e0 action 1,
     // 0x43faf5..0x43fb26): a canfly unit gets VTOL_LANDING on it (Cmd::Land).
     // False when it does not apply (nothing changes then).

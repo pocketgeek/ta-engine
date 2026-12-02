@@ -6844,13 +6844,17 @@ bool World::isDgunSlot(const UnitType& t, int slot) {
            t.nativeWeaponSlot(slot) == 2;
 }
 
-void World::dgun(int unitId, int targetId, bool queue) {
+void World::dgun(int unitId, int targetId, bool queue, float x, float z) {
     OrdersNote note{*this,unitId};
     Unit* u = unit(unitId);
     if (!u || !u->alive() || !u->type || !u->type->canDgun) return;
     bool has = false;
     for (int s = 0; s < int(std::min<size_t>(3, u->type->weapons.size())); ++s) has = has || isDgunSlot(*u->type, s);
     if (!has) return;
+    // No target: AttackSpecial resolves as action 3 with no target (0x4031a7
+    // -> 0x43f0e0), SUPPRESS at the point (0x43f1a3), and sets +0x36 = 2
+    // (0x4031bb). The click over ground, a feature or an own or allied unit.
+    if (!targetId) { suppress(unitId, x, z, queue, 2); return; }
     const Unit* target = unit(targetId);
     if (!target || !canAttackTarget(*u, *target)) return;
     if (!queue) { u->orders.clear(); cancelPath(*u); u->routeStamp = -1; }
@@ -9605,11 +9609,14 @@ bool World::suppressAccepts(int unitId, float, float) const {
     }
 }
 
-bool World::suppress(int unitId, float x, float z, bool queue) {
+bool World::suppress(int unitId, float x, float z, bool queue, int slot) {
     OrdersNote note{*this,unitId};
     if (!suppressAccepts(unitId,x,z)) return false;
     Unit* u=unit(unitId);
-    const int slot=0;   // the click's mission parameter +0x36 (AttackSpecial is the D-gun)
+    // The mission parameter +0x36: 0 for ATTACK, 2 for the D-gun
+    // (AttackSpecial 0x403190). TA ships no flyer with candgun: retail's air
+    // branch would take the point with slot 2; ours refuses it.
+    if (slot!=0 && u->type->canFly) return false;
     const Fixed px=Fixed::fromFloat(x),pz=Fixed::fromFloat(z);
     if (!queue) {
         u->orders.clear();
@@ -9690,7 +9697,11 @@ void World::pushSuppressApproach(Unit& u,Fixed x,Fixed z,int32_t outer) {
 int World::suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events) {
     const int n=int(std::min<size_t>(3,u.type->weapons.size()));
     if (!n) return 5;
-    const int slot=std::min(int(o.suppressSlot),n-1);
+    // +0x36 and the slots above are TotalA.exe's FBI slots (weapon1..3); a
+    // unit without weapon2 (the Commanders: weapon1 and weapon3) holds its
+    // weapons in fewer local slots (UnitType::nativeWeaponSlot).
+    int slot=0;
+    for (int s=0;s<n;++s) if (u.type->nativeWeaponSlot(s)==int(o.suppressSlot)) slot=s;
     const Weapon& w=u.type->weapons[size_t(slot)];
     if (events&0x40000u) return 5;
     switch (m.stage) {
@@ -9702,12 +9713,12 @@ int World::suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events)
         const RetailGroundPoint p{int16_t(o.attackPointX.v>>16),int16_t(o.attackPointZ.v>>16)};
         u.slotManual=kSlotsAttack;
         o.mixedSlots=true;
-        if (slot==2) {
+        if (o.suppressSlot==2) {
             for (int s=0;s<3;++s) setSlotMode(u,s,false);
-            setSlotPoint(u,2,p);
+            setSlotPoint(u,slot,p);
         } else {
-            for (int s=0;s<std::min(n,2);++s) setSlotMode(u,s,false);
-            for (int s=0;s<std::min(n,2);++s) setSlotPoint(u,s,p);
+            for (int s=0;s<n;++s) if (u.type->nativeWeaponSlot(s)<2) setSlotMode(u,s,false);
+            for (int s=0;s<n;++s) if (u.type->nativeWeaponSlot(s)<2) setSlotPoint(u,s,p);
         }
         m.waitMask=0x150000;
         return 1;
