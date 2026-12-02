@@ -122,6 +122,69 @@ void stats(const ta::mapgen::Result& r) {
     for (auto [x, z] : r.starts) std::printf(" %d,%d", x, z);
     std::printf("\n");
 }
+
+// Seams: how a random map's joins show. The colour step (|dR| + |dG| + |dB|, palette RGB)
+// across the border of two neighbouring 32 px blocks is taken between the 4 x 4 pixel
+// squares either side of it, eight along the border (averages, so the texture's own
+// grain counts little), and averaged over a line of 16 blocks; a line's excess is its
+// step less the mean of the two parallel lines two blocks either side (the art's own
+// contrast there: a shore, a road). Lines along the 16-block borders the sections and
+// pieces meet on (piece borders) are set against those through the middle of every
+// piece, where the source art runs on (inside). Printed: each kind's mean excess and
+// 90th percentile, and the share of piece borders whose excess passes nine in ten
+// inside lines' -- about 10% when the joins are as quiet as the art itself.
+void seams(const ta::tnt::Map& m, const std::vector<uint8_t>& pal) {
+    if (pal.size() < 1024 || m.blocksX < 32 || m.blocksY < 32) return;
+    // The colour sum (x16) of the 4 x 4 square at (x, y) of a block.
+    const auto square = [&](int bx, int by, int x, int y, int c) {
+        const uint16_t t = m.tileIndex[size_t(by) * m.blocksX + bx];
+        int s = 0;
+        for (int dy = 0; dy < 4; ++dy)
+            for (int dx = 0; dx < 4; ++dx) s += pal[size_t(m.tileGfx[size_t(t) * 1024 + size_t(y + dy) * 32 + x + dx]) * 4 + c];
+        return s;
+    };
+    // The step across the east (or south) border of block (bx, by).
+    const auto stepAt = [&](int bx, int by, bool south) {
+        int s = 0;
+        for (int k = 0; k < 8; ++k)
+            for (int c = 0; c < 3; ++c)
+                s += south ? std::abs(square(bx, by, k * 4, 28, c) - square(bx, by + 1, k * 4, 0, c))
+                           : std::abs(square(bx, by, 28, k * 4, c) - square(bx + 1, by, 0, k * 4, c));
+        return double(s) / 16.0 / 8.0;
+    };
+    std::vector<double> lines[2];   // 0 inside, 1 piece borders
+    const auto lineX = [&](int X, int z0) {   // the step across the border west of column X
+        double s = 0;
+        for (int by = z0; by < z0 + 16; ++by) s += stepAt(X - 1, by, false);
+        return s / 16;
+    };
+    const auto lineZ = [&](int Z, int x0) {
+        double s = 0;
+        for (int bx = x0; bx < x0 + 16; ++bx) s += stepAt(bx, Z - 1, true);
+        return s / 16;
+    };
+    for (int off : {8, 16})
+        for (int X = off; X + 2 < m.blocksX; X += 16)
+            for (int z0 = 0; z0 + 16 <= m.blocksY; z0 += 16)
+                lines[off == 16].push_back(lineX(X, z0) - (lineX(X - 2, z0) + lineX(X + 2, z0)) / 2);
+    for (int off : {8, 16})
+        for (int Z = off; Z + 2 < m.blocksY; Z += 16)
+            for (int x0 = 0; x0 + 16 <= m.blocksX; x0 += 16)
+                lines[off == 16].push_back(lineZ(Z, x0) - (lineZ(Z - 2, x0) + lineZ(Z + 2, x0)) / 2);
+    double mean[2] = {}, p90[2] = {};
+    for (int k = 0; k < 2; ++k) {
+        if (lines[k].empty()) return;
+        for (double v : lines[k]) mean[k] += v;
+        mean[k] /= double(lines[k].size());
+        std::vector<double> sorted = lines[k];
+        std::sort(sorted.begin(), sorted.end());
+        p90[k] = sorted[sorted.size() * 9 / 10];
+    }
+    size_t loud = 0;
+    for (double v : lines[1]) loud += v > p90[0];
+    std::printf("seams: excess at piece borders %.2f (p90 %.2f), inside %.2f (p90 %.2f), %.1f%% of borders over the inside p90\n",
+                mean[1], p90[1], mean[0], p90[0], 100.0 * double(loud) / double(lines[1].size()));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -160,6 +223,7 @@ int main(int argc, char** argv) {
                     r.map.height, r.map.tileCount, r.map.featureNames.size(), r.starts.size(),
                     ta::mapgen::encodeMapId(p).c_str(), static_cast<unsigned long long>(hash(r)));
         stats(r);
+        seams(r.map, vfs.tryRead("palettes/palette.pal").value_or(std::vector<uint8_t>{}));
         if (!out.empty() && out != "-") {
             ta::terrain::Compositor comp(vfs);
             auto img = comp.renderMap(r.map);

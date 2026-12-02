@@ -34,7 +34,7 @@ const WorldRules kRules[kMapTypes - kSectionWorlds] = {
     {"ice", "Ice", 55, 85, 70, false, 0, nullptr, "rocks", false, nullptr, nullptr, false, true},
     {"lush", "Lush", 48, 50, 70, false, 0, "trees", "rocks", true, nullptr, nullptr, false, true},
     {"slate", "Slate", 20, 73, 70, false, 0, nullptr, "rocks", true, nullptr, nullptr, false, false},
-    {"urban", "Urban", 0, 83, 70, false, 0, "trees", nullptr, true, "cars;trucks", "green", false, false},
+    {"urban", "Urban", 0, 83, 70, false, 0, "trees", nullptr, true, "cars;trucks", "green", false, false, "lava"},
     {"water", "Water World", 75, 85, 100, true, 255, "anemones;aquacorals;corals;kelp", nullptr, true, nullptr, nullptr,
      true, true},
     {"wetdesert", "Wet Desert", 62, 85, 70, false, 0, nullptr, "rocks", true, nullptr, nullptr, false, true},
@@ -192,9 +192,10 @@ std::map<std::string, std::string> featureOwners(const hpi::Vfs& vfs) {
     return owners;
 }
 
-std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const Candidates& cands) {
+std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const Candidates& cands, int edition) {
     const WorldRules& W = kRules[world - kSectionWorlds];
     const bool dry = W.sea == 0;
+    const bool e1 = edition >= 1;   // recipe 15 (editionFor: the dry worlds only)
     const int S = W.sea, L = W.land;
     auto lib = std::make_shared<Library>();
     lib->manifest = cands.digest;
@@ -231,12 +232,21 @@ std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const C
         // 60% of at least 50; a map of the world whose own are under half of at least
         // 50 is another world's art under this world's name (Trout Farm).
         {
-            int total = 0, own = 0;
+            int total = 0, own = 0, extra = 0;
             for (const uint16_t f : m.features) {
                 if (f >= m.featureNames.size()) continue;
                 ++total;
-                own += allowed(m.featureNames[f], true);
+                const bool mine = allowed(m.featureNames[f], true);
+                own += mine;
+                if (!mine && e1 && c.folder.empty() && W.extraFolder) {
+                    const auto it = owners.find(lower(m.featureNames[f]));
+                    extra += it != owners.end() && it->second == W.extraFolder;
+                }
             }
+            // Edition 1: a blank-planet map with 50 of the world's features, a tenth of them
+            // at least has the extra folder's counted with them (Urban's shipped skirmish
+            // maps plant Green's trees in their parks; Crater Islands, all Green's, stays out).
+            if (extra > 0 && own >= 50 && own * 10 >= total) own += extra;
             if (c.folder.empty() ? (total < 50 || own * 100 < total * 60) : (total >= 50 && own * 100 < total * 50))
                 continue;
         }
@@ -248,7 +258,9 @@ std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const C
         int landCells = 0;
         for (const uint8_t v : m.heights)
             if (dry || v > Sm) { ++counts[v]; ++landCells; }
-        const int lo = std::max(dry ? 0 : Sm + 1, L - 20), hi = std::min(255, L + 20);
+        // Edition 1: a dry world's donor plain is its commonest height wherever it
+        // stands (Desert's campaign maps stand well above Painted Desert's 3..8).
+        const int lo = dry && e1 ? 0 : std::max(dry ? 0 : Sm + 1, L - 20), hi = dry && e1 ? 255 : std::min(255, L + 20);
         int Lm = -1, best = -1, band = 0;
         for (int v = lo; v <= hi; ++v) band += counts[v];
         for (int v = lo; v < hi; ++v)
@@ -269,6 +281,7 @@ std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const C
         Donor d;
         d.tnt = c.tnt;
         d.tileCount = m.tileCount;
+        d.seaM = Sm; d.plainM = Lm; d.landOk = landOk;
         const uint32_t tileBase = uint32_t(lib->tileLum.size());
         std::vector<uint64_t> tileHash(size_t(m.tileCount));
         std::vector<uint8_t> tileLum(size_t(m.tileCount));
@@ -295,6 +308,10 @@ std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const C
                         else if (x >= x0 && z >= z0 && x < x0 + 32 && z < z0 + 32 && f < 0xFFFB)
                             ok = f < m.featureNames.size() && allowed(m.featureNames[f], false);
                     }
+                // Edition 1: a dry world's window holds no cell at or under the donor's own
+                // sea (Urban's maps run rivers through their cities: a dry pit here).
+                for (int z = z0; z < z0 + 32 && ok && dry && e1 && m.seaLevel > 0; ++z)
+                    for (int x = x0; x < x0 + 32 && ok; ++x) ok = at(x, z) > int(m.seaLevel);
                 // No start position on it or within 4 cells (a start's ground is made).
                 for (const auto& [sx, sz] : c.starts)
                     if (sx >= x0 - 4 && sx < x0 + 36 && sz >= z0 - 4 && sz < z0 + 36) ok = false;
@@ -453,15 +470,33 @@ bool hasSourceMaps(uint8_t world, const hpi::Vfs& vfs) {
 
 uint64_t manifest(const hpi::Vfs& vfs) { return candidates(vfs)->digest; }
 
-std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs) {
-    if (!rules(world)) throw std::runtime_error("not a harvested world");
+int editionFor(uint8_t world, uint16_t formatVer) {
+    const WorldRules* r = rules(world);
+    return r && r->sea == 0 && formatVer >= 15 ? 1 : 0;
+}
+
+int rawHeight(const Library& lib, const Donor& d, int v) {
+    // build()'s norm, from the donor's levels.
+    const int S = lib.sea, L = lib.land, Sm = d.seaM, Lm = d.plainM;
+    if (S == 0) return std::clamp(v + (L - Lm), 1, 255);
+    if (v <= Sm) return Sm > 0 ? v * S / Sm : S;
+    if (!d.landOk) return std::min(255, S + (v - Sm));
+    if (v <= Lm) return S + (v - Sm) * (L - S) / (Lm - Sm);
+    return std::min(255, L + v - Lm);
+}
+
+std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs, int edition) {
+    const WorldRules* r = rules(world);
+    if (!r) throw std::runtime_error("not a harvested world");
+    // Edition 1 cuts other pieces than 0 on the dry worlds only.
+    edition = edition >= 1 && r->sea == 0 ? 1 : 0;
     const auto c = candidates(vfs);
     std::shared_future<std::shared_ptr<const Library>> fut;
     std::promise<std::shared_ptr<const Library>> mine;
     bool builder = false;
     {
         std::lock_guard<std::mutex> lock(gMutex);
-        const auto key = std::make_pair(world, c->digest);
+        const auto key = std::make_pair(uint8_t(world | edition << 7), c->digest);
         auto it = gLibraries.find(key);
         if (it == gLibraries.end()) {
             fut = mine.get_future().share();
@@ -472,7 +507,7 @@ std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs) {
         }
     }
     if (builder) {
-        try { mine.set_value(build(world, vfs, *c)); }
+        try { mine.set_value(build(world, vfs, *c, edition)); }
         catch (...) { mine.set_exception(std::current_exception()); }
     }
     return fut.get();

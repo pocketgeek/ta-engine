@@ -5,8 +5,8 @@
 // server referee build the BYTE-IDENTICAL map from the same seed -- the generated
 // terrain/features feed the hashed lockstep sim, so it must agree on every peer.
 // The parameters ride inside the mapId string ("~gen1~<hex>"), which the lobby
-// threads to every peer. A recipe is version 14 (what this build writes) or version
-// 13, 12, 11 or 10 (ids older builds wrote: saved rooms, settings and .ota recipes
+// threads to every peer. A recipe is version 15 (what this build writes) or version
+// 14, 13, 12, 11 or 10 (ids older builds wrote: saved rooms, settings and .ota recipes
 // hold them), and an older id still builds the map it always did; an id carrying any
 // other version is malformed. The six worlds TA ships editor sections for are
 // assembled from those terrain sections (mapgen_ta.cpp); the nine it ships none for
@@ -67,13 +67,17 @@ constexpr Slider kSliderOrder[kSliders] = {Slider::Hills, Slider::Water, Slider:
 // version). The generator reads seed, mapType, the size, players and the world's
 // sliders (worldHas): a slider the world has no art for is not read.
 struct Params {
-    // The recipe version: 14, or 13, 12, 11 or 10 for an id an older build wrote, which
-    // is generated exactly as that build did (mapgen_ta.cpp). Version 10 has no
-    // SHORELINE or ISLANDS; versions 11 to 13 carry the same fields as 14. Version 13
+    // The recipe version: 15, or 14, 13, 12, 11 or 10 for an id an older build wrote,
+    // which is generated exactly as that build did (mapgen_ta.cpp). Version 10 has no
+    // SHORELINE or ISLANDS; versions 11 to 14 carry the same fields as 15. Version 13
     // adds the harvested worlds and builds the six section worlds exactly as version
     // 12 did; version 14 lays Urban's metal as Green's ore patches (13: its cars and
     // trucks, which no extractor mines) and builds every other map as version 13 did.
-    uint16_t formatVer = 14;
+    // Version 15 lays the harvested worlds' pieces to hide their joins (each piece's
+    // donor neighbour first, joins matched by edge colour, feathered and re-cut along
+    // their quietest path), with Desert's and Urban's wider piece libraries and Urban's
+    // ore as Lava's bare metal; the section worlds' maps are version 12's.
+    uint16_t formatVer = 15;
     uint64_t seed = 1;
     std::string name;               // optional ASCII map title, up to 24 characters
     uint8_t  mapType = Green;
@@ -101,8 +105,8 @@ struct Params {
 // The harvested worlds: Acid's sea is ACID and its trees are its gas PLANTS; Crystal's
 // rocks are its SPIRES; Desert is dry, with RUINS for trees; Ice's rocks are its ICE
 // chunks; Lush has all seven; Slate's sea is CHASMS (a lava world: no ISLANDS); Urban
-// is dry, its hills are CITY (city blocks rather than open lots) and its METAL Green's
-// ore patches; Water World is all sea -- no WATER or SHORELINE, only ISLANDS,
+// is dry, its hills are CITY (city blocks rather than open lots) and its METAL ore (Lava's
+// bare metal; recipe 14 Green's ore patches); Water World is all sea -- no WATER or SHORELINE, only ISLANDS,
 // METAL and CORAL (its trees, laid in the sea); Wet Desert has no trees.
 bool        worldHas(uint8_t world, Slider s);
 // The same for a recipe of an older version, which had ISLANDS on Lava too (what its
@@ -148,7 +152,7 @@ struct Result {
 bool        isGeneratedMapId(const std::string& id);
 std::string encodeMapId(const Params& p);
 // encodeMapId writes the layout of the recipe's own version, so a decoded id encodes
-// back to itself. An id is well formed only with a known recipe version (14, 13, 12,
+// back to itself. An id is well formed only with a known recipe version (15, 14, 13, 12,
 // 11 or 10) and that version's exact payload. decodeMapId gives sane defaults for a malformed id
 // (for labels and menus); parseMapId throws std::runtime_error, for every path that
 // builds the map, so a malformed id is refused rather than built as some other map.
@@ -187,7 +191,7 @@ constexpr int kMaxPlayers = 10;
 
 // Clamp UI inputs: a known world (Green for a version-10..12 recipe naming one past
 // Lava), section multiples (8..64 per side), 2..kMaxPlayers players, a safe name, a
-// known recipe version (anything but 10 to 13 is 14).
+// known recipe version (anything but 10 to 15 is 15).
 Params sanitize(Params p);
 
 }  // namespace ta::mapgen

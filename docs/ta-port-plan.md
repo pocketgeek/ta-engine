@@ -1390,6 +1390,61 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (harvested worlds' joins, Urban's metal, Desert and Water World, 2026-12-02)
+
+Recipe version 15, `kNetVersion` 415 -> 416. Every branch is under `v15` (a harvested
+world, recipe 15): ids of versions 10..14 build their maps unchanged (25 ids, one or
+more per version, hashed before and after; `mapgen_test` pins five version-14 maps) and a
+version-15 id of a section world builds its version-12 map.
+
+- **Square seams.** Pieces cut from different maps met in straight lines where their art
+  jumped (water texture, shoals, colour). A piece now keeps its donor's own heights
+  (`harvest::rawHeight`) and a neighbour's continuation in its donor (the window beside it
+  there) is a candidate and wins (no seam at all); other candidates are scored by the
+  touching tile edges' colours (eight 4 x 4 pixel squares per edge, RGB) as well as the
+  heights, never overlap a window already laid in the same donor, prefer their
+  district's donor (the map is shared out among the donors in Voronoi patches), and
+  are charged for art (a ridge, a seamount) cut at an edge nothing can carry on. Coast
+  shores aim at a place drawn for each coarse edge (6..26 cells along), so a coast
+  wanders. Then every join that is no continuation is feathered over six cells each
+  side (heights) and re-cut (tiles): within three blocks of the join each row takes one
+  piece's art up to a cut and the other's from there, both run on from their donors,
+  the cut chosen by dynamic programming for the least colour step (a donor block only
+  where its heights agree with the map's or both lie under the sea, then with its
+  depths; within the 16384-tile budget).
+  `tagen` prints a seam metric: the colour step across 16-block lines less the two
+  parallel lines two blocks off, at piece borders against lines through the middle of
+  pieces, and the share of borders louder than nine in ten inside lines. At 16 x 12
+  sections, seeds 1..4 (sea worlds WATER 128), border excess / loud share, version 14
+  -> 15: Acid 13.8 / 69% -> 2.8 / 19%, Crystal 4.1 / 24% -> 0.6 / 12%, Desert 1.5 / 25%
+  -> -0.5 / 16%, Ice 5.4 / 18% -> 2.6 / 11%, Lush 2.8 / 25% -> 1.0 / 13%, Slate 12.8 /
+  61% -> 7.8 / 18%, Urban -5.4 / 0% -> -5.2 / 6% (its joins lie on streets), Water World
+  0.0 / 7% -> -0.4 / 9%, Wet Desert 9.2 / 39% -> 4.5 / 28% (about 10% is as quiet as the
+  art itself).
+- **Urban's metal** was Green's ore (a ring of grass on a street). Recipe 15 lays Lava's
+  bare metal (LavaMetal1..3: silver ore in dark pits, reading as scrap), indestructible
+  with metal, so it stamps the ore map (`WorldRules::oreFolder`). Both AIs of a 10-minute
+  all-AI Urban game build 13 and 14 extractors on it.
+- **Urban's one grid.** Edition 1 of the library (`harvest::library(world, vfs, 1)`,
+  recipe 15 on the dry worlds) counts a blank-planet map's extra-folder features as the
+  world's when the world's own are at least 50 and a tenth (Eastside Westside, Town &
+  Country, Assault on Suburbia join Krocark and Steel Jungle; Crater Islands, all
+  Green's, stays out) and takes no window with a cell at or under the donor's sea (their
+  rivers). Districts give each donor's character a patch; a low-relief piece more than
+  20 off the flat pieces' brightness (a lawn no neighbour carries on) is left out.
+- **Desert's flat sheet.** Edition 1 takes a dry donor's plain wherever it stands (AC11
+  joins with 73 hilly pieces); HILLS cells lie in patches and ask for relief and art
+  (craters, mesas, rock fields), the dead-end charge keeps a ridge from stopping at a cell
+  edge, and a window overlapping one laid already counts against it.
+- **Water World's blue sheet.** Its open-sea pieces are nearly all one flat floor; a
+  third of its coarse cells (in patches) now ask for risen seabed (reefs, seamounts),
+  which its maps hold in places. Its islands stay what its maps give (rocks a few cells
+  across).
+- Still showing: a donor's own art cut by its window where no continuation exists (a few
+  cliff strips on Wet Desert, a lawn block in Urban), and the coarse 32-cell lattice in
+  large sea outlines.
+- `TA_SHOT_LOOK=<x>,<z>` centres a `--shot` view on a map point (px).
+
 ## Resolved (deadly water and the map digest at load, 2026-12-02)
 
 `kNetVersion` 414 -> 415.

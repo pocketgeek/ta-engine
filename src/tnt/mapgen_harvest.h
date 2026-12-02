@@ -55,9 +55,13 @@ struct WorldRules {
     const char* rockCats;
     bool rockMetal;            // ROCKS must carry reclaimable metal
     const char* salvageCats;
-    const char* extraFolder;   // another features folder its trees (and, from recipe 14, its land ore) come from (Urban: green), or null
+    const char* extraFolder;   // another features folder its trees (and, in recipe 14, its land ore) come from (Urban: green), or null
     bool treesInSea;           // its TREES grow under the sea (Water World's corals and kelp)
     bool seaOre;               // aqua ore on the sea floor
+    // Recipe 15: the features folder its land ore comes from instead of the extra
+    // folder's (Urban: Lava's bare metal, silver ore in dark pits that reads as scrap on
+    // a street, where Green's ore sits in a ring of grass), or null.
+    const char* oreFolder = nullptr;
 };
 // Null for a section world.
 const WorldRules* rules(uint8_t world);
@@ -82,6 +86,11 @@ struct Piece {
 struct Donor {
     std::string tnt;                 // VFS path
     int tileCount = 0;
+    // How its heights were mapped onto the world's levels (rawHeight: a piece's heights
+    // before its land edges were feathered): its sea and plain, and whether its land had
+    // a plain to map.
+    int seaM = 0, plainM = 0;
+    bool landOk = false;
     int usedTiles = 0;               // distinct tiles its pieces use
     uint8_t classes = 0;             // bit per Class its pieces have
     uint16_t patterns = 0;           // bit per corner pattern its pieces have
@@ -99,8 +108,19 @@ struct Library {
 // At least one shipped map of the world in the base archives (cheap: .ota headers).
 bool hasSourceMaps(uint8_t world, const hpi::Vfs& vfs);
 // The world's pieces: cut once per process and data (keyed by the manifest), shared
-// by every generation; throws std::runtime_error when there are none.
-std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs);
+// by every generation; throws std::runtime_error when there are none. Edition 0 is
+// what recipes 13 and 14 build from. Edition 1 (recipe 15) differs on the two dry
+// worlds only: a donor's plain is its commonest land height wherever it stands
+// (Desert's campaign maps stand well above Painted Desert), no window holds a cell at
+// or under the donor's own sea (its river would be a dry pit), and a blank-planet map
+// counts the extra folder's features as the world's (Urban: Eastside Westside and Town
+// & Country, whose parks are Green's trees). On every other world it is edition 0.
+std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs, int edition = 0);
+// The edition a world's recipe-15 maps are cut from (1 on Desert and Urban, else 0).
+int editionFor(uint8_t world, uint16_t formatVer);
+// A donor cell's height on the world's levels, as its pieces' heights were mapped
+// before their land edges were feathered.
+int rawHeight(const Library& lib, const Donor& d, int height);
 // A donor map, decoded (a small process cache: tile pixels are reread, not kept per world).
 std::shared_ptr<const tnt::Map> donorMap(const hpi::Vfs& vfs, const Library& lib, uint16_t donor);
 uint64_t manifest(const hpi::Vfs& vfs);

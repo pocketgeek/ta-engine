@@ -2200,6 +2200,10 @@ int main(int argc, char** argv) {
             gameView->beginFrame();
             gameView->cosmeticStep(0);
             if (ta::devEnv("TA_SHOT_SELECT")) gameView->selectFirstOwnForShot();
+            // TA_SHOT_LOOK=<x>,<z>: the view centred on that map point (px), as the
+            // minimap's click puts it (a random map's piece joins, say).
+            if (const char* lk = ta::devEnv("TA_SHOT_LOOK"); lk && std::strchr(lk, ','))
+                gameView->lookAt(float(std::atof(lk)), float(std::atof(std::strchr(lk, ',') + 1)));
             if (const char* flags = ta::devEnv("TA_SHOT_HUDTEXT")) gameView->hudTextForShot(flags);
             // TA_SHOT_HOVER_UNIT=own|enemy|<type id>: the pointer resting on that unit,
             // its HOVER CARD up.
