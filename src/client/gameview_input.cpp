@@ -540,6 +540,9 @@
                         if (!u.alive() || !u.type) continue;
                         const UnitR& fu = frameUnit(u.id);
                         SDL_FPoint p = dotsFrame_ ? dotCentre(fu) : unitScreen(fu);
+                        // Under the off-map fill (overscroll; a flyer past the edge or
+                        // lifted into the band) is not "drawn in the map view".
+                        if (u.id != hit && overOffMap(p.x, p.y)) continue;
                         cands.push_back({u.id, u.type, u.player == clickOwner,
                                          !u.underConstruction && (watchOnly() || u.selectable), p.x, p.y});
                     }
@@ -559,7 +562,9 @@
                         // With Tactical Dots up, a unit is where its dot is drawn.
                         SDL_FPoint p = dotsFrame_ ? dotCentre(frameUnit(u.id))
                                                   : unitScreen(frameUnit(u.id));
-                        if (p.x >= sx0 && p.x <= sx1 && p.y >= sy0 && p.y <= sy1)
+                        // Not one hidden under the off-map fill (overscroll): a box
+                        // released past the map edge catches only what is shown.
+                        if (p.x >= sx0 && p.x <= sx1 && p.y >= sy0 && p.y <= sy1 && !overOffMap(p.x, p.y))
                             matched.push_back(u.id);
                     }
                 }

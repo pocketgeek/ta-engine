@@ -1909,6 +1909,50 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                             e.type=SDL_MOUSEBUTTONUP;input(e,W,H);
                             check(selection_==sel,az+"a click past the top edge leaves the selection alone");
                         }
+                        {   // The cursor's own overlays reaching past the edge stay over the fill
+                            // (they are HUD): a right-drag area box from the map into the band,
+                            // then a build line's GAP label above a pointer near the edge. Probed
+                            // left of the resource bar (window shots include the HUD), where the
+                            // view is wide enough for it.
+                            const float free=std::min(vw,bar.x-float(viewX0()));
+                            if (free<260 || mt<40) {
+                                std::fprintf(stderr,"%sno room left of the resource bar: cursor overlay checks skipped\n",az.c_str());
+                            } else {
+                                const float ax=20,ay=mt+60,bx=200,by=mt*0.25f;
+                                // TA_OVERSCROLL_CAPTURE=<prefix>: each probed view, as
+                                // <prefix>-<tag>-<W>x<H>-z<zoom>-<what>.png.
+                                const auto shot=[&](const char* what) {
+                                    if (const char* cap=ta::devEnv("TA_OVERSCROLL_CAPTURE"))
+                                        ta::png::write(std::string(cap)+"-"+tag+"-"+std::to_string(W)+"x"+std::to_string(H)+
+                                                       "-z"+std::to_string(zoom).substr(0,3)+"-"+what+".png",ow,oh,px);
+                                };
+                                rightDrag_=true;rdAnchor_=dragAnchorAt(ax,ay);pickWorld(ax,ay,rdX0_,rdZ0_);
+                                renderStudyMouse(bx,by);
+                                check(areaBoxAt(rdAnchor_,bx,by),az+"fixture: the right drag is an area box");
+                                probe();
+                                rightDrag_=false;
+                                shot("areaBox");
+                                const int ey=int((by+mt)*0.5f);   // a row of the box inside the band
+                                check(!filled(int((ax+bx)*0.5f),ey) && filled(int(bx)+12,ey),
+                                      az+"an area-clear box dragged past the top edge is drawn over the fill");
+                                const ta::sim::UnitType* site=nullptr;
+                                if (const auto* cu=selection_.empty()?nullptr:frameUnitP(selection_.front()); cu && cu->type)
+                                    for (const auto& id:registry_.buildable(cu->type->id))
+                                        if (const auto* t=registry_.find(id); t && t->isStructure()) {site=t;break;}
+                                check(site!=nullptr,az+"fixture: the selected unit builds a structure");
+                                const float lx=130,ly=mt+20;   // the label sits 34 px above the pointer
+                                placing_=site;buildDrag_=true;buildLineGap_=2;pickWorld(10,ly,bdX0_,bdZ0_);
+                                renderStudyMouse(lx,ly);
+                                probe();
+                                placing_=nullptr;buildDrag_=false;buildLineGap_=0;
+                                shot("gapLabel");
+                                // Its backing box {mouseX+14, mouseY-38, tw+8, 20}: a row of it in
+                                // the band, and the fill just right of it.
+                                const float tw=blockWidth("GAP 2",1.8f);
+                                check(!filled(int(lx)+16,int(ly)-36) && filled(int(lx+18+tw+16),int(ly)-36),
+                                      az+"a build line's GAP label past the top edge is drawn over the fill");
+                            }
+                        }
                         mapView_.setOffset(mapW*0.5f,1e7f);
                         probe();
                         const float bottomY=(ph-mapView_.offY())*mapView_.zoom();   // the playable bottom edge on screen
@@ -1957,7 +2001,12 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             };
             uiScale_=1.0f;const auto m1=pass("ui1");
             uiScale_=2.0f;const auto m2=pass("ui2");
-            check(m2.first>m1.first && m2.second>m1.second,"the overscroll margins follow UI SCALE");
+            {   // Each margin grows with UI SCALE until it reaches its cap (half the view):
+                // on a short window the longest build menu already wraps past it at 100%.
+                const float cap=0.5f*float(mapViewH(H));
+                const auto grows=[&](float a,float b){ return a>=cap-1e-3f ? b>=a-1e-3f : b>a; };
+                check(grows(m1.first,m2.first) && grows(m1.second,m2.second),"the overscroll margins follow UI SCALE");
+            }
             uiScale_=1.0f;
             beginSpectating();
             const auto ms=pass("spec");

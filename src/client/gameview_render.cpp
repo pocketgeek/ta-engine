@@ -2541,97 +2541,6 @@
             profFogMs_ += (double(SDL_GetPerformanceCounter()) - _t0) /
                           (double(SDL_GetPerformanceFrequency()) / 1000.0);
         }
-        // A MakePoster tile has no cursor: no placement ghosts or drag boxes, which
-        // would repeat at the same screen spot in every tile.
-        if (posterFrame_) {
-            // nothing at the cursor
-        } else if (buildDrag_ && placing_) {
-            float mx, mz;
-            pickWorld(mouseX_, mouseY_, mx, mz);
-            // Red only where the site cannot be built: one blocked just by features the
-            // builder can reclaim is queued with the clearing ahead of it (queueBuild),
-            // as a single placement is (drawGhost).
-            for (auto& [x, z] : buildLinePositions(bdX0_, bdZ0_, mx, mz))
-                drawGhostAt(placing_, x, z, !canPlacePreview(placing_, x, z) && !placePreviewClearable(placing_, x, z));
-            // The spacing, beside the cursor: for a moment after the wheel changes it,
-            // and for the whole drag while it is not the tight default.
-            if (buildLineGap_ > 0 || buildLineGapShown_ > 0) {
-                const std::string gap = "GAP " + std::to_string(buildLineGap_);
-                const float px = 1.8f, tw = blockWidth(gap, px);
-                // Above and right of the pointer: below it, the build strip would cover it.
-                const float lx = mouseX_ + 18, ly = std::max(4.0f, mouseY_ - 34);
-                SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(ren_, 0, 0, 0, 190);
-                SDL_FRect tb{lx - 4, ly - 4, tw + 8, 20};
-                SDL_RenderFillRectF(ren_, &tb);
-                blockText(gap, lx, ly, px, {230, 230, 200, 255});
-            }
-        } else if (mexDrag_ && placing_ && areaBoxAt(mdAnchor_, mouseX_, mouseY_)) {
-            // An extractor box (client/metalspots.h): the box, and a ghost on every
-            // free deposit it catches -- what the release will queue.
-            float mx, mz;
-            pickWorld(mouseX_, mouseY_, mx, mz);
-            SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-            for (const auto& sp : metalBoxSpots(mdX0_, mdZ0_, mx, mz))
-                drawGhostAt(placing_, sp.x, sp.z, false);
-            const auto a = dragStartOnScreen(mdAnchor_);
-            const SDL_FRect box{std::min(a.x, mouseX_), std::min(a.y, mouseY_), std::fabs(mouseX_ - a.x), std::fabs(mouseY_ - a.y)};
-            SDL_SetRenderDrawColor(ren_, 255, 220, 90, 40);
-            SDL_RenderFillRectF(ren_, &box);
-            SDL_SetRenderDrawColor(ren_, 255, 220, 90, 220);
-            SDL_RenderDrawRectF(ren_, &box);
-        } else if (placing_) {
-            drawGhost();
-        }
-        if (!posterFrame_ && rightDrag_ && areaBoxAt(rdAnchor_, mouseX_, mouseY_)) {
-            // "Clear this area" box, with a marker on every reclaimable feature it
-            // currently catches. Shown only once the release would be an area clear
-            // (client/areadrag.h), so a right-click order never flashes it. The press
-            // corner is re-projected from the map, so it stays on its ground when the
-            // camera moves mid-drag.
-            float zm = mapView_.zoom();
-            SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-            const auto a = dragStartOnScreen(rdAnchor_);
-            float x0 = std::min(a.x, mouseX_), y0 = std::min(a.y, mouseY_);
-            float x1 = std::max(a.x, mouseX_), y1 = std::max(a.y, mouseY_);
-            SDL_FRect box{x0, y0, x1 - x0, y1 - y0};
-            SDL_SetRenderDrawColor(ren_, 255, 170, 40, 40);
-            SDL_RenderFillRectF(ren_, &box);
-            SDL_SetRenderDrawColor(ren_, 255, 190, 70, 220);
-            SDL_RenderDrawRectF(ren_, &box);
-            float mx, mz;
-            pickWorld(mouseX_, mouseY_, mx, mz);
-            float minx = std::min(rdX0_, mx), maxx = std::max(rdX0_, mx);
-            float minz = std::min(rdZ0_, mz), maxz = std::max(rdZ0_, mz);
-            SDL_SetRenderDrawColor(ren_, 255, 210, 90, 230);
-            // The render snapshot, not world_: no per-frame simMutex_ while dragging.
-            // Same reclaimable predicate as the click (reclaimTargetAt) and the same
-            // footprint-cell selection as the sim's tickReclaimArea.
-            const int mapW = mapView_.map().width;
-            // The sim clamps the box to the map before sampling it from the min corner.
-            const float limX = float(std::max(0, mapW - 1) * 16), limZ = float(std::max(0, mapView_.map().height - 1) * 16);
-            minx = std::clamp(minx, 0.f, limX); maxx = std::clamp(maxx, 0.f, limX);
-            minz = std::clamp(minz, 0.f, limZ); maxz = std::clamp(maxz, 0.f, limZ);
-            auto mark = [&](float x, float z) {
-                float fsx = (x - mapView_.offX()) * zm - terrainLiftX(x, z) * zm;
-                float fsy = (z - mapView_.offY()) * zm - terrainLift(x, z) * zm;
-                SDL_FRect m{fsx - 4, fsy - 4, 8, 8};
-                SDL_RenderDrawRectF(ren_, &m);
-            };
-            for (const auto& f : features_) {
-                if (!f.hasSim || !f.aliveVis || !f.reclaimable || !canPickPoint(f.x, f.z)) continue;
-                if (ta::client::reclaimFootprintInBox(f.simId % mapW, f.simId / mapW, f.fx, f.fz, minx, maxx, minz, maxz))
-                    mark(f.x, f.z);
-            }
-            // Corpses / statues / rubble get the same box markers.
-            for (const UnitR* cu : front().live) {
-                if (cu->alive() || !cu->corpsePhase || !cu->corpseReclaimable || !canPickPoint(cu->x, cu->z)) continue;
-                if (ta::client::reclaimFootprintInBox(cu->corpseCellX, cu->corpseCellZ, cu->corpseFootX, cu->corpseFootZ,
-                                                       minx, maxx, minz, maxz))
-                    mark(cu->x, cu->z);
-            }
-        }
-
         // Selection membership as a hash set: the old code did frameUnitP(id) (a
         // linear scan) per selected unit and std::find(selection_) per world unit
         // -- both O(n^2) once a big army was selected, which tanked the frame.
@@ -2839,6 +2748,100 @@
         // Past the playable area (overscroll): the side column's backing over whatever
         // the world drew there, under the HUD.
         if (!posterFrame_) drawOffMap(mvw, mvh);
+
+        // The cursor's own overlays, over the off-map fill like the rest of the HUD (a
+        // build line's GAP label or a drag box reaching past the map edge stays whole).
+        // A MakePoster tile has no cursor: no placement ghosts or drag boxes, which
+        // would repeat at the same screen spot in every tile.
+        if (posterFrame_) {
+            // nothing at the cursor
+        } else if (buildDrag_ && placing_) {
+            float mx, mz;
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            // Red only where the site cannot be built: one blocked just by features the
+            // builder can reclaim is queued with the clearing ahead of it (queueBuild),
+            // as a single placement is (drawGhost).
+            for (auto& [x, z] : buildLinePositions(bdX0_, bdZ0_, mx, mz))
+                drawGhostAt(placing_, x, z, !canPlacePreview(placing_, x, z) && !placePreviewClearable(placing_, x, z));
+            // The spacing, beside the cursor: for a moment after the wheel changes it,
+            // and for the whole drag while it is not the tight default.
+            if (buildLineGap_ > 0 || buildLineGapShown_ > 0) {
+                const std::string gap = "GAP " + std::to_string(buildLineGap_);
+                const float px = 1.8f, tw = blockWidth(gap, px);
+                // Above and right of the pointer: below it, the build strip would cover it.
+                const float lx = mouseX_ + 18, ly = std::max(4.0f, mouseY_ - 34);
+                SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ren_, 0, 0, 0, 190);
+                SDL_FRect tb{lx - 4, ly - 4, tw + 8, 20};
+                SDL_RenderFillRectF(ren_, &tb);
+                blockText(gap, lx, ly, px, {230, 230, 200, 255});
+            }
+        } else if (mexDrag_ && placing_ && areaBoxAt(mdAnchor_, mouseX_, mouseY_)) {
+            // An extractor box (client/metalspots.h): the box, and a ghost on every
+            // free deposit it catches -- what the release will queue.
+            float mx, mz;
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+            for (const auto& sp : metalBoxSpots(mdX0_, mdZ0_, mx, mz))
+                drawGhostAt(placing_, sp.x, sp.z, false);
+            const auto a = dragStartOnScreen(mdAnchor_);
+            const SDL_FRect box{std::min(a.x, mouseX_), std::min(a.y, mouseY_), std::fabs(mouseX_ - a.x), std::fabs(mouseY_ - a.y)};
+            SDL_SetRenderDrawColor(ren_, 255, 220, 90, 40);
+            SDL_RenderFillRectF(ren_, &box);
+            SDL_SetRenderDrawColor(ren_, 255, 220, 90, 220);
+            SDL_RenderDrawRectF(ren_, &box);
+        } else if (placing_ && !overOffMap(mouseX_, mouseY_)) {
+            // (Not with the pointer past the map edge: a press there places nothing.)
+            drawGhost();
+        }
+        if (!posterFrame_ && rightDrag_ && areaBoxAt(rdAnchor_, mouseX_, mouseY_)) {
+            // "Clear this area" box, with a marker on every reclaimable feature it
+            // currently catches. Shown only once the release would be an area clear
+            // (client/areadrag.h), so a right-click order never flashes it. The press
+            // corner is re-projected from the map, so it stays on its ground when the
+            // camera moves mid-drag.
+            float zm = mapView_.zoom();
+            SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+            const auto a = dragStartOnScreen(rdAnchor_);
+            float x0 = std::min(a.x, mouseX_), y0 = std::min(a.y, mouseY_);
+            float x1 = std::max(a.x, mouseX_), y1 = std::max(a.y, mouseY_);
+            SDL_FRect box{x0, y0, x1 - x0, y1 - y0};
+            SDL_SetRenderDrawColor(ren_, 255, 170, 40, 40);
+            SDL_RenderFillRectF(ren_, &box);
+            SDL_SetRenderDrawColor(ren_, 255, 190, 70, 220);
+            SDL_RenderDrawRectF(ren_, &box);
+            float mx, mz;
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            float minx = std::min(rdX0_, mx), maxx = std::max(rdX0_, mx);
+            float minz = std::min(rdZ0_, mz), maxz = std::max(rdZ0_, mz);
+            SDL_SetRenderDrawColor(ren_, 255, 210, 90, 230);
+            // The render snapshot, not world_: no per-frame simMutex_ while dragging.
+            // Same reclaimable predicate as the click (reclaimTargetAt) and the same
+            // footprint-cell selection as the sim's tickReclaimArea.
+            const int mapW = mapView_.map().width;
+            // The sim clamps the box to the map before sampling it from the min corner.
+            const float limX = float(std::max(0, mapW - 1) * 16), limZ = float(std::max(0, mapView_.map().height - 1) * 16);
+            minx = std::clamp(minx, 0.f, limX); maxx = std::clamp(maxx, 0.f, limX);
+            minz = std::clamp(minz, 0.f, limZ); maxz = std::clamp(maxz, 0.f, limZ);
+            auto mark = [&](float x, float z) {
+                float fsx = (x - mapView_.offX()) * zm - terrainLiftX(x, z) * zm;
+                float fsy = (z - mapView_.offY()) * zm - terrainLift(x, z) * zm;
+                SDL_FRect m{fsx - 4, fsy - 4, 8, 8};
+                SDL_RenderDrawRectF(ren_, &m);
+            };
+            for (const auto& f : features_) {
+                if (!f.hasSim || !f.aliveVis || !f.reclaimable || !canPickPoint(f.x, f.z)) continue;
+                if (ta::client::reclaimFootprintInBox(f.simId % mapW, f.simId / mapW, f.fx, f.fz, minx, maxx, minz, maxz))
+                    mark(f.x, f.z);
+            }
+            // Corpses / statues / rubble get the same box markers.
+            for (const UnitR* cu : front().live) {
+                if (cu->alive() || !cu->corpsePhase || !cu->corpseReclaimable || !canPickPoint(cu->x, cu->z)) continue;
+                if (ta::client::reclaimFootprintInBox(cu->corpseCellX, cu->corpseCellZ, cu->corpseFootX, cu->corpseFootZ,
+                                                       minx, maxx, minz, maxz))
+                    mark(cu->x, cu->z);
+            }
+        }
 
         // Restore the un-shaken camera so the HUD/panel stays rock-steady.
         if (shaking) mapView_.setOffset(shakeBaseX, shakeBaseY);
