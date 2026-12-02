@@ -1,8 +1,9 @@
 // mapgen_test [<install-dir>]: the random-map generator (tnt/mapgen.cpp, mapgen_ta.cpp).
 //
-// Asset-free: the "~gen1~" recipe round-trips every field in version 13 (SHORELINE and
-// ISLANDS included, and every world); version-12, -11 and -10 ids still parse, as their
-// versions, and encode back to themselves (one naming a world past Lava is Green);
+// Asset-free: the "~gen1~" recipe round-trips every field in version 14 (SHORELINE and
+// ISLANDS included, and every world); version-13, -12, -11 and -10 ids still parse, as
+// their versions, and encode back to themselves (a -12 or older one naming a world past
+// Lava is Green);
 // sanitize clamps; a malformed or other-version id is refused by parseMapId
 // (decodeMapId gives defaults); the worlds' slider table (which sliders a world has,
 // their names and level words, the sea a world starts with); friendlyLabel reads
@@ -12,13 +13,16 @@
 // maps and different seeds different ones; every slider a world shows changes its map
 // the way its name says (and one it does not show changes nothing); a version-10
 // recipe ignores SHORELINE and ISLANDS; ISLANDS is graded on the default 8 x 8 map for
-// four; a Lava or Slate map's starts are joined over the ground; version-10, -11 and -12
-// ids build the maps those builds made (pinned hashes), and a version-13 id of a section
-// world its version-12 map; and the harvested worlds (pieces cut from the install's own
-// maps) give every start ground it can reach, metal and building room, within the tile
-// budget, the same map again after their cache is dropped.
+// four; a Lava or Slate map's starts are joined over the ground; version-10 to -13 ids
+// build the maps those builds made (pinned hashes), a version-13 or -14 id of a section
+// world its version-12 map and a version-14 id of a harvested world but Urban its
+// version-13 map; the harvested worlds (pieces cut from the install's own maps) give
+// every start ground it can reach, ore deposits and building room, within the tile
+// budget, the same map again after their cache is dropped; and every harvested world
+// builds at many seeds (Lush's at 120: its donors' tiles once passed 16 bits).
 #include "tnt/mapgen.h"
 #include "hpi/hpi.h"
+#include "tdf/tdf.h"
 
 #include <algorithm>
 #include <chrono>
@@ -64,17 +68,25 @@ void recipes() {
     check(q.seed == p.seed && q.name == p.name && q.mapType == p.mapType && q.widthCells == p.widthCells &&
           q.heightCells == p.heightCells && q.players == p.players && q.treeDensity == 1 && q.rockDensity == 2 &&
           q.metalDensity == 3 && q.waterDensity == 4 && q.reliefDensity == 6 && q.shoreline == 7 && q.islands == 8 &&
-          q.formatVer == 13,
+          q.formatVer == 14,
           "encode/decode round-trips every recipe field");
     check(encodeMapId(q) == id, "a decoded recipe re-encodes to the same id");
-    check(id.rfind("~gen1~0d00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
-          "this build writes version 13: 23 fixed bytes and the name");
-    // Every world round-trips in version 13, the harvested ones included.
+    check(id.rfind("~gen1~0e00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
+          "this build writes version 14: 23 fixed bytes and the name");
+    // Every world round-trips in version 14, the harvested ones included.
     for (uint8_t world = 0; world < kMapTypes; ++world) {
         Params w; w.mapType = world; w.seed = 77 + world;
         const Params back = parseMapId(encodeMapId(w));
-        check(back.mapType == world && back.formatVer == 13 && encodeMapId(back) == encodeMapId(w),
-              std::string("a version-13 recipe of ") + worldTitle(world) + " round-trips");
+        check(back.mapType == world && back.formatVer == 14 && encodeMapId(back) == encodeMapId(w),
+              std::string("a version-14 recipe of ") + worldTitle(world) + " round-trips");
+    }
+    // A version-13 id (the build before this one) parses as version 13, and encodes back.
+    {
+        const std::string v13 = "~gen1~0d0003000000000000000c000100010480608000808000";
+        try {
+            const Params o = parseMapId(v13);
+            check(o.formatVer == 13 && o.mapType == Urban && encodeMapId(o) == v13, "a version-13 id decodes as version 13 and encodes back");
+        } catch (const std::exception&) { check(false, "a version-13 id parses"); }
     }
     // Version 12 had no world past Lava: a hand-made version-12 (or -11) id naming one
     // is Green, as those builds made it.
@@ -124,13 +136,17 @@ void recipes() {
     check(parseMapId("~gen1~0b00010000000000000003000800080200ffff00398000").formatVer == 11,
           "a version-11 id of exactly its 23 fixed bytes parses");
     Params stale; stale.formatVer = 9;
-    check(sanitize(stale).formatVer == 13, "sanitize makes an unknown recipe version this build's");
+    check(sanitize(stale).formatVer == 14, "sanitize makes an unknown recipe version this build's");
+    stale.formatVer = 15;
+    check(sanitize(stale).formatVer == 14, "sanitize makes a later recipe version this build's");
+    stale.formatVer = 13;
+    check(sanitize(stale).formatVer == 13, "sanitize keeps version 13");
     stale.formatVer = 12;
     check(sanitize(stale).formatVer == 12, "sanitize keeps version 12");
     stale.mapType = Ice;
     check(sanitize(stale).mapType == Green, "a version-12 recipe has no Ice: it is Green");
     changeWorld(stale, Ice);
-    check(stale.formatVer == 13 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it version 13");
+    check(stale.formatVer == 14 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it this build's");
     stale.formatVer = 10;
     check(sanitize(stale).formatVer == 10, "sanitize keeps version 10");
     stale.formatVer = 11;
@@ -195,7 +211,7 @@ void recipes() {
     check(has(Ice) == "HILLS WATER SHORELINE ISLANDS METAL ICE", "Ice's sliders: " + has(Ice));
     check(has(Lush) == "HILLS WATER SHORELINE ISLANDS METAL TREES ROCKS", "Lush's sliders: " + has(Lush));
     check(has(Slate) == "HILLS CHASMS SHORELINE METAL ROCKS", "Slate's sliders: " + has(Slate));
-    check(has(Urban) == "CITY SCRAP TREES", "Urban's sliders: " + has(Urban));
+    check(has(Urban) == "CITY METAL TREES", "Urban's sliders: " + has(Urban));
     check(has(WaterWorld) == "ISLANDS METAL CORAL", "Water World's sliders: " + has(WaterWorld));
     check(has(WetDesert) == "HILLS WATER SHORELINE ISLANDS METAL ROCKS", "Wet Desert's sliders: " + has(WetDesert));
     check(!worldHas(Ice, Slider::Water, 12), "a version-12 recipe has no harvested world's sliders");
@@ -437,8 +453,11 @@ void lavaJoined(const ta::hpi::Vfs& vfs) {
 // Older ids build the maps their builds made (hashes taken from those builds): a
 // version-10 Metal map, two version-11 maps, and version-12 maps of every section world
 // (12 x 8 sections, WATER 200; the second of each with four players, ISLANDS, TREES,
-// ROCKS, HILLS and a SHORELINE set). A version-13 id of the same recipe builds the same
-// map: version 13 only adds the harvested worlds.
+// ROCKS, HILLS and a SHORELINE set). A version-13 or -14 id of the same recipe builds
+// the same map: version 13 only adds the harvested worlds. Version-13 maps of three
+// harvested worlds are pinned too (hashes from the version-13 build, so they hold for
+// the install they were taken on: the GOG Commander Pack), and a version-14 id of a
+// harvested world builds its version-13 map but on Urban, whose METAL is now ore.
 void versionPins(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
     const struct { const char* id; uint64_t hash; } pins[] = {
@@ -457,27 +476,61 @@ void versionPins(const ta::hpi::Vfs& vfs) {
         {"~gen1~0c000200000000000000048001000104c8c880c8dc1ec8", 0x4e73823739223a20ULL},
         {"~gen1~0c000100000000000000058001000102806080c8808000", 0x09d98de617f3fa4eULL},
         {"~gen1~0c000200000000000000058001000104c8c880c8dc1ec8", 0xdb19eefbedd97395ULL},
+        {"~gen1~0d0003000000000000000a000100010480608000808000", 0x7e5e61f6009b9ccbULL},   // Lush 8x8 4P, version 13
+        {"~gen1~0d0003000000000000000c000100010480608000808000", 0xac7a0911dcf371c2ULL},   // Urban
+        {"~gen1~0d0005000000000000000d000100010480608000808000", 0x99ab634c69bf3ffdULL},   // Water World
     };
     for (const auto& pin : pins) {
         try {
             const Params old = parseMapId(pin.id);
             check(hash(generate(old, vfs)) == pin.hash, std::string("an older id builds its map: ") + pin.id);
-            if (old.formatVer != 12) continue;
-            Params now = old; now.formatVer = 13;
-            check(hash(generate(parseMapId(encodeMapId(now)), vfs)) == pin.hash,
-                  std::string("the same recipe in version 13 builds the version-12 map: ") + pin.id);
+            if (old.formatVer < 12) continue;
+            for (const uint16_t later : {uint16_t(13), uint16_t(14)}) {
+                if (later <= old.formatVer) continue;
+                Params now = old; now.formatVer = later;
+                const bool same = hash(generate(parseMapId(encodeMapId(now)), vfs)) == pin.hash;
+                if (old.mapType == Urban) check(!same, std::string("a version-14 Urban map is another map: ") + pin.id);
+                else check(same, "the same recipe in version " + std::to_string(later) + " builds the version-" +
+                                     std::to_string(old.formatVer) + " map: " + pin.id);
+            }
         } catch (const std::exception& e) { check(false, std::string("older id threw: ") + e.what()); }
     }
 }
 
+// The features that stamp the ore map, as matchsetup reads them: indestructible with
+// metal (lowercased names, every features/ folder).
+std::set<std::string> oreFeatures(const ta::hpi::Vfs& vfs) {
+    std::set<std::string> ore;
+    for (const auto& path : vfs.list("features")) {
+        std::string low = path;
+        for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (low.size() < 4 || low.compare(low.size() - 4, 4, ".tdf") != 0) continue;
+        try {
+            const auto b = vfs.read(path);
+            const auto root = ta::tdf::parseText(std::string(b.begin(), b.end()), path);
+            for (const auto& name : root.childOrder) {
+                const ta::tdf::Node* f = root.child(name);
+                if (!f || f->numberOr("metal", 0) <= 0 || f->numberOr("indestructible", 0) == 0) continue;
+                std::string n = name;
+                for (char& c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
+                ore.insert(n);
+            }
+        } catch (const std::exception&) {}
+    }
+    return ore;
+}
+
 // The harvested worlds, at two seeds, two sizes and two seat counts: every start can
 // reach the first (a dry map: for a 3 x 3 vehicle over cells whose corners are within
-// 15 and no feature; Slate: over its land; Water World: through its sea), has metal
-// within 24 cells (deposits, or Urban's scrap) and building room within 20 (40% of the
-// land there takes a 4 x 4 building: corners within 10, no feature), and the map keeps
-// to the tile budget. A map is the same after the piece cache is dropped.
+// 15 and no feature; Slate: over its land; Water World: through its sea), has two ore
+// deposits within 24 cells (features that stamp the ore map: Urban's too) and building
+// room within 20 (40% of the land there takes a 4 x 4 building: corners within 10, no
+// feature), and the map keeps to the tile budget. A map is the same after the piece
+// cache is dropped.
 void harvestedWorlds(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
+    const std::set<std::string> ore = oreFeatures(vfs);
+    check(!ore.empty(), "the install has ore features");
     for (uint8_t world = kSectionWorlds; world < kMapTypes; ++world) {
         if (!worldAvailable(world, vfs)) { check(false, std::string(worldTitle(world)) + ": no shipped maps of it"); continue; }
         for (const uint64_t seed : {3ULL, 9ULL})
@@ -541,8 +594,7 @@ void harvestedWorlds(const ta::hpi::Vfs& vfs) {
                                 if (f < m.featureNames.size()) {
                                     std::string n = m.featureNames[f];
                                     for (char& c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
-                                    metal += n.find("metal") != std::string::npos || n.find("ore") != std::string::npos ||
-                                             n.find("car") == 0 || n.find("truck") == 0;
+                                    metal += ore.count(n) != 0;
                                 }
                                 if (std::abs(x - sx) > 20 || std::abs(z - sz) > 20 || sea(x, z) || x + 4 >= W || z + 4 >= H) continue;
                                 ++land;
@@ -555,7 +607,7 @@ void harvestedWorlds(const ta::hpi::Vfs& vfs) {
                                     }
                                 room += clear && hi - lo <= 10;
                             }
-                        check(metal >= 2, tag + "metal near every start (" + std::to_string(metal) + ")");
+                        check(metal >= 2, tag + "ore deposits near every start (" + std::to_string(metal) + ")");
                         if (world != WaterWorld)
                             check(room * 100 >= land * 40, tag + "building room near every start (" + std::to_string(room) + " of " +
                                                            std::to_string(land) + ")");
@@ -566,6 +618,30 @@ void harvestedWorlds(const ta::hpi::Vfs& vfs) {
                         check(hash(generate(p, vfs)) == first, tag + "the same map after the piece cache is dropped");
                     }
                 }
+    }
+}
+
+// Every harvested world builds at many seeds; Lush at 120, where 14 seeds once threw
+// "too many source tiles" (its donors' whole tile sets passed 16 bits). A donor choice
+// rests on the seed alone, so a small map shows it.
+void manySeeds(const ta::hpi::Vfs& vfs) {
+    using namespace ta::mapgen;
+    for (uint8_t world = kSectionWorlds; world < kMapTypes; ++world) {
+        if (!worldAvailable(world, vfs)) continue;
+        int failed = 0;
+        std::string first;
+        for (uint64_t seed = 1; seed <= (world == Lush ? 120u : 16u); ++seed) {
+            Params p; p.mapType = world; p.seed = seed; p.waterDensity = 128;
+            changeWorld(p, world);
+            try {
+                const auto r = generate(p, vfs);
+                if (r.map.tileCount > 16384) throw std::runtime_error("past the tile budget");
+            } catch (const std::exception& e) {
+                if (!failed++) first = "seed " + std::to_string(seed) + ": " + e.what();
+            }
+        }
+        check(failed == 0, std::string(worldTitle(world)) + " builds at every seed (" + std::to_string(failed) +
+                               " failed" + (first.empty() ? "" : "; " + first) + ")");
     }
 }
 
@@ -625,6 +701,7 @@ void generated(const char* install) {
     lavaJoined(vfs);
     versionPins(vfs);
     harvestedWorlds(vfs);
+    manySeeds(vfs);
     // The largest size and most players still build.
     Params big; big.widthCells = big.heightCells = 64 * 32; big.players = 8; big.mapType = Green;
     try {

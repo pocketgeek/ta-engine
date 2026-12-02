@@ -202,10 +202,11 @@ void cart::Editor::applyNewMap(bool random) {
     std::transform(wld.begin(),wld.end(),wld.begin(),[](unsigned char c){return char(std::tolower(c));});
     if(random) {
         auto params=generatorParams;params.widthCells=uint16_t(wu*32);params.heightCells=uint16_t(hu*32);
-        // A harvested world exists from recipe version 13 on (mapgen::changeWorld).
+        // A harvested world exists from recipe version 13 on: an older recipe moved to
+        // one becomes this build's (mapgen::changeWorld).
         for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)if(wld==ta::mapgen::worldKey(i)) {
             params.mapType=i;
-            if(i>=ta::mapgen::kSectionWorlds && params.formatVer<13)params.formatVer=13;
+            if(i>=ta::mapgen::kSectionWorlds && params.formatVer<13)params.formatVer=ta::mapgen::Params{}.formatVer;
         }
         params=ta::mapgen::sanitize(params);
         cart::settleGeneratorVersion(params,regeneratingCurrent?scenario.generatorRecipe:std::string());
@@ -274,7 +275,9 @@ void cart::Editor::refreshGeneratorFields() {
         }
         generatorSeaWorld=world;
     }
-    const bool sea=!mf[6].empty() && mf[6].find_first_not_of('0')!=std::string::npos;   // WATER typed and not 0
+    // The sea the labels speak of: WATER typed and not 0, or the sea a world without
+    // WATER always has (Water World's is all of it), as mapgen::sliderActive has it.
+    const bool sea=cart::generatorSea(world,!mf[6].empty() && mf[6].find_first_not_of('0')!=std::string::npos);
     for(int i=0;i<kGeneratorModalFields;++i)if(const int g=generatorFieldOf(i);g>=0) {
         generatorLabel[size_t(i)]=cart::generatorFieldLabel(size_t(g),world,sea);
         mLabel[i]=generatorLabel[size_t(i)].c_str();

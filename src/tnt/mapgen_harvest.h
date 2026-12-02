@@ -13,7 +13,8 @@
 //
 // Sources: every maps/*.ota + .tnt pair in the base mounts only (no Maps/ archives,
 // no downloaded map and no game or cosmetic pack: Vfs skipMapResources +
-// skipPackageFiles), in MountSet::key order. A map is the world's by its .ota planet=
+// skipPackageFiles), and there only from the archives TA shipped (a third-party map
+// dropped in the install's root is no source), in MountSet::key order. A map is the world's by its .ota planet=
 // (tnt::taFeatureFolder); a blank-planet map joins the harvested world owning at least
 // 60% of its (at least 50) feature instances, and a map of the world whose own
 // features are under half of at least 50 is skipped (Trout Farm: Green's). Pieces:
@@ -47,14 +48,14 @@ struct WorldRules {
     bool startsAtSea;          // the starts stand in the sea (Water World: no start guard)
     uint8_t seaAbsent;         // the WATER a world without that slider has (Water World: all sea)
     // Its features by category (';'-separated, lowercased, exact): TREES, ROCKS and
-    // SCRAP (Urban's salvage). Null: the section worlds' rules (trees: category with
+    // salvage (Urban's version-13 METAL). Null: the section worlds' rules (trees: category with
     // "tree", not metal; rocks: reclaimable metal of a "rock" category; salvage: any
     // reclaimable metal).
     const char* treeCats;
     const char* rockCats;
     bool rockMetal;            // ROCKS must carry reclaimable metal
     const char* salvageCats;
-    const char* extraFolder;   // another features folder its trees come from (Urban: green), or null
+    const char* extraFolder;   // another features folder its trees (and, from recipe 14, its land ore) come from (Urban: green), or null
     bool treesInSea;           // its TREES grow under the sea (Water World's corals and kelp)
     bool seaOre;               // aqua ore on the sea floor
 };

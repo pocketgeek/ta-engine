@@ -79,13 +79,32 @@ bool harvestedFolder(const std::string& folder) {
     return false;
 }
 
-// Every candidate in the base mounts. Cached by a key over the maps/ listing and the
-// entries' sizes (cheap: no entry is read for it).
+// The archives a candidate may come from: the ones Total Annihilation shipped (the
+// GOG Commander Pack's root: the base game, The Core Contingency, Battle Tactics, the
+// 3.1 patch and Cavedog's downloadable maps). The install's root is where players
+// drop third-party maps (mountRetailRoot mounts every *.hpi, *.ufo and *.ccx there):
+// such a map neither feeds a random map nor changes harvestManifest, so it cannot fail
+// that player's handshake with a stock install.
+bool shippedArchive(const std::string& name) {
+    static const char* const kShipped[] = {
+        "totala1.hpi", "totala2.hpi", "totala3.hpi", "totala4.hpi", "worlds.hpi", "rev31.gp3",
+        "ccdata.ccx", "ccmaps.ccx", "ccmiss.ccx", "btdata.ccx", "btmaps.ccx",
+        "tactics1.hpi", "tactics2.hpi", "tactics3.hpi", "tactics4.hpi",
+        "tactics5.hpi", "tactics6.hpi", "tactics7.hpi", "tactics8.hpi",
+        "cometctr.ufo", "evadrivd.ufo", "example.ufo", "floggen.ufo", "mndsmars.ufo",
+    };
+    for (const char* s : kShipped) if (name == s) return true;
+    return false;
+}
+
+// Every candidate in the base mounts' shipped archives. Cached by a key over the
+// maps/ listing and the entries' sizes (cheap: no entry is read for it).
 std::shared_ptr<const Candidates> candidates(const hpi::Vfs& vfs) {
     std::vector<std::pair<std::string, std::string>> paths;   // key, path
     for (const auto& p : vfs.list("maps", true, true)) {
         const std::string ext = ta::vpath::extension(p);
-        if (ext == ".ota" || ext == ".tnt") paths.push_back({hpi::MountSet::key(p), p});
+        if ((ext == ".ota" || ext == ".tnt") && shippedArchive(vfs.archiveNameOf(p, true, true)))
+            paths.push_back({hpi::MountSet::key(p), p});
     }
     std::sort(paths.begin(), paths.end());
     uint64_t key = kFnvBasis;
@@ -102,7 +121,7 @@ std::shared_ptr<const Candidates> candidates(const hpi::Vfs& vfs) {
         if (ta::vpath::extension(p) != ".ota") continue;
         const std::string tntPath = ta::vpath::replaceExtension(p, ".tnt");
         const auto tntSize = vfs.sizeOf(tntPath, true, true);
-        if (!tntSize) continue;
+        if (!tntSize || !shippedArchive(vfs.archiveNameOf(tntPath, true, true))) continue;
         const auto bytes = vfs.tryRead(p, true, true);
         if (!bytes) continue;
         Candidate c;

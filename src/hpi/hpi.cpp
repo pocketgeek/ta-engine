@@ -1017,6 +1017,30 @@ std::optional<uint64_t> Vfs::sizeOf(const std::string& path, bool skipMapResourc
     return base_ ? base_->sizeOf(path, skipMapResources || bool(mapFiles_), skipPackageFiles) : std::nullopt;
 }
 
+std::string Vfs::archiveNameOf(const std::string& path, bool skipMapResources, bool skipPackageFiles) const {
+    // sizeOf's resolution order, naming the archive instead of sizing.
+    std::string kp = MountSet::key(path);
+    skipMapResources = skipMapResources || skipMaps_;
+    if (mapFiles_ && !skipMapResources && !skipPackageFiles && mapFiles_->count(kp)) return {};
+    if (modFiles_ && !skipPackageFiles && modFiles_->count(kp)) return {};
+    for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
+        if ((skipMapResources || mapFiles_) && it->mapResources) continue;
+        if (!it->prefix.empty() && kp.compare(0, it->prefix.size(), it->prefix) != 0) continue;
+        std::string sub = path.substr(it->prefix.size());
+        if (!it->ms.has(sub)) continue;
+        const int archive = it->ms.archiveOf(sub);
+        if (archive < 0) return {};
+        std::string name = utf8(it->ms.archiveFiles()[size_t(archive)].filename());
+        for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    }
+    if (!skipMapResources) {
+        auto it = cachedMaps_.find(ta::vpath::replaceExtension(kp, ".tnt"));
+        if (it != cachedMaps_.end() && (kp.ends_with(".tnt") || kp.ends_with(".ota"))) return {};
+    }
+    return base_ ? base_->archiveNameOf(path, skipMapResources || bool(mapFiles_), skipPackageFiles) : std::string{};
+}
+
 std::vector<std::string> Vfs::list(const std::string& prefix, bool skipMapResources, bool skipPackageFiles) const {
     skipMapResources = skipMapResources || skipMaps_;
     std::string kp = MountSet::key(prefix);
@@ -1146,7 +1170,8 @@ uint64_t gameplayHash(const Vfs& input) {
     }
     // The harvested worlds cut their terrain from the shipped maps in the base
     // archives (mapgen_harvest.cpp): two installs whose maps of those worlds differ
-    // would build different maps from one recipe.
+    // would build different maps from one recipe. Only the archives TA shipped count:
+    // a community map dropped in the root changes neither the maps nor this hash.
     {
         const uint64_t manifest = mapgen::harvestManifest(vfs);
         uint8_t b[8];

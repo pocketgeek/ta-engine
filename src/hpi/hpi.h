@@ -268,6 +268,11 @@ public:
     // when absent.
     std::optional<uint64_t> sizeOf(const std::string& path, bool skipMapResources = false,
                                    bool skipPackageFiles = false) const;
+    // The filename (lowercased, e.g. "ccmaps.ccx") of the archive tryRead(path,
+    // skipMapResources, skipPackageFiles) would read `path` from; empty when a loose
+    // file, a room's own file or nothing holds it.
+    std::string archiveNameOf(const std::string& path, bool skipMapResources = false,
+                              bool skipPackageFiles = false) const;
     // The map `mapPath`'s own copy of `path`: the entry in the single-map archive under
     // Maps/ that holds the map (or in this view's map files), even where another
     // installed map's archive wins that path in the mount (they all share Maps/, and

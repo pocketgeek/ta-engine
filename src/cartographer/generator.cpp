@@ -31,6 +31,12 @@ std::string generatorFieldLabel(size_t field,uint8_t world,bool sea) {
     if(slider==ta::mapgen::Slider::Shoreline)return name+" (0 LAKES - 255 COAST)";
     return name+" (0-255)";
 }
+bool generatorSea(uint8_t world,bool waterSet) {
+    ta::mapgen::Params p;p.mapType=world<ta::mapgen::kMapTypes?world:uint8_t(ta::mapgen::Green);p.waterDensity=waterSet?255:0;
+    // A slider that shapes the sea is active exactly while the recipe has one; a world
+    // has SHORELINE or ISLANDS wherever it has a sea at all.
+    return ta::mapgen::sliderActive(p,ta::mapgen::Slider::Shoreline) || ta::mapgen::sliderActive(p,ta::mapgen::Slider::Islands);
+}
 bool parseGeneratorFields(const GeneratorFields& f,ta::mapgen::Params& p,std::string& error) {
     auto next=p;
     auto number=[&](size_t i,uint64_t min,uint64_t max,uint64_t& value) {

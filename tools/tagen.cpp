@@ -7,7 +7,7 @@
 // change: the sea (its share, how much of the map edge it holds, the separate land
 // masses), the relief and the features by name.
 // key=value sets a recipe field: players, w, h (cells), hills, water, shoreline, islands,
-// metal, trees, rocks, ver (the recipe version: 13, or 12, 11 or 10 for the map an older build made).
+// metal, trees, rocks, ver (the recipe version: 14, or 13, 12, 11 or 10 for the map an older build made).
 #include "hpi/hpi.h"
 #include "terrain/terrain.h"
 #include "tnt/mapgen.h"

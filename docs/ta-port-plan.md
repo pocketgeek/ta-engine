@@ -1390,6 +1390,30 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (harvested-world review fixes, 2026-12-02)
+
+Recipe version 14, `kNetVersion` 413 -> 414.
+
+- **Lush seeds threw** "random map: too many source tiles" (14 of seeds 1..120): the
+  donors were picked against the tiles their pieces use, but every tile of each donor
+  went into the harvest's 16-bit tile map. Only the used tiles go in now (a per-donor
+  remap); the map is interned by content, so every map that built is unchanged.
+  `mapgen_test` builds every harvested world at 16 seeds and Lush at 120.
+- **Third-party maps fed the manifest.** The harvest candidates come only from the
+  archives TA shipped (the GOG Commander Pack's root: `totala1..4.hpi`, `worlds.hpi`,
+  `rev31.gp3`, the Core Contingency and Battle Tactics `.ccx`, `tactics1..8.hpi` and
+  Cavedog's map `.ufo` downloads; `hpi::Vfs::archiveNameOf`), so a map dropped in the
+  root neither feeds a random map nor changes `gameplayHash`. A stock install's
+  manifest and maps are unchanged.
+- **Urban had no extractable metal** (its METAL laid cars and trucks, 20..35 metal of
+  scrap each, which stamp no ore). From recipe 14 it lays Green's ore patches
+  (RockMetal), as Urban's shipped skirmish maps (Eastside Westside, Town & Country) do;
+  a version-13 id still builds its map, Urban's included (pinned). `mapgen_test`
+  counts only ore-stamping features (indestructible with metal) near the starts.
+- **Cartographer label.** ISLANDS on Water World (no WATER field, all sea) no longer
+  reads "(NEEDS WATER)": the label's sea follows `mapgen::sliderActive`
+  (`cart::generatorSea`).
+
 ## Resolved (random maps of the nine section-less worlds, 2026-12-02)
 
 `src/tnt/mapgen_harvest.{h,cpp}`, recipe version 13, `kNetVersion` 412 -> 413.

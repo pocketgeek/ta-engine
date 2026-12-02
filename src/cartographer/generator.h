@@ -17,6 +17,10 @@ bool generatorFieldShown(size_t field,uint8_t world);
 // A field's label on a world, with its range: the world's own name for the slider
 // (LAVA, SCRAP); SHORELINE and ISLANDS say they need a sea while `sea` is false.
 std::string generatorFieldLabel(size_t field,uint8_t world,bool sea);
+// Whether a recipe of this build on `world` has a sea, for those labels: `waterSet`
+// (WATER is not 0) on a world with a WATER slider, else the sea the world always has
+// (none, or Water World's all-sea: ta::mapgen::sliderActive's rule).
+bool generatorSea(uint8_t world,bool waterSet);
 // The version a recipe is generated as. An older build's (version 10) stays one only
 // while it is still exactly the saved recipe, so Regenerate restores that map; any
 // change makes it this build's version, with the sliders the dialog shows -- SHORELINE

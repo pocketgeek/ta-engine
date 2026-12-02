@@ -32,6 +32,11 @@
 // land piece on every land cell (shipped art is not a tileable texture), smooths the
 // sea-side seams, keeps tiles through a content interner (one copy of a tile however
 // many maps it came from) and places its world's own features, vents included.
+//
+// Version 14 builds every map as version 13 did but Urban's: its METAL is Green's ore
+// patches, as Urban's shipped skirmish maps (Eastside Westside, Town & Country) lay
+// Green's RockMetal, where version 13 laid its cars and trucks -- reclaimable scrap
+// worth 20 to 35 metal each, which stamps no ore an extractor could mine.
 #include "tnt/mapgen.h"
 
 #include "hpi/hpi.h"
@@ -204,8 +209,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     joined = true;
     const TaWorld& W = kTaWorlds[p.mapType < kMapTypes ? p.mapType : 0];
     const bool v10 = p.formatVer == 10, v11 = p.formatVer == 11, v12 = !v10 && !v11;
-    // A harvested world (only version 13 has one): every branch of its own is keyed
-    // by this, so version 13 builds the section worlds as version 12 did.
+    // A harvested world (only versions 13 and 14 have one): every branch of its own is
+    // keyed by this, so they build the section worlds as version 12 did.
     const harvest::WorldRules* HW = harvest::rules(p.mapType);
     const bool harvested = HW != nullptr;
     // The sliders: a version-11 or -12 recipe reads only its world's (a hidden one is
@@ -290,19 +295,32 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         for (const int pt : {3, 5, 10, 12, 1, 2, 4, 8, 7, 11, 13, 14})
             complete([pt](const harvest::Donor& d) { return (d.patterns >> pt & 1) != 0; });
         std::sort(chosen.begin(), chosen.end());
-        std::vector<uint32_t> base(nd, 0);
+        // Only the tiles the chosen donors' pieces use go into `donorTile` (the
+        // usedTiles the budget counts), each donor's in its own tile order: a whole
+        // donor's tiles would pass 16 bits (Lush's maps average some 5100 tiles, and
+        // reaching 32 land pieces takes ten of them). The map's tiles are interned by
+        // content as the pieces are laid, so this numbering leaves the map as it is.
+        std::vector<std::vector<int32_t>> local(nd);   // per chosen donor: its tile -> donorTile index, or -1
         for (size_t d : chosen) {
             donors.push_back(harvest::donorMap(vfs, *lib, uint16_t(d)));
-            base[d] = uint32_t(donorTile.size());
-            for (int t = 0; t < donors.back()->tileCount; ++t) donorTile.push_back(donors.back()->tileGfx.data() + size_t(t) * 1024);
+            local[d].assign(size_t(donors.back()->tileCount), -1);
         }
+        for (const harvest::Piece& pc : lib->pieces)
+            if (!local[pc.donor].empty())
+                for (const uint16_t t : pc.tiles) local[pc.donor][t] = 0;   // used
+        for (size_t k = 0; k < chosen.size(); ++k)
+            for (size_t t = 0; t < local[chosen[k]].size(); ++t)
+                if (local[chosen[k]][t] >= 0) {
+                    local[chosen[k]][t] = int32_t(donorTile.size());
+                    donorTile.push_back(donors[k]->tileGfx.data() + t * 1024);
+                }
         if (donorTile.size() > 65535) throw std::runtime_error("random map: too many source tiles");
         for (const harvest::Piece& pc : lib->pieces) {
             if (!std::binary_search(chosen.begin(), chosen.end(), size_t(pc.donor))) continue;
             Sct s;
             s.w = s.h = 16;
             s.tileMap.resize(256);
-            for (size_t i = 0; i < 256; ++i) s.tileMap[i] = uint16_t(base[pc.donor] + pc.tiles[i]);
+            for (size_t i = 0; i < 256; ++i) s.tileMap[i] = uint16_t(local[pc.donor][pc.tiles[i]]);
             s.heights.assign(pc.heights.begin(), pc.heights.end());
             s.border = lib->land;
             s.ground = pc.ground;
@@ -1222,7 +1240,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // A harvested world reads its categories (harvest::WorldRules): Acid's gas plants,
     // Desert's ruins and Water World's anemones, corals and kelp for TREES (Urban's
     // trees are Green's, as on its shipped map), Crystal's spires and Ice's chunks
-    // (no metal) for ROCKS, Urban's cars and trucks for SCRAP; and its geothermal
+    // (no metal) for ROCKS, Urban's cars and trucks for METAL in version 13 and Green's
+    // ore patches from version 14 (its extra folder's, as its trees); and its geothermal
     // vents (TDF geothermal, the 'G' cell a geothermal plant needs: kNetVersion 407).
     std::vector<Feat> trees, rocks, patches, aqua, salvage, vents;
     for (int folder = 0; harvested && folder < 2; ++folder) {
@@ -1243,8 +1262,11 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                                   std::clamp(f->intOr("footprintz", 1), 1, 8), f->numberOr("blocking", 0) != 0};
                     const bool metal = f->numberOr("metal", 0) > 0, hard = f->numberOr("indestructible", 0) != 0;
                     const bool reclaim = f->numberOr("reclaimable", 0) != 0;
-                    if (folder == 1) {   // the extra folder: its trees only
+                    if (folder == 1) {   // the extra folder: its trees, and from version 14 its land ore
                         if (!metal && inList(HW->treeCats, cat)) trees.push_back(ft);
+                        else if (p.formatVer >= 14 && metal && hard && low.find("glyph") == std::string::npos &&
+                                 low.find("aquaore") == std::string::npos)
+                            patches.push_back(ft);
                         continue;
                     }
                     if (f->numberOr("geothermal", 0) != 0) vents.push_back(ft);

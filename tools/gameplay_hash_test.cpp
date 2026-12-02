@@ -131,18 +131,27 @@ int main() {
                                                   "objects3d/readme.txt", "notes"))) == want,
               "cosmetic files do not change the hash");
 
-        // The random maps of the harvested worlds are cut from the install's own maps
-        // of those worlds (mapgen::harvestManifest): such a map changes the hash, a map
-        // of a section world does not.
+        // The random maps of the harvested worlds are cut from the maps of those worlds
+        // TA shipped (mapgen::harvestManifest): such a map in a shipped archive changes
+        // the hash, a map of a section world does not, and neither does a map in any
+        // other archive in the install's root (where players drop third-party maps):
+        // that player still passes the handshake with a stock install.
         {
             const std::string ice = "[GLOBALHEADER]\n{\nplanet=Ice;\n}\n", green = "[GLOBALHEADER]\n{\nplanet=Green planet;\n}\n";
-            check(hashOf(install("icemap", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-a"))) != want,
-                  "an Ice map in the install changes the hash");
-            check(hashOf(install("icemap2", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-ab"))) !=
-                      hashOf(install("icemap3", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-a"))),
+            const auto withMap = [&](const std::string& name, const std::string& file, const std::string& ota,
+                                     const std::string& tnt) {
+                const auto dir = install(name, base);
+                archive(dir / file, {{"maps/floe.ota", ota}, {"maps/floe.tnt", tnt}});
+                return dir;
+            };
+            check(hashOf(withMap("icemap", "ccmaps.ccx", ice, "tnt-a")) != want, "an Ice map TA shipped changes the hash");
+            check(hashOf(withMap("icemap2", "ccmaps.ccx", ice, "tnt-ab")) != hashOf(withMap("icemap3", "ccmaps.ccx", ice, "tnt-a")),
                   "an Ice map's size is in the hash");
-            check(hashOf(install("greenmap", with(with(base, "maps/lawn.ota", green), "maps/lawn.tnt", "tnt-a"))) == want,
-                  "a Green map leaves the hash alone");
+            check(hashOf(withMap("greenmap", "ccmaps.ccx", green, "tnt-a")) == want, "a Green map leaves the hash alone");
+            check(hashOf(withMap("strayufo", "floe.ufo", ice, "tnt-a")) == want &&
+                      hashOf(withMap("strayhpi", "icemaps.hpi", ice, "tnt-a")) == want &&
+                      hashOf(withMap("strayccx", "floe.ccx", ice, "tnt-a")) == want,
+                  "a third-party Ice map in the install's root leaves the hash alone");
         }
 
         // Mod packs: a cosmetic pack cannot carry scripts or models (and its other files
