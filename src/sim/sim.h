@@ -3351,6 +3351,23 @@ public:
     // shared with the client's click (clickrules.h): Fire gives the order.
     enum class SuppressRule : uint8_t { None, Fire };
     static SuppressRule suppressRule(const UnitType& t, int weaponSlot);
+    // TotalA.exe's order resolver 0x43f0e0, attack (action 3) on an ENEMY unit
+    // by a canfly attacker (type+0x241 & 0x800, 0x43f27e): it reads the native
+    // slot-0 weapon (type+0x1ee) flag `dropped` (+0x111 & 0x100, 0x43f292..
+    // 0x43f2a3). Dropped against a target TYPE that cannot fly is AIRSTRIKE
+    // (0x43f2b2); dropped against one that can (airborne or landed) falls to
+    // 0x43f31b/0x43f31d -> 0x4401dc, an empty mission name: an explicit order
+    // is dropped (0x48d0af) and 0x43b1f0 refuses an automatic one (0x43b24d).
+    // So a bomber never attacks an aircraft. An own or allied target takes
+    // 0x43f17e, which never reads the target's type. False only for that
+    // empty pair.
+    static bool retailAttackMissionExists(const UnitType& attacker, const UnitType& target, bool enemy) {
+        return !(enemy && attacker.canFly && !attacker.isStructure() &&
+                 attacker.weaponAirstrikeCursor[0] && target.canFly);
+    }
+    bool retailAttackMissionExists(const Unit& u, const Unit& t) const {
+        return !u.type || !t.type || retailAttackMissionExists(*u.type, *t.type, !allied(u.player, t.player));
+    }
     // 4c18d7..4c18ff (and the reload path 4c1f6c..4c1f7c): a type with a
     // weapon, bmcode 0 and a canbuild menu loses canattack (+0x264 0x20) at
     // load, and the resolver's attack mode (4de530 kind 3, 4de62d) then gives

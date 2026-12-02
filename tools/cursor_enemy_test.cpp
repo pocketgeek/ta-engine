@@ -70,6 +70,13 @@ int main(int argc, char** argv) {
     check(can(peewee, 0, 1500, foe), "peewee, enemy far away");
     check(can(brawler, 0, 4000, foe), "flyer attacker, distant ground enemy");
 
+    // A bomber (slot-0 `dropped`) has no attack mission on an enemy whose type
+    // can fly, airborne or landed (TotalA.exe 0x43f31d): no attack cursor.
+    const auto* thunder = need("armthund");
+    check(!can(thunder, 0, 300, flyer, kAirborne), "bomber vs airborne flyer");
+    check(!can(thunder, 0, 300, flyer), "bomber vs landed flyer");
+    check(can(thunder, 0, 2000, foe), "bomber vs ground enemy");
+
     // toairweapon: only airborne targets, mobile or not.
     check(phalanx->weapons.front().toAir, "phalanx weapon is toairweapon");
     check(!can(phalanx, 0, 300, foe), "toairweapon vs ground");

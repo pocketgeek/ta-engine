@@ -130,13 +130,23 @@ int main(int argc,char** argv) {
         TypeRegistry registry;setupRegistry(registry,vfs);
         // The flying target: an unarmed Peeper that cannot die.
         const UnitType roc=dummy(*registry.find("armpeep"));
-        // 4de530: every armed flyer that may attack a flyer gets AirToAir,
-        // hoverattack or not, and keeps flying; against a target that cannot
-        // fly it does not.
-        int roster=0,dogfights=0,neverHeld=0,noHover=0;
+        // TotalA.exe's resolver 0x43f0e0 (0x43f2d7): every armed flyer that
+        // may attack a flyer gets AIRTOAIR, hoverattack or not, and keeps
+        // flying; against a target that cannot fly it does not. A bomber
+        // (slot-0 `dropped`) gets no mission for the pair at all (0x43f31d):
+        // its order is dropped.
+        int roster=0,dogfights=0,neverHeld=0,noHover=0,bombers=0,bombersRefused=0;
         for (const auto& [id,type]:registry.types()) {
             if (!type.canFly || type.weapons.empty()) continue;
             if (std::none_of(type.weapons.begin(),type.weapons.end(),[](const Weapon& w){return !w.noAir;})) continue;
+            if (type.weaponAirstrikeCursor[0]) {
+                ++bombers;
+                const Fight f=fight(registry,type,roc,0,300);
+                // (A Phoenix's or Hurricane's air laser may still fire from
+                // its automatic slot: that is no attack mission.)
+                bombersRefused+=f.ordered==0;
+                continue;
+            }
             ++roster;
             const Fight f=fight(registry,type,roc,0,300);
             dogfights+=f.ordered>0 && f.dogfight==f.ordered;
@@ -148,7 +158,9 @@ int main(int argc,char** argv) {
         }
         std::printf("roster balance=%s flyers=%d airtoair=%d never-held=%d no-hover-ring=%d\n",balance,roster,
                     dogfights,neverHeld,noHover);
-        check(roster>=10 && dogfights==roster,"every armed flyer attacking a flyer runs AirToAir");
+        check(roster>=8 && dogfights==roster,"every armed flyer attacking a flyer runs AirToAir");
+        std::printf("roster balance=%s bombers=%d refused=%d\n",balance,bombers,bombersRefused);
+        check(bombers==4 && bombersRefused==bombers,"a bomber ordered onto a flyer gets no attack");
         check(neverHeld==roster,"a dogfighting flyer never holds still in flight");
         check(noHover==roster,"a hoverattack flyer does not hover-ring a flying target");
         {
@@ -172,11 +184,9 @@ int main(int argc,char** argv) {
             check(!air,"a flyer attacking a ground unit does not run AirToAir");
         }
 
-        // The Phoenix (no hoverattack, airtoairdistance 100) could stop at
-        // its longest range (1280, the dropped bombs') where its 600 px
-        // air-to-air laser cannot reach. Dogfighting, it closes to its target
-        // and the laser hits. (The Kingdoms original was the Aerial
-        // Juggernaut's arrows under its dropped cannons.)
+        // The Phoenix's slot 0 is its bomb, so the resolver gives it no
+        // mission on a flyer (TotalA.exe 0x43f31d): its air laser fires only
+        // from its automatic slot, never on an order.
         const auto* juggernaut=registry.find("armpnix");
         const auto* beak=registry.find("armthund");
         // No shipped TA file sets airtoairdistance or hoverattackdistance, so
@@ -193,7 +203,7 @@ int main(int argc,char** argv) {
             const Fight j=fight(registry,*juggernaut,roc,circle,1800);
             std::printf("engagement balance=%s unit=armpnix target=%s shots=%d hits=%d laser-hits=%d damage=%.0f closest=%.0f\n",
                         balance,circle>0?"circling":"holding",j.shots,j.hits,j.directHits,j.damage,j.closest);
-            check(j.directHits>=3 && j.damage>0,"the Phoenix's laser reaches a flyer it dogfights");
+            check(j.ordered==0,"a Phoenix ordered onto a flyer takes no attack");
             const Fight b=fight(registry,*beak,roc,circle,1800);
             std::printf("engagement balance=%s unit=armthund target=%s shots=%d hits=%d damage=%.0f closest=%.0f\n",
                         balance,circle>0?"circling":"holding",b.shots,b.hits,b.damage,b.closest);
@@ -247,22 +257,15 @@ int main(int argc,char** argv) {
             check(sweptOther>0 && lasersAtOther>0,"the Phoenix's laser picks its own ground targets meanwhile");
         }
 
-        // The Thunder's bomb (dropped) leaves with no vertical speed and the
-        // bomber's own motion (TotalA.exe 0x49dd60) and falls under gravity,
-        // so it never reaches a flyer above it (a Seahawk at 220 against
-        // cruisealt 200). Whether one cruising under it (a Brawler at 60, a
-        // Rapier at 50) is struck depends on where the Thunder lets go, which
-        // its air mission decides (the Kingdoms-ported run, which drops
-        // continuously here: docs/ta-port-plan.md, Open), so that case only
-        // asks that bombs are released.
+        // A Thunder ordered onto a flyer, below it or at its height, gets no
+        // mission (TotalA.exe 0x43f31d) and releases nothing: World used to
+        // dogfight and drop a bomb every reload onto empty ground.
         for (const char* name:{"armbrawl","corape","armsehak"}) {
             const UnitType holding=dummy(*registry.find(name));
             const Fight b=fight(registry,*beak,holding,0,1800);
             std::printf("engagement balance=%s unit=armthund target=%s(cruisealt %d) shots=%d hits=%d damage=%.0f"
                         " closest=%.0f\n",balance,name,holding.cruiseAlt,b.shots,b.hits,b.damage,b.closest);
-            if (holding.cruiseAlt<beak->cruiseAlt)
-                check(b.shots>=3,"the Thunder releases bombs at a holding flyer cruising below it");
-            else check(b.shots>0 && b.hits==0,"the Thunder's bombs pass under a holding flyer at its own height");
+            check(b.ordered==0 && b.shots==0,"a Thunder ordered onto a holding flyer drops no bomb");
         }
 
         // A Freedom Fighter and an Avenger attacking each other: each is soon

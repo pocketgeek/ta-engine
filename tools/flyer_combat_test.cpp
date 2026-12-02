@@ -19,6 +19,9 @@ namespace ta::sim { struct RetailReplayProbe {
         w.applyHit(weapon,Fixed::raw(point[0]).toFloat(),Fixed::raw(point[2]).toFloat(),player,0,
                    struck ? w.unit(struck) : nullptr,point);
     }
+    static bool autoAllowed(World& w,int id,int target,bool forced) {
+        return w.retailIssueAutoAttackAllowed(*w.unit(id),target,false,forced);
+    }
     static uint32_t moveRate(World& w,int id) {
         const auto* script=w.unitScript(id);
         return script ? script->movementRate : ~0u;
@@ -773,6 +776,37 @@ int main(int argc,char** argv) {
                 check(spread(grazed,swirl->damageVs(&dummy)*fraction(*swirl,4)),
                       "a small-area weapon striking the ground hurts a unit within its radius");
             }
+        }
+        // TotalA.exe's resolver 0x43f0e0 gives a bomber (slot-0 `dropped`) no
+        // mission on an enemy whose TYPE can fly (0x43f31d -> 0x4401dc): the
+        // explicit order is dropped (0x48d0af) and 0x43b1f0 refuses the
+        // automatic one (0x43b24d). World dogfighted with bombs instead,
+        // dropping one every reload onto empty ground from 1280 px out.
+        for (const char* name:{"armthund","corshad","armpnix","corhurc"}) {
+            const auto* bomber=registry.find(name);
+            auto fig=*registry.find("armfig");fig.maxHp=30000;fig.healTime=0;fig.weapon.damage=0;fig.weapons.clear();
+            auto tank=*registry.find("corak");tank.maxHp=30000;tank.healTime=0;tank.weapon.damage=0;tank.weapons.clear();tank.maxVel={};
+            if (!bomber || !bomber->weaponAirstrikeCursor[0]) { check(false,"shipped bomber carries a dropped slot 0");continue; }
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(256*256,100),256,256,20);w.buildNavClasses(registry);
+            w.setStartResources(0,100000,100000);
+            const int b=w.spawn(bomber,1000,1000,0,0),f=w.spawn(&fig,1500,1000,0,1),g=w.spawn(&tank,1000,1500,0,1);
+            w.tick(1.f/30.f);
+            w.attack(b,f,false);
+            const bool ordered=!w.unit(b)->orders.empty() && w.unit(b)->orders.front().targetId==f;
+            const bool autoOk=ta::sim::RetailReplayProbe::autoAllowed(w,b,f,false) ||
+                              ta::sim::RetailReplayProbe::autoAllowed(w,b,f,true);
+            int bombs=0;
+            for (int tick=0;tick<450;++tick) {
+                w.tick(1.f/30.f);
+                for (const auto& shot:w.projectiles()) bombs+=shot.fromId==b && shot.slot==0;
+            }
+            w.attack(b,g,false);
+            const bool ground=!w.unit(b)->orders.empty() && w.unit(b)->orders.front().targetId==g;
+            std::printf("bomber %s on a flyer: ordered=%d auto=%d bomb-ticks=%d; on a tank: ordered=%d\n",
+                        name,int(ordered),int(autoOk),bombs,int(ground));
+            check(!ordered && !autoOk && bombs==0,"a bomber gets no attack mission on an enemy that can fly");
+            check(ground,"...and still takes an AirStrike on a ground enemy");
         }
         // Preserve the intentional off switch for units that actually support it.
         auto turret=*registry.find("armstump");turret.onOffable=true;

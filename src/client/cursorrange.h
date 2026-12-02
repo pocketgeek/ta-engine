@@ -97,6 +97,9 @@ inline bool cursorCanAttackEnemy(const sim::UnitType& attacker, int weaponSlot,
     if (attacker.weapons.empty()) return false;
     if (ignoreAirstrikeWeapons && unitHasAirstrikeCursor(attacker, weaponSlot))
         return false;
+    // The sim's resolver rule (TotalA.exe 0x43f31d): a bomber has no attack
+    // mission on an enemy whose type can fly, so no attack cursor or order.
+    if (!sim::World::retailAttackMissionExists(attacker, target, true)) return false;
     const auto& weapon = attacker.weapons[0];
     const auto listed = [&](const std::vector<std::string>& cats) {
         for (const auto& c : cats)

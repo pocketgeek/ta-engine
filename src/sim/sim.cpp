@@ -6772,6 +6772,10 @@ void World::attack(int unitId, int targetId, bool queue) {
     if (u->type->weapon.damage <= 0) return;
     // 4de62d: no canattack (attackStrippedAtLoad), no attack mission.
     if (attackStrippedAtLoad(*u->type)) return;
+    // TotalA.exe 0x43f0e0: a bomber (slot-0 `dropped`) has no mission on an
+    // enemy whose type can fly, and 0x48d0a0 drops the order on the empty
+    // name (0x48d0af je 0x48d1f9): the unit keeps what it had.
+    if (const Unit* t = unit(targetId); t && !retailAttackMissionExists(*u, *t)) return;
     if (!queue) {
         u->orders.clear();
         cancelPath(*u);
@@ -8403,7 +8407,9 @@ bool World::retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forceRe
     if (u.moveState==0 && !forceReturn && !forced) return false;
     if (u.fireState==0 && !forced) return false;
     const Unit* t=unit(targetId);
-    return t && canAttackTarget(u,*t);
+    // 0x43b1f0 returns 0 on the resolver's empty mission name (0x43b24d):
+    // a bomber against an enemy that can fly (retailAttackMissionExists).
+    return t && retailAttackMissionExists(u,*t) && canAttackTarget(u,*t);
 }
 
 bool World::retailAnswersAttacker(const Unit& e,const Unit& a,int s,bool mobile) const {
@@ -8419,7 +8425,7 @@ bool World::retailAnswersAttacker(const Unit& e,const Unit& a,int s,bool mobile)
     }
     // 409db4..409dcc (4183e8..4184a5 in VTOL_Move): the air bits test the
     // attacker's current layer.
-    return reach && canAttackTarget(e,a) &&
+    return reach && canAttackTarget(e,a) && retailAttackMissionExists(e,a) &&
         !(w.toAir && a.flightGroundMode!=2) && !(w.noAir && a.flightGroundMode==2) && eff>0;
 }
 
@@ -8451,7 +8457,8 @@ std::optional<Order> World::retailBuiltAttack(const Unit& u,int targetId,bool au
     const Unit* t=unit(targetId);
     // 4de530 kind 3 (an attack mission for the pair) -> the closest host test;
     // none for a type stripped of canattack (4de62d).
-    if (targetId==u.id || !t || attackStrippedAtLoad(*u.type) || !canAttackTarget(u,*t)) return std::nullopt;
+    if (targetId==u.id || !t || attackStrippedAtLoad(*u.type) || !canAttackTarget(u,*t) ||
+        !retailAttackMissionExists(u,*t)) return std::nullopt;   // 0x43f31d: no mission
     Order attack{Fixed(),Fixed(),targetId};
     attack.goal=true;attack.autoTarget=automatic;attack.issuedTick=tickCounter_;
     if (leash) { attack.chaseLeashed=true;attack.chaseLeash=leash;attack.chaseOrigin=origin; }
@@ -8923,7 +8930,10 @@ void World::tickCombat(Unit& u, float /*dt*/, bool& groundMovementHandled) {
     }
     // Recheck the target while aiming too.
     // A queued target may have become protected, embarked or otherwise unusable.
-    if (!canAttackTarget(u,*target)) {
+    // An attack the resolver has no mission for (a bomber on an enemy that
+    // can fly, TotalA.exe 0x43f31d) ends too: one queued before the fix, or
+    // one whose target changed sides.
+    if (!canAttackTarget(u,*target) || !retailAttackMissionExists(u,*target)) {
         if(u.scriptAimTarget)clearScriptWeaponTarget(u);
         if (seekLostTarget(u,target,true)) {
             groundMovementHandled=true;
@@ -8974,14 +8984,14 @@ void World::tickCombat(Unit& u, float /*dt*/, bool& groundMovementHandled) {
         u.routeStamp = -1;
         return;
     }
-    // 4de530 gives a flyer whose target's type can fly AirToAir (41ca50,
-    // tickAirToAir) for any weapon without the `dropped` key, hoverattack or
-    // not (4de981..4de9b8). A Dropped bomb does not count, and no shipped
-    // weapon has the key (with it retail has no mission for the pair,
-    // 4de6ed; World dogfights anyway). Against a target that cannot fly, a
-    // flyer without hoverattack gets AirToGround (41bf80): attack runs
-    // (tickTaAirAttack); one with it hovers (AirToGroundHover 41d820,
-    // tickTaAirAttack).
+    // TotalA.exe's resolver (0x43f0e0, enemy unit branch 0x43f27e..0x43f31d)
+    // gives a flyer whose target's type can fly AIRTOAIR (0x43f2d7, here
+    // tickAirToAir) when its slot-0 weapon is not `dropped`, hoverattack or
+    // not. With a dropped slot 0 (the four bombers) there is no mission for
+    // the pair (0x43f31d): such an order never gets here
+    // (retailAttackMissionExists, checked above). Against a target that
+    // cannot fly, a flyer without hoverattack gets AIRTOGROUND: attack runs
+    // (tickTaAirAttack); one with it AIRTOGROUNDHOVER (tickTaAirAttack).
     const bool airToAir = u.type->canFly && !u.type->isStructure() && target->type && target->type->canFly;
     // A selected weapon with the `dropped` key (mods only) strikes a target
     // that cannot fly: AirStrike (41b5e0, tickAirStrike), before the hover
