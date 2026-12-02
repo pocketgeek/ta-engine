@@ -145,6 +145,31 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   the site's own metal accumulator lands at its owner's next settle; one the
   site still holds when it dies goes with it (taSettle sums live units; how
   retail's settle treats a dying unit's accumulator is not traced).
+- F1 unit-information dialog (UNITINFOx.GUI, docs/retail-gui.md §3.2;
+  client/unitinfo.h, client/gameview_unitinfo.cpp; test `unit_info_dialog`). Where
+  the engine differs from TotalA.exe, or retail was not read:
+  - A press off the dialog goes on to the game (the world, the minimap, the side
+    column). Retail hit-tests only the top GUI, so its sidebar gadgets are inert
+    under the dialog; what its world mouse does with the dialog up (0x41ce90 and
+    nearby) was not traced. Presses on the dialog, Enter and Esc are its own.
+  - F1 over a dialog stacks another, on the static reading that nothing sets game
+    +0x37ebe bit 11 (no write of that bit found; never seen in a running game).
+  - The engine's own type pictures (the selection's portraits, the IDLE BUILDERS
+    icons) count as build pictures; its resource bar, selection panel and order
+    page as other gadgets (nothing opens over them).
+  - Visibility is 0x465ac0 on our sight: allies' units (and their cloaked ones) as
+    the shared sight shows them; with no fog, every uncloaked unit.
+  - The dialog is drawn at UI SCALE (retail: 1:1) and centred in the world view
+    beside the side column, which may be on the right (retail: right of a 128-px
+    left panel).
+  - The added labels' colour 15 remaps hattfont12 through a table (0x4b8310,
+    `[+0xc8]` row 15) that was not identified: they are drawn in the font's own
+    colours, as colour 0 is. The FBI `name` is shown as parsed (retail runs it
+    through its translation table, 0x4c5740 for the row labels too).
+  - Values print with the C library's printf: an exact-half tie at the shown
+    precision may round otherwise than the MSVC CRT (no shipped unit hits one).
+  - Shift+F1 (retail's undrawn "Unit State Probe") does nothing; Alt+F1, which
+    retail treats as F1, is a different chord here.
 - Auto-share switches start off: TotalA.exe's thresholds start at 0
   (0x4647b3); the initial value of the player info +0x97 bits the console's
   ShareMetal / ShareEnergy toggle is not traced.
@@ -1238,8 +1263,8 @@ Removed with them, all unreachable on TA data:
 - `MainMenu`'s three-door title screen, its hover hotspots (`dooranimation.h`), the
   Ctrl motto and its embedded Cinzel font. The menu is the engine's screens over
   TA's backdrop; when its last screen closes it returns to TA's title screen.
-- The F1 Unit Info dialog (`Act::UnitInfo`). TA's own UNITINFOx.GUI is not ported:
-  what retail writes into its fields has not been read from TotalA.exe.
+- The Kingdoms F1 Unit Info dialog. `Act::UnitInfo` now opens TA's own UNITINFOx.GUI
+  (docs/retail-gui.md §3.2, below under "Known deviations").
 - `ResultScreen`'s `victory<side>.gui` / `defeat.gui` plates and fonts; the
   briefing overlay's fonts; the GAF `Font` class (`client/font.h`) once nothing
   loaded one.

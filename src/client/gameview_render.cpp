@@ -3005,6 +3005,7 @@
         SDL_RenderSetViewport(ren_, nullptr);
         winW = fullW; winH = fullH;
 
+        drawUnitInfo(winW, winH);   // the F1 dialogs (UNITINFOx.GUI), over the HUD, under the menus
         // In-game exit menu overlay -- drawn last so it sits above the HUD. Screen
         // space (like the game-over banner); hit-rects are rebuilt here each frame
         // and consumed by input() (see the exitMenu_ branch).

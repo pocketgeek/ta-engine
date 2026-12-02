@@ -156,8 +156,8 @@ instead of the counts: 0x465ac0 → 0x408090, 0x4658e0, 0x49bf2f.
   in view, testing each corner's (x, z − y/2) cell. The corners are
   (x±fx·8, top, z−fz·8) and (x±fx·8, y, z+fz·8). The engine's `playerSees`
   uses the same corners.
-- Callers: hover text (0x46af3d), box select (0x48bc56), right-click info
-  (0x494396), auto-targeting (0x40ab11), and an order's last-seen position
+- Callers: hover text (0x46af3d), box select (0x48bc56), the F1 unit-info
+  dialog (0x494396 in 0x4942e0; retail-gui.md §3.2), auto-targeting (0x40ab11), and an order's last-seen position
   (0x439761).
 - Radar contacts are **not drawn on the main view**. The only readers of bits
   8/9 are the minimap (0x466e6a), the hover text (0x46b6fe), targeting

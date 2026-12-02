@@ -1824,6 +1824,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_FACTORY_MENU_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: factory build menu"
             TIMEOUT 120)
+        # TA's F1 unit-information dialog (UNITINFOx.GUI, client/unitinfo.h): own and
+        # enemy units, a build picture, bare ground; the texts, Esc / Enter / OK, stacking.
+        add_test(NAME unit_info_dialog COMMAND taclient game "Ashap Plateau"
+            --data "${TA_TEST_DATA}" --testbuild --time 0
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/unit-info-test.png")
+        set_tests_properties(unit_info_dialog PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_UNIT_INFO_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: unit info dialog"
+            TIMEOUT 120)
         # Metal extractors snap onto deposits and a box queues one on each
         # (client/metalspots.h), through the real input path.
         add_test(NAME metal_snap_build COMMAND taclient game "Ashap Plateau"
@@ -2191,7 +2200,7 @@ set_tests_properties(credstore PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 if(TA_BUILD_CLIENT)
   find_package(SDL2 QUIET)
   if(SDL2_FOUND)
-    add_executable(taclient src/client/main.cpp src/client/alloccount.cpp src/client/gameview_impl.cpp src/client/gameview_render.cpp src/client/gameview_hud.cpp src/client/gameview_clicks.cpp src/client/gameview_net.cpp src/client/gameview_lobby.cpp src/client/gameview_room.cpp src/client/gameview_mappicker.cpp src/client/roomchanges.cpp src/client/bigmapview.cpp src/client/featureart.cpp src/client/gameview_benchmark.cpp src/client/gameview_input.cpp src/client/gameview_voice.cpp src/client/gameview_powercodes.cpp src/client/ordertrail.cpp src/client/gameview_hidden.cpp src/client/distantmodels.cpp src/client/animatedatlas.cpp src/client/mapview.cpp src/client/terrainchunks.cpp src/client/modelview.cpp src/client/replayfile.cpp src/client/mainmenu.cpp src/client/settings.cpp src/client/options.cpp src/client/hotkeys.cpp src/client/hotkeysscreen.cpp src/client/campaignscreen.cpp src/client/briefingscreen.cpp src/client/resultscreen.cpp src/client/loadscreen.cpp src/client/guiart.cpp src/client/taguiview.cpp src/client/tafrontend.cpp src/client/gameview_tahud.cpp src/client/cursors.cpp src/util/procmetrics.cpp src/util/relaunch.cpp src/video/movie.cpp src/video/stream.cpp src/video/streamcursor.cpp src/video/rgbascale.cpp src/client/streaming.cpp src/client/streamcapture_d3d.cpp)
+    add_executable(taclient src/client/main.cpp src/client/alloccount.cpp src/client/gameview_impl.cpp src/client/gameview_render.cpp src/client/gameview_hud.cpp src/client/gameview_clicks.cpp src/client/gameview_net.cpp src/client/gameview_lobby.cpp src/client/gameview_room.cpp src/client/gameview_mappicker.cpp src/client/roomchanges.cpp src/client/bigmapview.cpp src/client/featureart.cpp src/client/gameview_benchmark.cpp src/client/gameview_input.cpp src/client/gameview_voice.cpp src/client/gameview_powercodes.cpp src/client/ordertrail.cpp src/client/gameview_unitinfo.cpp src/client/gameview_hidden.cpp src/client/distantmodels.cpp src/client/animatedatlas.cpp src/client/mapview.cpp src/client/terrainchunks.cpp src/client/modelview.cpp src/client/replayfile.cpp src/client/mainmenu.cpp src/client/settings.cpp src/client/options.cpp src/client/hotkeys.cpp src/client/hotkeysscreen.cpp src/client/campaignscreen.cpp src/client/briefingscreen.cpp src/client/resultscreen.cpp src/client/loadscreen.cpp src/client/guiart.cpp src/client/taguiview.cpp src/client/tafrontend.cpp src/client/gameview_tahud.cpp src/client/cursors.cpp src/util/procmetrics.cpp src/util/relaunch.cpp src/video/movie.cpp src/video/stream.cpp src/video/streamcursor.cpp src/video/rgbascale.cpp src/client/streaming.cpp src/client/streamcapture_d3d.cpp)
     # Local dev/test harness (standalone scenario/demo/FFA setup, --testbuild/--firetest...):
     # debug builds only. The file is also wrapped in #ifndef NDEBUG, as are its callers, so
     # this just skips an empty TU when the config's flags define NDEBUG.

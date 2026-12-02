@@ -113,7 +113,9 @@ Confidence tags:
 | 0x100 | multi-stage order button with a disabled frame | FIREORD/ONOFF/CLOAK |
 | 0x402 (1026) | custom-art button with its own GAF sequence and no text | `Credits`, `AnyMsn`, `Side0/1` |
 
-- Label attribs (0x11, 0x21, 0x2, …) look like alignment flags [U].
+- Label `attribs` [C] (label draw `0x4a56b0`): 4 right-aligns, 2 centres, 8 adds a shadow (only
+  when the GUI has a FONT gadget); 0x10 is set by init when the label has no `link`. 0x1 and
+  0x400 have no draw effect found [U]. Other values seen in files: 0x11, 0x21, 0x2.
 
 ### 1.4 How art is found [C]
 
@@ -200,6 +202,15 @@ gadget uses that GAF and its sequence `<gadgetname>`. This is how the add-on uni
 `fontnumber` 0 most likely selects hattfont12 and 1 hattfont11 [I]. The GAF glyphs carry their
 own colours. For 1-bpp text, `colorf` / `colorb` are the foreground / background palette
 indices (15 = white text on most pages; 0 on skirmish and sidebar pages) [I].
+
+**GUI text colour and default face [C].** The GUI manager's context is game `+0x519`
+(global `0x51fba4`, set at `0x4aa858`). Its GAF-font slots hold hattfont12 (slot 0, `+0x8`) and
+hattfont11 (slot 1, `+0xc`); game init makes slot 0 the current face (`+0x14`, `0x491592`), so
+in-game GUI text with no FONT gadget is hattfont12 too. A label draws in colour `[+0x1f]`
+(`0x4a59ed`): with a GAF face, colour 0 blits the glyphs as drawn (`0x4b7f90`), any other colour
+remaps them through row `colour` of a 256-byte table (`0x4b8310`, `[+0xc8] + colour*256`; which
+table that is was not read [U]). Init sets `[+0x1f] = 0` for every label read from a file
+(`0x4a903d`), so file labels show the font's own colours whatever their `colorf`.
 
 **In-game fonts.** A type-7 FONT gadget (`filename=armbutt` / `corbutt`) loads
 `fonts\<name>.FNT` for that GUI's button text. `gamedata\sidedata.tdf` `fontgui=armbutt|corbutt`
@@ -671,7 +682,7 @@ builder flag, `+0x110` bit 28, whose meaning is not traced [U].
 | CONTROL.GUI | (437, H-402) | PLAYERx reject toggles, WATCHING |
 | ALLIES.GUI | (240,108) | ALLYx, TEAMICONSx (`allies.gaf`), LOGOx, VICTORY "Allied Victory" |
 | SCORE.GUI | 511×133 at (129,347) | |
-| UNITINFOx.GUI | 325×190 at (203,105) | HOTR = `unitpics\<UNIT>.pcx`, NAME, cost / statistics text, DONE |
+| UNITINFOx.GUI | 325×190, open-flag 0x1000 (the file's (203,105) is not used) | F1 (`0x4942e0`): HOTR = `unitpics\<UNIT>.pcx`, NAME, cost / statistics labels, DONE "OK"; §3.2 |
 
 **In-game menu [C]:**
 - `ARMOPT.GUI` sits at (0,128), 128×352, background `armopt.gaf` `OPTBG` (`0x460cd1`). Buttons:
@@ -686,6 +697,112 @@ builder flag, `+0x110` bit 28, whose meaning is not traced [U].
   `GAMEOPTIONS.GUI` uses `GameSettings`.
 - Load and save open LOADGAME.GUI as in §2.
 - Opening the menu pauses the CD (see retail-music.md).
+
+### 3.2 Unit information dialog (F1) [C]
+
+Static reading of TotalA.exe plus unicorn emulation of `0x489280` on type records the retail
+parser `0x42bf40` built. The engine is `client/unitinfo.h` and `client/gameview_unitinfo.cpp`.
+
+**Key.** There is no keys.tdf in 3.1c: the WM_KEYDOWN translator `0x4c1d50` makes VK_F1 key
+0xe2 (`0x4c1fca`); Ctrl+F1 becomes 0xce, which nothing binds. The in-game key handler
+`0x495e90` (only while game `+0x37ebe` bit 0, the in-game menu, is clear, `0x496969`)
+dispatches 0xe2 (byte table `0x496694`, jump table `0x4965f4`, case `0x4960ea`):
+- plain F1 (Alt is not tested) calls `0x4942e0` (`0x496129`, its only caller);
+- Shift+F1 sets game `+0x391b3`/`+0x391b7` (the unit under the pointer) for a "Unit State
+  Probe" overlay (`0x467e50`) that nothing calls: it shows nothing.
+The GUI manager update (`0x4a9fd0`, `0x4aa019..0x4aa032`) leaves keys 0xe2..0xeb (F1..F10) in
+the queue for the game, so F1 works with the dialog up.
+
+**Which unit (`0x4942e0`).** The guard on game `+0x37ebe` bit 11 is dead: only game init
+(`0x491854`) and the close handler clear it, nothing sets it, so a second F1 stacks a second
+dialog [S]. Then:
+1. A gadget under the pointer in the top GUI (`ctx+0x68`, recomputed each frame at
+   `0x4aa146` / `0x4aa216`): its 16-character name goes to `0x488b10` (case-insensitive search
+   of the unitname table). A build picture is named after its unit, so F1 over it shows that
+   type. Any other gadget (an order button, the dialog's own DONE / HOTR) gives type 0, and
+   nothing opens: there is no fall-back to the world.
+2. Otherwise the unit under the pointer, game `+0x2cba` (`0x48cd80`: the unit the cursor hits
+   in the view, or a minimap dot within 2 px). It must pass `0x465ac0` for the viewed player
+   (`0x494396`; retail-fog.md §3.2): own, or seen, not cloaked, not under the sea unless a
+   sonar contact. Then the type is word unit `+0xa6`. Own, allied and enemy units all work; a
+   radar-only contact, a cloaked enemy or no unit opens nothing.
+
+**Opening.** `0x4aa8f0(ctx, "UNITINFOx.GUI", 0x1000)` (`0x4943c8`; string `0x509480`). The
+handler `[gui+8]` is `0x494220`. UNITINFO.GUI (340×150) is never opened (the `UNITINFO` strings
+are the FBI section name) and MOREINFO.GUI has no string at all: there is no More Info page.
+First init (flags|1, `0x4aacc4`) sets the container to -2,-2 (`0x4a8221`), which places it at
+x = (W-128-325)/2 + 128, y = (H-190)/2 in integer halves (`0x4a826c..0x4a829c`), held on
+screen: (221,145) at 640×480, (301,205) at 800×600, (413,289) at 1024×768. First init also
+drains the key queue (`0x4a82ff`). `panel=NULL` and there is no `anims\UNITINFOx.GAF`, so the
+background is commongui BackTile, tiled (§1.4) [D/I]. Opening plays no sound and pauses
+nothing.
+
+**Gadgets.** From the file: HEADER 325×190 (crdefault, escdefault and defaultfocus DONE); DONE,
+a button at (20,145) 96×20 "OK" attribs 2 (BUTTONS0 group 12); HOTR, a type-6 surface at
+(20,32) 96×96; NAME, a label at (20,14) 257×12. Then:
+- HOTR: `[+0xba]` = `0x4caf30("unitpics\<unitname>.PCX", 0)` (`0x4290f0`), `[+0xb6]` = draw
+  `0x494290`, which blits it 1:1 at the gadget's top-left (`0x4a1630`, `0x4c6b70`), or nothing
+  when the load failed. Retail unitpics are 96×96.
+- NAME = the type's `name` (type `+0x00`, char[32]) via `0x4a0bf0(ctx, "NAME", type, 0x80)`
+  (`0x494717`). The description (`+0x40`) is not shown.
+- Eight row labels (`0x494444..0x494669`), each `0x4ab1b0(topGui, "TEXT",
+  0x4c5740(str), x, y, -1, 2)` (a type-5 label: width -1 = container width - x - 5, height
+  15, colour 15) with attribs then set to 0x411 (left-aligned, §1.3): "Cost" (130,32),
+  "Energy" (140,47), "Metal" (140,62), "Build Time" (140,77), "Statistics" (130,92),
+  "Max Velocity" (140,107), "Acceleration" (140,122), "Turn Rate" (140,137). No colons.
+- Eight values (`0x49468b..0x4946f2`), the strings of `0x489280(type)` (a 0xc0-byte list of
+  NUL-terminated strings), each a "TEXT" label at (240, 32 + 15i), attribs 0x411:
+
+  | row | value |
+  |---|---|
+  | Cost, Statistics | `wsprintf("\n")`: blank |
+  | Energy, Metal | `"%d"` of `_ftol` of the float `buildcostenergy` `+0x186` / `buildcostmetal` `+0x18a` |
+  | Build Time | `"%d"` of the int `buildtime` `+0x1ea` (work units, not seconds) |
+  | Max Velocity | `"%.1f %s "` (a trailing space) of (30 × (float)(maxvelocity 16.16 `+0x192` × 2^-16)) × 0.4, "m/s" |
+  | Acceleration | `"%.2f %s"` of (30 × (float)(acceleration `+0x19e` × 2^-16)) × 0.4, "m/s/s" |
+  | Turn Rate | `"%.0f %s"` of 30 × (u16 turnrate `+0x1ba`) × 360/65536, "deg/s" |
+
+  The last three only when the bmcode byte `+0x22f` ≠ 0; a building gets "N/A" for each
+  (`0x489475`). 30 is `0x4b6330()`, `[[0x51fbd0]+0xe8]`, set once at `0x49e98f`: the game speed
+  does not change it. Constants: 2^-16 `0x4fd730`, 0.4 `0x4fd738`, 360/65536 `0x4fd740`; the
+  printf is the MSVC CRT `0x4e42b0`. Nothing else is shown (no hit points, weapons, sight,
+  energy make/use).
+- `0x49fa90` then sets `ctx+0xcca`; the next update re-inits with flags|0x40 (`0x4aa0af`),
+  which skips the per-gadget init (bit 1 only, `0x4a82f7`), so the added labels keep colour
+  15 and attribs 0x411. NAME, read from the file, had its colour set to 0 by that init.
+
+Emulated values (parser + `0x489280`):
+
+| unit | energy | metal | build time | max velocity | acceleration | turn rate |
+|---|---|---|---|---|---|---|
+| armcom | 34125 | 29854 | 95897 | "14.4 m/s " | "1.80 m/s/s" | "172 deg/s" |
+| corcom | 35838 | 23512 | 97852 | "12.8 m/s " | "1.92 m/s/s" | "170 deg/s" |
+| armpw | 697 | 53 | 1452 | "21.6 m/s " | "1.20 m/s/s" | "185 deg/s" |
+| armfav | 564 | 37 | 1465 | "36.0 m/s " | "0.48 m/s/s" | "82 deg/s" |
+| corvamp | 6973 | 257 | 15924 | "144.0 m/s " | "4.20 m/s/s" | "102 deg/s" |
+| armatlas | 2479 | 107 | 5500 | "84.0 m/s " | "0.48 m/s/s" | "21 deg/s" |
+| armsub | 3724 | 1151 | 9894 | "25.2 m/s " | "0.18 m/s/s" | "42 deg/s" |
+| armsolar | 760 | 145 | 2495 | "N/A" | "N/A" | "N/A" |
+
+**Closing (`0x494220`, GUI events `0x4aa660..0x4aa7e2`).** An activated gadget sets `ctx+0x60`
+to its index and calls the top GUI's handler; if `ctx+0x60` is still set afterwards the
+manager calls the handler again with -1 (the closing call), re-inits with 2, pops the GUI and
+frees it. The handler's closing call frees the picture (`0x4c6ac0`) and clears bit 11; DONE
+(`0x49fd60`) plays allsound `smlbutton` (`0x47f1a0`) and returns, so the dialog closes; any
+other gadget goes to `0x4ab0a0`, which resets `ctx+0x60`, and it stays. DONE is reached by a
+click, by Esc (`0x4a9b90` maps 0x1b to escdefault, `0x4a9c09`) and by Enter (the focused gadget
+or crdefault, `0x4a9c80`). A click outside does nothing (only the top GUI is hit-tested,
+`0x4aa15f`), and F1 again stacks another dialog. While it is on top the GUIs beneath (the
+sidebar) take no mouse input.
+
+**Engine.** `Act::UnitInfo` (F1 by default, rebindable; a watcher may use it) runs the rules
+above on our frame: the build row's pictures, the selection's type portraits and the IDLE
+BUILDERS icons count as build pictures; the resource bar, the selection panel and the order
+page as other gadgets; the view's pick (`hoveredUnit`) and the minimap's dot as `+0x2cba`, with
+`canPickUnit` (our sight sharing) and no cloaked unit of a player we do not share sight with.
+The dialog is placed by the 0x1000 rule in the world view beside the side column (either side)
+at UI SCALE, and drawn by the .GUI runtime. Test: `unit_info_dialog`. Differences:
+docs/ta-port-plan.md.
 
 ### 3.x Chat commands (`+NAME args`) [S]
 
@@ -783,12 +900,11 @@ See §1.5 and §1.6. In short:
 **P4: polish**
 1. STARTOPT + MUSIC / SOUNDS / VISUALS / SPEEDS (+SELVMODE).
 2. The in-game PREFS with the `*RT` pages.
-3. HELP, UNITINFOx, credits / intro, YESORNO / MSGBOX / CDCHECK.
+3. HELP, UNITINFOx (done, §3.2), credits / intro, YESORNO / MSGBOX / CDCHECK.
 
 **Open questions [U]:**
 - Whether the retail front end switches to 640×480 or centres the screens. The GUIs are 640×480
   either way, so centre or scale.
-- The exact label alignment bits.
 - The `fontnumber` → font mapping.
 - Front-end states 0xE / 0xF / 0x10 and the credits / intro paths.
 - Who opens TABMENU (a key or the bottom bar).

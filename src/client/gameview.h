@@ -298,6 +298,36 @@ public:
     SDL_FRect taSelPanelRect_{0, 0, 0, 0};   // the selection panel drawn in it this frame (0 wide = none)
     bool overRect(const SDL_FRect& r, float x, float y) const { return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }   // the gap between the top bar's metal and energy halves: the selection panel
     float taGapWidth() const { return 294.0f * statsScaleEff(); }   // the single-unit panel's width
+    // TA's F1 unit-information dialog, UNITINFOx.GUI (client/gameview_unitinfo.cpp,
+    // client/unitinfo.h; TotalA.exe 0x4942e0). Each F1 that finds a unit stacks one
+    // more (retail's guard bit is never set); the last is on top and takes the input.
+    struct UnitInfoDialog {
+        std::unique_ptr<ta::TaGuiView> view;
+        const ta::sim::UnitType* type = nullptr;
+        SDL_Texture* pic = nullptr;   // unitpics\<unitname>.pcx, drawn 1:1 in HOTR
+        int picW = 0, picH = 0;
+        UnitInfoDialog() = default;
+        UnitInfoDialog(UnitInfoDialog&& o) noexcept
+            : view(std::move(o.view)), type(o.type), pic(std::exchange(o.pic, nullptr)), picW(o.picW), picH(o.picH) {}
+        UnitInfoDialog& operator=(UnitInfoDialog&& o) noexcept {
+            if (this != &o) { if (pic) SDL_DestroyTexture(pic); view = std::move(o.view); type = o.type;
+                              pic = std::exchange(o.pic, nullptr); picW = o.picW; picH = o.picH; }
+            return *this;
+        }
+        ~UnitInfoDialog() { if (pic) SDL_DestroyTexture(pic); }
+    };
+    std::vector<UnitInfoDialog> unitInfo_;
+    bool unitInfoDown_ = false;   // a left press began on the top dialog: its release is the dialog's too
+    // What F1 shows: the unit type named by the picture under the pointer, else the
+    // unit under it in the view or on the minimap when the viewer may see it; null
+    // when the pointer is on any other piece of the interface.
+    const ta::sim::UnitType* unitInfoSubject();
+    void openUnitInfo(const ta::sim::UnitType* type);
+    void closeUnitInfo();   // the top dialog: smlbutton, as its DONE handler (0x494220)
+    ta::GuiLayout unitInfoLayout(const UnitInfoDialog& d, int winW, int winH) const;
+    SDL_FRect unitInfoRect(int winW, int winH) const;   // the top dialog on screen, 0 wide when none
+    bool unitInfoInput(const SDL_Event& e);
+    void drawUnitInfo(int winW, int winH);
     void renderTaResourceBar(int winW, int winH);
     void renderTaFrame(int winW, int winH);   // the side column's backing
     void loadTaFrame();

@@ -22,6 +22,7 @@
 #include "client/cursortiming.h"
 #include "client/vfsreadgate.h"
 #include "client/taguiview.h"
+#include "client/unitinfo.h"
 #include "sim/retailmotion.h"
 #include <algorithm>
 #include <cctype>
@@ -69,7 +70,7 @@
         constexpr int W = 1024, H = 768;
         for (const auto& def : ta::hotkeyDefs()) {
             const auto chord = hotkeys_.chord(def.act);
-            if (!chord.bound()) continue;
+            if (!chord.bound() || def.act == ta::Act::UnitInfo) continue;   // its dialog would take the right press
             uint16_t mod = 0;
             if (chord.mod & ta::HK_CTRL) mod |= KMOD_CTRL;
             if (chord.mod & ta::HK_SHIFT) mod |= KMOD_SHIFT;
@@ -4204,6 +4205,168 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 placing_=nullptr;
             }
             std::fprintf(stderr,"PASS: gui sound sidebar\n");
+            return;
+        }
+        if (ta::devFlag("TA_UNIT_INFO_TEST")) {
+            // F1's UNITINFOx.GUI (TotalA.exe 0x4942e0, client/unitinfo.h) through the real
+            // input path: an own and an enemy unit under the pointer, a build picture, bare
+            // ground and the dialog's own gadgets; the texts against the values the retail
+            // parser and 0x489280 give under emulation; Esc / Enter / OK close it with
+            // smlbutton; F1 stacks. TA_UNIT_INFO_CAPTURE=<prefix> saves each dialog
+            // (<prefix>-<unit>.png) at TA_UNIT_INFO_SIZE=WxH (default 1024x768; run with
+            // --winsize to match).
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("unit info: "+what);
+                std::fprintf(stderr,"PASS: unit info: %s\n",what.c_str());
+            };
+            int W=1024,H=768;
+            if (const char* sz=ta::devEnv("TA_UNIT_INFO_SIZE"); sz && std::strchr(sz,'x')) {
+                W=std::max(640,std::atoi(sz));H=std::max(480,std::atoi(std::strchr(sz,'x')+1));
+            }
+            winW_=W;winH_=H;noFog_=true;edgeScrollOn_=false;uiScale_=1.0f;
+            const float cx=float(mapView_.map().blocksX)*16.0f,cz=float(mapView_.map().blocksY)*16.0f;
+            const int me=localPlayer_,foe=me==0 ? 1 : 0;
+            const int com=spawn("armcom",cx,cz,0,me);
+            const int enemy=spawn("corcom",cx+130,cz-30,0,foe);
+            const int lab=spawn("corlab",cx-170,cz-30,0,foe);
+            const int thud=spawn("corthud",cx+70,cz+110,0,foe);
+            check(com>=0 && enemy>=0 && lab>=0 && thud>=0,"fixture spawned");
+            for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+            const auto frame=[&] {captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);endFrame();};
+            mapView_.setZoom(1.0f);
+            lookAt(cx,cz+40);
+            selection_={com};
+            frame();frame();
+            const auto send=[&](SDL_Event e) {input(e,W,H);};
+            const auto hover=[&](float x,float y) {SDL_Event e{};e.type=SDL_MOUSEMOTION;e.motion.x=int(x);e.motion.y=int(y);send(e);};
+            const auto key=[&](SDL_Keycode k) {SDL_Event e{};e.type=SDL_KEYDOWN;e.key.keysym.sym=k;send(e);frame();};
+            const auto click=[&](float x,float y) {
+                hover(x,y);
+                for (Uint32 kind:{Uint32(SDL_MOUSEBUTTONDOWN),Uint32(SDL_MOUSEBUTTONUP)}) {
+                    SDL_Event e{};e.type=kind;e.button.button=SDL_BUTTON_LEFT;e.button.x=int(x);e.button.y=int(y);send(e);
+                }
+                frame();
+            };
+            // A window point over unit `id` that the view's pick resolves to it.
+            const auto over=[&](int id) -> std::optional<SDL_FPoint> {
+                const UnitR* u=frameUnitP(id);
+                if (!u) return std::nullopt;
+                const SDL_FPoint p=unitScreen(*u);
+                for (float dy:{0.f,-6.f,-12.f,6.f,-18.f})
+                    for (float dx:{0.f,-6.f,6.f})
+                        if (const UnitR* h=hoveredUnitAt(ta::client::PointerArea::World,p.x+dx,p.y+dy); h && h->id==id)
+                            return SDL_FPoint{p.x+dx+float(viewX0()),p.y+dy+float(viewY0())};
+                return std::nullopt;
+            };
+            // The top dialog's NAME and its sixteen TEXT labels, in order.
+            const auto texts=[&] {
+                std::vector<std::string> out;
+                if (unitInfo_.empty()) return out;
+                for (const auto& g:unitInfo_.back().view->screen().gadgets)
+                    if (g.name=="NAME" || g.name=="TEXT") out.push_back(g.text);
+                return out;
+            };
+            const auto expect=[&](const char* what,const ta::sim::UnitType* type,std::vector<std::string> values) {
+                std::vector<std::string> want{type ? type->name : std::string()};
+                for (const auto& l:ta::client::unitinfo::kLabels) want.emplace_back(l.text);
+                for (auto& v:values) want.push_back(std::move(v));
+                const auto got=texts();
+                std::string shown;
+                for (const auto& s:got) shown+="["+s+"]";
+                check(!unitInfo_.empty() && unitInfo_.back().type==type && got==want,
+                      std::string(what)+" fills the dialog: "+shown);
+                if (const char* cap=ta::devEnv("TA_UNIT_INFO_CAPTURE")) {
+                    captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
+                    std::vector<uint8_t> px(size_t(W)*size_t(H)*4);
+                    const SDL_Rect r{0,0,W,H};
+                    if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
+                        ta::png::write(std::string(cap)+"-"+type->id+".png",W,H,px);
+                    endFrame();
+                }
+            };
+            const size_t sent=outbox_.size();
+            // An own unit under the pointer: the Commander (the parse's 1.2 / 0.15 / 1043).
+            const auto pc=over(com);
+            check(pc.has_value(),"the Commander is under a view point");
+            hover(pc->x,pc->y);
+            key(SDLK_F1);
+            expect("the own Commander",registry_.find("armcom"),
+                   {"","34125","29854","95897","","14.4 m/s ","1.80 m/s/s","172 deg/s"});
+            {   // open-flag 0x1000: centred beside the side panel, in integer halves
+                const ta::hud::Frame f=hudFrame(W);
+                const SDL_FRect r=unitInfoRect(W,H);
+                const int x=int(f.viewX)+(int(f.viewW)-325)/2,y=(H-190)/2;
+                check(int(r.x)==x && int(r.y)==y && int(r.w)==325 && int(r.h)==190,
+                      "placed at ("+std::to_string(int(r.x))+","+std::to_string(int(r.y))+") want ("+
+                      std::to_string(x)+","+std::to_string(y)+")");
+            }
+            lastGuiSound_.clear();
+            key(SDLK_ESCAPE);
+            check(unitInfo_.empty() && lastGuiSound_=="SMLBUTTON","Esc closes it with smlbutton");
+            check(selection_==std::vector<int>{com},"and the Esc stops there (the selection stays)");
+            // An enemy unit.
+            const auto pe=over(enemy);
+            check(pe.has_value(),"the enemy Commander is under a view point");
+            hover(pe->x,pe->y);
+            key(SDLK_F1);
+            expect("the enemy Commander",registry_.find("corcom"),
+                   {"","35838","23512","97852","","12.8 m/s ","1.92 m/s/s","170 deg/s"});
+            lastGuiSound_.clear();
+            key(SDLK_RETURN);
+            check(unitInfo_.empty() && lastGuiSound_=="SMLBUTTON","Enter closes it with smlbutton");
+            // An enemy factory and weapon unit, for the pictures.
+            const auto pl=over(lab);
+            check(pl.has_value(),"the enemy lab is under a view point");
+            hover(pl->x,pl->y);
+            key(SDLK_F1);
+            check(!unitInfo_.empty() && unitInfo_.back().type==registry_.find("corlab") && unitInfo_.back().pic &&
+                  texts().size()==17 && texts()[14]=="N/A" && texts()[16]=="N/A","the Core lab: a building's N/A rows");
+            {const auto t=texts();expect("the Core lab",registry_.find("corlab"),std::vector<std::string>(t.begin()+9,t.end()));}
+            key(SDLK_ESCAPE);
+            const auto pt=over(thud);
+            check(pt.has_value(),"the enemy Thud is under a view point");
+            hover(pt->x,pt->y);
+            key(SDLK_F1);
+            check(!unitInfo_.empty() && unitInfo_.back().type==registry_.find("corthud") && texts()[14]!="N/A",
+                  "the Thud: a mobile unit's rates");
+            {const auto t=texts();expect("the Core Thud",registry_.find("corthud"),std::vector<std::string>(t.begin()+9,t.end()));}
+            key(SDLK_ESCAPE);
+            // Bare ground: nothing.
+            {
+                const UnitR* u=frameUnitP(com);
+                const SDL_FPoint p=unitScreen(*u);
+                hover(p.x+float(viewX0()),p.y+float(viewY0())+150);
+                check(!hoveredUnit(ta::client::PointerArea::World),"the point below the Commander is bare");
+                key(SDLK_F1);
+                check(unitInfo_.empty(),"F1 over bare ground opens nothing");
+            }
+            // A build picture: named after its unit.
+            std::optional<SDL_FPoint> solar;
+            for (const auto& [r,bt]:iconRects_)
+                if (bt && bt->id=="armsolar") solar=SDL_FPoint{r.x+r.w/2,r.y+r.h/2};
+            check(solar.has_value(),"the Commander's build row has the solar collector");
+            hover(solar->x,solar->y);
+            key(SDLK_F1);
+            expect("the solar collector's picture",registry_.find("armsolar"),
+                   {"","760","145","2495","","N/A","N/A","N/A"});
+            check(!placing_,"F1 over the picture arms nothing");
+            // F1 again stacks another (retail's guard bit is never set).
+            key(SDLK_F1);
+            check(unitInfo_.size()==2,"F1 again stacks a second dialog");
+            // Over the dialog: its gadgets are no unit, nothing opens.
+            float ox=0,oy=0;
+            check(unitInfo_.back().view->gadgetCentre("DONE",ox,oy),"the dialog has DONE");
+            const ta::GuiLayout L=unitInfoLayout(unitInfo_.back(),W,H);
+            hover(L.px(ox),L.py(oy));
+            key(SDLK_F1);
+            check(unitInfo_.size()==2,"F1 over the dialog opens nothing");
+            lastGuiSound_.clear();
+            click(L.px(ox),L.py(oy));
+            check(unitInfo_.size()==1 && lastGuiSound_=="SMLBUTTON","OK closes the top one with smlbutton");
+            click(L.px(ox),L.py(oy));
+            check(unitInfo_.empty(),"and OK again the other");
+            check(outbox_.size()==sent,"nothing was sent");
+            std::fprintf(stderr,"PASS: unit info dialog\n");
             return;
         }
         if (ta::devFlag("TA_UNIT_SPOTS_TEST")) {

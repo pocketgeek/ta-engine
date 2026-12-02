@@ -183,6 +183,7 @@
             }
             return;
         }
+        if (unitInfoInput(e)) return;   // the F1 dialog on top: its presses, Enter and Esc
         // The replay bar sits in the world view: its rectangles are view coordinates.
         if (replayMode_ && replayBarInput(toView(e))) return;
         // In-game chat capture. While composing, keyboard goes to the draft;

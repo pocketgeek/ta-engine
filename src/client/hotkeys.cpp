@@ -54,6 +54,11 @@ const std::vector<HotkeyDef>& hotkeyDefs() {
         {Act::GiveUnits,      "unit.give",          "DIPLOMACY",       "VIEW",      {SDLK_F2, 0}},
         {Act::RetailZoom,     "view.retailzoom",      "RETAIL ZOOM",     "VIEW",      {SDLK_z, HK_SHIFT}},
         {Act::ToggleCounts,   "view.counts",        "SCORE TABLE",     "VIEW",      {SDLK_F4, 0}},
+        // TotalA.exe 3.1c hard-codes F1: its key translator (0x4c1fca) makes VK_F1 key
+        // 0xe2, which the in-game handler (0x495e90, case 0x4960ea) sends to the
+        // UNITINFOx.GUI dialog (0x4942e0) without Shift; Shift+F1 only sets a debug
+        // probe nothing draws, and Ctrl+F1 is unbound (client/unitinfo.h).
+        {Act::UnitInfo,       "view.unitinfo",      "UNIT INFO",       "VIEW",      {SDLK_F1, 0}},
         // Retail: `TAB = fsr;` in gamedata/keys.tdf, commented "Full-screen radar
         // toggle". The command is registered twice in the binary, as the console
         // alias "fsr" (handler 0x427f40) and as "FullScreenRadar" (0x48e8c0);
