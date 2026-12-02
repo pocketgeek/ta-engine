@@ -55,6 +55,21 @@ inline int32_t retailSplashDistance(const std::array<int32_t,3>& impact,
     return std::bit_cast<int16_t>(uint16_t(whole>>16));
 }
 
+// TotalA.exe 0x49a55f..0x49a5c8 (the feature side of the area pass 0x49a120):
+// distance from the 3D impact to a feature's point -- its footprint centre on
+// the ground, 0x421eb0 -- as wrapping 32-bit differences, x87 doubles summed
+// dx*dx + dy*dy, then + dz*dz, square-rooted, truncated (_ftol 0x4e43a0) and
+// kept to its whole-pixel word. The feature is hit when this is under aoe>>1.
+inline int32_t retailFeatureSplashDistance(const std::array<int32_t,3>& impact,
+        const std::array<int32_t,3>& feature) {
+    std::array<double,3> delta{};
+    for(size_t axis=0;axis<3;++axis)
+        delta[axis]=double(std::bit_cast<int32_t>(uint32_t(impact[axis])-uint32_t(feature[axis])));
+    const double root=std::sqrt((delta[0]*delta[0]+delta[1]*delta[1])+delta[2]*delta[2]);
+    const uint32_t whole=uint32_t(int64_t(root));
+    return std::bit_cast<int16_t>(uint16_t(whole>>16));
+}
+
 // 52a073..52a0a9: the damage fraction, (d/r-1)^2*(1-edge)+edge at x87
 // double precision, stored as a float; exactly 1 at distance 0.
 inline float retailSplashFraction(int32_t distance,int32_t radius,float edge) {

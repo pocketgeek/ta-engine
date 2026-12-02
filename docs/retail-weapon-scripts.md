@@ -782,3 +782,82 @@ unit struck and the cell's +5 under the sea. Water: sound `soundwater` (+0xf8), 
 `endsmoke` (+0x111 bit 10: smoke 0x472810 instead, not drawn), `explosiongaf/explosionart`
 (+0x78, 0x42edb3..0x42ee03), glow 0. The engine had read the Kingdoms `explosionclass`,
 never set for a TA weapon, so no impact (COMMANDER_BLAST's `commboom` included) showed.
+
+## 11. Stockpiles, interceptors and the area pass: nukes (2026-12-02) [S]
+
+Engine: `World::interceptorScan`, `World::burstTaShot`, `World::applyHit`
+(`sim/retailsplash.h`); tests `stockpile_test` (sim) and `ai_behavior_test --nukes` (AI).
+
+**Data.** armsilo `NUCLEAR_MISSILE` and corsilo `CRBLMSSL` (weapons/rockets.tdf) are the
+same missile: stockpile (bit 28), targetable (29), cruise (25), commandfire, reloadtime
+180 (5400 ticks), 180000 E + 2000 M, areaofeffect 512, edgeeffectiveness 0.25, damage 5500
+(2900 to a Commander). armamd `AMD_ROCKET` and corfmd `FMD_ROCKET` (weapons/weapons.tdf):
+stockpile, interceptor (30), reloadtime 120 (3600 ticks), 10000 E + 200 M, coverage 2000
+(weapon +0xe0), areaofeffect 96. Nothing in the rules is per side: either anti-nuke stops
+either side's missile.
+
+**Stock.** BuildWeapon (0x402b70) pays five ticks at a time, stage 1's first step at once,
+so one stock takes `(ceil(reload/5) - 1) * 5` ticks: 5395 for a silo, 3595 for an anti-nuke,
+for exactly energypershot / metalpershot.
+
+**Who fires.** The fire sweep 0x4089a0 passes over a unit unless it is finished
+(+0x104, the build fraction, == 0.0 at 0x408a0f..0x408a20) and set to fire at will
+(+0x110 & 0x300000 == 0x200000, 0x408a26..0x408a41). An interceptor slot (bit 30,
+0x408b38) asks the scan 0x49d120 for a quarry and takes the point where that shot is now;
+none clears the slot. The vlaunch routine re-asks the scan (0x49dc17) and fires nothing
+without one.
+
+**The scan 0x49d120.** No stock in the slot (+0x1a, 0x49d13c): none. Else the first shot in
+the array (count +0x141f3, base +0x141f7, 0x6b bytes each) that
+- belongs to another player (shot +0x66 against the unit's +0xff; an ally's too),
+- is of a targetable weapon (+0x111 bit 29),
+- has its TARGET point (+0x28 x, +0x30 z) within the weapon's coverage of the UNIT's own
+  position (+0x6a, +0x72) on both axes: `(unit - target + cov) <= 2 cov`, unsigned
+  (0x49d18d..0x49d1a6). A square with its edges in: +-2000 on an axis is covered, 2001 not,
+  and a target 1990 px off on both axes (2814 px away) is. Where the missile is does not
+  matter: one flying straight over the anti-nuke to a point outside is never chased, one
+  launched across the map at a point inside is chased from its launch;
+- is chased by no shot yet (no shot's +0x56 holds it, 0x49d1a8..0x49d1c3).
+
+**One rocket per missile.** The vlaunch spawner 0x49cc20 adds the rocket to the array at
+once (0x49cc4f) and hands it its quarry (+0x56, 0x49cd25), so a second anti-nuke whose
+scan runs later the same tick passes the missile over: two anti-nukes covering one target
+against one missile fire one rocket, one keeps its stock. Each anti-nuke fires one rocket
+per aim (armamd / corfmd's AimPrimary sleeps 1.5 s), at a missile not yet chased: two stock
+against two missiles stops both, one stock against two stops one (the other lands), two
+against three run out and the third lands. An unfinished anti-nuke, or one whose first
+stock is still being built, fires nothing.
+
+**The intercept.** The rocket steers for its quarry's head (0x49b47a) and bursts within its
+areaofeffect of it (0x49b106..0x49b1a9); its burst bursts every shot whose head is within
+96 px (0x49a664..0x49a7ee), each through its own 0x499eb0. A missile caught on its cruise
+leg (700 px up) bursts there, and its area pass reaches nothing on the ground.
+
+**The area pass 0x49a120** (from the burst 0x499eb0 when the shot struck no unit or has
+aoe > 16; skipped for a remote player's shot, +0x73 == 3 at 0x49a043). Radius `r = aoe>>1`;
+the window is the impact cell +-(r/16 + 1), clamped, its far edges exclusive.
+- *Units* (0x49a1e9..0x49a415): per cell the ground word, then the air word (+2), so an
+  aircraft over the blast is in it. The first 20 units met are remembered and not met
+  again; the shot's owner (+0x52) is skipped -- the silo, never its side: a nuke hurts its
+  own side's units as any other's. A unit is hit when the distance from the 3D impact to
+  its box (type +0x15e..+0x172: +-footprint*8, ground to top), truncated to whole px, is
+  under r, for `damage * ((d/r - 1)^2 (1 - edge) + edge)` (1 at d = 0) through 0x499cd0.
+  Checked on a nuke's blast with buildings and mobile units of both sides inside r/2, near
+  the edge and just outside: every hit is that amount, nothing past r.
+- *Scenery* (0x49a427..0x49a62b), unless the weapon is unitsonly (+0x111 bit 14): each
+  cell's feature (a tail cell resolved to its head), the first 64 remembered; its point is
+  its footprint centre on the ground (0x421eb0: cell*16 + footprint*8, height 0x485070, the
+  same bilinear terrain height as `retailTerrainHeight`) or, for a feature with an object,
+  that object's position (0x49a850); hit when the 3D distance, truncated, is under r.
+  DamageFeature 0x4244b0: a flamable feature (+0xfe bit 4) hit by a firestarter weapon
+  (+0x10b non-zero) catches fire (0x4233a0) instead; otherwise the weapon's default damage
+  (+0xd4) accumulates against the feature's `damage` (+0xea) and destroys it there
+  (0x423550: its featuredead). Indestructible features (+0xfe bit 9) take nothing. A
+  wreck is a feature like any other: a nuke turns the wrecks in its radius to heaps.
+  **The engine measured features flat, within max(aoe/2, 8) and with the edge in**: a
+  shell bursting over the ground hit the scenery under it, and a nuke reached a rock
+  255.6 px off flat but 256.1 px in 3D. Fixed (net 410, `retailFeatureSplashDistance`).
+  Open: the engine still exempts the impact cell's own feature from the radius check (the
+  Kingdoms rule that lets an aoe-0 weapon strike the cell it hits); 0x49a120 has no such
+  exemption, and whether a TA shot that strikes a feature reaches it otherwise is unchecked.
+

@@ -7119,10 +7119,23 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     // where the struck unit takes the same falloff as any other.
     const uint16_t aoe = uint16_t(w.aoe);
     if (primary && retailDirectHitOnly(aoe, true)) { hurt(*primary, 1.0f); shotOutcome(true); return; }
-    // Features under fire (retail icd 0x529dc0 -> DamageFeature 0x4961a0):
-    // every feature head cell within aoe/2 of the impact -- the impact cell
-    // (resolved to its head for footprint tails) exempt from the radius check,
-    // so a no-splash weapon (Fire Breath, aoe 0)
+    // The 3D impact the area pass measures from (units and features alike).
+    std::array<int32_t,3> point{Fixed::fromFloat(hx).v, 0, Fixed::fromFloat(hz).v};
+    if (impact) point = *impact;
+    else if (position) point = *position;
+    else if (primary && primary->type)
+        point[1] = (primary->type->canFly ? primary->flightY : primary->groundY).v;
+    else if (!heights_.empty())
+        point[1] = Fixed::fromInt(retailTerrainHeight(point[0], point[2], terW_, terH_,
+            [&](int x, int z) { return heights_[size_t(z) * size_t(terW_) + size_t(x)]; })).v;
+    // Features under fire (TotalA.exe 0x49a120's feature side, 0x49a427..
+    // 0x49a62b -> DamageFeature 0x4244b0): every feature head met in the
+    // window whose point -- its footprint centre on the ground (0x421eb0) --
+    // lies under aoe>>1 from the 3D impact (retailFeatureSplashDistance: a
+    // shell bursting over the ground misses the scenery a flat test caught).
+    // The impact cell (resolved to its head for footprint tails) is exempt
+    // from the radius check (Kingdoms' 0x529dc0, unverified for TA: 0x49a120
+    // has no such exemption), so a no-splash weapon (aoe 0)
     // still strikes the cell it hits. A firestarter hit on a flamable feature
     // IGNITES it instead of damaging it that hit; everything else accumulates
     // weapon damage, and at the def's `damage` value the feature is destroyed
@@ -7133,7 +7146,12 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     // Mind Controls) precisely so a 500px nuke doesn't also level every forest and
     // mana-bearing prop inside it.
     if (!featTypes_.empty() && terW_ > 0 && !w.unitsOnly) {
-        const float r = std::max(w.aoe * 0.5f, 8.0f);
+        const int32_t radius = int32_t(aoe >> 1);
+        const auto inArea = [&](Fixed x, Fixed z) {
+            const int ground = heights_.empty() ? 0 : retailTerrainHeight(x.v, z.v, terW_, terH_,
+                [&](int cx, int cz) { return heights_[size_t(cz) * size_t(terW_) + size_t(cx)]; });
+            return retailFeatureSplashDistance(point, {x.v, int32_t(uint32_t(ground) << 16), z.v}) < radius;
+        };
         const int icx = int(hx) / 16, icz = int(hz) / 16;
         auto damageFeature = [&](Feature& f) {
             // A reclaimed feature fading out (494fd0) is already removed with
@@ -7165,8 +7183,8 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
             auto& footprint=corpseFootprints_.at(owner->second);
             if (const Unit* fading=unit(owner->second);fading && fading->corpseFading) return true;
             const auto& ft=featTypes_[size_t(footprint.type)];
-            const float x=float(footprint.x*16+ft.fx*8),z=float(footprint.z*16+ft.fz*8);
-            if (!direct && (x-hx)*(x-hx)+(z-hz)*(z-hz)>r*r) return true;
+            if (!direct && !inArea(Fixed::fromInt(footprint.x*16+ft.fx*8),Fixed::fromInt(footprint.z*16+ft.fz*8)))
+                return true;
             if (ft.indestructible || ft.hp<=0) return true;
             footprint.damage += w.damage;
             if (footprint.damage<ft.hp) return true;
@@ -7199,7 +7217,7 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
                 }
             }
         }
-        const int rc = int(r) / 16 + 1;
+        const int rc = radius / 16 + 1;
         for (int dz = -rc; dz <= rc; ++dz)
             for (int dx = -rc; dx <= rc; ++dx) {
                 const int cx = icx + dx, cz = icz + dz;
@@ -7209,8 +7227,7 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
                 const auto it = featureIdx_.find(id);
                 if (it == featureIdx_.end()) continue;
                 Feature& f = features_[it->second];
-                const float fdx = f.x.toFloat() - hx, fdz = f.z.toFloat() - hz;
-                if (fdx * fdx + fdz * fdz <= r * r) damageFeature(f);
+                if (inArea(f.x, f.z)) damageFeature(f);
             }
     }
 
@@ -7221,15 +7238,10 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     // with the square of the distance from the 3D impact to each unit's
     // bounding box (+-footX*8, +-footZ*8, 0..modelTop around its position)
     // over aoe/2. World measured flat distance to the unit's centre, so a
-    // shell bursting on the ground hurt a flyer cruising overhead.
-    std::array<int32_t,3> point{Fixed::fromFloat(hx).v, 0, Fixed::fromFloat(hz).v};
-    if (impact) point = *impact;
-    else if (position) point = *position;
-    else if (primary && primary->type)
-        point[1] = (primary->type->canFly ? primary->flightY : primary->groundY).v;
-    else if (!heights_.empty())
-        point[1] = Fixed::fromInt(retailTerrainHeight(point[0], point[2], terW_, terH_,
-            [&](int x, int z) { return heights_[size_t(z) * size_t(terW_) + size_t(x)]; })).v;
+    // shell bursting on the ground hurt a flyer cruising overhead. TotalA.exe's
+    // area pass 0x49a120 is the same (0x49a1e9..0x49a415: the 20-unit list,
+    // the owner +0x52 skipped, the type's box +0x15e..+0x172, the fraction at
+    // 0x49a3a6..0x49a3e0); tools/stockpile_test checks it on a nuke's blast.
     const auto window = retailSplashWindow(point[0], point[2], aoe, hW_, hH_);
     if (window.x0 >= window.x1 || window.z0 >= window.z1) { shotOutcome(false); return; }
     const SearchBodyRect bodies = searchBodyRect(window.x0, window.z0,
@@ -7265,9 +7277,13 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         if (Unit* e = unit(id)) hurt(*e, fraction);
     shotOutcome(false);
     static const bool kLog = ta::devEnv("TA_SPLASHLOG") != nullptr;
-    if (!recipients.empty() && kLog)
-        std::fprintf(stderr, "splash %s aoe=%d hit %zu\n",
-                     w.name.c_str(), int(aoe), recipients.size());
+    if (!recipients.empty() && kLog) {
+        size_t own = 0;   // the shooter's side (its own and allies'): a nuke's safety, say
+        for (const auto& [id, fraction] : recipients)
+            if (const Unit* e = unit(id); e && (e->player == fromPlayer || allied(e->player, fromPlayer))) ++own;
+        std::fprintf(stderr, "splash %s aoe=%d by p%d hit %zu (own side %zu)\n",
+                     w.name.c_str(), int(aoe), fromPlayer, recipients.size(), own);
+    }
 }
 
 // Retail leads a MOVING unit target: the aim point is the target's centre plus its
