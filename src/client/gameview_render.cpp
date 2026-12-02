@@ -8170,7 +8170,7 @@
                                   (wz - mapView_.offY()) * zm - lift * zm};
             };
             const float flatX = (cx - mapView_.offX()) * zm, flatY = (cz - mapView_.offY()) * zm;
-            const auto near = [&](SDL_FPoint p) {
+            const auto nearView = [&](SDL_FPoint p) {
                 return p.x >= -8 && p.x < float(mvw) + 8 && p.y >= -8 && p.y < float(winH) + 8;
             };
             for (const RangeDraw& d : draws) {
@@ -8214,7 +8214,7 @@
                 for (int k = 1; k <= n; ++k) {
                     offset(k, dx, dz);
                     const SDL_FPoint next = screen(cx + dx, cz + dz, d.retail);
-                    if (near(prev) || near(next)) {
+                    if (nearView(prev) || nearView(next)) {
                         pushSeg(ringShadowBatch_, prev.x, prev.y + 1, next.x, next.y + 1, th + 1.5f, shade);
                         pushSeg(overlayBatch_, prev.x, prev.y, next.x, next.y, th, d.col);
                         ++debugRangeRingSegs_;
