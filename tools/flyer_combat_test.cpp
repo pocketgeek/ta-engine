@@ -889,6 +889,18 @@ int main(int argc,char** argv) {
                 if (loss!=want) std::printf("llt hit %d took %d, want %d\n",i,loss,want);
             }
             check(exact,"a direct hit deals exactly its table damage (no random spread)");
+            // TotalA.exe 0x499d9d..0x499dec: a shooter with 25 kills (k = 5)
+            // deals 60 x 130 / 100 = 78; one with 12 (k = 2) 60 x 112 / 100 = 67.
+            bool veteran=true;
+            for (const auto& [kills,dealt]:{std::pair{25,78},std::pair{12,67}}) {
+                w.unit(from)->kills=uint16_t(kills);
+                const auto before=w.unit(to)->hp;
+                ta::sim::RetailReplayProbe::impact(w,llt->weapons[0],from,to);
+                const int loss=(before-w.unit(to)->hp).floorInt();
+                if (loss!=dealt) std::printf("llt with %d kills took %d, want %d\n",kills,loss,dealt);
+                veteran=veteran && loss==dealt;
+            }
+            check(veteran,"a veteran shooter's hits deal 6% more per five kills");
         }
         // A paralyzer (weapon +0x111 bit 7) sends a kind-2 record (TotalA.exe
         // 0x499e20..0x499e32) that 0x489ce0 turns off before the HP

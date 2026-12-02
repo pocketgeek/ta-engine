@@ -6934,9 +6934,10 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     // Attack multiplier = live aura buff x the scenario's authored weapon
     // percentage. 52a35c reads the shooter's +0xe0 only while it lives and is
     // not dying: a shot still in flight when its shooter fell lands unscaled.
-    // A shooter's veterancy does not scale its damage in TA: its kills steady
-    // its aim (0x48a324, 0x49d6bc), shorten its reload (0x49e468) and shrink
-    // the damage it takes (below).
+    // A shooter's kills also raise the damage its shots deal (TotalA.exe
+    // 0x499d9d..0x499dec, in hurt below), besides steadying its aim (0x48a324,
+    // 0x49d6bc), shortening its reload (0x49e468) and shrinking the damage it
+    // takes (0x489bf3).
     float atkMul = attacker && attacker->alive() && attacker->hp > Fixed()
         ? attacker->atkBuff * attacker->scenarioWeapon : 1.0f;
     // Damage + status one victim, honouring its kills, auras and immunities.
@@ -6956,6 +6957,13 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         const double armour = std::max(double(e.armBuff) * double(e.scenarioArmor), 0.01);
         const double scaledDamage = double(w.damageVs(e.type)) * double(atkMul) / armour * double(scale);
         int answer = int(std::clamp(scaledDamage, 0.0, double(INT32_MAX)));
+        // TotalA.exe 0x499d9d..0x499dec: the shot's owner (projectile +0x52,
+        // stored at launch 0x49c7db; none for a death blast, 0x49c857) scales
+        // it by its kills, read at impact. Retail tests only that the pointer
+        // is set, so a shooter that has died since still counts while its
+        // record exists; one already retired is skipped (nothing to read).
+        if (const Unit* shooter = fromId ? unit(fromId) : nullptr)
+            answer = retailTaShooterDamage(answer, shooter->kills);
         // TotalA.exe 0x499dee..0x499e17: the cheat flags on the integer damage
         // before 0x489bb0 takes it -- +DoubleShot doubles it, then +HalfShot
         // halves it (cdq / sar: towards zero).

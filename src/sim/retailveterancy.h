@@ -99,10 +99,21 @@ inline bool retailTaKillCounts(uint8_t kind, bool finished, int hitterPlayer, in
 // kills -- k = min(kills / 5, 5), amount = (25 - k) x amount x 4 / 100, each
 // step an int32 truncated toward zero -- after the damagemodifier; 4% less per
 // five kills, at most 20%. (Its shots' accuracy reads the same count: the lead
-// past 5 kills, 0x48a324, and the spread, 0x49e468.)
+// past 5 kills, 0x48a324, and the spread, 0x49e468; and the damage its own
+// shots deal, retailTaShooterDamage.)
 inline int32_t retailTaVeteranDamage(int32_t amount, uint16_t victimKills) {
     const int32_t k = std::min<int32_t>(int32_t(victimKills) / 5, 5);
     return int32_t(int64_t(25 - k) * int64_t(amount) * 4 / 100);
+}
+
+// The SHOOTER's side, in the weapon hit 0x499cd0 (0x499d9d..0x499dec): a shot
+// whose owner pointer (projectile +0x52) is set scales the truncated damage by
+// the owner's kills -- k = min(kills / 5, 5), amount = amount x (100 + 6k) /
+// 100, int32 truncated toward zero -- before the cheat flags (0x499dee) and
+// 0x489bb0; 6% more per five kills, at most 30%. Direct and area hits alike.
+inline int32_t retailTaShooterDamage(int32_t amount, uint16_t shooterKills) {
+    const int32_t k = std::min<int32_t>(int32_t(shooterKills) / 5, 5);
+    return int32_t(int64_t(amount) * (100 + 6 * k) / 100);
 }
 
 } // namespace ta::sim

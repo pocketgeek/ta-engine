@@ -1574,7 +1574,9 @@ struct alignas(64) Unit {
     // Its kill count, TA's only veterancy (TotalA.exe unit +0xb8, a word): the
     // killer's count goes up at the death (0x4869ca, World::countTaDeath); it
     // shrinks the damage the unit takes (0x489bf3: amount x (25 - min(kills/5,
-    // 5)) x 4 / 100, retailTaVeteranDamage), steadies its aim (the lead past
+    // 5)) x 4 / 100, retailTaVeteranDamage), raises the damage its shots deal
+    // (0x499db0..0x499dec: amount x (100 + 6 min(kills/5, 5)) / 100,
+    // retailTaShooterDamage), steadies its aim (the lead past
     // 5 kills 0x48a324, the spread over kills/6 0x49d6bc) and shortens its
     // reload (0x49e468). A new object starts with its type's authored kills
     // (startObjectStats, else 0); a placement's authored kills or rank (rank
