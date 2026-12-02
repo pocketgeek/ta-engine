@@ -837,6 +837,34 @@ int main(int argc,char** argv) {
             else if (stance==1) check(engaged && leashed && returning,"a Maneuver patroller's attack is leashed with a return Move");
             else check(engaged && !leashed && !returning,"a Roam patroller's attack has no leash and no return Move");
         }
+        // The engine's fight-move (no TotalA.exe counterpart) put its scan's
+        // AirStrike in leashed at maneuverleashlength (1280) from the pick
+        // point. The scan only reaches sightdistance (350 < 480), so the
+        // strike always starts with AirStrike's stage-1 pass (0x4121ba..
+        // 0x412281: 2240 px through the target, radius 960), which ends
+        // 1280 px out -- the leash (0x412084) killed every strike before
+        // the release. A Fire At Will Phoenix on a fight-move dropped nothing.
+        for (const char* name:{"armpnix","corhurc"}) {
+            auto victim=*registry.find("corak");victim.maxHp=30000;victim.healTime=0;victim.maxVel={};
+            victim.weapon.damage=0;victim.weapons.clear();
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(256*256,100),256,256,20);w.buildNavClasses(registry);
+            w.setStartResources(0,100000,100000);
+            const int me=w.spawn(registry.find(name),1000,1000,0,0),them=w.spawn(&victim,1800,1000,0,1);
+            w.unit(me)->fireState=2;
+            w.attackMove(me,2800,1000,false);
+            bool bombed=false,engaged=false;
+            for (int tick=0;tick<1500 && !bombed;++tick) {
+                w.tick(1.f/30.f);
+                const auto& o=w.unit(me)->orders;
+                engaged=engaged || (!o.empty() && o.front().targetId==them);
+                for (const auto& h:w.hits())
+                    bombed|=h.weapon && h.weapon->kind==ta::sim::Weapon::Kind::Dropped &&
+                            std::find(h.hurtUnits.begin(),h.hurtUnits.end(),them)!=h.hurtUnits.end();
+            }
+            std::printf("fight-move bomber %s engaged=%d bombed=%d\n",name,int(engaged),int(bombed));
+            check(engaged && bombed,"a Fire At Will bomber on a fight-move bombs what its scan picks");
+        }
         // Preserve the intentional off switch for units that actually support it.
         auto turret=*registry.find("armstump");turret.onOffable=true;
         auto victim=*registry.find("corak");victim.maxHp=30000;victim.healTime=0;victim.weapon.damage=0;victim.weapons.clear();

@@ -2421,7 +2421,17 @@ void World::tickFlightPatrol(Unit& u) {
                         auto& response=order.groundResponse;
                         int found=w.retailHostScan(u);
                         if (!found) found=w.retailMoveFallback(u);
-                        const uint16_t leash=uint16_t(std::clamp(u.type->leash,0,65535));
+                        // A bomber's pick (slot-0 `dropped`: AirStrike) gets
+                        // no leash. The scan reaches only sightdistance, under
+                        // AirStrike's 480 px, so its strike always opens with
+                        // the stage-1 pass (TotalA.exe 0x4121ba..0x412281:
+                        // 2240 px on, radius 960), which ends 1280 px out:
+                        // maneuverleashlength's head test (0x412084) ended
+                        // every strike before the release. Leash 0 is
+                        // 0x43b1f0's Roam / force attack (0x43b37b..0x43b399);
+                        // stage 5 below still brings the bomber back.
+                        const uint16_t leash=u.type->weaponAirstrikeCursor[0] ? uint16_t(0) :
+                                             uint16_t(std::clamp(u.type->leash,0,65535));
                         const RetailGroundPoint position{int16_t(u.x.floorInt()),int16_t(u.z.floorInt())};
                         const RetailGroundPoint goalPoint{int16_t(order.x.floorInt()),int16_t(order.z.floorInt())};
                         if (found) {
