@@ -315,6 +315,12 @@
                    minimapPlace(float(e.button.x), float(e.button.y), winW, winH)) {
             // A build item armed: place it at the minimap point (0x527eb0).
         } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT && !placing_ &&
+                   pendingCmd_ && overMinimapPress(float(e.button.x), float(e.button.y), winW, winH)) {
+            // The minimap shares the view's mouse handler in TotalA.exe (0x499220
+            // first maps a press inside the minimap rect to the world, 0x498da0), so
+            // a right press there with an order armed only disarms it too (0x499100).
+            disarmOrder();
+        } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT && !placing_ &&
                    minimapOrder(float(e.button.x), float(e.button.y), winW, winH, keyQueue())) {
             // Right press on the minimap (wherever it is drawn, the full-screen radar
             // included): the right-click order at that point, aimed at the dot.
@@ -440,9 +446,8 @@
             // A right press with an order armed only disarms it: TotalA.exe's
             // WM_RBUTTONDOWN (0x49939f -> 0x499100) sets action mode 1 again
             // whenever the mode is not 1 and issues nothing; only in mode 1 does
-            // the right button order.
-            pendingCmd_ = 0;
-            shiftOrderArmed_ = false;
+            // the right button order. A left press still held is dropped with it.
+            disarmOrder();
         } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT &&
                    placing_) {
             placing_ = nullptr;

@@ -265,7 +265,11 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   pay weapon3's shot) over anything, as TotalA.exe's 0x43e850 shows it; the click
   D-guns an enemy, else the point (SUPPRESS with FBI slot 2, one shot). A ground
   ATTACK's slots 0 and 1 are FBI slots, so a Commander's leaves the D-gun alone. A
-  right press with any order armed only disarms it (0x499100).
+  right press with any order armed only disarms it (0x499100), on the minimap too
+  (the view's handler 0x499220 maps a minimap press first, 0x498da0), and drops a
+  held armed left press so its release selects nothing. Protocol 403: World::dgun
+  itself sends an own or allied target to the point (0x43f118..0x43f128), whoever
+  sent the command.
 - armwar / armcom sharing one aim signal: confirmed by emulating TotalA.exe's COB
   VM (tools/re/cob_signal_emu.py) -- the later AimX kills the earlier one, which
   never reports, so retail itself often fires only one of the two. Kept.

@@ -880,6 +880,15 @@
         if (!queue) pendingCmd_ = 0;
     }
 
+    void GameView::disarmOrder() {
+        pendingCmd_ = 0;
+        shiftOrderArmed_ = false;
+        if (armedPress_) {   // the held armed press: its release is swallowed
+            armedPress_ = false;
+            dragging_ = false;
+        }
+    }
+
     void GameView::loadInterfaceFonts() {
         // Every HUD line draws in the UI face (blockText -> ta::uiText) or TA's own .fnt
         // console face (taConsole_, gameview_tahud.cpp); the view owns no GAF font. The

@@ -2772,6 +2772,25 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 selection_={com};pendingCmd_='d';publish();
                 const auto right=capture([&] {clickAt(gx,gy,SDL_BUTTON_RIGHT);});
                 check(pendingCmd_==0 && right.empty(),"a right-click disarms the D-gun and orders nothing");
+                // The minimap shares the view's handler (0x499220 -> 0x498da0): a right
+                // press there disarms too, with no right-click order.
+                {
+                    SDL_FRect r=minimapRect(W,H);r.x-=float(viewX0());r.y-=float(viewY0());
+                    pendingCmd_='d';publish();
+                    const auto mm=capture([&] {clickAt(r.x+r.w*0.5f,r.y+r.h*0.5f,SDL_BUTTON_RIGHT);});
+                    check(pendingCmd_==0 && mm.empty(),"a right press on the minimap disarms the D-gun and orders nothing");
+                }
+                // A right press while the armed left press is held: the left release
+                // after it neither orders nor selects.
+                pendingCmd_='d';publish();
+                const auto held=capture([&] {
+                    event(SDL_MOUSEBUTTONDOWN,SDL_BUTTON_LEFT,gx,gy);
+                    event(SDL_MOUSEBUTTONDOWN,SDL_BUTTON_RIGHT,gx,gy);
+                    event(SDL_MOUSEBUTTONUP,SDL_BUTTON_RIGHT,gx,gy);
+                    event(SDL_MOUSEBUTTONUP,SDL_BUTTON_LEFT,gx,gy);
+                });
+                check(pendingCmd_==0 && held.empty() && selection_==std::vector<int>{com},
+                      "a right press during an armed left press disarms; the release keeps the selection");
                 pendingCmd_=0;
                 // The orders through the sim: one commandfire shot each, and the laser
                 // stays silent (Suppress / Attack_Chase with FBI slot 2).
@@ -2794,6 +2813,17 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 };
                 run(groundCmd,"D-gun at a ground point");
                 run(unitCmd,"D-gun at an enemy");
+                // A D-gun command naming an own unit (any sender) is the point under it
+                // (0x43f118..0x43f128 -> 0x43f17a): SUPPRESS, never a chase of the unit.
+                {
+                    ta::net::Command c;c.kind=ta::net::Cmd::DGun;c.unitId=com;c.targetId=archer;
+                    c.player=uint8_t(localPlayer_);
+                    ta::sim::applyCommand(writableWorld(),registry_,c);
+                    const auto* u=world_.unit(com);
+                    check(u && !u->orders.empty() && u->orders.front().suppress && u->orders.front().targetId==0,
+                          "a D-gun command on an own unit is SUPPRESS at its point, not a chase");
+                    writableWorld().stop(com);
+                }
                 // A plain ATTACK at a ground point is weapon1's: the laser, never the D-gun.
                 {
                     ta::net::Command c;c.kind=ta::net::Cmd::AttackGround;c.unitId=com;c.x=groundCmd.x;c.z=groundCmd.z;

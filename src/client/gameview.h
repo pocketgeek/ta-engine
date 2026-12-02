@@ -4192,6 +4192,10 @@ private:
     // Returns true if the click was inside the minimap (and moved the camera).
     // Map a minimap-space click to world coords; false if outside the minimap.
     bool minimapToWorld(float mx, float my, int winW, int winH, float& wx, float& wz);
+    bool overMinimapPress(float mx, float my, int winW, int winH) {
+        float wx, wz;
+        return minimapToWorld(mx, my, winW, winH, wx, wz);
+    }
 
     bool minimapClick(float mx, float my, int winW, int winH);
 
@@ -4201,6 +4205,10 @@ private:
 
     // After an armed order's click: keep it armed while Shift queues.
     void armedOrderIssued(bool queue);
+    // A right press with an order armed (TotalA.exe 0x49939f -> 0x499100: action
+    // mode 1 again, nothing issued), in the view or on the minimap alike. An armed
+    // left press still held is dropped too, so its release selects nothing.
+    void disarmOrder();
     // The queue byte for an order click from the held keys (clickrules.h
     // clickQueue: Ctrl front, Shift append, both toggle), and whether Shift is held.
     static uint8_t keyQueue();

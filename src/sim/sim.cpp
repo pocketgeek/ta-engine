@@ -6856,7 +6856,15 @@ void World::dgun(int unitId, int targetId, bool queue, float x, float z) {
     // (0x4031bb). The click over ground, a feature or an own or allied unit.
     if (!targetId) { suppress(unitId, x, z, queue, 2); return; }
     const Unit* target = unit(targetId);
-    if (!target || !canAttackTarget(*u, *target)) return;
+    if (!target) return;
+    // A unit target is kept only when its player is not allied (0x43f118..0x43f128,
+    // eax = 1 off-alliance); an own or allied one goes to the point branch
+    // (0x43f17a -> SUPPRESS), here at that unit, whoever sent the command.
+    if (allied(u->player, target->player)) {
+        suppress(unitId, target->x.toFloat(), target->z.toFloat(), queue, 2);
+        return;
+    }
+    if (!canAttackTarget(*u, *target)) return;
     if (!queue) { u->orders.clear(); cancelPath(*u); u->routeStamp = -1; }
     u->orders.push_back({Fixed(), Fixed(), targetId});
     u->orders.back().goal = true;
