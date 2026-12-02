@@ -3839,6 +3839,29 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 }
             };
             show({ids["armcv"]},"armcv");
+            // The right-hand column (client/hudcolumn.h): the page scaled to the column's
+            // width at its bottom, the minimap as wide as the column over it. At 640x480
+            // the minimap is at its floor and the page scales down to fit under it.
+            const auto layoutAt=[&](int w,int h,bool fullWidth) {
+                winW_=w;winH_=h;
+                captureFrame();beginFrame();cosmeticStep(0);prepare(w,h);draw(w,h);endFrame();
+                const SDL_FRect o=taOrdersRect_,m=minimapRect(w,h);
+                const float colX=float(w-hudColW()),inner=float(hudColW())-2*hudColPad();
+                const std::string at=std::to_string(w)+"x"+std::to_string(h)+": ";
+                check(std::fabs(o.y+o.h-float(h))<1.0f,at+"the order page sits on the window's bottom");
+                check(o.x>=colX-0.5f && o.x+o.w<=float(w)+0.5f,at+"the order page is inside the column");
+                check(!fullWidth || (std::fabs(o.w-float(hudColW()))<1.0f && std::fabs(m.w-inner)<1.0f),
+                      at+"the page and the minimap fill the column's width");
+                check(m.w>=std::round(126*uiScale_)-0.5f && m.y+m.h+hudColPad()<=o.y+0.5f,
+                      at+"the minimap (at least its floor) ends over the page");
+                ta::TaGuiView* page=taPage(taHudPage_);
+                float gx=0,gy=0;
+                const ta::tagui::Gadget* g=page && page->gadgetCentre(pre+"MOVE",gx,gy)
+                    ? page->at(taHudLayout_.px(gx),taHudLayout_.py(gy),taHudLayout_) : nullptr;
+                check(g && SDL_strcasecmp(g->name.c_str(),(pre+"MOVE").c_str())==0,at+"a click on MOVE as drawn hits MOVE");
+            };
+            layoutAt(1024,768,true);
+            layoutAt(W,H,false);
             check(state("REPAIR")=="on" && state("RECLAIM")=="on","armcv: REPAIR and RECLAIM work (canreclamate)");
             check(state("ATTACK")=="grey" && state("FIREORD")=="grey" && state("MOVEORD")=="on",
                   "armcv: no weapons, so ATTACK and FIREORD are grey; MOVEORD works");

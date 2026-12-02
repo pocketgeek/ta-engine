@@ -349,30 +349,46 @@
 
     int GameView::cmdPanelW() const { return hudColW(); }
 
-    // Window coordinates. The minimap is the map fitted into a box at the top of the
-    // right-hand column (126 x UI SCALE x MINIMAP SCALE, as TotalA.exe's 0x466780
-    // fits it into 126x126): the longer side fills the box, the shorter one its share,
-    // centred on that axis (0x4667c6 / 0x4667eb).
-    SDL_FRect GameView::minimapRect(int winW, int winH) const {
+    // The right-hand column at this window height (client/hudcolumn.h). The order page
+    // is reserved whenever the HUD is (hudShown), selection or not, so the minimap and
+    // the stats do not move when a unit is selected.
+    ta::hud::ColumnOut GameView::hudColumn(int winH) const {
+        ta::hud::ColumnIn in;
+        in.colW = float(hudColW());
+        in.winH = float(winH);
+        in.pad = hudColPad();
         // The playable area (MapView::playableW/H), as TotalA.exe's minimap (0x466780).
-        const float bx = float(MapView::playableW(mapView_.map().blocksX * 32)) / 32.0f,
-                    by = float(MapView::playableH(mapView_.map().blocksY * 32)) / 32.0f;
-        float aspect = by / std::max(1.0f, bx);
+        const float bx = float(MapView::playableW(mapView_.map().blocksX * 32)),
+                    by = float(MapView::playableH(mapView_.map().blocksY * 32));
+        in.mapAspect = by / std::max(1.0f, bx);
+        if (hudShown() && taGenCrop_.w > 0) {
+            in.pageW = taGenCrop_.w;
+            in.pageH = taGenCrop_.h - taGenCrop_.top;
+        }
+        in.miniFloor = std::round(126 * uiScale_);   // the old box: retail's 126 at UI SCALE
+        return ta::hud::layoutColumn(in);
+    }
+
+    // Window coordinates. The minimap is the map fitted into a box as wide as the
+    // right-hand column's inside, at its top (hudColumn; TotalA.exe's 0x466780 fits it
+    // into 126x126): the longer side fills the box, the shorter one its share, centred
+    // on that axis (0x4667c6 / 0x4667eb).
+    SDL_FRect GameView::minimapRect(int winW, int winH) const {
         if (fsRadar_) {
             // The full-screen radar fills the world view, the map's aspect fitted
             // inside and centred rather than stretched (a 2:1 map on a 16:9 view
             // would distort every distance on it).
+            const float bx = float(MapView::playableW(mapView_.map().blocksX * 32)),
+                        by = float(MapView::playableH(mapView_.map().blocksY * 32));
+            const float aspect = by / std::max(1.0f, bx);
             float vw = float(mapViewW(winW)), vh = float(mapViewH(winH));
             float w = vw, h = vw * aspect;
             if (h > vh) { h = vh; w = vh / aspect; }
             return {float(viewX0()) + (vw - w) * 0.5f, float(viewY0()) + (vh - h) * 0.5f, w, h};
         }
-        const float box = miniBoxSize();
-        float w = box, h = box;
-        if (bx >= by) h = std::floor(box * by / std::max(1.0f, bx));
-        else w = std::floor(box * bx / std::max(1.0f, by));
+        const ta::hud::ColumnOut c = hudColumn(winH);
         const float colX = float(winW - hudColW());
-        return {std::floor(colX + (float(hudColW()) - w) / 2), std::floor(hudColPad() + (box - h) / 2), w, h};
+        return {colX + c.miniX, c.miniY, c.miniW, c.miniH};
     }
 
     void GameView::buildMinimap() {

@@ -1,9 +1,10 @@
 // Total Annihilation's in-game interface, laid out as the TAK engine lays out its
 // HUD rather than in retail's 640x480 frame (docs/retail-gui.md section 3 has that
 // frame): the world view runs from the window's left edge to a column on the right,
-// the whole height of the window. The column holds, top down, the minimap, the
-// selected unit's readout with the STATS PANEL under it, and the <SIDE>GEN order
-// buttons (retail's art and rules, client/orderpage.h). The selected builder's menu
+// the whole height of the window. The column holds, top down, the minimap as wide as
+// the column, the STATS PANEL under it, and the <SIDE>GEN order buttons (retail's art
+// and rules, client/orderpage.h) scaled to the column's width at its bottom
+// (client/hudcolumn.h). The selected builder's menu
 // is a row of pictures along the bottom of the view (GameView::drawPanel,
 // client/buildrow.h) and the metal / energy bar (PANELTOP with sidedata's readouts)
 // floats over the top of the view. Each piece has its own scale in Options, and the
@@ -160,6 +161,9 @@ std::string upperStr(std::string s) {
         taConsole_ = std::make_unique<ta::TaFont>();
         try { taConsole_->loadFnt(ren_, vread("fonts/" + (s.font.empty() ? std::string("console") : s.font) + ".fnt"),
                                   SDL_Color{255, 255, 255, 255}); } catch (...) {}
+        // The order page's size, for the column's layout whether or not it is on show.
+        taGenCrop_ = {0, 0, 0};
+        if (ta::TaGuiView* gen = taPage(s.prefix + "GEN")) taGenCrop_ = taOrdersCrop(*gen);
     }
 
     // The player's colour emblem: frame <colour> of textures\logos.gaf's 32xlogos
@@ -215,8 +219,8 @@ std::string upperStr(std::string s) {
         SDL_SetRenderDrawColor(ren_, 70, 74, 82, 255);
         SDL_RenderDrawLineF(ren_, x, 0, x, float(winH));
         {   // the minimap's well
-            const float pad = hudColPad(), box = miniBoxSize();
-            const SDL_FRect well{x + (float(hudColW()) - box) / 2 - 1, pad - 1, box + 2, box + 2};
+            const ta::hud::ColumnOut c = hudColumn(winH);
+            const SDL_FRect well{x + std::floor((float(hudColW()) - c.boxW) / 2) - 1, hudColPad() - 1, c.boxW + 2, c.boxH + 2};
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
             SDL_RenderFillRectF(ren_, &well);
             SDL_SetRenderDrawColor(ren_, 70, 74, 82, 255);
@@ -225,8 +229,8 @@ std::string upperStr(std::string s) {
     }
 
     // Everything of the HUD but the minimap, in window coordinates: down the column
-    // the selected unit's readout, the STATS PANEL and the order buttons; then the
-    // metal / energy bar and the build row over the view.
+    // the STATS PANEL and the order buttons (hudColumn); then the metal / energy bar,
+    // the build row and the selection over the view.
     void GameView::renderTaHud(int winW, int winH) {
         loadTaFrame();
         taHudPage_.clear();
@@ -234,22 +238,20 @@ std::string upperStr(std::string s) {
         statsBottom_ = 0;
         const float pad = hudColPad();
         const float colX = float(winW - hudColW());
-        float y = pad + miniBoxSize() + pad;
-        {   // the STATS PANEL drops rows rather than push the order buttons off the window
-            const float floor = float(winH) - pad - (hudShown() ? taOrdersHeight() + pad : 0.0f);
-            const float bottom = drawStatsPanel(colX + pad, float(winW) - pad, y + pad / 2, floor);
-            if (bottom > y) y = bottom + pad;
-        }
+        const ta::hud::ColumnOut col = hudColumn(winH);
+        // The STATS PANEL drops rows rather than run under the order buttons; with none
+        // on show (nothing selected) it has the column down to the bottom. The minimap
+        // keeps its size either way (hudColumn reserves the page).
+        const float statsBot = hudShown() && !taSidebarPage().empty() ? col.statsBot : float(winH) - pad;
+        if (statsBot > col.statsTop) drawStatsPanel(colX + pad, float(winW) - pad, col.statsTop + pad / 2, statsBot);
         if (hudShown()) {
-            renderTaOrders(winW, y);
+            renderTaOrders(winW, col);
             renderTaResourceBar(winW, winH);
             drawPanel(winW, winH);
             renderTaSelection(winW, winH);
         }
     }
 
-    // The <SIDE>GEN order buttons at `top` in the column, at UI SCALE x ORDERS SCALE,
-    // the page's tab strip (ORDERS / BUILD, rows 0..30) cut off.
     // The orders page's size in its own units, less the tab strip: its width, its
     // height and the rows cut off its top (4 above the highest button not a tab).
     GameView::TaOrdersCrop GameView::taOrdersCrop(ta::TaGuiView& page) const {
@@ -269,38 +271,34 @@ std::string upperStr(std::string s) {
         return c;
     }
 
-    float GameView::taOrdersHeight() {
+    // The <SIDE>GEN order buttons, the page's tab strip (ORDERS / BUILD, rows 0..30)
+    // cut off, scaled uniformly to the column's width at its bottom (hudColumn; ours:
+    // retail draws the page 1:1 in its 640x480 frame). Art, text and hit boxes all go
+    // through taHudLayout_, so clicks land on what is drawn.
+    void GameView::renderTaOrders(int winW, const ta::hud::ColumnOut& col) {
+        if (col.pageScale <= 0) return;
         const std::string pageName = taSidebarPage();
-        ta::TaGuiView* page = pageName.empty() ? nullptr : taPage(pageName);
-        if (!page) return 0;
-        const TaOrdersCrop c = taOrdersCrop(*page);
-        return (c.h - c.top) * ordersScaleEff();
-    }
-
-    float GameView::renderTaOrders(int winW, float top) {
-        const std::string pageName = taSidebarPage();
-        if (pageName.empty()) return top;
+        if (pageName.empty()) return;
         ta::TaGuiView* page = taPage(pageName);
-        if (!page) return top;
+        if (!page) return;
         taHudPage_ = pageName;
         const std::string prefix = ta::sides::at(std::max(0, ta::sides::find(side_))).prefix;
         applyTaOrderPage(*page, prefix);
         const TaOrdersCrop crop = taOrdersCrop(*page);
         const float pageW = crop.w, pageH = crop.h, cropTop = crop.top;
-        const float s = ordersScaleEff();
-        const float colX = float(winW - hudColW());
+        const float s = col.pageScale;
+        const float x0 = float(winW - hudColW()) + col.pageX;
         ta::GuiLayout L;
         L.scale = s;
-        L.ox = std::round(colX + (float(hudColW()) - pageW * s) / 2) - float(page->originX()) * s;
-        L.oy = std::round(top) - (float(page->originY()) + cropTop) * s;
+        L.ox = x0 - float(page->originX()) * s;
+        L.oy = col.pageTop - (float(page->originY()) + cropTop) * s;
         taHudLayout_ = L;
-        taOrdersRect_ = {L.px(float(page->originX())), std::round(top), pageW * s, (pageH - cropTop) * s};
+        taOrdersRect_ = {x0, col.pageTop, pageW * s, (pageH - cropTop) * s};
         const SDL_Rect clip{int(taOrdersRect_.x), int(taOrdersRect_.y), int(std::ceil(taOrdersRect_.w)),
                             int(std::ceil(taOrdersRect_.h))};
         SDL_RenderSetClipRect(ren_, &clip);
         page->draw(L);
         SDL_RenderSetClipRect(ren_, nullptr);
-        return taOrdersRect_.y + taOrdersRect_.h;
     }
 
     // The selected unit's readout at `top` in the column (retail's footer, 0x46a860..

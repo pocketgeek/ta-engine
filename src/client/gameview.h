@@ -4,6 +4,7 @@
 #include "client/tafrontend.h"
 #include "client/taguiview.h"
 #include "client/areadrag.h"
+#include "client/hudcolumn.h"
 #include "client/emotetiming.h"
 #include "client/retailmodellighting.h"
 #include "client/primitivedraw.h"
@@ -281,8 +282,11 @@ public:
     void renderTaHud(int winW, int winH);
     struct TaOrdersCrop { float w = 128, h = 352, top = 0; };
     TaOrdersCrop taOrdersCrop(ta::TaGuiView& page) const;
-    float taOrdersHeight();                              // the order buttons' height on screen, 0 for none
-    float renderTaOrders(int winW, float top);           // returns the bottom
+    TaOrdersCrop taGenCrop_{0, 0, 0};   // the side's <SIDE>GEN page cropped (loadTaFrame), 0 wide until loaded
+    // The right-hand column's layout at this window height (client/hudcolumn.h): the
+    // minimap's box, the stats' band and the order page's scale and place.
+    ta::hud::ColumnOut hudColumn(int winH) const;
+    void renderTaOrders(int winW, const ta::hud::ColumnOut& col);
     void renderTaSelection(int winW, int winH);          // bottom centre of the view
     SDL_FRect taGapRect_{0, 0, 0, 0};
     SDL_FRect taSelPanelRect_{0, 0, 0, 0};   // the selection panel drawn in it this frame (0 wide = none)
@@ -2240,9 +2244,9 @@ public:
 private:
     int buildBarAlign_ = 1;     // conjure/build row: 0=left 1=center 2=right (Options)
     float buildBarScale_ = 1.0f;   // extra row scale on top of uiScale_ (Options)
-    float minimapScale_ = 1.0f;    // the right column's minimap, on top of uiScale_ (Options)
+    float minimapScale_ = 1.0f;    // the right column: how wide its minimap asks it to be, on top of uiScale_ (Options); the minimap then fills it
     float statsScale_ = 1.0f;      // its unit readout and STATS PANEL, on top of uiScale_
-    float ordersScale_ = 1.0f;     // its order buttons, on top of uiScale_
+    float ordersScale_ = 1.0f;     // likewise its order buttons, which are then scaled to its width (hudcolumn.h)
     int resourceBarAlign_ = 1;     // the metal / energy bar: 0=left 1=center 2=right (Options)
     float resourceBarScale_ = 1.0f;   // its scale on top of uiScale_
     int idleBuilders_ = 2;         // IDLE BUILDERS strip: 0 off, 1 top, 2 middle, 3 bottom (Options)
@@ -4113,11 +4117,13 @@ private:
     // The in-game frame, laid out as the TAK engine lays it out (not retail's 640x480
     // frame): the world view starts at the window's top-left corner and runs to the
     // right-hand column (hudColW), the whole height of the window. The column holds,
-    // top down, the minimap, the stats (the selected unit's readout and the STATS
-    // PANEL) and the order buttons; the build row and the metal / energy bar float
-    // over the bottom and the top of the view (gameview_tahud.cpp). Each piece has its
-    // own scale (Options) on top of UI SCALE; the column is as wide as its widest piece.
+    // top down, the minimap as wide as the column, the STATS PANEL, and the order
+    // buttons scaled to the column's width at its bottom (client/hudcolumn.h); the
+    // build row and the metal / energy bar float over the bottom and the top of the
+    // view (gameview_tahud.cpp). The column's WIDTH is its widest piece at its own
+    // scale (Options) on top of UI SCALE; the pieces then fill that width.
     float hudColPad() const { return std::round(6 * uiScale_); }
+    // The minimap's claim on the column's WIDTH (hudColW); its box is hudColumn's.
     float miniBoxSize() const { return std::round(126 * uiScale_ * minimapScale_); }
     float ordersScaleEff() const { return uiScale_ * ordersScale_; }
     float statsScaleEff() const { return uiScale_ * statsScale_; }
