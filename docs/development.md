@@ -68,7 +68,7 @@ Every release has a git tag. To build exactly a release, check out its tag:
 ```sh
 git clone https://github.com/pocketgeek/ta-engine.git
 cd ta-engine
-git checkout v1.0.9
+git checkout v0.0.1
 ```
 
 Then follow the build steps in that checkout's own `docs/development.md`. A

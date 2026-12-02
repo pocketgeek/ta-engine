@@ -11,8 +11,8 @@ independent security audit or protection against a volumetric DDoS.
 
 ## Versions
 
-Server and clients must speak the same network protocol: a 1.0.9 server plays
-with 1.0.9 clients. A `taserver` turns away a client of another protocol with a
+Server and clients must speak the same network protocol: a 0.0.1 server plays
+with 0.0.1 clients. A `taserver` turns away a client of another protocol with a
 *protocol version mismatch* message, so update the server and every client
 together.
 
