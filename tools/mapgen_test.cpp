@@ -1,7 +1,7 @@
 // mapgen_test [<install-dir>]: the random-map generator (tnt/mapgen.cpp, mapgen_ta.cpp).
 //
-// Asset-free: the "~gen1~" recipe round-trips every field in version 15 (SHORELINE and
-// ISLANDS included, and every world); version-14, -13, -12, -11 and -10 ids still parse, as
+// Asset-free: the "~gen1~" recipe round-trips every field in version 16 (SHORELINE and
+// ISLANDS included, and every world); version-15, -14, -13, -12, -11 and -10 ids still parse, as
 // their versions, and encode back to themselves (a -12 or older one naming a world past
 // Lava is Green);
 // sanitize clamps; a malformed or other-version id is refused by parseMapId
@@ -13,11 +13,11 @@
 // maps and different seeds different ones; every slider a world shows changes its map
 // the way its name says (and one it does not show changes nothing); a version-10
 // recipe ignores SHORELINE and ISLANDS; ISLANDS is graded on the default 8 x 8 map for
-// four; a Lava or Slate map's starts are joined over the ground; version-10 to -14 ids
-// build the maps those builds made (pinned hashes), a version-13, -14 or -15 id of a
+// four; a Lava or Slate map's starts are joined over the ground; version-10 to -16 ids
+// build the maps those builds made (pinned hashes), a version-13 to -16 id of a
 // section world its version-12 map, a version-14 id of a harvested world but Urban its
-// version-13 map and a version-15 id of a harvested world a map of its own (its pieces
-// laid to hide their joins); the harvested worlds (pieces cut from the install's own maps) give
+// version-13 map and a version-15 or -16 id of a harvested world a map of its own (its
+// pieces laid to hide their joins); the harvested worlds (pieces cut from the install's own maps) give
 // every start ground it can reach, ore deposits and building room, within the tile
 // budget, the same map again after their cache is dropped; and every harvested world
 // builds at many seeds (Lush's at 120: its donors' tiles once passed 16 bits).
@@ -69,17 +69,25 @@ void recipes() {
     check(q.seed == p.seed && q.name == p.name && q.mapType == p.mapType && q.widthCells == p.widthCells &&
           q.heightCells == p.heightCells && q.players == p.players && q.treeDensity == 1 && q.rockDensity == 2 &&
           q.metalDensity == 3 && q.waterDensity == 4 && q.reliefDensity == 6 && q.shoreline == 7 && q.islands == 8 &&
-          q.formatVer == 15,
+          q.formatVer == 16,
           "encode/decode round-trips every recipe field");
     check(encodeMapId(q) == id, "a decoded recipe re-encodes to the same id");
-    check(id.rfind("~gen1~0f00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
-          "this build writes version 15: 23 fixed bytes and the name");
-    // Every world round-trips in version 15, the harvested ones included.
+    check(id.rfind("~gen1~1000", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
+          "this build writes version 16: 23 fixed bytes and the name");
+    // Every world round-trips in version 16, the harvested ones included.
     for (uint8_t world = 0; world < kMapTypes; ++world) {
         Params w; w.mapType = world; w.seed = 77 + world;
         const Params back = parseMapId(encodeMapId(w));
-        check(back.mapType == world && back.formatVer == 15 && encodeMapId(back) == encodeMapId(w),
-              std::string("a version-15 recipe of ") + worldTitle(world) + " round-trips");
+        check(back.mapType == world && back.formatVer == 16 && encodeMapId(back) == encodeMapId(w),
+              std::string("a version-16 recipe of ") + worldTitle(world) + " round-trips");
+    }
+    // A version-15 id (the build before this one) parses as version 15, and encodes back.
+    {
+        const std::string v15 = "~gen1~0f0003000000000000000c000100010480608000808000";
+        try {
+            const Params o = parseMapId(v15);
+            check(o.formatVer == 15 && o.mapType == Urban && encodeMapId(o) == v15, "a version-15 id decodes as version 15 and encodes back");
+        } catch (const std::exception&) { check(false, "a version-15 id parses"); }
     }
     // A version-14 id (the build before this one) parses as version 14, and encodes back.
     {
@@ -145,9 +153,11 @@ void recipes() {
     check(parseMapId("~gen1~0b00010000000000000003000800080200ffff00398000").formatVer == 11,
           "a version-11 id of exactly its 23 fixed bytes parses");
     Params stale; stale.formatVer = 9;
-    check(sanitize(stale).formatVer == 15, "sanitize makes an unknown recipe version this build's");
-    stale.formatVer = 16;
-    check(sanitize(stale).formatVer == 15, "sanitize makes a later recipe version this build's");
+    check(sanitize(stale).formatVer == 16, "sanitize makes an unknown recipe version this build's");
+    stale.formatVer = 17;
+    check(sanitize(stale).formatVer == 16, "sanitize makes a later recipe version this build's");
+    stale.formatVer = 15;
+    check(sanitize(stale).formatVer == 15, "sanitize keeps version 15");
     stale.formatVer = 14;
     check(sanitize(stale).formatVer == 14, "sanitize keeps version 14");
     stale.formatVer = 13;
@@ -157,7 +167,7 @@ void recipes() {
     stale.mapType = Ice;
     check(sanitize(stale).mapType == Green, "a version-12 recipe has no Ice: it is Green");
     changeWorld(stale, Ice);
-    check(stale.formatVer == 15 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it this build's");
+    check(stale.formatVer == 16 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it this build's");
     stale.formatVer = 10;
     check(sanitize(stale).formatVer == 10, "sanitize keeps version 10");
     stale.formatVer = 11;
@@ -464,12 +474,16 @@ void lavaJoined(const ta::hpi::Vfs& vfs) {
 // Older ids build the maps their builds made (hashes taken from those builds): a
 // version-10 Metal map, two version-11 maps, and version-12 maps of every section world
 // (12 x 8 sections, WATER 200; the second of each with four players, ISLANDS, TREES,
-// ROCKS, HILLS and a SHORELINE set). A version-13, -14 or -15 id of the same recipe
-// builds the same map: version 13 only adds the harvested worlds. Version-13 and -14
+// ROCKS, HILLS and a SHORELINE set). A version-13 to -16 id of the same recipe
+// builds the same map: version 13 only adds the harvested worlds. Version-13 to -16
 // maps of harvested worlds are pinned too (hashes from those builds, so they hold for
 // the install they were taken on: the GOG Commander Pack); a version-14 id of a
 // harvested world builds its version-13 map but on Urban, whose METAL became ore, and
-// a version-15 id of a harvested world another map (its pieces laid to hide their joins).
+// a version-15 or -16 id of a harvested world another map (its pieces laid to hide their
+// joins; version 16 re-picks, re-cuts across the shore and keeps Urban's lawns out).
+// Version 15 and 16 pins: Desert, Lush, Urban (its Lava ore), Water World and Wet Desert
+// at 8 x 8 (Lush at WATER 128, Wet Desert at its sea), and one 16 x 12 Lush and Urban;
+// edition 1 of the dry worlds' library (Desert's and Urban's) is under them.
 void versionPins(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
     const struct { const char* id; uint64_t hash; } pins[] = {
@@ -497,18 +511,31 @@ void versionPins(const ta::hpi::Vfs& vfs) {
         {"~gen1~0e0007000000000000000c000100010480608000808040", 0x77664971e67e8fdbULL},   // Urban
         {"~gen1~0e0007000000000000000d000100010480608000808040", 0x173eb3e0e060c1a0ULL},   // Water World
         {"~gen1~0e0007000000000000000e0001000104806080c88080a0", 0x0f53fa1f890f3070ULL},   // Wet Desert
+        {"~gen1~0f00030000000000000008000100010480608000808000", 0x45e637d0da01c7a6ULL},   // Desert 8x8 4P, version 15
+        {"~gen1~0f0003000000000000000a000100010480608080808000", 0x699382d6882227e8ULL},   // Lush, WATER 128
+        {"~gen1~0f0003000000000000000c000100010480608000808000", 0xd220029d63389b74ULL},   // Urban
+        {"~gen1~0f0003000000000000000d000100010480608000808000", 0xfb3851daba91d052ULL},   // Water World
+        {"~gen1~0f0003000000000000000e0001000104806080c88080a0", 0xce496b8026febbafULL},   // Wet Desert
+        {"~gen1~0f0002000000000000000a000280010480608080808000", 0xcc1a8760e5c26652ULL},   // Lush 16x12, WATER 128
+        {"~gen1~1000030000000000000008000100010480608000808000", 0xd9c4ea83c43a6e50ULL},   // Desert 8x8 4P, version 16
+        {"~gen1~100003000000000000000a000100010480608080808000", 0x6303f9ec434054d7ULL},   // Lush, WATER 128
+        {"~gen1~100003000000000000000c000100010480608000808000", 0x4d30f01384579f35ULL},   // Urban
+        {"~gen1~100003000000000000000d000100010480608000808000", 0x56b2e28944a61801ULL},   // Water World
+        {"~gen1~100003000000000000000e0001000104806080c88080a0", 0x022bae0760ed4ce3ULL},   // Wet Desert
+        {"~gen1~100002000000000000000a000280010480608080808000", 0x2591c580c3f7d1d5ULL},   // Lush 16x12, WATER 128
+        {"~gen1~100001000000000000000c000280010480608000808000", 0x01b38078202221ceULL},   // Urban 16x12
     };
     for (const auto& pin : pins) {
         try {
             const Params old = parseMapId(pin.id);
             check(hash(generate(old, vfs)) == pin.hash, std::string("an older id builds its map: ") + pin.id);
             if (old.formatVer < 12) continue;
-            for (const uint16_t later : {uint16_t(13), uint16_t(14), uint16_t(15)}) {
+            for (const uint16_t later : {uint16_t(13), uint16_t(14), uint16_t(15), uint16_t(16)}) {
                 if (later <= old.formatVer) continue;
                 Params now = old; now.formatVer = later;
                 const bool same = hash(generate(parseMapId(encodeMapId(now)), vfs)) == pin.hash;
                 const bool harvestedWorld = old.mapType >= kSectionWorlds;
-                if (harvestedWorld && (later == 15 || old.mapType == Urban))
+                if (harvestedWorld && (later >= 15 || old.mapType == Urban))
                     check(!same, "a version-" + std::to_string(later) + " " + worldTitle(old.mapType) +
                                      " map is another map: " + pin.id);
                 else check(same, "the same recipe in version " + std::to_string(later) + " builds the version-" +

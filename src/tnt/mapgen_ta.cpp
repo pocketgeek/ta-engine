@@ -50,6 +50,20 @@
 // Water World has reef patches. Then the joins are feathered (heights) and re-cut along
 // their quietest path (tiles, from the pieces' donors). Desert and Urban cut from a
 // wider library (harvest::editionFor), and Urban's ore is Lava's bare metal.
+//
+// Version 16 builds the section worlds as version 12 did still (every branch of its own
+// is under `v16`, a harvested world) and the harvested worlds' maps again: once all the
+// pieces are laid each cell is picked again against its four neighbours (repick); the
+// joins are re-cut four blocks either side with every donor block bringing its own
+// heights (not by the starts or on an island), so a cut may cross the shore, and the
+// heights are feathered along the cut (featherCut); a join still louder than nine in
+// ten lines through the pieces has one of its cells picked again without its piece
+// and the joins re-cut (up to three times, the layout with the fewest loud joins
+// kept). Urban lays no lawn (greenTile); a map with a sea takes more coast donors,
+// asks each coast for a land share drawn per cell and passes over coasts whose drawn
+// shore runs straight; HILLS weighs relief by a seed-shuffled bonus; Water World's reef
+// cells ask for sea art (TA draws the sea floor from the tiles); ISLANDS prefers the
+// larger island pieces. The coarse land and sea corners are version 15's.
 #include "tnt/mapgen.h"
 
 #include "hpi/hpi.h"
@@ -67,6 +81,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 
 namespace ta::mapgen {
 
@@ -223,13 +238,17 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     joined = true;
     const TaWorld& W = kTaWorlds[p.mapType < kMapTypes ? p.mapType : 0];
     const bool v10 = p.formatVer == 10, v11 = p.formatVer == 11, v12 = !v10 && !v11;
-    // A harvested world (only versions 13 and 14 have one): every branch of its own is
+    // A harvested world (only versions 13 to 16 have one): every branch of its own is
     // keyed by this, so they build the section worlds as version 12 did.
     const harvest::WorldRules* HW = harvest::rules(p.mapType);
     const bool harvested = HW != nullptr;
     // Version 15 lays a harvested world's pieces to hide their joins (below); every
     // branch of its own is keyed by this, so the section worlds stay version 12's maps.
     const bool v15 = harvested && p.formatVer >= 15;
+    // Version 16 (under v16, a harvested world) re-picks every piece once all are laid,
+    // re-cuts the joins across the shore too, keeps Urban's lawns out, takes more coast
+    // donors, and asks HILLS and Water World's reefs by art (below).
+    const bool v16 = harvested && p.formatVer >= 16;
     // The sliders: a version-11 or -12 recipe reads only its world's (a hidden one is
     // not a way to make another map), by that version's table; version 10 read every
     // byte it had on every world.
@@ -313,6 +332,28 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             complete([cls](const harvest::Donor& d) { return (d.classes >> cls & 1) != 0; });
         for (const int pt : {3, 5, 10, 12, 1, 2, 4, 8, 7, 11, 13, 14})
             complete([pt](const harvest::Donor& d) { return (d.patterns >> pt & 1) != 0; });
+        if (v16 && waterV > 0) {
+            // Version 16: a map with a sea takes more donors with coasts, in the same
+            // order, while any corner pattern has fewer than eight coast pieces among
+            // them and the budget holds: a few pieces of a pattern lay the same shore
+            // down a whole run of coast, which then lines up on the coarse grid.
+            std::vector<std::array<int, 16>> coastOf(nd, std::array<int, 16>{});
+            for (const harvest::Piece& pc : lib->pieces)
+                if (pc.cls == harvest::Coast) ++coastOf[pc.donor][pc.pattern];
+            for (const auto& [key, d] : order) {
+                if (std::find(chosen.begin(), chosen.end(), d) != chosen.end()) continue;
+                if (tiles + lib->donors[d].usedTiles > kTileBudget) continue;
+                bool helps = false;
+                for (int pt = 1; pt < 15; ++pt) {
+                    int have = 0;
+                    for (size_t c : chosen) have += coastOf[c][size_t(pt)];
+                    helps = helps || (have < 8 && coastOf[d][size_t(pt)] > 0);
+                }
+                if (!helps) continue;
+                chosen.push_back(d);
+                tiles += lib->donors[d].usedTiles;
+            }
+        }
         std::sort(chosen.begin(), chosen.end());
         // Only the tiles the chosen donors' pieces use go into `donorTile` (the
         // usedTiles the budget counts), each donor's in its own tile order: a whole
@@ -360,6 +401,24 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         }
     }
     const auto isLandPiece = [&](size_t i) { return piece[i]->cls == harvest::LandFlat || piece[i]->cls == harvest::LandHilly; };
+    // Version 16, Urban: lawn is kept out of the city (its pieces, and the blocks the
+    // joins' re-cut brings in). A donor tile is lawn when its mean colour is green: G
+    // over 1.25 times R and over 1.25 times B, and over 50.
+    const bool noLawn = v16 && p.mapType == Urban && pal.size() >= 1024;
+    std::map<size_t, std::vector<int8_t>> greenOf;   // library donor -> per tile: -1 unknown, 0, 1
+    const auto greenTile = [&](size_t d, uint16_t t) -> bool {
+        std::vector<int8_t>& g = greenOf[d];
+        if (g.empty()) g.assign(size_t(donorOf[d]->tileCount), int8_t(-1));
+        if (t >= g.size()) return false;
+        if (g[t] < 0) {
+            const uint8_t* px = donorOf[d]->tileGfx.data() + size_t(t) * 1024;
+            int c[3] = {};
+            for (int i = 0; i < 1024; ++i)
+                for (int k = 0; k < 3; ++k) c[k] += pal[size_t(px[i]) * 4 + size_t(k)];
+            g[t] = int8_t(c[1] * 4 > c[0] * 5 && c[1] * 4 > c[2] * 5 && c[1] > 50 * 1024);
+        }
+        return g[t] != 0;
+    };
     // The largest family joining at one height (within 3: Lava's land pieces join at
     // 43 to 45) over one ground texture. Prefer land (a border above 16): the largest
     // such family, else the largest. A harvested world's family is its land pieces
@@ -374,7 +433,20 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         const int g = int(std::max_element(grounds, grounds + 16) - grounds);
         for (size_t i = 0; i < all.size(); ++i)
             if (isLandPiece(i) && std::abs(int(piece[i]->ground) - g) <= 1) pool.push_back(i);
-        if (v15) {
+        if (noLawn) {
+            // Version 16, Urban: no piece with lawn in it (more than four blocks whose
+            // tile is green), whatever its relief -- Eastside Westside's, Town &
+            // Country's and Assault on Suburbia's parks read as green squares among
+            // the streets, and no city piece round them carries them on. (Version 15
+            // left out only flat pieces far off the flat pieces' brightness.)
+            std::vector<size_t> kept;
+            for (size_t i : pool) {
+                int green = 0;
+                for (const uint16_t t : piece[i]->tiles) green += greenTile(piece[i]->donor, t);
+                if (green <= 4) kept.push_back(i);
+            }
+            if (kept.size() >= 16) pool = std::move(kept);
+        } else if (v15) {
             // Version 15: no piece of little relief (under 20) more than 20 lighter or
             // darker than the flat pieces' median -- a lawn among Urban's streets, which
             // no piece round it can carry on, reads as a green square (a mesa stays).
@@ -810,7 +882,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // each donor's character somewhere (Urban's suburbs and parks beside its downtown,
     // Desert's mesas beside its sand) instead of whichever art matches best everywhere.
     std::vector<int32_t> district;
-    std::vector<size_t> relief(all.size(), 0), shallow(all.size(), 0), art(all.size(), 0);
+    std::vector<size_t> relief(all.size(), 0), shallow(all.size(), 0), art(all.size(), 0), shoalArt(all.size(), 0);
+    std::vector<size_t> straightShore(all.size(), 0);   // version 16: its drawn shore's blocks in straight runs
     if (v15) {
         std::map<size_t, size_t> given;   // library donor -> its pieces here
         for (size_t i = 0; i < all.size(); ++i) ++given[piece[i]->donor];
@@ -847,6 +920,30 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             const harvest::Piece& pc = *piece[i];
             for (const uint16_t t : pc.tiles)
                 art[i] += std::abs(int(lib->tileLum[lib->donorTileBase[pc.donor] + t]) - groundLum) > 10;
+            // Version 16: its sea art, the blocks whose tiles stand off the open sea's
+            // usual colour (shoals, reefs, the sea floor's rocks): TA draws the sea from
+            // the tiles, so a raised floor under plain water shows nothing.
+            if (v16)
+                for (const uint16_t t : pc.tiles)
+                    shoalArt[i] += std::abs(int(lib->tileLum[lib->donorTileBase[pc.donor] + t]) - seaLum) > 12;
+            // Version 16: a sea or coast piece's drawn shore -- the block edges between
+            // deep water (a tile within 8 of the open sea's brightness) and the rest --
+            // in straight runs of six blocks or more: a shore along the window's grid
+            // (an ice shelf, a shoal's edge) lays a coast that follows the coarse grid.
+            if (v16 && pc.cls != harvest::LandFlat && pc.cls != harvest::LandHilly) {
+                const auto deep = [&](int bx, int bz) {
+                    return std::abs(int(lib->tileLum[lib->donorTileBase[pc.donor] + pc.tiles[size_t(bz) * 16 + bx]]) - seaLum) <= 8;
+                };
+                for (int dir = 0; dir < 2; ++dir)
+                    for (int l = 1; l < 16; ++l) {
+                        int run = 0;
+                        for (int k = 0; k <= 16; ++k) {
+                            if (k < 16 && (dir ? deep(k, l - 1) != deep(k, l) : deep(l - 1, k) != deep(l, k))) { ++run; continue; }
+                            if (run >= 6) straightShore[i] += size_t(run);
+                            run = 0;
+                        }
+                    }
+            }
         }
     }
     // What a cell asks of its piece beyond its joins (version 15): kHilly, relief (a
@@ -865,15 +962,41 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                 }
         }
         if (district[size_t(z) * gx + x] >= 0 && int32_t(piece[si]->donor) != district[size_t(z) * gx + x]) score += 2000;
-        if (want == kHilly) score -= 50L * long(std::min<size_t>(relief[si], 80)) + 16L * long(std::min<size_t>(art[si], 200));
-        if (want == kReef) score -= 40L * long(shallow[si]);
+        if (v16 && want == kHilly) {
+            // Version 16: any piece with real relief (16 or more) is welcome on a HILLS
+            // cell, more the more it has (to 80), and the seed shuffles them (up to
+            // 2400): version 15 let the few highest of a world win everywhere, so the
+            // same mesa stood on every map.
+            const harvest::Piece& q = *piece[si];
+            uint64_t v = (p.seed ^ 0x4811'1e55ULL) + (uint64_t(q.donor) << 32 | uint64_t(q.x0) << 16 | q.z0) * 0x9E3779B97F4A7C15ULL;
+            v ^= v >> 30; v *= 0xBF58476D1CE4E5B9ULL; v ^= v >> 27; v *= 0x94D049BB133111EBULL; v ^= v >> 31;
+            score -= (relief[si] >= 16 ? 1600L : 0L) + 25L * long(std::min<size_t>(relief[si], 80)) +
+                     4L * long(std::min<size_t>(art[si], 200)) + long(v % 2400);
+        } else if (want == kHilly) {
+            score -= 50L * long(std::min<size_t>(relief[si], 80)) + 16L * long(std::min<size_t>(art[si], 200));
+        }
+        if (v16 && want == kReef) score -= 40L * long(std::min<size_t>(shoalArt[si], 120));
+        else if (want == kReef) score -= 40L * long(shallow[si]);
+        if (v16 && piece[si]->cls != harvest::SeaIsle) score += 250L * long(straightShore[si]);
         // An island goes onto open sea, all round it: its shoals cut off at its window's
         // edge would show as a square. Shoal art on its edges counts 24 times.
         if (piece[si]->cls == harvest::SeaIsle)
             for (int k = 0; k < 64; ++k) score += 24L * std::max(0, std::abs(int(piece[si]->edgeLum[size_t(k)]) - seaLum) - 6);
+        // Version 16: ISLANDS asks for land, so a larger island is preferred (150 a
+        // percent of the window above the sea).
+        if (v16 && piece[si]->cls == harvest::SeaIsle) score -= 150L * landShare[si];
         const harvest::Piece& a = *piece[si];
         if (a.cls == harvest::Coast) {
-            score += 40L * std::abs(landShare[si] - coastShare(a.pattern));
+            // Version 16: the land share asked of a coast is drawn per cell, up to 20
+            // either side of its pattern's (a half for a straight coast), so a run of
+            // one pattern goes in and out instead of holding one line.
+            int share = coastShare(a.pattern);
+            if (v16) {
+                uint64_t v = (p.seed ^ 0xc0a57ULL) + (uint64_t(uint32_t(x)) << 32 | uint32_t(z)) * 0x9E3779B97F4A7C15ULL;
+                v ^= v >> 30; v *= 0xBF58476D1CE4E5B9ULL; v ^= v >> 27; v *= 0x94D049BB133111EBULL; v ^= v >> 31;
+                share = std::clamp(share + int(v % 41) - 20, 8, 92);
+            }
+            score += 40L * std::abs(landShare[si] - share);
             const int target[4] = {shoreTarget(x, z, false), shoreTarget(x, z + 1, false), shoreTarget(x, z, true),
                                    shoreTarget(x + 1, z, true)};
             for (int e = 0; e < 4; ++e)
@@ -956,16 +1079,35 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         for (size_t k = 0; k < rank.size() / 3; ++k) reefMask[rank[k].second] = 1;
     }
     const auto reefAt = [&](int x, int z) { return !reefMask.empty() && reefMask[size_t(z) * gx + x] != 0; };
+    // Version 16: the open-sea pieces with the most sea art (over 20 blocks of it), up to
+    // 48, which every reef cell also weighs: Water World's donors hold a few dozen among
+    // thousands, which a cell's 96 candidates would hardly ever meet.
+    std::vector<size_t> reefy;
+    if (v16 && !reefMask.empty()) {
+        for (size_t si : byPattern[0])
+            if (shoalArt[si] > 20) reefy.push_back(si);
+        std::stable_sort(reefy.begin(), reefy.end(), [&](size_t a, size_t b) { return shoalArt[a] > shoalArt[b]; });
+        if (reefy.size() > 48) reefy.resize(48);
+    }
     // `anyLand`: a land cell away from the starts, which takes a neighbour's continuation
     // flat or hilly (a ridge runs on to its end instead of stopping at the cell's edge).
-    const auto pickBest15 = [&](const std::vector<size_t>& list, int x, int z, bool anyLand, int want) {
+    // Version 16: pieces a cell may no longer take (cell << 32 | `all` index): a join
+    // still loud after the re-cut (below).
+    std::set<uint64_t> banned;
+    // `also` (version 16's second look): the piece the cell has, tried first.
+    const auto pickBest15 = [&](const std::vector<size_t>& list, int x, int z, bool anyLand, int want, int32_t also = -1) {
         const size_t n = list.size(), start = pickAt(x, z, n);
         std::vector<size_t> cands;
-        for (size_t k = 0; k < std::min<size_t>(n, 96); ++k) cands.push_back(list[(start + k) % n]);
+        if (also >= 0) cands.push_back(size_t(also));
+        for (size_t k = 0; k < std::min<size_t>(n, 96); ++k)
+            if (also < 0 || list[(start + k) % n] != size_t(also)) cands.push_back(list[(start + k) % n]);
         // And up to 32 more of the district's donor, from the same place on.
         const int32_t home = district[size_t(z) * gx + x];
         for (size_t k = std::min<size_t>(n, 96), more = 0; k < n && more < 32; ++k)
             if (int32_t(piece[list[(start + k) % n]]->donor) == home) { cands.push_back(list[(start + k) % n]); ++more; }
+        if (want == kReef)
+            for (size_t si : reefy)
+                if (std::find(cands.begin(), cands.end(), si) == cands.end()) cands.push_back(si);
         // Every laid neighbour's continuation in its donor, when the list has it.
         const int nb[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
         for (const auto& d : nb) {
@@ -983,12 +1125,17 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         size_t best = cands[0];
         long bestScore = LONG_MAX;
         for (const size_t si : cands) {
+            if (!banned.empty() && banned.count(uint64_t(size_t(z) * gx + x) << 32 | si)) continue;
             const long sc = seamScore15(si, x, z, want);
             if (sc < bestScore) { bestScore = sc; best = si; }
         }
         return best;
     };
+    // Version 16: what each coarse cell asked of its piece, for the second look (repick).
+    struct Ask { const std::vector<size_t>* list = nullptr; bool anyLand = false; int want = 0; };
+    std::vector<Ask> asked(v16 ? size_t(gx) * size_t(gz) : 0);
     const auto pickBest = [&](const std::vector<size_t>& list, int x, int z, bool anyLand = false, int want = 0) {
+        if (v16) asked[size_t(z) * gx + x] = Ask{&list, anyLand, want};
         if (v15) return pickBest15(list, x, z, anyLand, want);
         const size_t n = list.size(), start = pickAt(x, z, n);
         size_t best = list[start];
@@ -1022,6 +1169,39 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                     const size_t b = size_t(by + yy) * m.blocksX + bx + xx;
                     provD[b] = pc.donor; provX[b] = pc.x0 / 2 + xx; provY[b] = pc.z0 / 2 + yy;
                 }
+        }
+    };
+    // Version 16: a second look. Pieces went down sea and coasts first, then the land,
+    // in rows, so each was picked knowing only the neighbours laid before it: a coast
+    // never saw the land beside it. Once all are laid, every cell in turn (twice
+    // round, or until none changes) is picked again from what it asked, its current
+    // piece first, against all four neighbours as they now stand -- but an island
+    // piece's cell, which ISLANDS laid (a smaller island would fit the sea round it
+    // better, and the slider asks for land).
+    const auto repick = [&] {
+        for (int round = 0; round < 2; ++round) {
+            bool changed = false;
+            for (int z = 0; z < gz; ++z)
+                for (int x = 0; x < gx; ++x) {
+                    const size_t k = size_t(z) * gx + x;
+                    const int32_t cur = placedAt[k];
+                    if (!asked[k].list || asked[k].list == &isles || cur < 0) continue;
+                    const harvest::Piece& pc = *piece[size_t(cur)];
+                    const uint64_t window = uint64_t(pc.donor) << 32 | uint64_t(pc.x0 / 16) << 16 | uint64_t(pc.z0 / 16);
+                    --timesLaid[size_t(cur)];
+                    --windowsLaid[window];
+                    placedAt[k] = -1;
+                    const size_t best = pickBest15(*asked[k].list, x, z, asked[k].anyLand, asked[k].want, cur);
+                    if (best == size_t(cur)) {
+                        ++timesLaid[size_t(cur)];
+                        ++windowsLaid[window];
+                        placedAt[k] = cur;
+                        continue;
+                    }
+                    layPiece(best, x, z);
+                    changed = true;
+                }
+            if (!changed) break;
         }
     };
     // A harvested world's land: a whole land piece on every coarse cell no coast or sea
@@ -1144,6 +1324,43 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                 if (!contiguous(bl, bl + m.blocksX, 0, 1)) feather(x, zc * 32, 0, 1);
             }
     };
+    // Version 16: the heights are feathered after the re-cut, along the cut it left --
+    // every block border whose two blocks do not lie side by side in one donor -- each
+    // as featherSeams does a straight join, across it (up to six cells either side, as
+    // many as the map's edge leaves).
+    const auto featherCut = [&] {
+        const int w = m.width, h = m.height;
+        const auto feather = [&](int x0, int z0, int dx, int dz) {   // (x0, z0) the first cell past the border
+            const int a = m.heights[size_t(z0 - dz) * w + x0 - dx], b = m.heights[size_t(z0) * w + x0];
+            if (a == b) return;
+            const int t = (a + b) / 2;
+            const int n = std::min(6, dx ? std::min(x0, w - x0) : std::min(z0, h - z0));
+            for (int d = 0; d < n; ++d) {
+                uint8_t& va = m.heights[size_t(z0 - dz * (1 + d)) * w + x0 - dx * (1 + d)];
+                uint8_t& vb = m.heights[size_t(z0 + dz * d) * w + x0 + dx * d];
+                va = uint8_t(std::clamp(int(va) + (t - a) * (n - d) / n, 0, 255));
+                vb = uint8_t(std::clamp(int(vb) + (t - b) * (n - d) / n, 0, 255));
+            }
+        };
+        // Not where either block lies on an island piece's cell: the island keeps its
+        // shore (its ring of sea is narrow, and the re-cut brought no land into it).
+        const auto isle = [&](int bx, int by) {
+            const int32_t at = placedAt[size_t(by / S) * gx + bx / S];
+            return at >= 0 && piece[size_t(at)]->cls == harvest::SeaIsle;
+        };
+        for (int by = 0; by < m.blocksY; ++by)
+            for (int bx = 1; bx < m.blocksX; ++bx) {
+                const size_t bl = size_t(by) * m.blocksX + bx - 1;
+                if (!contiguous(bl, bl + 1, 1, 0) && !isle(bx - 1, by) && !isle(bx, by))
+                    for (int j = 0; j < 2; ++j) feather(bx * 2, by * 2 + j, 1, 0);
+            }
+        for (int by = 1; by < m.blocksY; ++by)
+            for (int bx = 0; bx < m.blocksX; ++bx) {
+                const size_t bl = size_t(by - 1) * m.blocksX + bx;
+                if (!contiguous(bl, bl + m.blocksX, 0, 1) && !isle(bx, by - 1) && !isle(bx, by))
+                    for (int i = 0; i < 2; ++i) feather(bx * 2 + i, by * 2, 0, 1);
+            }
+    };
     // Version 15: every join's tiles are re-cut along the quietest path. Two pieces
     // from different places meet in a straight line where their art jumps; but each
     // piece's art runs on in its donor past the window. So along each join, within
@@ -1156,10 +1373,24 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // heights agree with the map's (the same side of the sea, within 12), or where both
     // lie under the sea (it then brings its depths). The map keeps
     // within the 16384-tile budget the donors were chosen under: past it a block keeps its own.
+    //
+    // Version 16 cuts within four blocks either side, and away from the starts' cells a
+    // donor block always brings its own heights, so the cut may cross the shore, a
+    // chasm's rim or a ridge as the art does (the heights are feathered along the cut
+    // afterwards, featherCut); by the starts and on an island piece's cell the version-15
+    // rule holds, so a start's ground stays flat and an island keeps its ring of sea.
+    // Urban's re-cut brings no lawn (greenTile).
     const auto quiltSeams = [&] {
         const int w = m.width, bw = m.blocksX;
         const int sea = m.seaLevel;
         struct Opt { int32_t d, x, y; };
+        // A block whose coarse cell is round a start, or an island piece's: its heights
+        // stay the map's (a start's ground stays flat, an island keeps its ring of sea).
+        const auto keepsHeights = [&](int bx, int by) {
+            if (!v16 || nearStartAt(bx / S, by / S)) return true;
+            const int32_t at = placedAt[size_t(by / S) * gx + bx / S];
+            return at >= 0 && piece[size_t(at)]->cls == harvest::SeaIsle;
+        };
         const auto validOpt = [&](const Opt& o, int bx, int by) {
             if (o.d < 0) return false;
             const tnt::Map& dm = *donorOf[size_t(o.d)];
@@ -1167,6 +1398,13 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             // a map's foot hides, the columns past its right edge).
             if (o.x < 0 || o.y < 0 || o.x * 2 + 2 > dm.width - 2 || o.y * 2 + 2 > dm.height - 8) return false;
             if (dm.tileIndex[size_t(o.y) * dm.blocksX + o.x] >= dm.tileCount) return false;
+            if (noLawn && greenTile(size_t(o.d), dm.tileIndex[size_t(o.y) * dm.blocksX + o.x])) return false;
+            if (!keepsHeights(bx, by)) {
+                for (int j = 0; j < 2; ++j)
+                    for (int i = 0; i < 2; ++i)
+                        if (dm.features[size_t(o.y * 2 + j) * dm.width + o.x * 2 + i] == 0xFFFC) return false;
+                return true;
+            }
             bool near = true, under = sea > 0;
             for (int j = 0; j < 2; ++j)
                 for (int i = 0; i < 2; ++i) {
@@ -1190,7 +1428,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             if (a.d == b.d && b.x == a.x + (across ? 0 : 1) && b.y == a.y + (across ? 1 : 0)) return 0;
             return edgeStep(sigOf(a), across ? 1 : 3, sigOf(b), across ? 0 : 2);
         };
-        constexpr int kBand = 3, kCuts = 2 * kBand + 1;
+        constexpr int kBandMax = 4;
+        const int kBand = v16 ? 4 : 3, kCuts = 2 * kBand + 1;
         constexpr long kInf = LONG_MAX / 4;
         // One join: `across` false is a north-south join west of block column `line`, its
         // rows `from` .. from + 15; true is an east-west join north of block row `line`.
@@ -1204,8 +1443,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             };
             // Per row r and offset k: the block's own art, and the west (north) and east
             // (south) pieces' art carried on to it.
-            Opt own[16][2 * kBand], west[16][2 * kBand], east[16][2 * kBand];
-            bool okW[16][2 * kBand], okE[16][2 * kBand];
+            Opt own[16][2 * kBandMax], west[16][2 * kBandMax], east[16][2 * kBandMax];
+            bool okW[16][2 * kBandMax], okE[16][2 * kBandMax];
             for (int r = 0; r < 16; ++r) {
                 const auto [wx, wy] = blockAt(from + r, -1);
                 const auto [ex, ey] = blockAt(from + r, 0);
@@ -1237,8 +1476,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                 for (int i = 0; i < 2 * kBand; ++i) s += stepCost(optOf(r, i, c0), optOf(r + 1, i, c1), !across);
                 return s;
             };
-            long cost[16][kCuts];
-            int8_t back[16][kCuts];
+            long cost[16][2 * kBandMax + 1];
+            int8_t back[16][2 * kBandMax + 1];
             for (int c = 0; c < kCuts; ++c) { cost[0][c] = rowCost(0, c); back[0][c] = -1; }
             for (int r = 1; r < 16; ++r)
                 for (int c = 0; c < kCuts; ++c) {
@@ -1267,12 +1506,14 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                     provD[b] = o.d; provX[b] = o.x; provY[b] = o.y;
                     // Under the sea a block brings its own depths with it (a shoal's art
                     // on a deep floor would lie): both are under the sea, as validOpt asked.
+                    // Version 16 brings them everywhere but round the starts.
+                    const bool own = !keepsHeights(bx, by);
                     for (int j = 0; j < 2; ++j)
                         for (int i = 0; i < 2; ++i) {
                             uint8_t& hm = m.heights[size_t(by * 2 + j) * w + bx * 2 + i];
                             const int hd = harvest::rawHeight(*lib, lib->donors[size_t(o.d)],
                                                               dm.heights[size_t(o.y * 2 + j) * dm.width + o.x * 2 + i]);
-                            if (sea > 0 && int(hm) <= sea && hd <= sea) hm = uint8_t(hd);
+                            if (own || (sea > 0 && int(hm) <= sea && hd <= sea)) hm = uint8_t(hd);
                         }
                 }
                 if (r > 0) c = back[r][c];
@@ -1724,7 +1965,125 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // A harvested map without a sea: its land is every coarse cell (layLand), which
     // leaves the section worlds' HILLS below nothing to cover.
     if (harvested && !landLaid) layLand();
-    if (v15) {
+    if (v16) {
+        // Version 16: the second look, then the re-cut. Then each join is measured as
+        // the map shows it: per row, the largest colour step across a block border within
+        // four blocks of it (as far as the re-cut moves it), summed over the join's 16
+        // rows; and so is the line through the middle of every piece, where the donors'
+        // own art runs on. A join louder than nine in ten middle lines has one of its two
+        // cells -- the one that fits its neighbours worse -- picked again without its
+        // piece, from the map as it was before the re-cut, and the joins are re-cut; up to
+        // three times, keeping the layout with the fewest loud joins (the first on a tie).
+        repick();
+        struct Snap { std::vector<uint16_t> tiles; std::vector<uint8_t> heights; std::vector<int32_t> d, x, y; };
+        const auto snap = [&] { return Snap{m.tileIndex, m.heights, provD, provX, provY}; };
+        const auto restore = [&](const Snap& sn) {
+            m.tileIndex = sn.tiles; m.heights = sn.heights; provD = sn.d; provX = sn.x; provY = sn.y;
+        };
+        Snap pre = snap();
+        quiltSeams();
+        const int bw = m.blocksX;
+        const auto blockSig = [&](size_t b) -> const uint8_t* {
+            if (provD[b] < 0) return nullptr;
+            const tnt::Map& dm = *donorOf[size_t(provD[b])];
+            return tileEdges(size_t(provD[b]), dm.tileIndex[size_t(provY[b]) * dm.blocksX + provX[b]]);
+        };
+        const auto stepBetween = [&](size_t a, size_t b, bool across) {
+            const uint8_t* sa = blockSig(a);
+            const uint8_t* sb = blockSig(b);
+            return sa && sb ? edgeStep(sa, across ? 1 : 3, sb, across ? 0 : 2) : 0;
+        };
+        // A line's loudness: `across` false the border west of block column `line`, rows
+        // from .. from + 15; true the border north of block row `line`.
+        const auto loudness = [&](int line, int from, bool across) {
+            long sum = 0;
+            for (int r = from; r < from + 16; ++r) {
+                int mx = 0;
+                for (int b = line - 4; b <= line + 4; ++b)
+                    mx = std::max(mx, across ? stepBetween(size_t(b - 1) * bw + r, size_t(b) * bw + r, true)
+                                             : stepBetween(size_t(r) * bw + b - 1, size_t(r) * bw + b, false));
+                sum += mx;
+            }
+            return sum;
+        };
+        struct Join { int line, from; bool across; };
+        std::vector<Join> joins, middles;
+        for (int x = 0; x < gx; ++x)
+            for (int z = 0; z < gz; ++z) {
+                middles.push_back({x * S + S / 2, z * S, false});
+                middles.push_back({z * S + S / 2, x * S, true});
+                if (x > 0) joins.push_back({x * S, z * S, false});
+                if (z > 0) joins.push_back({z * S, x * S, true});
+            }
+        const auto loudJoins = [&] {
+            std::vector<long> mid;
+            for (const Join& j : middles) mid.push_back(loudness(j.line, j.from, j.across));
+            std::sort(mid.begin(), mid.end());
+            const long p90 = mid.empty() ? LONG_MAX : mid[mid.size() * 9 / 10];
+            std::vector<Join> loud;
+            for (const Join& j : joins)
+                if (loudness(j.line, j.from, j.across) > p90) loud.push_back(j);
+            return loud;
+        };
+        std::vector<Join> loud = loudJoins();
+        size_t fewest = loud.size();
+        Snap best = snap();
+        for (int round = 0; round < 3 && !loud.empty(); ++round) {
+            std::vector<uint8_t> again(size_t(gx) * gz, 0);
+            bool any = false;
+            for (const Join& j : loud) {
+                // The two cells either side.
+                const int ax = j.across ? j.from / S : j.line / S - 1, az = j.across ? j.line / S - 1 : j.from / S;
+                const int bx = j.across ? ax : ax + 1, bz = j.across ? az + 1 : az;
+                const size_t ka = size_t(az) * gx + ax, kb = size_t(bz) * gx + bx;
+                // Never a HILLS cell's piece (its relief is what the slider asked for, and
+                // the pieces that fit best are the flattest) nor an island's.
+                const auto fit = [&](size_t k, int x, int z) {
+                    return asked[k].list && asked[k].list != &isles && asked[k].want != kHilly && placedAt[k] >= 0
+                               ? seamScore15(size_t(placedAt[k]), x, z, asked[k].want) : LONG_MIN;
+                };
+                const long fa = fit(ka, ax, az), fb = fit(kb, bx, bz);
+                if (fa == LONG_MIN && fb == LONG_MIN) continue;
+                const size_t k = fa > fb ? ka : kb;
+                banned.insert(uint64_t(k) << 32 | uint64_t(placedAt[k]));
+                again[k] = 1;
+                any = true;
+            }
+            if (!any) break;
+            restore(pre);
+            for (int z = 0; z < gz; ++z)
+                for (int x = 0; x < gx; ++x) {
+                    const size_t k = size_t(z) * gx + x;
+                    if (!again[k]) continue;
+                    const int32_t cur = placedAt[k];
+                    const harvest::Piece& pc = *piece[size_t(cur)];
+                    --timesLaid[size_t(cur)];
+                    --windowsLaid[uint64_t(pc.donor) << 32 | uint64_t(pc.x0 / 16) << 16 | uint64_t(pc.z0 / 16)];
+                    placedAt[k] = -1;
+                    layPiece(pickBest15(*asked[k].list, x, z, asked[k].anyLand, asked[k].want), x, z);
+                }
+            pre = snap();
+            quiltSeams();
+            loud = loudJoins();
+            if (loud.size() < fewest) { fewest = loud.size(); best = snap(); }
+        }
+        restore(best);
+        featherCut();
+        // The tiles only a layout not kept used are dropped (the map's tiles stay in the
+        // order they were first laid).
+        std::vector<int32_t> keep(m.tileGfx.size() / 1024, -1);
+        for (const uint16_t t : m.tileIndex) keep[t] = 0;
+        std::vector<uint8_t> gfx;
+        for (size_t t = 0; t < keep.size(); ++t)
+            if (keep[t] == 0) {
+                keep[t] = int32_t(gfx.size() / 1024);
+                gfx.insert(gfx.end(), m.tileGfx.begin() + long(t * 1024), m.tileGfx.begin() + long(t * 1024 + 1024));
+            }
+        if (gfx.size() != m.tileGfx.size()) {
+            for (uint16_t& t : m.tileIndex) t = uint16_t(keep[t]);
+            m.tileGfx = std::move(gfx);
+        }
+    } else if (v15) {
         featherSeams();
         quiltSeams();
     }

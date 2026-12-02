@@ -1390,6 +1390,81 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (harvested worlds' joins, review of recipe 15, 2026-12-02)
+
+Recipe version 16, `kNetVersion` 416 -> 417. Every branch is under `v16` (a harvested
+world, recipe 16): ids of versions 10..15 build their maps unchanged (51 ids, one or more
+per version and 26 of version 15, hashed before and after) and a version-16 id of a
+section world builds its version-12 map. `mapgen_test` now pins six version-15 and seven
+version-16 maps (Desert, Lush, Urban with its Lava ore, Water World and Wet Desert at
+8 x 8; Lush and Urban at 16 x 12), so a later tweak cannot change a shipped id silently.
+
+- **Joins the re-cut could not reach.** Version 15 picked each piece knowing only the
+  neighbours laid before it (coasts never saw the land), and its re-cut moved a join at
+  most three blocks and only where the stand-in block kept to the same side of the sea
+  within 12, so land / sea, chasm and cliff joins could never move. Version 16: once all
+  pieces are laid, every cell is picked again against its four neighbours (`repick`, twice
+  round, island cells excepted: ISLANDS wants their land); the re-cut works four blocks
+  either side and every stand-in block brings its own donor heights (not on a start's cell
+  or an island's), so the cut crosses the shore, a rim or a ridge as the art does, and the
+  heights are feathered along the cut afterwards (`featherCut`, every block border whose
+  blocks do not lie side by side in one donor). Then each join is measured as the metric
+  below measures it; one louder than nine in ten lines through the pieces has one cell
+  (the one that fits worse; never a HILLS cell or an island) picked again without its
+  piece, from the map before the re-cut, and the joins re-cut: up to three rounds, the
+  layout with the fewest loud joins kept, the tiles only a discarded round used dropped.
+- **Urban's lawns.** Version 15's filter (relief under 20 and 20 off the flat pieces'
+  brightness) kept bumpy parks. Version 16 drops every Urban land piece with more than
+  four lawn blocks (a tile whose mean colour has G over 1.25 R and 1.25 B, over 50), and
+  the re-cut brings no lawn tile into the city. Green blocks (the reviewer's count, 32 px
+  blocks of the render), Urban 16 x 12 seeds 1..4: version 14 0, 0, 0, 0; 15 622, 165,
+  629, 647; 16 0, 0, 0, 0.
+- **Coasts.** A map with a sea takes more coast donors (in the seed's donor order, while
+  any corner pattern has fewer than eight coast pieces and the 16384-tile budget holds:
+  Lush had 4 or 7 pieces for some patterns, which laid one shore down a whole run), asks
+  each coast cell for a land share drawn per cell (its pattern's, +-20), and charges a
+  coast or sea piece 250 a block for drawn shore in straight runs of six blocks or more
+  (deep water against the rest, by tile brightness). With the re-cut crossing the shore
+  the joins of a coast now bend with the art. **Not done:** the coarse land / sea corners
+  are still version 15's 32-cell lattice, so large outlines keep its square turns. `tagen`
+  prints `drawn shore:` (block edges between deep-water tiles and the rest, the share in
+  straight runs of 6+ blocks); 16 x 12, seeds 1..4, versions 14 / 15 / 16: Acid 2.5 / 1.1 /
+  1.3%, Crystal 9.6 / 10.0 / 9.3, Ice 11.8 / 11.7 / 7.7, Lush 8.1 / 5.5 / 6.0, Slate 25.4 /
+  21.7 / 24.2 (its chasm art is blocky), Water World 16.8 / 2.4 / 2.2, Wet Desert 17.0 /
+  13.8 / 13.3 -- about level.
+- **The metric.** Version 15's seam metric took the step on the exact 16-block line less
+  the lines two blocks off, which lie inside the re-cut's band, so it rewarded the re-cut
+  by construction. `tagen` now also prints `bands:` -- per row the largest block-border
+  step within four blocks of the line (as far as version 16 moves a join), averaged over
+  the line, piece borders against the same through the middle of every piece (the two
+  share one border line), no reference lines -- and `green:`. Loud share (borders over
+  the middle lines' p90; about 10% is as quiet as the art), 16 x 12, seeds 1..4, the
+  game's sea defaults, versions 14 / 15 / 16: Acid 45.0 / 18.1 / 15.2%, Crystal 10.1 /
+  11.0 / 6.8, Desert 19.1 / 13.3 / 10.7, Ice 10.7 / 10.2 / 4.3, Lush 7.8 / 6.0 / 2.5, Slate
+  13.0 / 13.1 / 9.8, Water World 3.6 / 6.7 / 5.0, Wet Desert 20.9 / 18.6 / 9.3; Urban 96.7 /
+  60.9 / 61.7 (its street grid repeats every eight blocks, which this measure cannot
+  tell from a join: by the line measure its loud share is 0.1 / 5.7 / 5.8). The reviewer's
+  band.py (three blocks, the renders) agrees: band / line loud, versions 15 -> 16: Acid
+  20.6 / 20.5 -> 15.8 / 13.8%, Crystal 9.8 / 10.7 -> 5.7 / 11.2, Desert 14.1 / 12.0 -> 11.0 /
+  9.7, Ice 8.3 / 9.3 -> 3.3 / 3.0, Lush 5.9 / 5.5 -> 2.0 / 1.0, Slate 13.0 / 12.3 -> 8.6 /
+  6.4, Water World 5.1 / 2.5 -> 4.1 / 2.5, Wet Desert 18.3 / 23.0 -> 10.9 / 14.8; Urban's
+  line share stays 14.3% (version 14: 6.7): edition 1's donors' street grids do not line
+  up where pieces of two of them meet.
+- **HILLS and reefs.** A HILLS cell's relief bonus was 50 a unit of relief (to 80), which
+  let a world's few highest pieces win on every seed (the same mesa on Desert seeds 1
+  and 2); it is now 1600 for any relief of 16 or more, 25 a unit to 80, 4 a block of art,
+  and a seed-drawn 0..2400 per piece. Desert's library is gentle (169 hilly pieces, most of
+  relief 11..35, five over 60), so its maps stay flat at the default HILLS: 1.7% of the land
+  more than 10 off the plain (version 15 2.3%; 2.3..3.5% at HIGH). Water World's reef cells
+  ask for sea art (blocks whose tile is more than 12 off the open sea's brightness) rather
+  than raised floor, which TA does not draw, and weigh its 48 most-art open-sea pieces as
+  well (its donors hold some 70 among 3645); its sea stays mostly plain blue because its
+  maps' is. ISLANDS prefers the larger island pieces (150 a percent of land).
+- Still showing in the in-game shots (games-v16-own, each map's busiest junction): some
+  straight sea-against-sea and land-against-sea edges where a piece's shoal or shore
+  reaches past the four-block band (Acid seed 1 and 2, Wet Desert seeds 1 and 2, a reef
+  block on Water World seed 1), and Urban's misaligned streets where two donors meet.
+
 ## Resolved (harvested worlds' joins, Urban's metal, Desert and Water World, 2026-12-02)
 
 Recipe version 15, `kNetVersion` 415 -> 416. Every branch is under `v15` (a harvested

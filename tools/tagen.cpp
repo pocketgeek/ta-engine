@@ -7,13 +7,14 @@
 // change: the sea (its share, how much of the map edge it holds, the separate land
 // masses), the relief and the features by name.
 // key=value sets a recipe field: players, w, h (cells), hills, water, shoreline, islands,
-// metal, trees, rocks, ver (the recipe version: 14, or 13, 12, 11 or 10 for the map an older build made).
+// metal, trees, rocks, ver (the recipe version: 16, or 15, 14, 13, 12, 11 or 10 for the map an older build made).
 #include "hpi/hpi.h"
 #include "terrain/terrain.h"
 #include "tnt/mapgen.h"
 #include "util/png.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -112,6 +113,28 @@ void stats(const ta::mapgen::Result& r) {
                 big, landCells ? 100.0 * double(largest) / double(landCells) : 0.0, startMass.size());
     std::printf("relief: heights %d..%d, land at %d, mean stray %.2f, %.1f%% of the land over 10 from it\n", lo, hi, mode,
                 landCells ? double(stray) / double(landCells) : 0.0, landCells ? 100.0 * double(rough) / double(landCells) : 0.0);
+    // The shore's straightness: the cell edges between land and sea, and the share of
+    // them in straight runs (one line, unbroken) of 24 cells or more -- a coast along
+    // the 32-cell grid, or a piece's edge, rather than the art's own shore.
+    size_t shoreEdges = 0, straight = 0;
+    for (int dir = 0; dir < 2 && m.seaLevel > 0; ++dir) {   // 0: edges between x-1 and x; 1: between z-1 and z
+        const int lines = dir ? h : w, along = dir ? w : h;
+        for (int l = 1; l < lines; ++l) {
+            int run = 0;
+            for (int k = 0; k <= along; ++k) {
+                bool edge = false;
+                if (k < along) {
+                    const bool a = dir ? sea(k, l - 1) : sea(l - 1, k), b = dir ? sea(k, l) : sea(l, k);
+                    edge = a != b;
+                }
+                if (edge) { ++run; ++shoreEdges; continue; }
+                if (run >= 24) straight += size_t(run);
+                run = 0;
+            }
+        }
+    }
+    std::printf("shore: %zu cell edges, %.1f%% in straight runs of 24+\n", shoreEdges,
+                shoreEdges ? 100.0 * double(straight) / double(shoreEdges) : 0.0);
     std::map<std::string, int> byName;
     size_t total = 0;
     for (auto f : m.features)
@@ -184,6 +207,110 @@ void seams(const ta::tnt::Map& m, const std::vector<uint8_t>& pal) {
     for (double v : lines[1]) loud += v > p90[0];
     std::printf("seams: excess at piece borders %.2f (p90 %.2f), inside %.2f (p90 %.2f), %.1f%% of borders over the inside p90\n",
                 mean[1], p90[1], mean[0], p90[0], 100.0 * double(loud) / double(lines[1].size()));
+    // The same in bands, as wide as the re-cut moves a join (recipe 15 three blocks, 16
+    // four): per row (column) the largest step across any block border within four of
+    // the line, averaged over the line's 16 rows; no reference lines (they would lie in
+    // the band). Piece-border bands against the bands through the middle of every piece
+    // (the two share their outermost border); the share of border bands over nine in
+    // ten middle ones.
+    constexpr int kB = 4;
+    std::vector<double> bands[2];
+    const auto bandX = [&](int X, int z0) {   // borders west of columns X - kB .. X + kB
+        double s = 0;
+        for (int by = z0; by < z0 + 16; ++by) {
+            double mx = 0;
+            for (int b = X - kB; b <= X + kB; ++b) mx = std::max(mx, stepAt(b - 1, by, false));
+            s += mx;
+        }
+        return s / 16;
+    };
+    const auto bandZ = [&](int Z, int x0) {
+        double s = 0;
+        for (int bx = x0; bx < x0 + 16; ++bx) {
+            double mx = 0;
+            for (int b = Z - kB; b <= Z + kB; ++b) mx = std::max(mx, stepAt(bx, b - 1, true));
+            s += mx;
+        }
+        return s / 16;
+    };
+    for (int off : {8, 16}) {
+        for (int X = off; X + kB < m.blocksX; X += 16)
+            if (X - kB >= 1)
+                for (int z0 = 0; z0 + 16 <= m.blocksY; z0 += 16) bands[off == 16].push_back(bandX(X, z0));
+        for (int Z = off; Z + kB < m.blocksY; Z += 16)
+            if (Z - kB >= 1)
+                for (int x0 = 0; x0 + 16 <= m.blocksX; x0 += 16) bands[off == 16].push_back(bandZ(Z, x0));
+    }
+    double bmean[2] = {}, bp90 = 0;
+    for (int k = 0; k < 2; ++k) {
+        if (bands[k].empty()) return;
+        for (double v : bands[k]) bmean[k] += v;
+        bmean[k] /= double(bands[k].size());
+    }
+    std::vector<double> sorted = bands[0];
+    std::sort(sorted.begin(), sorted.end());
+    bp90 = sorted[sorted.size() * 9 / 10];
+    size_t bloud = 0;
+    for (double v : bands[1]) bloud += v > bp90;
+    // Lawn: blocks whose tile is green on average (G over 1.25 times R and B, over 50).
+    size_t green = 0;
+    for (const uint16_t t : m.tileIndex) {
+        int c[3] = {};
+        for (int i = 0; i < 1024; ++i)
+            for (int k = 0; k < 3; ++k) c[k] += pal[size_t(m.tileGfx[size_t(t) * 1024 + size_t(i)]) * 4 + size_t(k)];
+        green += c[1] * 4 > c[0] * 5 && c[1] * 4 > c[2] * 5 && c[1] > 50 * 1024;
+    }
+    std::printf("green: %zu of %zu blocks\n", green, m.tileIndex.size());
+    // The sea as drawn: a block is deep water when its tile's mean colour is within 40
+    // (|dR| + |dG| + |dB|) of the median tile over blocks whose heights all lie 12 or more
+    // under the sea level. The block edges between deep water and the rest, and the
+    // share of them in straight runs of six blocks (192 px) or more.
+    if (m.seaLevel > 12) {
+        std::vector<std::array<int, 3>> mean(m.tileGfx.size() / 1024);
+        for (size_t t = 0; t < mean.size(); ++t)
+            for (int k = 0; k < 3; ++k) {
+                int sum = 0;
+                for (int i = 0; i < 1024; ++i) sum += pal[size_t(m.tileGfx[t * 1024 + size_t(i)]) * 4 + size_t(k)];
+                mean[t][size_t(k)] = sum / 1024;
+            }
+        std::vector<int> ch[3];
+        for (int by = 0; by < m.blocksY; ++by)
+            for (int bx = 0; bx < m.blocksX; ++bx) {
+                bool deep = true;
+                for (int j = 0; j < 2; ++j)
+                    for (int i = 0; i < 2; ++i) deep = deep && m.heights[size_t(by * 2 + j) * m.width + bx * 2 + i] + 12 <= m.seaLevel;
+                if (deep)
+                    for (int k = 0; k < 3; ++k) ch[k].push_back(mean[m.tileIndex[size_t(by) * m.blocksX + bx]][size_t(k)]);
+            }
+        if (!ch[0].empty()) {
+            int ref[3];
+            for (int k = 0; k < 3; ++k) {
+                std::nth_element(ch[k].begin(), ch[k].begin() + long(ch[k].size() / 2), ch[k].end());
+                ref[k] = ch[k][ch[k].size() / 2];
+            }
+            const auto water = [&](int bx, int by) {
+                const auto& c = mean[m.tileIndex[size_t(by) * m.blocksX + bx]];
+                return std::abs(c[0] - ref[0]) + std::abs(c[1] - ref[1]) + std::abs(c[2] - ref[2]) <= 40;
+            };
+            size_t edges = 0, straight = 0, onJoin = 0;
+            for (int dir = 0; dir < 2; ++dir) {
+                const int lines = dir ? m.blocksY : m.blocksX, along = dir ? m.blocksX : m.blocksY;
+                for (int l = 1; l < lines; ++l) {
+                    int run = 0;
+                    for (int k = 0; k <= along; ++k) {
+                        const bool edge = k < along && (dir ? water(k, l - 1) != water(k, l) : water(l - 1, k) != water(l, k));
+                        if (edge) { ++run; ++edges; continue; }
+                        if (run >= 6) { straight += size_t(run); onJoin += std::min(l % 16, 16 - l % 16) <= 4 ? size_t(run) : 0; }
+                        run = 0;
+                    }
+                }
+            }
+            std::printf("drawn shore: %zu block edges, %.1f%% in straight runs of 6+ (%.1f%% within four blocks of a piece border)\n", edges,
+                        edges ? 100.0 * double(straight) / double(edges) : 0.0, edges ? 100.0 * double(onJoin) / double(edges) : 0.0);
+        }
+    }
+    std::printf("bands: piece borders %.2f, inside %.2f (p90 %.2f), %.1f%% of borders over the inside p90\n", bmean[1], bmean[0],
+                bp90, 100.0 * double(bloud) / double(bands[1].size()));
 }
 }  // namespace
 
