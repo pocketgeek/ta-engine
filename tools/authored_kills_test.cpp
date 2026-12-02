@@ -12,6 +12,7 @@
 #include "hpi/hpi.h"
 #include "sim/matchsetup.h"
 #include "sim/mission.h"
+#include "sim/retailaim.h"
 #include "sim/retailveterancy.h"
 #include "sim/sim.h"
 #include "tnt/tnt.h"
@@ -187,8 +188,8 @@ static void match(const char* dataDir) {
             double sum=0;
             for(size_t a=0;a<3;++a) { const double d=double(int32_t(uint32_t(origin[a])-uint32_t(point[a])));sum+=d*d; }
             const int64_t dist=int64_t(std::sqrt(sum));
-            const int64_t ticks=(dist<<16)/snipe.velocityFx;
-            const int32_t lead=int32_t(uint32_t((ticks*0xcccc)>>16));
+            const int32_t ticks=int32_t(uint32_t((dist<<16)/snipe.velocityFx));   // cdq at 0x48a3a4
+            const int32_t lead=int32_t(uint32_t((int64_t(ticks)*0xcccc)>>16));
             for(size_t a=0;a<3;++a) point[a]=int32_t(uint32_t(point[a])+uint32_t((int64_t(velocity[a])*lead)>>16));
             return point;
         };
@@ -206,8 +207,21 @@ static void match(const char* dataDir) {
     std::puts("PASS: a rank 2 placement (old .crt) starts with 10 kills, takes 8% less and leads its aim");
 }
 
+// TotalA.exe 0x48a3a4: `cdq` after __alldiv keeps only the quotient's low 32
+// bits. 16 px at velocity 1 (16.16 raw) is 2^36 (16.16 ticks), low word 0: no
+// lead. The full 64-bit quotient would lead by (2^36 x 0xcccc >> 16), 0xcc00000 low.
+static void leadQuotient() {
+    const std::array<int32_t,3> shooter{0,0,0},target{1<<20,0,0},velocity{1<<16,0,1<<16};
+    check(ta::taAimLead(shooter,target,velocity,1,false)==target,
+          "a veteran's flight time is not cut to 32 bits (0x48a3a4)");
+    // 16 px at 1 px/tick is 16.0 ticks (16.16): lead 16 x 0xcccc, 12.8 px a 1 px/tick axis.
+    const auto led=ta::taAimLead(shooter,target,velocity,1<<16,false);
+    check(led[0]==(1<<20)+16*0xcccc && led[2]==16*0xcccc,"a veteran's lead of 16 ticks is not 16 x 0xcccc");
+}
+
 int main(int argc,char** argv) try {
     formats();
+    leadQuotient();
     cartographer();
     if(argc>1)match(argv[1]);
     return 0;
