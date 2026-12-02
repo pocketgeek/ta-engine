@@ -650,9 +650,11 @@ Checked against the binary [S]:
 
 - **Create** (0x485de2): `0x4b0940(name, 0, immediate 1)`, no arguments; then
   **SetMaxReloadTime** (0x49e14b..0x49e186): `max(reloadtime word +0xe4)·1000/30`, one
-  argument, not immediate. Engine: same order and value (`maxWeaponReloadMs`); Create is
-  not run at once (its first slice runs in the next pass, still before SetMaxReloadTime,
-  which has the higher thread index).
+  argument, not immediate. 0x4b0940's immediate path (0x4b09c0..0x4b09e8) runs the threads
+  at once, so Create's first slice has run before 0x49e070 measures the barrel words
+  (QueryX reads statics Create sets: armbats' `next_barrel2`). Engine: same order and value
+  (`maxWeaponReloadMs`); Create runs at once (`notifyUnitScript`), then the barrel measure
+  (`initTaWeaponSlots`), then SetMaxReloadTime is started.
 - **StartMoving / StopMoving / MoveRate1..3** (0x43da70, from the mover tail 0x43dd5d):
   tier 0 when the mover's +0x2e bit 2 is set, the unit is attached (+0x86) or speed and
   turn are both 0; else 1 at speed ≤ type+0x1ae, 2, or 3 above type+0x1b2. Tier 0 →

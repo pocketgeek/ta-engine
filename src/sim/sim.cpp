@@ -950,10 +950,18 @@ int World::spawn(const UnitType* type, float x, float z, std::optional<float> he
         unitScriptById_[size_t(u.id)]=&it->second;
         if (scriptYardById_.size()<=size_t(u.id)) scriptYardById_.resize(size_t(u.id)+1,0);
         scriptYardById_[size_t(u.id)]=it->second.yardOpen;
-        it->second.state().vm.start(*type->script(),type->script()->scriptIndex("Create"));
+        // TotalA.exe 0x485efe -> 0x485d40 starts Create with 0x4b0940(
+        // "Create", 0, immediate 1) (0x485ddd..0x485de6), which runs the
+        // threads at once (0x4b09c0..0x4b09e8); only then does 0x485f04 ->
+        // 0x49e070 measure the barrel words (0x49e0ea..0x49e11b) and start
+        // SetMaxReloadTime (0x49e14b). A Create that sets the statics its
+        // QueryX reads (armbats' next_barrel2) is seen by the measure: run
+        // later, the Battleship's rear turret measured the front flare and
+        // shot every shell into the sea.
+        notifyUnitScript(*unit(u.id),"Create");
+        initTaWeaponSlots(*unit(u.id),birthHeading);
         it->second.state().startArguments(*type->script(),type->script()->scriptIndex("SetMaxReloadTime"),
                                        {uint32_t(type->maxWeaponReloadMs),0,0,0},1);
-        initTaWeaponSlots(*unit(u.id),birthHeading);
     }
     groundStamp(*unit(u.id));   // 5122d9: creation places the body
     stampAirOccupant(*unit(u.id));   // TotalA.exe 0x48610f / 0x48630c -> 0x47cc30
@@ -9983,10 +9991,12 @@ bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
         unitScriptById_[size_t(unitId)]=&it->second;
         if (scriptYardById_.size()<=size_t(unitId)) scriptYardById_.resize(size_t(unitId)+1,0);
         scriptYardById_[size_t(unitId)]=it->second.yardOpen;
-        it->second.state().vm.start(*file,file->scriptIndex("Create"));
+        // Create at once (0x4b0940 immediate), then 0x49e070's barrel
+        // measure and SetMaxReloadTime, as at a spawn.
+        notifyUnitScript(u,"Create");
+        initTaWeaponSlots(u,birthHeading);   // 0x49e070 for the new object
         it->second.state().startArguments(*file,file->scriptIndex("SetMaxReloadTime"),
                                           {uint32_t(u.type->maxWeaponReloadMs),0,0,0},1);
-        initTaWeaponSlots(u,birthHeading);   // 0x49e070 for the new object
         // 512301: an activatewhenbuilt type is activated at its creation;
         // then 514fd2 / 514fe4 give it the old object's activation bit.
         if (u.type->activateWhenBuilt) { it->second.activated = true; notifyUnitScript(u,"Activate"); }

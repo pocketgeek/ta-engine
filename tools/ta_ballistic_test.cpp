@@ -251,6 +251,27 @@ int main(int argc, char** argv) {
         }
     }
 
+    // TotalA.exe runs Create at once (0x4b0940 immediate, 0x485de1) before
+    // 0x49e070 measures the barrel words: armbats' Create sets next_barrel2,
+    // which QuerySecondary reads. Measured before Create, its rear turret took
+    // the front turret's flare1a (piece 0): a negative word that the unsigned
+    // divide at 0x49ce62 made 5614 ticks of gravity, every shell into the sea.
+    std::printf("[battleship barrel words after Create]\n");
+    for (const char* name : {"armbats", "corbats"}) {
+        const sim::UnitType* t = reg.find(name);
+        if (!t) { check(false, std::string(name) + " exists"); continue; }
+        Pair p;
+        setup(p, reg, vfs, map);
+        const int id = p.a.spawn(t, 1000, 1000, 0.0f, 0);
+        for (size_t slot = 0; slot < std::min<size_t>(3, t->weapons.size()); ++slot) {
+            if (!t->weapons[slot].hasTaFlag(1)) continue;
+            const int32_t barrel = p.a.unit(id)->taBarrel[slot];
+            std::snprintf(detail, sizeof detail, "slot %zu %s: %.1f px", slot, t->weapons[slot].section.c_str(),
+                          barrel / 65536.0);
+            check(barrel >= 0 && barrel < F(64), std::string(name) + "'s barrel word is its own turret's muzzle", detail);
+        }
+    }
+
     std::printf("[cor_bats at its arc limit]\n");
     if (const sim::UnitType* bats = reg.find("corbats")) {
         const sim::Weapon* found = nullptr;
