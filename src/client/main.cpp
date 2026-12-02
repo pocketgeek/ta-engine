@@ -2201,6 +2201,10 @@ int main(int argc, char** argv) {
             gameView->cosmeticStep(0);
             if (ta::devEnv("TA_SHOT_SELECT")) gameView->selectFirstOwnForShot();
             if (const char* flags = ta::devEnv("TA_SHOT_HUDTEXT")) gameView->hudTextForShot(flags);
+            // TA_SHOT_HOVER_UNIT=own|enemy|<type id>: the pointer resting on that unit,
+            // its HOVER CARD up.
+            if (const char* hv = ta::devEnv("TA_SHOT_HOVER_UNIT"))
+                std::fprintf(stderr, "hover card shot: unit %d\n", gameView->hoverUnitForShot(hv));
 #ifndef NDEBUG
             // TA_SHOT_OPTIONS=1|interface: the in-game Options overlay over the frame, as
             // the interactive loop's shot opens it.

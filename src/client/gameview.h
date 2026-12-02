@@ -49,6 +49,7 @@
 #include "client/guisound.h"     // TA GUI sounds (allsound.tdf)
 #include "client/metalspots.h"
 #include "client/rangerings.h"
+#include "client/hovercard.h"     // the unit card beside the pointer (Options HOVER CARD)
 #include "client/retailnano.h"    // the nanolathe spray (0x4720d0 / 0x473d50)
 #include "client/pacelog.h"       // TA_PACELOG (debug builds)
 #include <future>
@@ -296,6 +297,33 @@ public:
     void renderTaSelection(int winW, int winH);          // bottom centre of the view
     SDL_FRect taGapRect_{0, 0, 0, 0};
     SDL_FRect taSelPanelRect_{0, 0, 0, 0};   // the selection panel drawn in it this frame (0 wide = none)
+    // One unit's card (drawUnitCard): the single selection's in the gap, and the HOVER
+    // CARD's beside the pointer. Measures in the card's own units, before its scale.
+    struct UnitCardMetrics {
+        float pic = 64, textW = 210, fh = 8, logo = 16, textH = 0, innerH = 0;
+        bool kills = false, economy = false;
+    };
+    UnitCardMetrics unitCardMetrics(const UnitR& u, ta::client::hovercard::Detail detail) const;
+    SDL_FPoint unitCardSize(const UnitR& u, ta::client::hovercard::Detail detail, float k) const;
+    void drawUnitCard(const UnitR& u, ta::client::hovercard::Detail detail, const SDL_FRect& box, float k);
+    // HOVER CARD (client/hovercard.h): the unit under the pointer that may show a card
+    // this frame and how much of it (nullptr when none: the option off, a menu, chat
+    // input, the full-screen radar, a box drag, build placement, the pointer on the HUD
+    // over the view, or a unit the player may not identify); then the dwell and the draw,
+    // in window coordinates over the HUD and under the menus.
+    const UnitR* hoverCardUnit(ta::client::hovercard::Detail& detail);
+    void drawHoverCard(int winW, int winH);
+    // A unit's pick box in view coordinates, as unitUnderCursor tests it (the model's
+    // projected box, 9 px at least each way from its centre; its dot on a Tactical Dots frame).
+    SDL_FRect unitPickBox(const UnitR& u);
+    bool hoverCardOn_ = true;                         // Options: HOVER CARD
+    ta::client::hovercard::Dwell hoverCardDwell_;
+    uint64_t hoverCardClock_ = 0;                     // the last frame's performance counter
+    float hoverCardDt_ = -1;                          // tests: seconds per frame instead of the wall clock
+    // What the last frame drew (tests, shots): the unit, its detail and its box; -1 none.
+    int hoverCardShownId_ = -1;
+    ta::client::hovercard::Detail hoverCardShownDetail_ = ta::client::hovercard::Detail::None;
+    SDL_FRect hoverCardRect_{0, 0, 0, 0};
     bool overRect(const SDL_FRect& r, float x, float y) const { return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }   // the gap between the top bar's metal and energy halves: the selection panel
     float taGapWidth() const { return 294.0f * statsScaleEff(); }   // the single-unit panel's width
     // TA's F1 unit-information dialog, UNITINFOx.GUI (client/gameview_unitinfo.cpp,
@@ -350,6 +378,10 @@ public:
             if (u && u->alive() && u->player == localPlayer_) { selection_ = {id}; return; }
         }
     }
+    // Debug shots: rest the pointer on a unit with its HOVER CARD already due
+    // (TA_SHOT_HOVER_UNIT=own|enemy|<type id>: the first such unit the view shows).
+    // Returns its id, -1 when there is none.
+    int hoverUnitForShot(const char* spec);
     // Debug shots: put the HUD's text overlays up for the captured frame (TA_SHOT_HUDTEXT):
     // a notice, and by flag letter the PAUSED banner (p) and the VICTORY (v) / DEFEAT (d)
     // banner. Display state only; the shot is the last thing the run does.

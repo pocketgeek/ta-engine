@@ -505,6 +505,10 @@ corner:
   resolution, as in retail.
 - Engine extras sit inside the view: the stats column (top right), IDLE BUILDERS, the clock
   and scoreboard column (top left), chat and the replay bar.
+- HOVER CARD (ours; `client/hovercard.h`): the unit under the pointer (view or minimap)
+  gets the single-selection card beside it after 0.3 s, with what the footer rules above
+  allow: own units in full, an ally's without make / use, an enemy in sight only its name,
+  emblem, portrait and health (retail's UNITNAME2 / DAMAGEBAR2), a radar-only blip nothing.
 
 **Sidebar GUIs [C/D]** (`0x41aa00..0x41b9c0`). Side prefix = sidedata `nameprefix`
 (ARM / COR).

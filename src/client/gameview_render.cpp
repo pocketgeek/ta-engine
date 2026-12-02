@@ -3004,6 +3004,8 @@
         // The window-wide menus and dialogs: window coordinates again.
         SDL_RenderSetViewport(ren_, nullptr);
         winW = fullW; winH = fullH;
+        // The HOVER CARD: over the world and the HUD, under the menus and dialogs.
+        drawHoverCard(winW, winH);
 
         drawUnitInfo(winW, winH);   // the F1 dialogs (UNITINFOx.GUI), over the HUD, under the menus
         // In-game exit menu overlay -- drawn last so it sits above the HUD. Screen

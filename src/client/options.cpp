@@ -920,6 +920,14 @@ void OptionsScreen::build(int channels) {
     // entirely rather than pushing the order buttons off the window.
     toggle("STATS PANEL", [&] { return s_.statsPanel ? 1.0f : 0.0f; },
            [&](float v) { s_.statsPanel = v > 0.5f; });
+    // The selected-unit card beside the pointer while it rests on a unit (client/hovercard.h).
+    toggle("HOVER CARD", [&] { return s_.hoverCard ? 1.0f : 0.0f; },
+           [&](float v) { s_.hoverCard = v > 0.5f; });
+    ctls_.back().help = [] {
+        return std::vector<std::string>{
+            "REST THE POINTER ON A UNIT, YOURS OR NOT, TO SEE ITS CARD BESIDE IT: AS MUCH AS YOU",
+            "KNOW OF IT. AN ENEMY'S METAL AND ENERGY STAY HIDDEN; A RADAR BLIP SHOWS NOTHING."};
+    };
     // Where the in-game conjure/build icon row sits along the bottom of the screen.
     dropdown("BUILD MENU",
         [] { return std::vector<std::string>{"Left", "Center", "Right"}; },

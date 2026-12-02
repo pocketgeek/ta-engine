@@ -116,6 +116,10 @@ struct Settings {
                                    // single largest cost in a crowded frame, so it is worth
                                    // being able to turn off on a slow machine)
     int   healthBars = 1;          // unit health bars: 0=off, 1=only when damaged, 2=always
+    // HOVER CARD (client/hovercard.h; ours): the pointer resting on a unit in the view or
+    // on the minimap shows the selected-unit card beside it, with only what the player may
+    // know of that unit. Default on.
+    bool  hoverCard = true;
     bool  statsPanel = true;       // fill the dead space under the minimap with a live
                                    // readout (fps, ping, unit counts, memory). The strip
                                    // between the minimap and the command panel is plain
@@ -329,7 +333,7 @@ struct Settings {
             && a.unitShadows == b.unitShadows && a.smoothArt == b.smoothArt
             && a.gpuMemoryLimit == b.gpuMemoryLimit
             && a.videoDeblock == b.videoDeblock
-            && a.healthBars == b.healthBars && a.statsPanel == b.statsPanel
+            && a.healthBars == b.healthBars && a.statsPanel == b.statsPanel && a.hoverCard == b.hoverCard
             && a.masterVol == b.masterVol && a.bgmVol == b.bgmVol && a.sfxVol == b.sfxVol && a.soundVoices == b.soundVoices && a.emgSoundEvery == b.emgSoundEvery && a.evenSoundLevels == b.evenSoundLevels
             && a.unitSpeech == b.unitSpeech && a.unitChatText == b.unitChatText
             && a.mouseZoomSpeed == b.mouseZoomSpeed && a.edgeScrollSpeed == b.edgeScrollSpeed
@@ -493,7 +497,7 @@ inline Settings uiDefaults(const Settings& cur) {   // UI: interface, camera (+ 
     Settings d = cur;
     const Settings f;
     d.uiFont = f.uiFont; d.scorecardScale = f.scorecardScale; d.uiScale = f.uiScale;
-    d.healthBars = f.healthBars; d.statsPanel = f.statsPanel;
+    d.healthBars = f.healthBars; d.statsPanel = f.statsPanel; d.hoverCard = f.hoverCard;
     d.buildBarAlign = f.buildBarAlign; d.buildBarScale = f.buildBarScale;
     d.hudSide = f.hudSide;
     d.minimapScale = f.minimapScale; d.statsScale = f.statsScale; d.ordersScale = f.ordersScale;

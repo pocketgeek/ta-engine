@@ -3633,6 +3633,161 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             std::fprintf(stderr,"PASS: range rings\n");
             return;
         }
+        if (ta::devFlag("TA_HOVER_CARD_TEST")) {
+            // HOVER CARD (client/hovercard.h) through the real draw(): the card comes up
+            // after the dwell on an own unit and on an enemy in sight, hides the frame the
+            // pointer leaves, shows no economy (or kills) for the enemy, never names a
+            // radar-only blip, and stays inside the main view clear of the unit and the
+            // cursor near every edge. TA_HOVER_CARD_CAPTURE=<prefix> saves the frames.
+            namespace hc=ta::client::hovercard;
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("hover card: "+what);
+                std::fprintf(stderr,"PASS: hover card: %s\n",what.c_str());
+            };
+            int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
+            noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=1;
+            hudSide_=ta::hud::Side::Right;hoverCardOn_=true;hoverCardDt_=0.1f;
+            writableWorld().setPlayerCount(2);
+            const int me=localPlayer_,foeSide=(me+1)%2;
+            check(!world_.allied(me,foeSide),"fixture enemy is not allied");
+            const float x0=float(mapView_.map().blocksX)*16.0f,z0=float(mapView_.map().blocksY)*16.0f;
+            const int com=spawn("armcom",x0,z0,0,me);
+            const int sol=spawn("armsolar",x0-200,z0-40,0,me);
+            const int rad=spawn("armrad",x0-180,z0+150,0,me);
+            const int foe=spawn("corak",x0+170,z0+90,0,foeSide);
+            const int blip=spawn("corak",x0+1100,z0-200,0,foeSide);
+            check(com>=0 && sol>=0 && rad>=0 && foe>=0 && blip>=0,"fixture spawned");
+            // Local fog: everything explored, a 450 px disc round the fixture in sight --
+            // the far enemy is out of sight, in the radar tower's reach.
+            debugFogDisc(x0,z0,450.0f);
+            for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+            const char* capture=ta::devEnv("TA_HOVER_CARD_CAPTURE");
+            // The captures draw the cursor into the frame (the software cursor).
+            const bool hwCursorWas=settings_ && settings_->hardwareCursor;
+            if (capture && settings_) settings_->hardwareCursor=false;
+            float camX=x0-float(mapViewW(W))*0.5f,camZ=z0-float(mapViewH(H))*0.5f;
+            const auto frame=[&](const char* name=nullptr) {
+                captureFrame();beginFrame();cosmeticStep(0);
+                mapView_.setZoom(1.0f);mapView_.setOffset(camX,camZ);
+                prepare(W,H);draw(W,H);
+                if (capture && name) {
+                    drawCursorOverlay(false);
+                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                    std::vector<uint8_t> px(size_t(ow)*size_t(oh)*4);
+                    SDL_RenderSetViewport(ren_,nullptr);
+                    if (SDL_RenderReadPixels(ren_,nullptr,SDL_PIXELFORMAT_RGBA32,px.data(),ow*4)==0)
+                        ta::png::write(std::string(capture)+name+".png",ow,oh,px);
+                }
+                endFrame();
+            };
+            const hc::Rect view{float(viewX0()),float(viewY0()),float(mapViewW(W)),float(mapViewH(H))};
+            const auto boxOf=[&](int id) {
+                const SDL_FRect b=unitPickBox(*frameUnitP(id));
+                return hc::Rect{b.x+view.x,b.y+view.y,b.w,b.h};
+            };
+            const auto pointAt=[&](int id) {
+                const hc::Rect b=boxOf(id);
+                trackMouse(b.x+b.w/2,b.y+b.h/2);
+            };
+            // The unit `id` to view point (tx, ty), the camera moved under it.
+            const auto bring=[&](int id,float tx,float ty) {
+                frame();
+                const hc::Rect b=boxOf(id);
+                camX+=b.x+b.w/2-view.x-tx;camZ+=b.y+b.h/2-view.y-ty;
+                frame();
+            };
+            const auto cardOk=[&](int id,const char* where) {
+                const hc::Rect c{hoverCardRect_.x,hoverCardRect_.y,hoverCardRect_.w,hoverCardRect_.h};
+                const hc::Rect ptr{screenMouseX_-1,screenMouseY_-1,2,2};
+                check(hoverCardShownId_==id && c.w>0,std::string(where)+": the card is up");
+                check(c.inside(view),std::string(where)+": inside the main view");
+                check(!c.overlaps(boxOf(id)) && !c.overlaps(ptr),std::string(where)+": clear of the unit and the pointer");
+            };
+            frame();frame();
+            check(hoverCardShownId_<0,"nothing under the pointer: no card");
+            // An own unit: nothing until the dwell, then the full card.
+            pointAt(com);frame();frame();
+            check(hoverCardShownId_<0,"no card before the delay (0.1 s)");
+            frame();frame("own-commander");
+            cardOk(com,"own Commander after 0.3 s");
+            check(hoverCardShownDetail_==hc::Detail::Full && unitCardMetrics(*frameUnitP(com),hoverCardShownDetail_).economy,
+                  "an own unit's card has its metal and energy");
+            // The pointer leaves: gone that frame.
+            trackMouse(boxOf(com).x-80,boxOf(com).y-60);
+            check(!hoveredUnit(ta::client::PointerArea::World),"fixture: bare ground beside the Commander");
+            frame();
+            check(hoverCardShownId_<0,"the card hides the frame the pointer leaves the unit");
+            // An own building.
+            pointAt(sol);for (int i=0;i<4;++i) frame(i==3 ? "own-building" : nullptr);
+            cardOk(sol,"own solar collector");
+            // An enemy in sight: name, emblem, portrait and health; no economy, no kills.
+            pointAt(foe);frame();
+            check(hoverCardShownId_<0,"another unit restarts the delay");
+            for (int i=0;i<3;++i) frame(i==2 ? "enemy-in-sight" : nullptr);
+            cardOk(foe,"enemy in sight");
+            const auto em=unitCardMetrics(*frameUnitP(foe),hoverCardShownDetail_);
+            check(hoverCardShownDetail_==hc::Detail::Enemy && !em.economy && !em.kills,
+                  "an enemy's card shows no metal, energy or kills");
+            // The same card for the single selected unit hovered: both up at once.
+            selection_={com};pointAt(com);for (int i=0;i<4;++i) frame(i==3 ? "selected-commander" : nullptr);
+            cardOk(com,"the selected Commander");
+            check(taSelPanelRect_.w>0,"the selection's card stays up too");
+            selection_.clear();
+            // A radar blip: on the minimap (radar), not in sight -- no card, on the
+            // minimap or where it stands in the main view.
+            frame();
+            const UnitR* b=frameUnitP(blip);
+            check(b && b->mapSeen && !b->losSeen,"fixture: the far enemy is a radar contact out of sight");
+            {
+                const SDL_FRect r=minimapRect(W,H);
+                const float mapW=float(MapView::playableW(mapView_.map().blocksX*32)),
+                            mapH=float(MapView::playableH(mapView_.map().blocksY*32));
+                const auto dotOf=[&](const UnitR& u) {
+                    const float pz=u.z-float((u.worldPosition[1]>>16)>>1);
+                    return SDL_FPoint{r.x+u.x/mapW*r.w,r.y+pz/mapH*r.h};
+                };
+                const SDL_FPoint d=dotOf(*b);
+                trackMouse(d.x,d.y);
+                check(hoveredUnitAt(ta::client::PointerArea::Minimap,d.x,d.y)==b,"fixture: the pointer is on the blip's minimap dot");
+                for (int i=0;i<5;++i) frame(i==4 ? "radar-blip-minimap" : nullptr);
+                check(hoverCardShownId_<0,"a radar blip on the minimap gets no card");
+                // In the main view the blip is not drawn and not picked.
+                bring(blip,view.w*0.6f,view.h*0.5f);
+                pointAt(blip);for (int i=0;i<5;++i) frame();
+                check(hoverCardShownId_<0,"a radar blip in the main view gets no card");
+                bring(com,view.w*0.5f,view.h*0.5f);
+                // The enemy in sight, on the minimap: its card beside the minimap, in the view.
+                const SDL_FPoint fd=dotOf(*frameUnitP(foe));
+                trackMouse(fd.x,fd.y);
+                if (hoveredUnitAt(ta::client::PointerArea::Minimap,fd.x,fd.y)==frameUnitP(foe)) {
+                    for (int i=0;i<4;++i) frame(i==3 ? "enemy-minimap" : nullptr);
+                    check(hoverCardShownId_==foe && hc::Rect{hoverCardRect_.x,hoverCardRect_.y,hoverCardRect_.w,hoverCardRect_.h}.inside(view),
+                          "an enemy in sight on the minimap: its card, in the main view");
+                } else std::fprintf(stderr,"(another dot nearer the enemy's on the minimap; minimap card not checked)\n");
+            }
+            // Near each edge of the view: the card flips or slides to stay inside.
+            const struct { const char* name; float fx, fy; } edges[]={
+                {"edge-right",0.97f,0.5f},{"edge-left",0.03f,0.5f},{"edge-top",0.5f,0.05f},
+                {"edge-bottom",0.5f,0.95f},{"edge-bottom-right",0.96f,0.94f}};
+            for (const auto& e:edges) {
+                bring(com,view.w*e.fx,view.h*e.fy);
+                pointAt(com);
+                for (int i=0;i<4;++i) frame(i==3 ? e.name : nullptr);
+                cardOk(com,e.name);
+            }
+            // A box drag or the option off: no card.
+            bring(com,view.w*0.5f,view.h*0.5f);pointAt(com);
+            for (int i=0;i<4;++i) frame();
+            check(hoverCardShownId_==com,"fixture: the card is up again");
+            hoverCardOn_=false;frame();
+            check(hoverCardShownId_<0,"HOVER CARD off: no card");
+            hoverCardOn_=true;dragging_=true;for (int i=0;i<4;++i) frame();
+            check(hoverCardShownId_<0,"no card during a box drag");
+            dragging_=false;hoverCardDt_=-1;
+            if (settings_) settings_->hardwareCursor=hwCursorWas;
+            std::fprintf(stderr,"PASS: hover card\n");
+            return;
+        }
         if (ta::devFlag("TA_SELBAR_TEST")) {
             // The selection at the bottom centre: a multi-selection's portraits, one per
             // type; a click keeps that type, Shift+click drops it.

@@ -90,6 +90,7 @@ int main() {
     flips("videoDeblock",    [](Settings& s) { s.videoDeblock = !s.videoDeblock; });
     flips("healthBars",      [](Settings& s) { s.healthBars = (s.healthBars + 1) % 3; });
     flips("statsPanel",      [](Settings& s) { s.statsPanel = !s.statsPanel; });
+    flips("hoverCard",       [](Settings& s) { s.hoverCard = !s.hoverCard; });
 
     // audio
     flips("masterVol",       [](Settings& s) { s.masterVol -= 11; });
@@ -319,7 +320,7 @@ int main() {
             Settings all = cur;
             all.fullscreen = !all.fullscreen; all.vsync = !all.vsync; all.maxFps = 77; all.nativeWayland = 2;
             all.ignoreDpiScaling = !all.ignoreDpiScaling; all.smoothArt = !all.smoothArt; all.treeSway = !all.treeSway;
-            all.smoothMotion = !all.smoothMotion; all.scorecardScale = 1.5f; all.healthBars = 2; all.statsPanel = !all.statsPanel;
+            all.smoothMotion = !all.smoothMotion; all.scorecardScale = 1.5f; all.healthBars = 2; all.statsPanel = !all.statsPanel; all.hoverCard = !all.hoverCard;
             all.buildBarAlign = 2; all.buildBarScale = 2.5f; all.idleBuilders = 3; all.idleBuildersScale = 2.0f;
             all.hudSide = 1; all.minimapScale = 1.5f; all.statsScale = 1.5f; all.ordersScale = 1.5f; all.resourceBarAlign = 2; all.resourceBarScale = 1.5f;
             all.chatAlign = 1; all.chatScale = 2.0f; all.hardwareCursor = !all.hardwareCursor; all.cursorScale = 5;

@@ -315,7 +315,7 @@ std::string upperStr(std::string s) {
     // hanging from it (taGapRect_; ours). One unit: its picture, emblem and name, health, kill count, and for one
     // of the viewed player's its metal / energy made and used. Several: one portrait
     // per type with how many (drawSelPortraits; a click keeps that type, Shift+click
-    // drops it). The unit under the pointer gets no readout.
+    // drops it). The unit under the pointer gets the same card beside it (drawHoverCard).
     void GameView::renderTaSelection(int winW, int winH) {
         (void)winW; (void)winH;
         taSelPanelRect_ = {};
@@ -379,41 +379,78 @@ std::string upperStr(std::string s) {
         const UnitR* u = frameUnitP(selection_.front());
         if (!u || !u->alive() || !u->type) return;
         const float k = slot.w / 294.0f;   // taGapWidth's units: the panel fills the gap
-        const float fh = float(std::max(8, taConsole_->height()));
-        const float pic = 64, textW = 210, logo = std::max(fh, 16.0f);
-        const bool own = u->player == hudPlayer();
+        // The kills, the squad and the economy as retail's footer: economy for the shown
+        // player's own, kills for what can kill (drawUnitCard).
+        const auto detail = u->player == hudPlayer() ? ta::client::hovercard::Detail::Full
+                                                     : ta::client::hovercard::Detail::Allied;
+        const SDL_FPoint sz = unitCardSize(*u, detail, k);
+        const SDL_FRect box{slot.x, slot.y, std::max(sz.x, slot.w), sz.y};   // hanging from the top bar's gap
+        drawUnitCard(*u, detail, box, k);
+        taSelPanelRect_ = box;
+    }
+
+    // The single-selection card's measures (drawUnitCard), in its own units before the
+    // scale k: a 64 px portrait, then a 210 px column of the emblem and name, the health
+    // bar, the kills and the metal / energy rows; 6 units of margin all round.
+    GameView::UnitCardMetrics GameView::unitCardMetrics(const UnitR& u, ta::client::hovercard::Detail detail) const {
+        namespace hc = ta::client::hovercard;
+        UnitCardMetrics m;
+        m.fh = float(std::max(8, taConsole_ ? taConsole_->height() : 8));
+        m.logo = std::max(m.fh, 16.0f);
         bool armed = false;   // a kill count only for what can kill
-        for (const auto& wp : u->type->weapons) armed = armed || wp.damage > 0;
-        const float textH = logo + 3 + 6 + (fh + 2) * ((own ? 2 : 0) + (armed ? 1 : 0));
-        const float innerH = std::max(pic, textH), innerW = pic + 8 + textW;
-        const float boxW = (innerW + 12) * k, boxH = (innerH + 12) * k;
-        const SDL_FRect box{slot.x, slot.y, std::max(boxW, slot.w), boxH};   // hanging from the top bar's gap
-        panel(box);
+        if (u.type) for (const auto& wp : u.type->weapons) armed = armed || wp.damage > 0;
+        m.kills = armed && hc::showsKills(detail);
+        m.economy = hc::showsEconomy(detail);
+        m.textH = m.logo + 3 + 6 + (m.fh + 2) * ((m.economy ? 2 : 0) + (m.kills ? 1 : 0));
+        m.innerH = std::max(m.pic, m.textH);
+        return m;
+    }
+
+    SDL_FPoint GameView::unitCardSize(const UnitR& u, ta::client::hovercard::Detail detail, float k) const {
+        const UnitCardMetrics m = unitCardMetrics(u, detail);
+        return {(m.pic + 8 + m.textW + 12) * k, (m.innerH + 12) * k};
+    }
+
+    // One unit's card in `box` (window coordinates) at scale k: the panel, its portrait,
+    // its owner's emblem and its name (palette colour 0x53), its health (hp / maxdamage,
+    // the rest of the bar in the empty colour), and as `detail` allows its kills ("%d
+    // kill(s)", " - Veteran" past 4), its group, and its metal make / use "+%.1f" / "-%.1f"
+    // and energy "+%.0f" / "-%.0f" (0x46b16d..0x46b2b3). The single selection's card
+    // (renderTaSelection) and the HOVER CARD (drawHoverCard) alike.
+    void GameView::drawUnitCard(const UnitR& u, ta::client::hovercard::Detail detail, const SDL_FRect& box, float k) {
+        if (!taConsole_ || !taTopBar_ || !u.type) return;
+        const UnitCardMetrics m = unitCardMetrics(u, detail);
+        SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren_, 14, 12, 10, 215);
+        SDL_RenderFillRectF(ren_, &box);
+        SDL_SetRenderDrawColor(ren_, 96, 84, 60, 255);
+        SDL_RenderDrawRectF(ren_, &box);
+        const float fh = m.fh, pic = m.pic, logo = m.logo, innerH = m.innerH, textH = m.textH;
         ta::GuiLayout F;
         F.scale = k;
         F.ox = box.x + 6 * k;
         F.oy = box.y + 6 * k;
-        if (SDL_Texture* ic = iconFor(u->type->id)) {
+        if (SDL_Texture* ic = iconFor(u.type->id)) {
             const SDL_FRect d = F.rect(0, (innerH - pic) / 2, pic, pic);
             SDL_RenderCopyF(ren_, ic, nullptr, &d);
         }
-        const float x0 = pic + 8, w = textW;
+        const float x0 = pic + 8, w = m.textW;
         const SDL_Color nameC = taTopBar_->paletteColor(0x53);
         const SDL_Color white{255, 255, 255, 255}, made{0, 255, 0, 255}, spent{255, 64, 64, 255}, dim{170, 175, 185, 255};
         float y = (innerH - textH) / 2;
-        if (SDL_Texture* t = taLogo(playerColorSlot(u->player))) {
+        if (SDL_Texture* t = taLogo(playerColorSlot(u.player))) {
             const SDL_FRect d = F.rect(x0, y, logo, logo);
             SDL_RenderCopyF(ren_, t, nullptr, &d);
         }
-        taConsole_->draw(ren_, F, x0 + logo + 4, y + (logo - fh) / 2, u->displayName(), nameC);
-        if (own && u->squad != 0) {   // its group or formation, right of the name
-            const std::string sq = ta::selportraits::squadLabel(int(u->squad));
+        taConsole_->draw(ren_, F, x0 + logo + 4, y + (logo - fh) / 2, u.displayName(), nameC);
+        if (m.economy && u.squad != 0) {   // its group or formation, right of the name
+            const std::string sq = ta::selportraits::squadLabel(int(u.squad));
             taConsole_->draw(ren_, F, x0 + w - float(taConsole_->width(sq)), y + (logo - fh) / 2, sq,
                              SDL_Color{120, 240, 130, 255});
         }
         y += logo + 3;
-        if (u->type->maxHp > 0) {
-            const float frac = std::clamp(u->hp / float(u->type->maxHp), 0.0f, 1.0f);
+        if (u.type->maxHp > 0) {
+            const float frac = std::clamp(u.hp / float(u.type->maxHp), 0.0f, 1.0f);
             const float filled = std::floor(w * frac);
             const SDL_FRect full = F.rect(x0, y, filled, 3), rest = F.rect(x0 + filled, y, w - filled, 3);
             SDL_SetRenderDrawColor(ren_, 0, 220, 0, 255);
@@ -422,13 +459,13 @@ std::string upperStr(std::string s) {
             SDL_RenderFillRectF(ren_, &rest);
         }
         y += 6;
-        if (armed) {
-            std::string kl = std::to_string(u->kills) + (u->kills == 1 ? " kill" : " kills");
-            if (u->kills > 4) kl += " - Veteran";
+        if (m.kills) {
+            std::string kl = std::to_string(u.kills) + (u.kills == 1 ? " kill" : " kills");
+            if (u.kills > 4) kl += " - Veteran";
             taConsole_->draw(ren_, F, x0, y, kl, white);
             y += fh + 2;
         }
-        if (own) {
+        if (m.economy) {
             char b[32];
             auto row = [&](const char* label, const char* mfmt, float mk, const char* ufmt, float us) {
                 taConsole_->draw(ren_, F, x0, y, label, dim);
@@ -438,9 +475,124 @@ std::string upperStr(std::string s) {
                 taConsole_->draw(ren_, F, x0 + w * 0.73f, y, b, spent);
                 y += fh + 2;
             };
-            row("Metal", "+%.1f", u->make[1], "-%.1f", u->use[1]);
-            row("Energy", "+%.0f", u->make[0], "-%.0f", u->use[0]);
+            row("Metal", "+%.1f", u.make[1], "-%.1f", u.use[1]);
+            row("Energy", "+%.0f", u.make[0], "-%.0f", u.use[0]);
         }
+    }
+
+    // HOVER CARD: the unit the pointer rests on, when it may show (hovercard.h). Not
+    // while a menu or dialog is up, chat input is open, the full-screen radar is up, a
+    // box is being dragged (select or area order), the minimap or the replay marker is
+    // in the hand, or a build is being placed -- each of those wants the area under the
+    // pointer clear. An ARMED order keeps it: the card then tells what the click would
+    // act on (attack, repair, capture ...). On the main view and the minimap's dots alike;
+    // not through the HUD drawn over the view (build row, resource bar, selection
+    // panel, idle builders).
+    const UnitR* GameView::hoverCardUnit(ta::client::hovercard::Detail& detail) {
+        namespace hc = ta::client::hovercard;
+        using ta::client::PointerArea;
+        detail = hc::Detail::None;
+        if (!hoverCardOn_ || posterFrame_ || inLobbyPhase()) return nullptr;
+        if (exitMenu_ || giveUnitsMenu_ || options_ || benchmarkMode_) return nullptr;
+        if (chatTyping_ || fsRadar_) return nullptr;
+        if (placing_ || dragging_ || rightDrag_ || draggingMinimap_ || replayDragging_) return nullptr;
+        const PointerArea area = pointerArea();
+        if (area != PointerArea::World && area != PointerArea::Minimap) return nullptr;
+        const float sx = screenMouseX_, sy = screenMouseY_;
+        if (area == PointerArea::World) {
+            if (overBuildMenu(sx, sy) || overRect(taSelPanelRect_, sx, sy) || overRect(stockIconRect_, sx, sy) ||
+                (overRect(taResourceRect_, sx, sy) && !overRect(taGapRect_, sx, sy)))
+                return nullptr;
+            for (const auto& i : idleRects_) if (overRect(i.r, mouseX_, mouseY_)) return nullptr;   // view coordinates
+            for (const auto& pr : selPortraitRects_) if (overRect(pr.first, sx, sy)) return nullptr;
+        }
+        const UnitR* u = area == PointerArea::Minimap ? hoveredUnitAt(area, sx, sy) : hoveredUnit(area);
+        if (!u || !u->alive() || !u->type) return nullptr;
+        hc::Facts f;
+        f.watcher = watchOnly();
+        f.own = u->player == hudPlayer();
+        f.allied = worldTables().allied(u->player, localPlayer_);
+        f.inSight = unitShownR(*u);   // a radar-only blip on the minimap is not
+        detail = hc::detailFor(f);
+        return detail == hc::Detail::None ? nullptr : u;
+    }
+
+    SDL_FRect GameView::unitPickBox(const UnitR& u) {
+        float cx = 0, cy = 0, hw = 0, hh = 0;
+        if (dotsFrame_) {
+            const SDL_FPoint c = dotCentre(u);
+            cx = c.x; cy = c.y;
+            hw = hh = std::max(dotSide(u) * 0.5f + 1.0f, 9.0f);
+        } else {
+            const float zms = mapView_.zoom();
+            const SDL_FPoint p = unitScreen(u);
+            const SDL_FRect& hb = unitHitBox(u.type);
+            cx = p.x + (hb.x + hb.w * 0.5f) * zms;
+            cy = p.y + 12.0f * zms + (hb.y + hb.h * 0.5f) * zms;
+            hw = std::max(hb.w * zms * 0.5f, 9.0f);
+            hh = std::max(hb.h * zms * 0.5f, 9.0f);
+        }
+        return {cx - hw, cy - hh, 2 * hw, 2 * hh};
+    }
+
+    // The card at the single selection's size (the gap's scale), beside the unit and the
+    // cursor and inside the main view (hovercard::place), once the dwell is up.
+    void GameView::drawHoverCard(int winW, int winH) {
+        namespace hc = ta::client::hovercard;
+        hoverCardShownId_ = -1;
+        hoverCardShownDetail_ = hc::Detail::None;
+        hoverCardRect_ = {};
+        const uint64_t now = SDL_GetPerformanceCounter();
+        const float dt = hoverCardDt_ >= 0 ? hoverCardDt_
+                       : hoverCardClock_ ? float(double(now - hoverCardClock_) / double(SDL_GetPerformanceFrequency()))
+                                         : 0.0f;
+        hoverCardClock_ = now;
+        hc::Detail detail = hc::Detail::None;
+        const UnitR* u = hoverCardUnit(detail);
+        if (!hoverCardDwell_.step(u ? u->id : -1, dt) || !u) return;
+        loadTaFrame();
+        if (!taConsole_ || !taTopBar_) return;
+        const float k = taGapRect_.w > 0 ? taGapRect_.w / 294.0f : statsScaleEff();
+        const SDL_FPoint sz = unitCardSize(*u, detail, k);
+        const float vx = float(viewX0()), vy = float(viewY0());
+        const hc::Rect bounds{vx, vy, std::min(float(mapViewW(winW)), float(winW) - vx),
+                              std::min(float(mapViewH(winH)), float(winH) - vy)};
+        const float sx = screenMouseX_, sy = screenMouseY_;
+        hc::Rect unitBox{sx - 4, sy - 4, 8, 8};   // a minimap dot
+        if (pointerArea() == ta::client::PointerArea::World) {
+            const SDL_FRect b = unitPickBox(*u);
+            unitBox = {b.x + vx, b.y + vy, b.w, b.h};
+        }
+        // The cursor's sprite round its hot spot: retail's are 32 px or less, the hot
+        // spot anywhere from the corner (Normal) to the middle (Select, Attack).
+        const float cs = float(std::max(1, settings_ ? settings_->cursorScale : 1));
+        const hc::Rect cursor{sx - 16 * cs, sy - 16 * cs, 48 * cs, 48 * cs};
+        const hc::Rect r = hc::place(bounds, sx, sy, hc::unite(unitBox, cursor), sz.x, sz.y, 4 * uiScale_);
+        const SDL_FRect box{std::round(r.x), std::round(r.y), sz.x, sz.y};
+        drawUnitCard(*u, detail, box, k);
+        hoverCardShownId_ = u->id;
+        hoverCardShownDetail_ = detail;
+        hoverCardRect_ = box;
+    }
+
+    int GameView::hoverUnitForShot(const char* spec) {
+        const std::string want = spec ? spec : "";
+        const UnitR* pick = nullptr;
+        for (const UnitR* up : front().live) {
+            const UnitR& u = *up;
+            if (!mainViewVisible(u)) continue;
+            const bool ours = u.player == localPlayer_;
+            const bool match = want == "own" ? ours
+                             : want == "enemy" ? !ours && !worldTables().allied(u.player, localPlayer_)
+                             : u.type->id == want;
+            if (match) { pick = &u; break; }
+        }
+        if (!pick) return -1;
+        const SDL_FRect b = unitPickBox(*pick);
+        trackMouse(float(viewX0()) + b.x + b.w / 2, float(viewY0()) + b.y + b.h / 2);
+        hoverCardDwell_.id = pick->id;
+        hoverCardDwell_.t = ta::client::hovercard::kDelaySeconds;
+        return pick->id;
     }
 
     // The metal / energy bar (TotalA.exe 0x4690ab..0x46960b): the side's PANELTOP art

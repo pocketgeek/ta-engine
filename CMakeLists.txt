@@ -1803,6 +1803,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_SELBAR_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: selection bar\n"
             TIMEOUT 60)
+        # HOVER CARD (client/hovercard.h): the unit card beside the pointer after the
+        # dwell, an enemy's without its economy, never a radar blip's.
+        add_test(NAME hover_card COMMAND taclient game "Ashap Plateau"
+            --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/hover-card-test.png")
+        set_tests_properties(hover_card PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_HOVER_CARD_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: hover card\n"
+            TIMEOUT 120)
         add_test(NAME squads COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0
             --shot "${CMAKE_CURRENT_BINARY_DIR}/squads-test.png")

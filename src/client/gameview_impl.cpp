@@ -265,6 +265,7 @@
         setTextureFilter(s.textureFilter);
         healthBars_ = std::clamp(s.healthBars, 0, 2);
         statsPanel_ = s.statsPanel;                       // Options: minimap-strip readout
+        hoverCardOn_ = s.hoverCard;                       // Options: HOVER CARD
         tacticalDotsOpt_ = s.tacticalDots && s.mouseZoom; // Options: zoomed-out unit dots (none at retail 1:1)
         tacticalDotsZoom_ = s.tacticalDotsZoom;
         hiddenUnitsMode_ = std::clamp(s.hiddenUnits, 0, ta::hiddenunits::kModeCount - 1);   // Options: units behind scenery
