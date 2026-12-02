@@ -1720,6 +1720,13 @@ void World::replaceLeg(Unit& u, const std::vector<Order>& path) {
         o.attackMove = tmpl.attackMove;
         o.patrol = tmpl.patrol;
         o.targetId = tmpl.targetId;
+        // A D-gun order keeps its slot on every leg of the walk: AttackSpecial
+        // (TotalA.exe 0x403190) sets order +0x36 = 2 and Attack_Chase
+        // (0x4034a0) keeps it through stages 1-3, so the chase range and the
+        // shot stay the commandfire slot's (approachSlot and tickCombat read
+        // the front leg). Dropped here, the commander walked in and fired its
+        // laser instead.
+        o.dgun = tmpl.dgun;
         o.guard = tmpl.guard;
         o.load = tmpl.load;
         // A GROUND_UNLOAD re-routed after a refused drop (its transfer folded

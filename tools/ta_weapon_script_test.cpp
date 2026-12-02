@@ -263,6 +263,32 @@ int main(int argc, char** argv) {
             }
             check(q.paired, std::string(dgunOrder ? "D-gun" : "Attack") + ": paired Worlds keep the same state hash");
         }
+        // A D-gun order on a target beyond the D-gun's 240 px walks in and
+        // still fires the D-gun: AttackSpecial (TotalA.exe 0x403190) sets the
+        // order's slot to 2 and Attack_Chase (0x4034a0) keeps it through its
+        // stages. The route's legs (World::replaceLeg) dropped Order::dgun, so
+        // the commander walked in and fired only its laser.
+        {
+            Pair q;
+            setup(q, reg, vfs, map);
+            float fx = 0, fz = 0;
+            if (!openApron(q.a, com, 34, fx, fz, 20, 20)) check(false, "D-gun walk: open ground");
+            int c = 0, t = 0;
+            for (auto* w : {&q.a, &q.b}) {
+                c = w->spawn(com, fx + 40, fz + 40, 0.0f, 0);
+                t = w->spawn(radar, fx + 460, fz + 40, 0.0f, 1);
+                w->dgun(c, t, false);
+            }
+            int dg = 0, lst = 0;
+            for (int tick = 1; tick <= 600 && dg == 0; ++tick) {
+                q.tick();
+                const sim::Unit* u = q.a.unit(c);
+                if (u->reloads[1] > lst) ++dg;
+                lst = u->reloads[1];
+            }
+            check(dg == 1, "a D-gun order on a target 420 px away walks in and fires the D-gun",
+                  std::to_string(dg) + " D-gun shots");
+        }
     }
     if (only && std::string(only) != "move") return failures ? 1 : 0;
 
