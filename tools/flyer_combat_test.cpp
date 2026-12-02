@@ -866,6 +866,30 @@ int main(int argc,char** argv) {
             std::printf("fight-move bomber %s engaged=%d bombed=%d\n",name,int(engaged),int(bombed));
             check(engaged && bombed,"a Fire At Will bomber on a fight-move bombs what its scan picks");
         }
+        // TotalA.exe 0x499cd0 deals the table damage times the factor,
+        // truncated (0x499d73..0x499d7b), with no random term: every direct
+        // hit of an L.L.T. laser (default 60, aoe 8: direct only) on an
+        // unarmored A.K. with no kills takes exactly 60. World spread it +-15%.
+        {
+            const auto* llt=registry.find("armllt");
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(128*128,100),128,128,20);w.buildNavClasses(registry);
+            const int from=w.spawn(llt,900,900,0,0);
+            w.unit(from)->fireState=0;
+            auto dummy=*registry.find("corak");dummy.maxHp=30000;dummy.healTime=0;dummy.weapons.clear();dummy.weapon.damage=0;
+            const int to=w.spawn(&dummy,1000,900,0,1);
+            w.tick(1.f/30.f);
+            const int want=int(llt->weapons[0].damageVs(&dummy));
+            bool exact=want==60;
+            for (int i=0;i<12;++i) {
+                const auto before=w.unit(to)->hp;
+                ta::sim::RetailReplayProbe::impact(w,llt->weapons[0],from,to);
+                const int loss=(before-w.unit(to)->hp).floorInt();
+                exact=exact && loss==want;
+                if (loss!=want) std::printf("llt hit %d took %d, want %d\n",i,loss,want);
+            }
+            check(exact,"a direct hit deals exactly its table damage (no random spread)");
+        }
         // A paralyzer (weapon +0x111 bit 7) sends a kind-2 record (TotalA.exe
         // 0x499e20..0x499e32) that 0x489ce0 turns off before the HP
         // subtraction (0x489deb, 0x489eb5): the amount is paralysis ticks on

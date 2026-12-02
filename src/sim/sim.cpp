@@ -6946,14 +6946,16 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         // hit of its own -- direct or splash -- as it is no target; the factory takes them,
         // and its output dies with it.
         if (factoryOutputOf(e)) return;
-        // Base × attacker attack (↑) ÷ victim armour (↓) × splash falloff. Retail
-        // 0x52a330 then consumes one CRT draw per recipient and applies its
-        // asymmetric ±15% integer spread before the HP update. Keep this stream
-        // separate from gameRng_: pathfinding shares the latter's exact sequence.
-        float armour = std::max(e.armBuff * e.scenarioArmor, 0.01f);
-        float scaledDamage = w.damageVs(e.type) * atkMul / armour * scale;
-        damageCrtUsed_ = true;
-        int answer = retailDamageWithSpread(scaledDamage, crtRand(0x52a3ba));
+        // TotalA.exe 0x499cd0 (0x499d73..0x499d7b): the table damage (the
+        // victim's unitname entry or the default word) `fild`, times the
+        // float factor (1.0 for a direct hit, the area falloff), truncated by
+        // _ftol 0x4e43a0. No random term: nothing on the path (0x499cd0,
+        // 0x489bb0, 0x489ce0) draws. Kingdoms' +-15% CRT spread (52a330) is
+        // gone. The engine's attack / armour factors (1.0 in a plain game)
+        // ride in the same double product, before the truncation.
+        const double armour = std::max(double(e.armBuff) * double(e.scenarioArmor), 0.01);
+        const double scaledDamage = double(w.damageVs(e.type)) * double(atkMul) / armour * double(scale);
+        int answer = int(std::clamp(scaledDamage, 0.0, double(INT32_MAX)));
         // TotalA.exe 0x499dee..0x499e17: the cheat flags on the integer damage
         // before 0x489bb0 takes it -- +DoubleShot doubles it, then +HalfShot
         // halves it (cdq / sar: towards zero).
@@ -6968,9 +6970,8 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         // Retail 51a140/51a240: a unit whose HP has reached zero is flagged
         // dying (+0x130 |= 0x1000, 51a639) on the spot, and every later hit
         // that tick returns before touching it -- no HP, no kill credit, no
-        // death type, no HitByWeapon, no status. The CRT draw above (52a3ba)
-        // is still consumed. Our hp<=0 sweep runs later in the tick, so the
-        // dying test is the sweep's own.
+        // death type, no HitByWeapon, no status. Our hp<=0 sweep runs later in
+        // the tick, so the dying test is the sweep's own.
         if (e.hp <= Fixed()) return;
         // The hitter player and damage kind of the record before this one
         // (victim +0xf4 / +0xf5): TotalA.exe's handler 0x489ce0 runs the hit
@@ -22600,8 +22601,8 @@ uint64_t World::stateHash() const {
     }));
     mix(uint64_t(gameRng_));   // shared RNG stream position must agree
     // Retail's CRT seed is per-process and not a lockstep input. World uses its
-    // match-seeded CRT stream for damage spread; once combat consumes it, include
-    // that future-affecting state in the peer hash.
+    // match-seeded CRT stream for scenario chance draws; once one consumes it,
+    // include that future-affecting state in the peer hash.
     if (damageCrtUsed_) { mix(0x444d47524354ull); mix(windRng_); }
     mix(windEnabled_);
     if (!retailAllocation_) {

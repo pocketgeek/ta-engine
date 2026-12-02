@@ -63,10 +63,6 @@ static void parser() {
           !simPowerCode(PowerCode::None), "sim/client split");
 }
 
-static void damageFormula() {
-    check(retailDamageWithSpread(3.5f, 16384) == 3, "damage truncates");
-}
-
 static Command code(PowerCode c, int player = 0, PowerArg arg = PowerArg::None, int unit = 0) {
     Command m; m.kind = Cmd::PowerCode; m.player = uint8_t(player);
     m.targetId = int32_t(c); m.queue = uint8_t(arg); m.unitId = unit;
@@ -409,7 +405,6 @@ static void wire() {
 
 int main() {
     parser();
-    damageFormula();
     simCodes();
     meteor();
     trueSight();

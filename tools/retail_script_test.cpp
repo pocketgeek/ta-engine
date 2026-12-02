@@ -908,8 +908,9 @@ int main(int argc,char** argv) {
                     dropped.unit(targetId)->groundY=oldGround;
                 }
             }
-            const int expectedDamage=retailDamageWithSpread(25.0f,damageRoll);
-            require(impacts==1 && damageDraws==1 &&
+            // TotalA.exe 0x499cd0: exact damage, no CRT draw.
+            const int expectedDamage=25;(void)damageRoll;
+            require(impacts==1 && damageDraws==0 &&
                     dropped.unit(targetId)->hp==Fixed::fromInt(100-expectedDamage) &&
                     dropped.projectiles().empty(),
                 "dropped ballistic reaches and damages its ground target once, with no expiry detonation");
