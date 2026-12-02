@@ -6401,17 +6401,21 @@
         featInstIds_.clear();
         featSimState_.clear();forceFeatureResync();
         burnNames_.clear();
-        const auto& names = mapView_.map().featureNames;
-        if (names.empty()) return;
-        loadFeatureDefs();
         const auto& map = mapView_.map();
         // Draw only what the sim installed: of two overlapping TNT features retail
         // keeps the later one (495360/496380) and its draw scan (4fc8d9) sees only
         // installed cells, so the earlier one is gone -- not drawn, picked, shown
-        // on the minimap or offered to the order trail. The raw plane is only the
+        // on the minimap or offered to the order trail. The installed plane also
+        // holds the .ota schema's [features] (TotalA.exe 0x423160), numbered past
+        // the TNT's names in the sim's own name table. The raw plane is only the
         // fallback for a world that never ran the install (no placement plane).
         const auto& installed = world_.installedMapFeatures();
-        const auto& plane = installed.size() == map.features.size() ? installed : map.features;
+        const bool useInstalled = installed.size() == map.features.size();
+        const auto& plane = useInstalled ? installed : map.features;
+        const auto& names = useInstalled && !world_.mapFeatureNames().empty() ? world_.mapFeatureNames()
+                                                                             : map.featureNames;
+        if (names.empty()) return;
+        loadFeatureDefs();
         int placed = 0;
         for (int cz = 0; cz < map.height; ++cz)
             for (int cx = 0; cx < map.width; ++cx) {

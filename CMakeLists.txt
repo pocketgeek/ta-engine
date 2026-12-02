@@ -1695,6 +1695,7 @@ if(TA_TEST_DATA)
     # Every deposit of King of the Hill and Ashap Plateau takes a metal extractor, and a
     # construction vehicle at a deposit's corner builds it (tickConstruction's reach).
     add_test(NAME extractor_deposits COMMAND extractor_deposits_test "${TA_TEST_DATA}")
+    add_test(NAME schema_features COMMAND extractor_deposits_test "${TA_TEST_DATA}" --all-maps)
     add_test(NAME air_to_air COMMAND air_to_air_test "${TA_TEST_DATA}")
     add_test(NAME air_seek_attack COMMAND air_seek_attack_test "${TA_TEST_DATA}")
     add_test(NAME air_pad COMMAND air_pad_test "${TA_TEST_DATA}")

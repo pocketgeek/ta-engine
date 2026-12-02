@@ -142,8 +142,20 @@ waves planned against a timeline, and no base-layout planner. It consists of:
 - The OTA loader (0x436860) picks one `[GlobalHeader]\[Schema N]` block:
   - Campaign (mode 1): by `type=` in the order Easy,Medium,Hard (difficulty 0),
     Medium,Easy,Hard (1) or Hard,Medium,Easy (2). Jump table at 0x436c1c, cases 0x4368e3–0x436934.
-  - Mode 2/3: the `Network N` schema whose `StartPos` special count best matches the
-    player count.
+  - Mode 2/3 (cases 0x436963 / 0x43693e): the player count is the highest occupied slot + 1
+    (mode 3: `G+0x2c28` entries neither -1 nor 0; mode 2: `G+0x29a0` records). The types
+    `Network 1`..`Network 4` are tried in that order (`_stricmp`), each over `[Schema 0]`,
+    `[Schema 1]`, ... up to the first missing one (0x436a1e). A schema's count is its
+    specials whose `specialwhat` starts with `StartPos` (`_strnicmp` over 8, 0x436b02).
+    0x436b23..0x436b3d: a count of 0 is passed over; a count equal to the player count is
+    taken (a later exact match replaces it); otherwise the schema is taken only when it has
+    more starts than the pick so far and that pick is not an exact match. With no player
+    count every schema with starts is taken (the last wins). So with no exact match the
+    schema with the most starts plays, not the nearest: King of the Hill with two players
+    plays `Network 1` (10 starts), with three `Network 2` (exactly 3). No match at all:
+    "No suitable schema type in mission file!" (0x436627). [C] Engine: setupMatch (the
+    schema's SurfaceMetal, meteor storm and `[features]`; start positions and the AI
+    profile still read the first Network schema).
 - That schema's `aiprofile=` value becomes `ai\<value>.txt`, stored at map-info `+0x804`
   (0x4366d5 → 0x435430(7,…)).
 - If the value is empty, `ai\default.txt` is used (0x43671a).

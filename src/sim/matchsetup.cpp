@@ -694,12 +694,58 @@ struct FeatTypeInterner {
 // which desynced auto-acquisition. Blocking belongs here, in the sim, where both
 // peers run it; having one function makes it impossible for the two to diverge
 // again.
-static void scanFeaturePlane(World& world, const ta::tnt::Map& map,
-                             const std::unordered_map<std::string, FeatDef>& defs,
-                             FeatTypeInterner& types,
-                             std::vector<std::pair<float, float>>& rawDeposits) {
+//
+// The chosen schema's [features] (TotalA.exe 0x423160, from the map loader at
+// 0x483b4e, right after the TNT's own features and before the boundary pass
+// 0x4833b0) go into the same plane: a name the TNT does not use gets the next
+// feature number. Each record's XPos / ZPos is a cell. A feature with a 3D
+// object (feature type flag +0xfe bit 0 clear: `object=` given, 0x4225ff) is
+// centred there -- its anchor is XPos - footprintx/2, ZPos - footprintz/2,
+// halves truncated (0x42321d..0x423246); a GAF feature's anchor is the cell
+// itself (0x42320d). A name no feature file defines is a fatal error in retail
+// (0x4224fd -> 0x4b6290 "Record ... missing from feature files"); here it is
+// skipped. Every one of the 275 shipped maps names known features only.
+static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map,
+                            const std::vector<SchemaFeature>& schemaFeatures,
+                            const std::unordered_map<std::string, FeatDef>& defs,
+                            FeatTypeInterner& types,
+                            std::vector<std::pair<float, float>>& rawDeposits) {
+    SchemaFeatureCount count;
+    count.records = int(schemaFeatures.size());
+    std::vector<std::string> names = map.featureNames;
+    std::vector<RetailSchemaFeature> schema;
+    std::vector<size_t> record;   // schema[i] is schemaFeatures[record[i]]
+    {
+        std::unordered_map<std::string, uint16_t> number;   // lowercased name -> feature number
+        for (size_t i = 0; i < names.size(); ++i) {
+            std::string key = names[i];
+            std::transform(key.begin(), key.end(), key.begin(), ::tolower);
+            number.emplace(key, uint16_t(i));   // the first of a repeated name, as a lookup finds
+        }
+        for (const auto& f : schemaFeatures) {
+            if (f.name.empty()) continue;   // 0x42318d: a nameless record places nothing
+            std::string key = f.name;
+            std::transform(key.begin(), key.end(), key.begin(), ::tolower);
+            const auto def = defs.find(key);
+            if (def == defs.end()) continue;
+            ++count.known;
+            auto it = number.find(key);
+            if (it == number.end()) {
+                if (names.size() >= 0xfffa) continue;   // no feature number left below the markers
+                it = number.emplace(key, uint16_t(names.size())).first;
+                names.push_back(f.name);
+            }
+            RetailSchemaFeature placed{f.x, f.z, it->second};
+            if (!def->second.object.empty()) {
+                placed.x -= def->second.fx / 2;
+                placed.z -= def->second.fz / 2;
+            }
+            schema.push_back(placed);
+            record.push_back(size_t(&f - schemaFeatures.data()));
+        }
+    }
     std::vector<RetailMapFeatureType> placementTypes;
-    for (auto name:map.featureNames) {
+    for (auto name:names) {
         std::transform(name.begin(),name.end(),name.begin(),::tolower);
         RetailMapFeatureType type;
         if (auto it=defs.find(name);it!=defs.end()) {
@@ -724,17 +770,37 @@ static void scanFeaturePlane(World& world, const ta::tnt::Map& map,
         }
         placementTypes.push_back(std::move(type));
     }
-    world.setMapPlacementFeatures(map.features,std::move(placementTypes));
-    if (map.featureNames.empty()) return;
+    std::vector<std::pair<size_t, int>> refused;
+    count.placed = world.setMapPlacementFeatures(map.features,std::move(placementTypes),names,schema,&refused);
+    for (const auto& [k, why] : refused) {
+        static const char* const reason[3] = {"past the map edge", "on an indestructible feature",
+                                              "on a road or marker"};
+        const auto& f = schemaFeatures[record[k]];
+        count.refused.push_back(f.name + " at (" + std::to_string(schema[k].x) + "," +
+                                std::to_string(schema[k].z) + "): " + reason[why]);
+    }
+    if (names.empty()) return count;
     // Only the features that survived install (495360 removes the earlier of
     // two overlapping ones): retail has no record of the others, so they make
     // no deposit, no blocker and no target.
     const auto& installed = world.installedMapFeatures();
+    {
+        // Went down (not refused) and still anchored there: none later removed it.
+        std::vector<uint8_t> wasRefused(schema.size(), 0);
+        for (const auto& r : refused) wasRefused[r.first] = 1;
+        std::set<std::pair<int, int>> anchors;
+        for (size_t k = 0; k < schema.size(); ++k) {
+            const auto& f = schema[k];
+            if (!wasRefused[k] && installed[size_t(f.z) * map.width + f.x] == f.index &&
+                anchors.insert({f.x, f.z}).second)
+                ++count.standing;
+        }
+    }
     for (int cz = 0; cz < map.height; ++cz)
         for (int cx = 0; cx < map.width; ++cx) {
             uint16_t v = installed[size_t(cz) * map.width + cx];
-            if (v >= map.featureNames.size()) continue;
-            std::string key = map.featureNames[v];
+            if (v >= names.size()) continue;
+            std::string key = names[v];
             std::transform(key.begin(), key.end(), key.begin(), ::tolower);
             auto di = defs.find(key);
             if (di == defs.end()) continue;
@@ -764,6 +830,7 @@ static void scanFeaturePlane(World& world, const ta::tnt::Map& map,
                                  types.intern(key),false);
             }
         }
+    return count;
 }
 
 // Cluster the ore-patch features into deposits and publish them (shared by both
@@ -793,17 +860,33 @@ static void installDepositSpots(World& world, const std::vector<std::pair<float,
     world.setDepositSpots(spots);
 }
 
+std::vector<SchemaFeature> readSchemaFeatures(const tdf::Node* schema) {
+    std::vector<SchemaFeature> out;
+    const tdf::Node* block = schema ? schema->child("features") : nullptr;
+    if (!block) return out;
+    for (const auto& key : block->childOrder) {
+        const tdf::Node& node = block->children.at(key);
+        SchemaFeature f;
+        f.name = node.valueOr("featurename", "").substr(0, 127);   // 0x43721d: a 0x80-byte buffer
+        f.x = node.intOr("xpos", -1);
+        f.z = node.intOr("zpos", -1);
+        if (f.x < 0 || f.z < 0) f.name.clear();   // 0x437256..0x43725e
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
 // Register the map's obstacle features into the sim world (reclaim + burning),
 // exactly as setupMatch's placement loop does -- for the client's LOCAL harness
 // and mission paths, which build their worlds without setupMatch. Nav blocking
 // is NOT done here (those paths already block via their own feature placement).
-void registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& vfs,
-                         const TypeRegistry* reg) {
+SchemaFeatureCount registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& vfs,
+                                       const TypeRegistry* reg, const std::vector<SchemaFeature>& schema) {
     world.clearFeatureTypes();
     auto defs = loadFeatureDefs(vfs);
     FeatTypeInterner types(defs);
     std::vector<std::pair<float, float>> rawDeposits;
-    scanFeaturePlane(world, map, defs, types, rawDeposits);
+    const SchemaFeatureCount count = scanFeaturePlane(world, map, schema, defs, types, rawDeposits);
     installDepositSpots(world, rawDeposits);
     if (reg)
         for (const auto& [tid, ut] : reg->types()) {
@@ -815,6 +898,7 @@ void registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& 
         }
     if (reg) linkRaisedUnits(types.table, *reg);
     world.setFeatureTypes(std::move(types.table));
+    return count;
 }
 
 // Every type the units on the map can bring into play (themselves, what they
@@ -970,6 +1054,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     double mapGravity = 112.0;
     bool noSeaLevelTrigger = false, authoredPlaytest = false, scenarioOn = false, meteorSet = false;
     bool lavaWorld = false;   // .ota lavaworld: the sea is lava, which nothing enters (World::setLavaWorld)
+    std::vector<SchemaFeature> schemaFeatures;   // the played schema's [features]
     world.setBuildRestrictions({},false);
     // A random map has no .ota to read: its score weights are the ones the engine's own
     // .ota writer gives a map (tnt::Scenario: killmul 50, timemul 0), retail's usual
@@ -994,27 +1079,55 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                 world.setTidalStrength(float(gh->numberOr("tidalstrength", 0.5)));
                 world.setScoreWeights(float(gh->numberOr("killmul", 0)), float(gh->numberOr("timemul", 0)));
                 {
+                    // TotalA.exe 0x436860 modes 2 / 3 (0x43693e / 0x436963): the player
+                    // count is the highest seated slot + 1. The types "Network 1" .. "Network
+                    // 4" are tried in that order, each over [Schema 0], [Schema 1], ... up to
+                    // the first missing one (0x436a1e), and a schema's count is its specials
+                    // whose specialwhat starts with StartPos (_strnicmp, 0x436b02). A schema
+                    // with no starts is passed over; one whose count is the player count is
+                    // taken (the last such wins); otherwise one with more starts than the
+                    // pick so far, unless that pick is an exact match (0x436b23..0x436b3d).
+                    // So with no exact match the schema with the most starts plays -- not
+                    // the one nearest the player count: King of the Hill with two seats
+                    // plays its ten-start Network 1 schema, not the three-start Network 2.
                     int players = 0;
-                    for (const auto& sl : cfg.slots) if (sl.used) ++players;
+                    for (size_t i = 0; i < cfg.slots.size(); ++i) if (cfg.slots[i].used) players = int(i) + 1;
                     const tdf::Node* best = gh->child("Schema 0");
-                    int bestDiff = 1 << 30;
-                    for (int i = 0; i < 16; ++i) {
-                        const tdf::Node* sc = gh->child("Schema " + std::to_string(i));
-                        if (!sc) continue;
-                        std::string type = sc->valueOr("type", "");
-                        for (char& ch : type) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-                        if (type.rfind("network", 0) != 0) continue;
-                        int starts = 0;
-                        if (const tdf::Node* sp = sc->child("specials"))
-                            for (const auto& [n, node] : sp->children) {
-                                std::string what = node.valueOr("specialwhat", "");
-                                for (char& ch : what) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-                                if (what.rfind("startpos", 0) == 0) ++starts;
+                    if (cfg.otaSchema >= 0) {   // a campaign mission's own pick (0x436860 mode 1)
+                        best = gh->child("Schema " + std::to_string(cfg.otaSchema));
+                    } else {
+                        const tdf::Node* pick = nullptr;
+                        int picked = 0;
+                        for (int n = 1; n <= 4; ++n) {
+                            const std::string want = "network " + std::to_string(n);
+                            for (int i = 0;; ++i) {
+                                const tdf::Node* sc = gh->child("Schema " + std::to_string(i));
+                                if (!sc) break;
+                                std::string type = sc->valueOr("type", "");
+                                for (char& ch : type) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                                if (type != want) continue;
+                                int starts = 0;
+                                if (const tdf::Node* sp = sc->child("specials"))
+                                    for (const auto& [name, node] : sp->children) {
+                                        std::string what = node.valueOr("specialwhat", "");
+                                        for (char& ch : what) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                                        if (what.rfind("startpos", 0) == 0) ++starts;
+                                    }
+                                if (starts == 0) continue;
+                                if (starts != players && players != 0 && (starts <= picked || picked == players))
+                                    continue;
+                                pick = sc;
+                                picked = starts;
                             }
-                        const int diff = std::abs(starts - players);
-                        if (diff < bestDiff) { bestDiff = diff; best = sc; }
+                        }
+                        // No schema at all: retail stops ("No suitable schema type in mission
+                        // file!", 0x436627); here [Schema 0] plays, as before.
+                        if (pick) best = pick;
                     }
                     world.setSurfaceMetal(best ? best->intOr("surfacemetal", 0) : 0);
+                    // 0x436824 -> 0x436c30: the same schema's [features], placed with
+                    // the map (scanFeaturePlane) in every mode.
+                    schemaFeatures = readSchemaFeatures(best);
                     setupMeteorStorm(world, reg, vfs, best);
                     meteorSet = true;
                 }
@@ -1103,7 +1216,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     FeatTypeInterner types(defs);
     auto featTypeIdx = [&](const std::string& nm) { return types.intern(nm); };
     std::vector<std::pair<float, float>> rawDeposits;
-    scanFeaturePlane(world, map, defs, types, rawDeposits);
+    const SchemaFeatureCount schemaCount = scanFeaturePlane(world, map, schemaFeatures, defs, types, rawDeposits);
+    if (schemaCount.records > 0)
+        std::fprintf(stderr, "map features: %d of %d schema features stand (%d known, %d placed)\n",
+                     schemaCount.standing, schemaCount.records, schemaCount.known, schemaCount.placed);
     // Corpse defs: every unit type's FBI corpse= feature (and its chains) joins
     // the table so death can mint corpse records without art/def lookups later.
     for (const auto& [tid, ut] : reg.types()) {
@@ -1713,12 +1829,13 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
     static const char* order[3][3] = {{"easy", "medium", "hard"}, {"medium", "easy", "hard"},
                                       {"hard", "medium", "easy"}};
     const tdf::Node* schema = nullptr;
+    int schemaIndex = -1;
     for (const char* want : order[difficulty]) {
         for (int i = 0; i < 16 && !schema; ++i)
             if (const tdf::Node* sc = gh->child("schema " + std::to_string(i))) {
                 std::string type = sc->valueOr("type", "");
                 std::transform(type.begin(), type.end(), type.begin(), ::tolower);
-                if (type == want) schema = sc;
+                if (type == want) { schema = sc; schemaIndex = i; }
             }
         if (schema) break;
     }
@@ -1760,6 +1877,7 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
     cfg.slots = slots;
     cfg.unitCap = gh->intOr("maxunits", 200);
     cfg.trueLos = true;   // TotalA.exe 0x4363d9: a campaign plays True line of sight
+    cfg.otaSchema = schemaIndex;   // its [features] go down with the map (0x436c30, 0x423160)
     setupMatch(world, reg, cfg);
     world.setSurfaceMetal(schema->intOr("surfacemetal", 0));
     setupMeteorStorm(world, reg, vfs, schema);

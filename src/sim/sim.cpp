@@ -1309,9 +1309,13 @@ bool World::mobilePlacement(const UnitType& type,uint32_t self,int x,int z,bool 
         });
 }
 
-void World::setMapPlacementFeatures(const std::vector<uint16_t>& raw,
-                                    std::vector<RetailMapFeatureType> types) {
+int World::setMapPlacementFeatures(const std::vector<uint16_t>& raw,
+                                    std::vector<RetailMapFeatureType> types,
+                                    std::vector<std::string> names,
+                                    const std::vector<RetailSchemaFeature>& schema,
+                                    std::vector<std::pair<size_t,int>>* refused) {
     mapPlacementTypes_=std::move(types);
+    mapFeatureNames_=std::move(names);
     ++placementEpoch_;placementDirtyAll_=true;placementDirty_.clear();
     mapPlacementCells_.assign(size_t(hW_)*hH_,{});
     if (raw.size()!=mapPlacementCells_.size())
@@ -1333,20 +1337,48 @@ void World::setMapPlacementFeatures(const std::vector<uint16_t>& raw,
         if (index>=mapPlacementTypes_.size()) continue;
         retailMapInstall(hW_,hH_,x,z,index,mapPlacementTypes_,cell,[](int,int,uint16_t){});
     }
+    // TotalA.exe 0x423160: the schema's features go down after the whole TNT, in
+    // file order, through the same install (0x423c50): each removes the removable
+    // features under its footprint, earlier schema ones included, and is refused
+    // by an indestructible one, a road or the map edge. One that went down is
+    // recorded at its anchor, so the survivor scan sees it like a TNT feature.
+    std::vector<uint16_t> plane=raw;
+    int placed=0;
+    for (size_t k=0;k<schema.size();++k) {
+        const auto& f=schema[k];
+        if (f.index>=mapPlacementTypes_.size()) continue;
+        if (retailMapInstall(hW_,hH_,f.x,f.z,f.index,mapPlacementTypes_,cell,[](int,int,uint16_t){})) {
+            plane[size_t(f.z)*hW_+f.x]=f.index;
+            ++placed;
+        } else if (refused) {
+            const auto& type=mapPlacementTypes_[f.index];
+            int why=0;
+            if (f.x>=0 && f.z>=0 && f.x+type.footX<=hW_ && f.z+type.footZ<=hH_) {
+                why=2;
+                for (int dz=0;dz<type.footZ && why==2;++dz) for (int dx=0;dx<type.footX;++dx) {
+                    const auto& c=cell(f.x+dx,f.z+dz);
+                    const auto anchor=c.feature==0xfffe?cell(f.x+dx-c.backX,f.z+dz-c.backZ).feature:c.feature;
+                    if (anchor<mapPlacementTypes_.size()) { why=1;break; }
+                }
+            }
+            refused->push_back({k,why});
+        }
+    }
     // 495360/496380: a feature a later overlap removed (or that was refused)
     // has no state anywhere once the map has loaded. Snapshot the survivors
     // before the boundary pass (which marks only empty cells and tails), so
     // matchsetup and a late-loading viewer register exactly these.
-    installedMapFeatures_=retailSurvivingMapFeatures(hW_,hH_,raw,cell);
+    installedMapFeatures_=retailSurvivingMapFeatures(hW_,hH_,plane,cell);
     // TotalA.exe 0x4833b0; on a lava world its last pass (0x48359a) blocks the sea.
     if (hW_>=2 && hH_>=16)
         retailMapBoundary(hW_,hH_,hH_*16,seaLevel_,lavaWorld_,cell);
+    return placed;
 }
 
 void World::setTerrain(const std::vector<uint8_t>& heights, int w, int h, int seaLevel,
                        const std::vector<uint16_t>* features) {
     mapPlacementCells_.clear();mapPlacementTypes_.clear();corpseFootprints_.clear();corpseAnchors_.clear();
-    installedMapFeatures_.clear();
+    installedMapFeatures_.clear();mapFeatureNames_.clear();
     // The ore map belongs to the terrain: a new one starts with none stamped (the
     // features' scan restamps it). Kept, a match built in a world that had another
     // map read that map's ore wherever its own stamped none.

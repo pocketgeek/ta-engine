@@ -2558,15 +2558,29 @@ public:
     void addFeature(int id, float x, float z, float energy,
                     int fx, int fz, bool blocks, int type = -1, bool placeOnMap = true);
     const std::vector<Feature>& features() const { return features_; }
-    void setMapPlacementFeatures(const std::vector<uint16_t>& raw,
-                                 std::vector<RetailMapFeatureType> types);
+    // raw: the TNT feature plane, installed cell by cell (TotalA.exe 0x483b0c..
+    // 0x483b4c); then schema, the chosen .ota schema's [features] at their resolved
+    // anchors, in file order (0x423160, called at 0x483b4e). types and names are
+    // indexed by feature number: the TNT's names, then the schema's new ones.
+    // Returns how many of the schema's features went down (a later one may still
+    // have removed some); refused, when given, gets the position in `schema` of
+    // each one the install refused and why: 0 the map edge, 1 an indestructible
+    // feature, 2 a road or other marker under its footprint.
+    int setMapPlacementFeatures(const std::vector<uint16_t>& raw,
+                                std::vector<RetailMapFeatureType> types,
+                                std::vector<std::string> names = {},
+                                const std::vector<RetailSchemaFeature>& schema = {},
+                                std::vector<std::pair<size_t, int>>* refused = nullptr);
     const std::vector<RetailMapFeatureCell>& mapPlacementCells() const { return mapPlacementCells_; }
-    // The raw TNT feature plane after map install (retailSurvivingMapFeatures):
-    // what retail keeps once the map has loaded. Every consumer of the map's
-    // features (matchsetup's registration, the viewer's feature art) reads this,
-    // never map.features. A load-time snapshot: runtime reclaim, burning and
-    // corpses do not change it. Empty until setMapPlacementFeatures.
+    // The map's feature plane after map install (retailSurvivingMapFeatures):
+    // what retail keeps once the map has loaded -- the TNT's features and the
+    // schema's. Every consumer of the map's features (matchsetup's registration,
+    // the viewer's feature art) reads this with mapFeatureNames(), never
+    // map.features. A load-time snapshot: runtime reclaim, burning and corpses do
+    // not change it. Empty until setMapPlacementFeatures.
     const std::vector<uint16_t>& installedMapFeatures() const { return installedMapFeatures_.values(); }
+    // The names installedMapFeatures() indexes: the TNT's, then the schema's.
+    const std::vector<std::string>& mapFeatureNames() const { return mapFeatureNames_; }
     const std::vector<RetailMapFeatureType>& mapPlacementTypes() const { return mapPlacementTypes_; }
     // A map cell's feature grade as the search planes rate it (0 blocked, 1 a
     // clearable blocker, 7 free); needs the feature plane (mapPlacementCells).
@@ -2908,7 +2922,7 @@ public:
         clearFeatureMarks();
         mapPlacementCells_.clear();mapPlacementTypes_.clear();corpseFootprints_.clear();corpseAnchors_.clear();
         corpseSinks_.clear();
-        installedMapFeatures_.clear();
+        installedMapFeatures_.clear();mapFeatureNames_.clear();
         cellMetal_.clear();cellMetalW_=cellMetalH_=0;
         explorationHeights_.clear();navigationExplored_.clear();explorationBlocks_.clear();
         viewCounts_.clear();deathSights_.clear();
@@ -4685,6 +4699,7 @@ private:
     std::vector<Feature> features_;             // reclaimable map features
     PackedWhenKept<RetailMapFeatureCell> mapPlacementCells_;
     SharedArray<uint16_t> installedMapFeatures_;   // load-time survivors (installedMapFeatures)
+    std::vector<std::string> mapFeatureNames_;     // what installedMapFeatures_ indexes
     std::vector<RetailMapFeatureType> mapPlacementTypes_;
     struct CorpseFootprint { int x=0,z=0,type=-1; int32_t damage=0; };
     std::unordered_map<int,int> corpseAnchors_; // derived anchor -> unit ID, for weapon hits

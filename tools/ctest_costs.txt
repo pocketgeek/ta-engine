@@ -53,6 +53,7 @@ legion_sched_load 32
 legion_refreshfirst 31
 naval_ai 30
 render_build_ghosts 30
+schema_features 30
 legion_gen1_route_45941_o0 29
 legion_deadend 28
 legion_scenario_battle-field-2x500 28

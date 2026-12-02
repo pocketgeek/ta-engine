@@ -13,6 +13,7 @@
 #include "net/protocol.h"   // Command, Cmd, Event
 #include "sim/sim.h"
 #include "sim/scenario.h"
+#include "tdf/tdf.h"        // tdf::Node (readSchemaFeatures)
 #include "tnt/tnt.h"        // tnt::Map (registerMapFeatures)
 
 namespace ta::sim {
@@ -79,6 +80,10 @@ struct MatchConfig {
     // skirmish defaults 1000 / 1000, docs/retail-gui.md section 5). Base storage is
     // max(start, 200) (docs/retail-economy.md).
     float startMetal = 1000, startEnergy = 1000;
+    // The .ota [Schema N] the match plays: its SurfaceMetal, meteor storm and
+    // [features]. -1: the Network schema whose start count best matches the seats
+    // (skirmish / multiplayer); a campaign mission names its difficulty's schema.
+    int otaSchema = -1;
     int unitCap = 2000;             // per-player live-unit limit (0 = unlimited)
     bool commanderExpendable = true;  // false = losing your Commander loses the game
     PathfindingMode pathfindingMode = PathfindingMode::Retail;
@@ -169,10 +174,31 @@ std::vector<int> startSpotsFor(const std::vector<MatchSlot>& slots, size_t autho
 // nav grid), so it may run after a client has already loaded the map for render.
 // Returns the start position assigned to each USED slot, in slot order (for the
 // camera). Every peer that calls this with the same config gets the same world.
+// One record of an .ota schema's [features] block (TotalA.exe 0x43717f..0x43726e):
+// Featurename (at most 127 characters) and XPos / ZPos, in 16-px map cells. A
+// missing coordinate reads -1, and a negative one leaves the record nameless, so
+// nothing is placed for it.
+struct SchemaFeature {
+    std::string name;
+    int x = -1, z = -1;
+};
+// The [features] records of `schema` in file order; none for a null schema.
+std::vector<SchemaFeature> readSchemaFeatures(const tdf::Node* schema);
+
+// What became of a schema's [features] at map load: records read, records with
+// a name a feature file defines, ones the install put down, and ones still
+// standing once the map has loaded (no later schema feature removed them).
+struct SchemaFeatureCount {
+    int records = 0, known = 0, placed = 0, standing = 0;
+    std::vector<std::string> refused;   // "<name> at (x,z): <why the install refused it>"
+};
+
 // Register the map's obstacle features (+ burn-type table) into a world built
-// WITHOUT setupMatch (client local-harness / mission / scenario paths).
-void registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& vfs,
-                         const TypeRegistry* reg = nullptr);
+// WITHOUT setupMatch (client local-harness / mission / scenario paths), the
+// schema's [features] after the TNT's as setupMatch places them.
+SchemaFeatureCount registerMapFeatures(World& world, const ta::tnt::Map& map, const hpi::Vfs& vfs,
+                        const TypeRegistry* reg = nullptr,
+                        const std::vector<SchemaFeature>& schema = {});
 
 // `startTable`, when given, receives every spot a seat could have opened at: the
 // map's starts (a generated map's, the benchmark ring), with any extra spots for

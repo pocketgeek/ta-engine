@@ -29,6 +29,14 @@ struct RetailMapFeatureType {
 // Tails and removal leave it alone.
 inline constexpr uint8_t kRetailWorldFeatureOwner=0xa;
 
+// One .ota schema [features] record placed at map load (TotalA.exe 0x423160):
+// its anchor cell, already shifted back by half the footprint for a feature
+// with a 3D object, and its feature number.
+struct RetailSchemaFeature {
+    int x=0,z=0;
+    uint16_t index=0xffff;
+};
+
 struct RetailMapFeatureCell : RetailMapBoundaryCell {
     uint8_t backX=0,backZ=0;
     uint8_t owner=kRetailWorldFeatureOwner;

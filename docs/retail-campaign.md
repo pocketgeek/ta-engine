@@ -277,7 +277,54 @@ are not checked). Each becomes a 0x24-byte record in `M+0xdac`, with the count i
 
 - `Featurename` (≤127), `XPos`, `ZPos`, both defaulting to −1.
 - A negative coordinate clears the name, so the feature is skipped.
-- The coordinates are in 16-px map cells [I/D]: values up to 288 on 9×9 maps.
+- The coordinates are in 16-px map cells [C]: 0x423160 turns them into a cell with 0x481550
+  (`x + z·width`, the map's cell width `+0x14233`).
+
+0x436c30 is called from the generic OTA loader (0x436824) after the schema pick, so the
+block is read in **every** mode: a campaign mission's difficulty schema, and the Network
+schema a skirmish or multiplayer game picks (docs/retail-ai.md §1). 44 of the 275 shipped
+OTAs have one (metal deposits on 26, also vents, wrecks, trees, rocks, dragon's teeth).
+
+#### 2.4.1 Placing the schema features (0x423160) [C]
+
+The map loader calls 0x423160 at 0x483b4e, after the TNT's own features (a road pass, then
+every cell in scan order through 0x423c50, 0x483b0c..0x483b4c) and before the boundary pass
+0x4833b0 (0x483cf1) and the metal stamp 0x422040 (0x483d7d). The old-format TNT branch
+(0x483a5f) and the `+0x38d6b` path (0x483a44 / 0x483b0a) skip both. For each record in file
+order:
+
+1. A nameless record is skipped (0x42318d).
+2. The name is looked up in the loaded feature types (`_stricmp`, 0x4231ad); else 0x4224b0
+   loads it from the feature files. A name in no file is fatal: "Record "%s" missing from
+   feature files" through 0x4b6290 (MessageBox, then exit). Every shipped name exists [D].
+3. Anchor: a feature with a 3D `object` (type `+0xfe` bit 0 clear; 0x4225ff sets the bit
+   only when `object` is absent) is centred on the cell: anchor = (XPos − footprintx/2,
+   ZPos − footprintz/2), halves truncated toward zero (0x42321d..0x423246). A GAF feature's
+   anchor is the cell itself (0x42320d). Shipped 3D ones: the `*_dead` / `*_heap` wrecks and
+   DragonsTeeth / DragonsTeeth_Core.
+4. 0x423c50(cell, type, 0, 0, 0xa) installs it, the same routine as a TNT feature: refused if
+   the footprint passes the map's right or bottom edge (0x423cec / 0x423d22); every feature
+   under the footprint is removed by 0x4246b0(cell, 0), which refuses (and so refuses the
+   install) a road or other marker (`>= 0xfffb`) and an indestructible feature (type `+0xff`
+   bit 1); a 3D one also needs a free feature object (0x800 of them). An anchor outside the
+   map gives 0x481550 a null cell and would fault [S]; no shipped record does [D].
+
+So a later feature replaces an earlier one, TNT or schema, unless the earlier one is
+indestructible. There is no terrain test: a feature goes down in water as on land. The cell
+metal is stamped afterwards by 0x422040's scan of the whole cell plane, so an indestructible
+metal feature from the schema stamps exactly like a TNT one. A vent is an ordinary feature
+whose type carries `geothermal` (`+0xfe` bit 5, 0x422b43), so a schema vent is a geothermal
+site like a TNT vent.
+
+Shipped data [D]: 1706 records in 44 OTAs (every schema); 1689 stand after the install. The
+rest are refused by rule: 3 DragonsTeeth on FIREBASE.OTA and 2 Coruwmex_dead on EXP1AC02.OTA
+(each schema), and SlateMetal3 on Higher Ground, all on an indestructible feature; one
+RockMetal3 on example.ota (64×64 cells) at (49,62), past the bottom edge.
+
+Engine: `readSchemaFeatures` and `scanFeaturePlane` (sim/matchsetup.cpp), installed by
+`World::setMapPlacementFeatures` after the TNT plane; `World::mapFeatureNames` numbers them
+after the TNT's names. Unknown names are skipped instead of exiting. Test:
+`extractor_deposits` (King of the Hill) and `schema_features` (every shipped map).
 
 ### 2.5 UseOnly unit whitelist (0x431740, from game start 0x4974de) [C]
 
