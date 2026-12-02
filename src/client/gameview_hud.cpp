@@ -703,6 +703,11 @@
         SDL_FPoint a = toMini(mapView_.offX(), mapView_.offY());
         SDL_FRect view{a.x, a.y, mapViewW(winW) / zm / mapW * r.w,
                        mapViewH(winH) / zm / mapH * r.h};
+        {   // Scrolled past the top or bottom edge (overscroll): the part of the map in view.
+            const float y0 = std::max(view.y, r.y), y1 = std::min(view.y + view.h, r.y + r.h);
+            view.y = y0;
+            view.h = std::max(1.0f, y1 - y0);
+        }
         SDL_SetRenderDrawColor(ren_, 240, 240, 240, 200);
         SDL_RenderDrawRectF(ren_, &view);
     }

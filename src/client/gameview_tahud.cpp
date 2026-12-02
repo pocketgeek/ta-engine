@@ -217,16 +217,16 @@ std::string upperStr(std::string s) {
         const float x = f.colX;
         const SDL_FRect col{x, 0, float(hudColW()), float(winH)};
         SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_NONE);
-        SDL_SetRenderDrawColor(ren_, 16, 17, 20, 255);
+        SDL_SetRenderDrawColor(ren_, kHudColumnBack.r, kHudColumnBack.g, kHudColumnBack.b, 255);
         SDL_RenderFillRectF(ren_, &col);
-        SDL_SetRenderDrawColor(ren_, 70, 74, 82, 255);
+        SDL_SetRenderDrawColor(ren_, kHudColumnEdge.r, kHudColumnEdge.g, kHudColumnEdge.b, 255);
         SDL_RenderDrawLineF(ren_, f.edgeX, 0, f.edgeX, float(winH));
         {   // the minimap's well
             const ta::hud::ColumnOut c = hudColumn(winH);
             const SDL_FRect well{x + std::floor((float(hudColW()) - c.boxW) / 2) - 1, hudColPad() - 1, c.boxW + 2, c.boxH + 2};
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
             SDL_RenderFillRectF(ren_, &well);
-            SDL_SetRenderDrawColor(ren_, 70, 74, 82, 255);
+            SDL_SetRenderDrawColor(ren_, kHudColumnEdge.r, kHudColumnEdge.g, kHudColumnEdge.b, 255);
             SDL_RenderDrawRectF(ren_, &well);
         }
     }
@@ -335,8 +335,8 @@ std::string upperStr(std::string s) {
             if (groups.size() > 1 || (groups.size() == 1 && groups.front().ids.size() > 1)) {
                 // In the gap, hanging from the top bar: the portraits shrink (or go to two
                 // rows) to its width.
-                const float tpx0 = std::clamp(slot.w / 230.0f, 1.0f, std::max(1.0f, 1.3f * uiScale_));
-                const float P = std::min(64.0f * uiScale_, slot.w - 12), gap = 4.0f * uiScale_, room = std::max(0.0f, slot.w - 12 - P);
+                const TaGroupCard G = taGroupCard(slot.w);
+                const float tpx0 = G.tpx, P = G.P, gap = G.gap, room = G.room;
                 const sp::Layout L = sp::layout(std::max(2, int(groups.size())), P, P, gap, room, kSelPortraitMinScale);
                 const float stripW = L.width + P;
                 const SDL_FRect primary{std::round(slot.x + slot.w / 2 - stripW / 2 + L.width), slot.y + 6 + tpx0 * 7 + 12, P, P};
@@ -345,9 +345,9 @@ std::string upperStr(std::string s) {
                 // and the selection's total health.
                 const std::string squad = selSquadLabel();
                 const auto tot = selTotals();
-                const float tpx = tpx0, headH = 7 * tpx + 12;
+                const float tpx = tpx0, headH = G.headH;
                 const float left = primary.x - L.width;
-                panel({slot.x, slot.y, slot.w, P + 12 + headH});
+                panel({slot.x, slot.y, slot.w, G.h});
                 float hx = left;
                 if (!squad.empty()) {
                     blockText(squad, hx, primary.y - headH, tpx, {120, 240, 130, 255});
@@ -394,13 +394,17 @@ std::string upperStr(std::string s) {
     // bar, the kills and the metal / energy rows; 6 units of margin all round.
     GameView::UnitCardMetrics GameView::unitCardMetrics(const UnitR& u, ta::client::hovercard::Detail detail) const {
         namespace hc = ta::client::hovercard;
+        bool armed = false;   // a kill count only for what can kill
+        if (u.type) for (const auto& wp : u.type->weapons) armed = armed || wp.damage > 0;
+        return unitCardMetrics(hc::showsEconomy(detail), armed && hc::showsKills(detail));
+    }
+
+    GameView::UnitCardMetrics GameView::unitCardMetrics(bool economy, bool kills) const {
         UnitCardMetrics m;
         m.fh = float(std::max(8, taConsole_ ? taConsole_->height() : 8));
         m.logo = std::max(m.fh, 16.0f);
-        bool armed = false;   // a kill count only for what can kill
-        if (u.type) for (const auto& wp : u.type->weapons) armed = armed || wp.damage > 0;
-        m.kills = armed && hc::showsKills(detail);
-        m.economy = hc::showsEconomy(detail);
+        m.kills = kills;
+        m.economy = economy;
         m.textH = m.logo + 3 + 6 + (m.fh + 2) * ((m.economy ? 2 : 0) + (m.kills ? 1 : 0));
         m.innerH = std::max(m.pic, m.textH);
         return m;
@@ -596,6 +600,106 @@ std::string upperStr(std::string s) {
         return pick->id;
     }
 
+    GameView::TaGroupCard GameView::taGroupCard(float gapW) const {
+        TaGroupCard c;
+        c.tpx = std::clamp(gapW / 230.0f, 1.0f, std::max(1.0f, 1.3f * uiScale_));
+        c.P = std::min(64.0f * uiScale_, gapW - 12);
+        c.gap = 4.0f * uiScale_;
+        c.room = std::max(0.0f, gapW - 12 - c.P);
+        c.headH = 7 * c.tpx + 12;
+        c.h = c.P + 12 + c.headH;   // one row of portraits, or two folded into it
+        return c;
+    }
+
+    GameView::TaBarGeom GameView::taResourceBarGeom(int winW) const {
+        constexpr float kArtX = 129, kArtW = 640 - kArtX, kArtH = 32, kSplit = 400;
+        TaBarGeom g;
+        const float areaW = float(mapViewW(winW));
+        const float gapW0 = std::min(taGapWidth(), areaW * 0.42f);   // the panel scales to it
+        g.scale = std::max(0.1f, std::min(uiScale_ * resourceBarScale_, (areaW - gapW0) / kArtW));
+        g.gapW = std::min(gapW0, std::max(0.0f, areaW - kArtW * g.scale));
+        g.w = kArtW * g.scale + g.gapW;
+        g.h = kArtH * g.scale;
+        // Window coordinates: across the view, which starts past a left-hand column.
+        g.x = float(viewX0()) + (resourceBarAlign_ == 0 ? 0.0f
+                                : resourceBarAlign_ == 2 ? areaW - g.w
+                                                         : std::round((areaW - g.w) / 2));
+        g.y = replayMode_ && replayBar_.box.h > 0 ? replayBar_.box.y + replayBar_.box.h + 4 : 0.0f;
+        g.splitX = g.x + (kSplit - kArtX) * g.scale;
+        return g;
+    }
+
+    std::pair<float, float> GameView::overscrollMargins(int winW, int winH) const {
+        if (poster_ || posterFrame_ || benchmarkMode_ || !hudShown()) return {0.0f, 0.0f};
+        // Top: the resource bar, and the tallest selection panel that hangs from its gap
+        // (renderTaSelection): one own armed unit's readout (every row), or the
+        // several-type strip. The view's top is the window's (viewY0).
+        const TaBarGeom g = taResourceBarGeom(winW);
+        float top = g.y + g.h;
+        if (g.gapW > 0) {
+            // (one unit's card is (innerH + 12) * k tall, k = gap / 294: unitCardSize)
+            top = std::max(top, g.y + (unitCardMetrics(true, true).innerH + 12) * (g.gapW / 294.0f));
+            top = std::max(top, g.y + taGroupCard(g.gapW).h);
+        }
+        // Bottom: the build row (drawPanel) of the longest menu, wrapped as this window
+        // wraps it; its box's top is what covers the view.
+        if (maxBuildMenuN_ < 0) {
+            maxBuildMenuN_ = 0;
+            for (const auto& [id, type] : registry_.types())
+                maxBuildMenuN_ = std::max(maxBuildMenuN_, int(registry_.buildable(id).size()));
+            if (maxBuildMenuN_ == 0) maxBuildMenuN_ = 1;   // a stockpiler's one button at least
+        }
+        const float areaW = float(mapViewW(winW));
+        const auto lay = ta::buildrow::layout(maxBuildMenuN_, float(winH), buildRowBaseH(), buildBarScale_,
+                                              areaW, areaW, buildBarAlign_, 1.0f);
+        const float bottom = lay.rows > 0 ? float(winH) - lay.box.y : 0.0f;
+        // Never more than half the view: a big build scale on a short window wraps the
+        // longest menu over most of it, and the map should not scroll away with it.
+        const float cap = 0.5f * float(mapViewH(winH));
+        return {std::clamp(top - float(viewY0()), 0.0f, cap), std::clamp(bottom, 0.0f, cap)};
+    }
+
+    // Past the playable area (overscroll), in view coordinates: the screen rows above
+    // its top edge and below its bottom one (and the columns past its sides, which
+    // the clamp never shows). The same edges drawOffMap fills.
+    bool GameView::overOffMap(float vx, float vy) const {
+        const float zm = std::max(mapView_.zoom(), 1e-6f);
+        const float pw = float(MapView::playableW(mapView_.map().blocksX * 32)),
+                    ph = float(MapView::playableH(mapView_.map().blocksY * 32));
+        if (pw <= 0 || ph <= 0) return false;
+        const float x0 = -mapView_.offX() * zm, y0 = -mapView_.offY() * zm;
+        const float x1 = (pw - mapView_.offX()) * zm, y1 = (ph - mapView_.offY()) * zm;
+        return vx < std::round(x0) || vy < std::round(y0) || vx >= std::round(x1) || vy >= std::round(y1);
+    }
+
+    // The side column's backing (renderTaFrame) over what the view shows past the
+    // playable area, with the column's edge line along the map's edge: over the
+    // terrain, units, effects and fog there, under the HUD. View coordinates.
+    void GameView::drawOffMap(int viewW, int viewH) {
+        const float zm = std::max(mapView_.zoom(), 1e-6f);
+        const float pw = float(MapView::playableW(mapView_.map().blocksX * 32)),
+                    ph = float(MapView::playableH(mapView_.map().blocksY * 32));
+        if (pw <= 0 || ph <= 0) return;
+        const float W = float(viewW), H = float(viewH);
+        const float x0 = std::round(-mapView_.offX() * zm), y0 = std::round(-mapView_.offY() * zm);
+        const float x1 = std::round((pw - mapView_.offX()) * zm), y1 = std::round((ph - mapView_.offY()) * zm);
+        if (x0 <= 0 && y0 <= 0 && x1 >= W && y1 >= H) return;
+        SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(ren_, kHudColumnBack.r, kHudColumnBack.g, kHudColumnBack.b, 255);
+        const float my0 = std::clamp(y0, 0.0f, H), my1 = std::clamp(y1, 0.0f, H);
+        if (y0 > 0) { const SDL_FRect r{0, 0, W, my0}; SDL_RenderFillRectF(ren_, &r); }
+        if (y1 < H) { const SDL_FRect r{0, my1, W, H - my1}; SDL_RenderFillRectF(ren_, &r); }
+        if (x0 > 0) { const SDL_FRect r{0, my0, std::min(x0, W), my1 - my0}; SDL_RenderFillRectF(ren_, &r); }
+        if (x1 < W) { const SDL_FRect r{std::max(x1, 0.0f), my0, W - std::max(x1, 0.0f), my1 - my0}; SDL_RenderFillRectF(ren_, &r); }
+        // The column's edge line, on the fill's side of each map edge.
+        SDL_SetRenderDrawColor(ren_, kHudColumnEdge.r, kHudColumnEdge.g, kHudColumnEdge.b, 255);
+        const float ex0 = std::max(x0, 0.0f), ex1 = std::min(x1, W);
+        if (y0 > 0 && y0 <= H) SDL_RenderDrawLineF(ren_, ex0, y0 - 1, ex1 - 1, y0 - 1);
+        if (y1 < H && y1 >= 0) SDL_RenderDrawLineF(ren_, ex0, y1, ex1 - 1, y1);
+        if (x0 > 0 && x0 <= W) SDL_RenderDrawLineF(ren_, x0 - 1, my0, x0 - 1, my1 - 1);
+        if (x1 < W && x1 >= 0) SDL_RenderDrawLineF(ren_, x1, my0, x1, my1 - 1);
+    }
+
     // The metal / energy bar (TotalA.exe 0x4690ab..0x46960b): the side's PANELTOP art
     // (x 129..640 of retail's top bar) and sidedata's readouts on it, floating over the
     // top of the view at RESOURCE BAR (left / center / right) and UI SCALE x RESOURCE
@@ -612,17 +716,9 @@ std::string upperStr(std::string s) {
         const auto& s = ta::sides::at(taFrameSide_);
         // Split at art x 400, between the metal half (logo, METAL*, to 395) and the
         // energy half (ENERGY*, from 400): the selection panel sits in the gap (ours).
-        constexpr float kArtX = 129, kArtW = 640 - kArtX, kArtH = 32, kSplit = 400;
-        const float areaW = float(mapViewW(winW));
-        const float gapW0 = std::min(taGapWidth(), areaW * 0.42f);   // the panel scales to it
-        const float sc = std::max(0.1f, std::min(uiScale_ * resourceBarScale_, (areaW - gapW0) / kArtW));
-        const float gapW = std::min(gapW0, std::max(0.0f, areaW - kArtW * sc));
-        const float barW = kArtW * sc + gapW, barH = kArtH * sc;
-        // Window coordinates: across the view, which starts past a left-hand column.
-        const float x = float(viewX0()) + (resourceBarAlign_ == 0 ? 0.0f
-                                          : resourceBarAlign_ == 2 ? areaW - barW
-                                                                   : std::round((areaW - barW) / 2));
-        const float y = replayMode_ && replayBar_.box.h > 0 ? replayBar_.box.y + replayBar_.box.h + 4 : 0.0f;
+        constexpr float kArtX = 129;
+        const TaBarGeom g = taResourceBarGeom(winW);
+        const float sc = g.scale, gapW = g.gapW, barW = g.w, barH = g.h, x = g.x, y = g.y, splitX = g.splitX;
         // The overlays in the view's corners stack under it.
         if (resourceBarAlign_ != 2) topLeft_.place(y, barH);
         if (resourceBarAlign_ != 0) statsBottom_ = y + barH;
@@ -633,7 +729,6 @@ std::string upperStr(std::string s) {
         L.oy = y;
         ta::GuiLayout R = L;   // the energy half, past the gap
         R.ox += gapW;
-        const float splitX = x + (kSplit - kArtX) * sc;
         taGapRect_ = {splitX, y, gapW, barH};
         {
             // Backing under each half only: the gap shows the map until a selection

@@ -228,9 +228,12 @@ void MapView::clampOffset(int winW, int winH) {
     // Don't allow zooming out past the point where the map fills the
     // view in one dimension — otherwise the view runs off the map edges.
     if (mapW > 0 && mapH > 0) clampZoom(winW, winH);
-    float maxX = mapW - winW / zoom_, maxY = mapH - winH / zoom_;
+    float maxX = mapW - winW / zoom_;
     offX_ = maxX <= 0 ? maxX / 2 : std::clamp(offX_, 0.0f, maxX);
-    offY_ = maxY <= 0 ? maxY / 2 : std::clamp(offY_, 0.0f, maxY);
+    // Top and bottom: the overscroll margins (setOverscroll), screen px -> world.
+    const float minY = -overTop_ / zoom_;
+    const float maxY = mapH - winH / zoom_ + overBottom_ / zoom_;
+    offY_ = maxY <= minY ? (minY + maxY) / 2 : std::clamp(offY_, minY, maxY);
 }
 
 void MapView::ensureChunks(int winW, int winH) {

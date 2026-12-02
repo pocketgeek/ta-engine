@@ -2695,6 +2695,12 @@
             const float want = std::max(1.0f, mapView_.minZoom(mapViewW(winW), mapViewH(winH)));
             if (std::abs(mapView_.zoom() - want) > 1e-4f) retailZoom(winW, winH, false);
         }
+        // Scroll room past the top and bottom edges: the HUD floating over them
+        // (overscrollMargins), so the edge rows can be seen out from under it.
+        if (winW > 0 && winH > 0) {
+            const auto [overTop, overBottom] = overscrollMargins(winW, winH);
+            mapView_.setOverscroll(overTop, overBottom);
+        }
         mapView_.ensureChunks(mapViewW(winW), mapViewH(winH));
         updateWorldFilter();   // after the camera settles, before anything draws
         if (!miniTex_) buildMinimap();

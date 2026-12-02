@@ -304,6 +304,8 @@ public:
         bool kills = false, economy = false;
     };
     UnitCardMetrics unitCardMetrics(const UnitR& u, ta::client::hovercard::Detail detail) const;
+    // ... and any unit's with these rows (the overscroll margin's tallest card).
+    UnitCardMetrics unitCardMetrics(bool economy, bool kills) const;
     SDL_FPoint unitCardSize(const UnitR& u, ta::client::hovercard::Detail detail, float k) const;
     void drawUnitCard(const UnitR& u, ta::client::hovercard::Detail detail, const SDL_FRect& box, float k);
     // HOVER CARD (client/hovercard.h): the unit under the pointer that may show a card
@@ -362,6 +364,31 @@ public:
     bool unitInfoInput(const SDL_Event& e);
     void drawUnitInfo(int winW, int winH);
     void renderTaResourceBar(int winW, int winH);
+    // Where renderTaResourceBar puts the metal / energy bar across a window `winW` wide
+    // (window coordinates; its scale and the selection gap between its halves).
+    struct TaBarGeom { float x = 0, y = 0, w = 0, h = 0, scale = 1, gapW = 0, splitX = 0; };
+    TaBarGeom taResourceBarGeom(int winW) const;
+    // The selection panel hanging in that gap (renderTaSelection), at a gap `gapW`
+    // wide, when it is a several-type selection's portrait strip (one unit's card:
+    // unitCardMetrics).
+    struct TaGroupCard { float tpx = 1, P = 0, gap = 0, room = 0, headH = 0, h = 0; };
+    TaGroupCard taGroupCard(float gapW) const;
+    // Overscroll (MapView::setOverscroll): how far past the playable area's top and
+    // bottom edges the camera may go, in screen px -- the tallest HUD that can float
+    // over each edge of the view at this window size and these UI / RESOURCE BAR /
+    // STATS / BUILD MENU scales. Top: the resource bar with the tallest selection panel
+    // hanging from it. Bottom: the build row of the longest build menu any type has, in
+    // as many rows as this window wraps it into. Each at most half the view's height;
+    // 0 where no HUD is shown (a spectator watching no one, a poster, the benchmark).
+    std::pair<float, float> overscrollMargins(int winW, int winH) const;
+    mutable int maxBuildMenuN_ = -1;   // the longest build menu in the registry (lazy)
+    // The world view past the playable area (overscroll): filled with the side column's
+    // backing, over the world and under the HUD; nothing there is picked or ordered.
+    // View coordinates.
+    void drawOffMap(int viewW, int viewH);
+    bool overOffMap(float vx, float vy) const;
+    // The side column's backing and its edge line (renderTaFrame); the off-map fill too.
+    static constexpr SDL_Color kHudColumnBack{16, 17, 20, 255}, kHudColumnEdge{70, 74, 82, 255};
     void renderTaFrame(int winW, int winH);   // the side column's backing
     void loadTaFrame();
     SDL_Texture* taLogo(int colorSlot);
@@ -4232,9 +4259,10 @@ private:
     // zoom floor and the scroll limits never jump on a click.
     int mapViewH(int winH) const { return std::max(64, winH - barH()); }
     // A window point inside the world view.
+    // Not where the view shows past the map (overscroll): that is frame, not world.
     bool inView(float sx, float sy) const {
         return sx >= float(viewX0()) && sy >= float(viewY0()) && sx < float(viewX0() + mapViewW(winW_)) &&
-               sy < float(viewY0() + mapViewH(winH_));
+               sy < float(viewY0() + mapViewH(winH_)) && !overOffMap(sx - float(viewX0()), sy - float(viewY0()));
     }
     // The pointer from a window position (both coordinate spaces).
     void trackMouse(float sx, float sy) {

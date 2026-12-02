@@ -1795,8 +1795,12 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             // Full zoom-out through the real wheel handler and frame: the map fills the
             // WORLD VIEW (left of the right panel, above the bottom bar) in one dimension,
             // shows nothing past its edges, and every edge can be scrolled into that view;
-            // the frame's own clamp and Tactical Dots use the same floor. Runs at the launch's window
-            // size (--winsize), at UI SCALE 100% and 200%, then as a spectator (no bar).
+            // the frame's own clamp and Tactical Dots use the same floor. Overscroll: the top
+            // and bottom edges scroll as far past as the HUD over them is tall (the resource
+            // bar with the selected unit's readout, the build row), at every zoom; that strip
+            // shows the side column's backing and is not the world for the pointer. Runs at
+            // the launch's window size (--winsize), at UI SCALE 100% and 200%, then as a
+            // spectator (no bar).
             // TA_ZOOM_FLOOR_CAPTURE=<prefix> writes <prefix>-ui1.png/-ui2.png/-spec.png.
             const auto check=[](bool ok,const std::string& what) {
                 if (!ok) throw std::runtime_error("zoom floor: "+what);
@@ -1838,24 +1842,126 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 std::fprintf(stderr,"zoom floor %s%.4f view %.0fx%.0f world %.1fx%.1f of map %.0fx%.0f at %.1f,%.1f\n",
                              at.c_str(),z,vw,vh,vw/z,vh/z,mapW,mapH,ox,oy);
                 // The playable area (MapView::playableW/H): TotalA.exe's camera never shows
-                // the map's last 32 px columns or 128 px rows (0x41c3c0).
+                // the map's last 32 px columns or 128 px rows (0x41c3c0). Past its top and
+                // bottom edges the view may go as far as the overscroll margins (the HUD
+                // floating over those edges, overscrollMargins), screen px.
                 const float pw=float(MapView::playableW(int(mapW))),ph=float(MapView::playableH(int(mapH)));
-                check(ox>=-0.5f && oy>=-0.5f && ox+vw/z<=pw+0.5f && oy+vh/z<=ph+0.5f,
-                      at+"fully zoomed out, nothing past the playable edges shows");
+                const auto [mt,mb]=overscrollMargins(W,H);
+                check(std::fabs(mapView_.overscrollTop()-mt)<1e-3f && std::fabs(mapView_.overscrollBottom()-mb)<1e-3f,
+                      at+"the frame hands the camera this layout's overscroll margins");
+                std::fprintf(stderr,"overscroll %stop %.1f bottom %.1f px (longest build menu %d)\n",
+                             at.c_str(),mt,mb,maxBuildMenuN_);
+                check(ox>=-0.5f && ox+vw/z<=pw+0.5f && oy>=-mt/z-0.5f && oy+vh/z<=ph+mb/z+0.5f,
+                      at+"fully zoomed out, nothing past the playable edges and the overscroll margins shows");
                 check(std::fabs(vw/z-pw)<1.0f || std::fabs(vh/z-ph)<1.0f,
                       at+"fully zoomed out, the playable map spans the whole view in one dimension");
                 check(dotsFrame_,at+"Tactical Dots at 0% are on at the reachable floor");
                 mapView_.setOffset(1e7f,1e7f);frame("");
-                check(std::fabs(mapView_.offX()+vw/z-pw)<0.5f && std::fabs(mapView_.offY()+vh/z-ph)<0.5f,
-                      at+"the playable bottom-right corner scrolls into the view (not under the panel or bar)");
+                check(std::fabs(mapView_.offX()+vw/z-pw)<0.5f && std::fabs(mapView_.offY()+vh/z-(ph+mb/z))<0.5f,
+                      at+"the playable bottom-right corner scrolls into the view, the bottom margin past it");
+                mapView_.setOffset(-1e7f,-1e7f);frame("");
+                check(std::fabs(mapView_.offX())<0.5f && std::fabs(mapView_.offY()+mt/z)<0.5f,
+                      at+"the top-left corner scrolls the top margin past the top edge, none past the left");
                 mapView_.setZoom(0.05f);frame("");
                 check(std::fabs(mapView_.zoom()-z)<1e-4f,at+"the frame's own clamp holds the wheel's floor");
+                if (hudShown()) {
+                    check(mt>0 && mb>0,at+"a player's HUD gives overscroll room at both edges");
+                    // The margins hold what the HUD really draws over each edge: the
+                    // commander (an armed builder, ours) selected shows the tallest
+                    // single-unit readout and its build row.
+                    selectFirstOwnForShot();
+                    for (const float zoom : {1.0f, 2.5f}) {
+                        const std::string az=at+"zoom "+std::to_string(zoom).substr(0,3)+": ";
+                        mapView_.setZoom(zoom);mapView_.setOffset(mapW*0.5f,-1e7f);
+                        std::vector<uint8_t> px;
+                        int ow=0,oh=0;
+                        const auto probe=[&] {
+                            captureFrame();beginFrame();cosmeticStep(0);
+                            prepare(W,H);draw(W,H);
+                            SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                            px.assign(size_t(ow)*size_t(oh)*4,0);
+                            check(readViewPixels(px.data(),ow*4)==0,az+"read the view back");
+                            endFrame();
+                        };
+                        const auto filled=[&](int x,int y) {
+                            const uint8_t* q=&px[(size_t(y)*size_t(ow)+size_t(x))*4];
+                            return q[0]==kHudColumnBack.r && q[1]==kHudColumnBack.g && q[2]==kHudColumnBack.b;
+                        };
+                        probe();
+                        const float edgeY=-mapView_.offY()*mapView_.zoom();   // the playable top edge on screen (the zoom after the floor)
+                        check(std::fabs(edgeY-mt)<0.5f,az+"scrolled fully up, the map's top edge sits the top margin down");
+                        const SDL_FRect card=taSelPanelRect_,bar=taResourceRect_;
+                        check(card.w>0 && ((card.y+card.h<=edgeY+0.5f && bar.y+bar.h<=edgeY+0.5f) || mt>=0.5f*vh-0.5f),
+                              az+"the resource bar and the selected unit's readout end above the map's top edge");
+                        check(filled(2,int(mt/2)) && filled(int(vw)-3,int(mt/2)),
+                              az+"past the top edge the view shows the side column's backing");
+                        check(!filled(4,int(mt)+4),az+"under the top edge the map draws");
+                        check(!inView(float(viewX0()+4),float(viewY0())+mt/2) && inView(float(viewX0()+4),float(viewY0())+mt+4),
+                              az+"past the top edge is not the world view (no picks, no orders)");
+                        {   // a press there starts no box and no order; the pointer is frame there
+                            const auto sel=selection_;
+                            SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;e.button.clicks=1;
+                            e.button.x=viewX0()+4;e.button.y=viewY0()+int(mt/2);
+                            renderStudyMouse(4,mt/2);
+                            check(pointerArea()==ta::client::PointerArea::Interface,az+"the pointer past the top edge is over the frame");
+                            input(e,W,H);
+                            check(!dragging_ && !armedPress_,az+"a press past the top edge starts no box or order");
+                            e.type=SDL_MOUSEBUTTONUP;input(e,W,H);
+                            check(selection_==sel,az+"a click past the top edge leaves the selection alone");
+                        }
+                        mapView_.setOffset(mapW*0.5f,1e7f);
+                        probe();
+                        const float bottomY=(ph-mapView_.offY())*mapView_.zoom();   // the playable bottom edge on screen
+                        check(std::fabs((vh-bottomY)-mb)<0.5f,az+"scrolled fully down, the map's bottom edge sits the bottom margin up");
+                        const SDL_FRect row=buildMenuRect_;
+                        check(row.w>0 && (row.y>=bottomY-0.5f || mb>=0.5f*vh-0.5f),az+"the build row starts below the map's bottom edge (or the margin is at its half-view cap)");
+                        check(filled(2,int(vh-mb/2)) && filled(int(vw)-3,int(vh-mb/2)),
+                              az+"past the bottom edge the view shows the side column's backing");
+                        check(!filled(4,int(bottomY)-4),az+"over the bottom edge the map draws");
+                        check(!inView(float(viewX0()+4),float(viewY0())+vh-mb/2),az+"past the bottom edge is not the world view");
+                    }
+                    // TA_OVERSCROLL_CAPTURE=<prefix>: the whole window at zoom 1, scrolled
+                    // fully up and fully down, an infantry unit on each edge row under the
+                    // view's middle: <prefix>-<tag>-<W>x<H>-top.png / -bottom.png.
+                    if (const char* cap=ta::devEnv("TA_OVERSCROLL_CAPTURE")) {
+                        const float cx=mapW*0.5f;
+                        static bool spawned=false;
+                        if (!spawned) {
+                            spawned=true;
+                            spawn("armpw",cx,24.0f,0,0);
+                            spawn("armpw",cx,ph-24.0f,0,0);
+                        }
+                        const auto shotWindow=[&](float offY,const std::string& which) {
+                            mapView_.setZoom(1.0f);mapView_.setOffset(cx-vw*0.5f,offY);
+                            for (int i=0;i<2;++i) {
+                                captureFrame();beginFrame();cosmeticStep(0);
+                                prepare(W,H);mapView_.finishChunks();draw(W,H);
+                                if (i==1) {
+                                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                                    std::vector<uint8_t> px(size_t(ow)*size_t(oh)*4);
+                                    SDL_RenderSetViewport(ren_,nullptr);
+                                    if (SDL_RenderReadPixels(ren_,nullptr,SDL_PIXELFORMAT_RGBA32,px.data(),ow*4)==0)
+                                        ta::png::write(std::string(cap)+"-"+tag+"-"+std::to_string(W)+"x"+
+                                                       std::to_string(H)+"-"+which+".png",ow,oh,px);
+                                }
+                                endFrame();
+                            }
+                        };
+                        shotWindow(-1e7f,"top");
+                        shotWindow(1e7f,"bottom");
+                    }
+                    selection_.clear();
+                }
                 mapView_.setZoom(1.0f);mapView_.setOffset(mapW*0.5f,mapH*0.5f);
+                return std::pair{mt,mb};
             };
-            uiScale_=1.0f;pass("ui1");
-            uiScale_=2.0f;pass("ui2");
+            uiScale_=1.0f;const auto m1=pass("ui1");
+            uiScale_=2.0f;const auto m2=pass("ui2");
+            check(m2.first>m1.first && m2.second>m1.second,"the overscroll margins follow UI SCALE");
             uiScale_=1.0f;
-            beginSpectating();pass("spec");
+            beginSpectating();
+            const auto ms=pass("spec");
+            if (!hudShown()) check(ms.first==0 && ms.second==0,"a spectator with no HUD gets retail's clamp");
             std::fprintf(stderr,"PASS: zoom floor fits the world view (%dx%d)\n",W,H);
             return;
         }

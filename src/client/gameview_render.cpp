@@ -2836,6 +2836,10 @@
                 return true;
             });
 
+        // Past the playable area (overscroll): the side column's backing over whatever
+        // the world drew there, under the HUD.
+        if (!posterFrame_) drawOffMap(mvw, mvh);
+
         // Restore the un-shaken camera so the HUD/panel stays rock-steady.
         if (shaking) mapView_.setOffset(shakeBaseX, shakeBaseY);
         // A MakePoster tile (posterStep) is the world alone.

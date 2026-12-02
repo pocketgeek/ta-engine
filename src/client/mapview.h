@@ -17,6 +17,7 @@
 #include "client/geometrysubmit.h"
 #include "client/terrainchunks.h"
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -58,7 +59,23 @@ public:
     static int playableH(int mapH) { return mapH > 256 ? mapH - 128 : mapH; }
     // Apply just the min-zoom floor (no offset change).
     void clampZoom(int winW, int winH);
+    // Keep the view on the playable area: left / right exactly at its edges (retail's
+    // 0x41c3c0 clamp), top / bottom up to the overscroll margins past them.
     void clampOffset(int winW, int winH);
+
+    // Overscroll (ours, not retail): extra scroll room past the playable area's TOP and
+    // BOTTOM edges, in SCREEN pixels -- the height of the HUD overlays floating over
+    // the view there (GameView::overscrollMargins), so a unit on the top or bottom row
+    // can be brought out from under them. Converted to world units at the current zoom
+    // by clampOffset. The zoom floor (minZoom) does not change: at the floor the map
+    // still fills the view in one dimension, and the margins are scroll room on top of
+    // that. 0, 0 = retail's clamp.
+    void setOverscroll(float topPx, float bottomPx) {
+        overTop_ = std::max(0.0f, topPx);
+        overBottom_ = std::max(0.0f, bottomPx);
+    }
+    float overscrollTop() const { return overTop_; }
+    float overscrollBottom() const { return overBottom_; }
 
     // Per-frame upkeep before the render pass: clamp the view and take in sections the
     // decode worker has finished (they upload on demand in draw()).
@@ -269,5 +286,6 @@ private:
     bool bilinear_ = false;   // linear terrain sampling (see setBilinear)
     float offX_ = 0, offY_ = 0, zoom_ = 0.35f;
     float zoomSpeed_ = 1.0f;   // wheel-zoom sensitivity exponent (Options)
+    float overTop_ = 0, overBottom_ = 0;   // overscroll margins, screen px (setOverscroll)
     SDL_Texture* underlay_ = nullptr;   // low-res overview drawn under tiles (not owned)
 };
