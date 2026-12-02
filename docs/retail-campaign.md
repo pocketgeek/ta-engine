@@ -183,7 +183,7 @@ unused [C].
 | `missiondescription` | 0x43646d | str, "No description available" | Upper-cased and passed through the translation table 0x4c5740. Stored at `M+0xc24`. |
 | `minwindspeed` / `maxwindspeed` / `gravity` | 0x436521.. | int, 0 | `M+0xd34/+0xd38/+0xd3c`. |
 | `tidalstrength` | 0x436565 | double → float | `M+0xd40`. |
-| `lavaworld` / `nosealeveltrigger` / `waterdoesdamage` / `waterdamage` | 0x43657b.. | int | `M+0xd44/+0xd48/+0xd4c/+0xd50`. `lavaworld` blocks every cell at or under the sea level (0x48359a, docs/retail-pathfinding.md §1.7). |
+| `lavaworld` / `nosealeveltrigger` / `waterdoesdamage` / `waterdamage` | 0x43657b.. | int | `M+0xd44/+0xd48/+0xd4c/+0xd50`. `lavaworld` blocks every cell at or under the sea level (0x48359a, docs/retail-pathfinding.md §1.7). `waterdoesdamage` and a nonzero `waterdamage` hurt every non-hover unit at or under the sea level once a second, in every game type (0x48aeb5..0x48af32, docs/retail-water-damage.md). |
 | condition keys | 0x48e010 | | §3. |
 | `killmul` / `timemul` | 0x4365eb / 0x436603 | double → float | `M+0xd54 / +0xd58`. Used by the score screen [I]. |
 

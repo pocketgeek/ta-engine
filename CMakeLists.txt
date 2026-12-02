@@ -1625,6 +1625,8 @@ add_executable(stockpile_test tools/stockpile_test.cpp)
 target_link_libraries(stockpile_test PRIVATE ta-formats)
 add_executable(armored_test tools/armored_test.cpp)
 target_link_libraries(armored_test PRIVATE ta-formats)
+add_executable(water_damage_test tools/water_damage_test.cpp)
+target_link_libraries(water_damage_test PRIVATE ta-formats)
 add_executable(unit_animation_test tools/unit_animation_test.cpp)
 target_link_libraries(unit_animation_test PRIVATE ta-formats)
 add_executable(sweetspot_gate_test tools/sweetspot_gate_test.cpp)
@@ -1707,6 +1709,9 @@ if(TA_TEST_DATA)
     add_test(NAME factory_target COMMAND factory_target_test "${TA_TEST_DATA}")
     add_test(NAME stockpile COMMAND stockpile_test "${TA_TEST_DATA}")
     add_test(NAME armored COMMAND armored_test "${TA_TEST_DATA}")
+    # Deadly water (TotalA.exe 0x48aeb5..0x48af32): cadence, who it spares, the .ota and
+    # random Acid maps in skirmish, and the map digest Msg::Loaded compares.
+    add_test(NAME water_damage COMMAND water_damage_test "${TA_TEST_DATA}")
     # Factory output on a spinning pad, wheels, aircraft wings (TotalA.exe 0x402948, 0x43da70, 0x43d210).
     add_test(NAME unit_animation COMMAND unit_animation_test "${TA_TEST_DATA}")
     add_test(NAME sweetspot_gate COMMAND sweetspot_gate_test "${TA_TEST_DATA}")
@@ -3607,6 +3612,11 @@ if(TA_TEST_DATA)
         --server "$<TARGET_FILE:taserver>" --client "$<TARGET_FILE:taclient>" --hpitool "$<TARGET_FILE:hpitool>"
         --data "${TA_TEST_DATA}")
       set_tests_properties(classic_ai_map_profile PROPERTIES TIMEOUT 900)
+      # Msg::Loaded's map digest: a peer that built another random map than the
+      # referee's is refused at load by name (a debug hook fakes it); a normal game runs.
+      add_test(NAME map_digest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/map_digest_test.py"
+        --server "$<TARGET_FILE:taserver>" --client "$<TARGET_FILE:taclient>" --data "${TA_TEST_DATA}")
+      set_tests_properties(map_digest PROPERTIES TIMEOUT 300)
       # Cartographer --bundle maps carrying a DEFAULT profile: the server plays each
       # map's own (two colliding maps), a ticked pack's file wins, and the stock map's
       # hash is unchanged.

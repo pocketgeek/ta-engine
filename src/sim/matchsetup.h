@@ -236,6 +236,17 @@ SchemaFeatureCount registerMapFeatures(World& world, const ta::tnt::Map& map, co
                         const TypeRegistry* reg = nullptr,
                         const std::vector<SchemaFeature>& schema = {});
 
+// The map a match is built on, as setupMatch builds it (World::mapDigest): its
+// size, sea level, heights, feature plane and names, tile map and tile art, the
+// .ota's bytes (a file map's; none for a random map), a random map's generated
+// starts and the header values setupMatch derived (wind, gravity, sea trigger,
+// lava world, water damage). A 64-bit integer hash, the same on every platform:
+// every peer reports it at load (Msg::Loaded) and the server refuses a start
+// whose peer built another map -- a random map cut from different install data
+// -- rather than let it desync later. Never 0 (0 is "not reported").
+uint64_t mapDigest(const ta::tnt::Map& map, const std::vector<uint8_t>& ota,
+                   const std::vector<std::pair<float, float>>& starts, const std::vector<int32_t>& values);
+
 // `startTable`, when given, receives every spot a seat could have opened at: the
 // map's starts (a generated map's, the benchmark ring), with any extra spots for
 // more seats than starts, in no particular order. A map scenario that places

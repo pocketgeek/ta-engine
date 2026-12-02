@@ -1,22 +1,30 @@
 #pragma once
 #include <cstdint>
 
-// Retail deaths no weapon causes (KINGDOMS.icd, unverified for TA).
+// Retail deaths no weapon causes. retailDeadlyWaterDamage is TotalA.exe's; the
+// rest is KINGDOMS.icd's unless it names a TotalA.exe address (unverified for TA).
 namespace ta::sim {
 
-// Deadly water, the unit update's 51e0d5..51e14c: once a second (the game
-// tick a multiple of 30), when the map has waterdoesdamage (+0xd41) and a
-// nonzero waterdamage (+0xd45), a unit whose height's whole part (+0x6e, a
-// signed word of the 16.16 +0x6c) is at or below sea level (the byte at game
-// +0x19ef8) and whose type is not canhover (UnitDef +0x260 & 0x1000) takes
-// the whole waterdamage through 51a140, with no hitter and damage kind 13.
-// Flight, a ship's hull or an amphibian's depth exempt nothing: only the
-// height counts. 51a1d4 hands the amount on as a word.
-inline uint16_t retailDeadlyWaterDamage(uint32_t tick, int32_t height, int seaLevel, bool canHover,
-                                        bool enabled, int32_t amount) {
+// Deadly water (docs/retail-water-damage.md), TotalA.exe's unit update 0x48ad30,
+// 0x48aeb5..0x48af32, for each unit of a player whose type (+0x73) is 1 or 2
+// -- every unit, in lockstep, where each peer runs its own: once a second (the
+// game tick +0x38a47 a multiple of 30, 0x48aef3..0x48af04), when the rules'
+// waterdoesdamage (+0xd4c, 0x48aedf) and waterdamage (+0xd50, 0x48aee9) are
+// both nonzero, a unit whose height's whole part (+0x70, the signed word of the
+// 16.16 y at +0x6e) is at or below the sea level (the byte at game +0x1427f,
+// 0x48af0b..0x48af17) and whose type is not canhover (UnitDef +0x241 bit 12,
+// 0x1000, 0x48af19..0x48af28) gets a damage record of the whole waterdamage
+// (0x489bb0(0, unit, waterdamage, 11, 0) at 0x48af32): no hitter, kind 11.
+// Flight, a ship's hull, an amphibian's depth or a building exempt nothing:
+// only the height counts. The record's own scaling (ARMORED damagemodifier,
+// the victim's kills) is World::taDamageRecord's; the amount is the .ota's
+// int, so a negative one heals and none is cut to 16 bits here (0x489c71
+// keeps the scaled record's low word; no shipped map comes near).
+inline int32_t retailDeadlyWaterDamage(uint32_t tick, int32_t height, int seaLevel, bool canHover,
+                                       bool enabled, int32_t amount) {
     if (!enabled || amount == 0 || tick % 30 != 0) return 0;
     if (int16_t(uint32_t(height) >> 16) > int16_t(uint8_t(seaLevel)) || canHover) return 0;
-    return uint16_t(amount);
+    return amount;
 }
 
 // TotalA.exe 0x489bc3..0x489bf1: a hit below 30000 on an ARMORED unit

@@ -9,9 +9,11 @@
 #include "sim/retailflyerspread.h"
 #include "sim/retailpiecepose.h"
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -1121,6 +1123,39 @@ static void prebuildReachability(World& world, const TypeRegistry& reg) {
     world.prebuildComponents(types);
 }
 
+uint64_t mapDigest(const ta::tnt::Map& map, const std::vector<uint8_t>& ota,
+                   const std::vector<std::pair<float, float>>& starts, const std::vector<int32_t>& values) {
+    // Eight bytes at a time (little-endian, as every target the engine builds for):
+    // a random map's 16 MiB of tile art is a few milliseconds.
+    static_assert(std::endian::native == std::endian::little);
+    uint64_t h = 0x6a09e667f3bcc908ull;
+    const auto word = [&](uint64_t v) { h = (h ^ v) * 0x9e3779b97f4a7c15ull; h ^= h >> 29; };
+    const auto bytes = [&](const void* data, size_t n) {
+        const auto* p = static_cast<const uint8_t*>(data);
+        word(n);
+        size_t i = 0;
+        for (; i + 8 <= n; i += 8) { uint64_t v; std::memcpy(&v, p + i, 8); word(v); }
+        uint64_t tail = 0;
+        for (size_t k = 0; i + k < n; ++k) tail |= uint64_t(p[i + k]) << (8 * k);
+        word(tail);
+    };
+    word(uint64_t(uint32_t(map.width)) << 32 | uint32_t(map.height));
+    word(uint32_t(map.seaLevel));
+    bytes(map.heights.data(), map.heights.size());
+    bytes(map.features.data(), map.features.size() * sizeof(uint16_t));
+    word(map.featureNames.size());
+    for (const auto& name : map.featureNames) bytes(name.data(), name.size());
+    word(uint32_t(map.tileCount));
+    bytes(map.tileIndex.data(), map.tileIndex.size() * sizeof(uint16_t));
+    bytes(map.tileGfx.data(), map.tileGfx.size());
+    bytes(ota.data(), ota.size());
+    word(starts.size());
+    for (const auto& [x, z] : starts) word(uint64_t(uint32_t(truncSat32(x))) << 32 | uint32_t(truncSat32(z)));
+    word(values.size());
+    for (const int32_t v : values) word(uint32_t(v));
+    return h ? h : 1;
+}
+
 std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry& reg,
                                                 const MatchConfig& cfg,
                                                 std::vector<std::pair<float, float>>* startTable) {
@@ -1143,7 +1178,9 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     double mapGravity = 112.0;
     bool noSeaLevelTrigger = false, authoredPlaytest = false, scenarioOn = false, meteorSet = false;
     bool lavaWorld = false;   // .ota lavaworld: the sea is lava, which nothing enters (World::setLavaWorld)
+    int32_t waterDamage = 0;  // .ota waterdoesdamage / waterdamage (World::setWaterDamage)
     std::vector<SchemaFeature> schemaFeatures;   // the played schema's [features]
+    std::vector<uint8_t> otaBytes;               // the map's .ota as read (mapDigest)
     world.setBuildRestrictions({},false);
     // A random map has no .ota to read: its score weights are the ones the engine's own
     // .ota writer gives a map (tnt::Scenario: killmul 50, timemul 0), retail's usual
@@ -1156,11 +1193,15 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
         windMin = weather.windMin;
         windMax = weather.windMax;
         if (weather.tidal >= 0) world.setTidalStrength(float(weather.tidal));
+        // Acid's sea does damage as its shipped maps' does (their median, 10 a
+        // second), the waterdoesdamage=1 / waterdamage=10 a saved copy's .ota says.
+        waterDamage = weather.waterDamage;
     }
     if (!generated) {
         auto ota = ta::vpath::replaceExtension(cfg.mapPath,".ota");
         if (vfs.has(ota)) {
             const auto bytes = vfs.read(ota);
+            otaBytes = bytes;
             const auto root = tdf::parseText(std::string(bytes.begin(), bytes.end()), ota);
             if(const auto* test=root.child("taplaytest"))authoredPlaytest=test->numberOr("authoredscenario",0)!=0;
             const auto* gh = root.child("globalheader");
@@ -1191,6 +1232,13 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                 mapGravity = gh->numberOr("gravity", 112.0);
                 noSeaLevelTrigger = gh->numberOr("nosealeveltrigger", 0) != 0;
                 lavaWorld = gh->numberOr("lavaworld", 0) != 0;   // TotalA.exe 0x43657b -> rules +0xd44
+                // Deadly water, in every game type: the header reader 0x43619a.. that
+                // campaign (game type 1) and skirmish / multiplayer (2, 3: 0x4360bf,
+                // maps\<name>.ota) share reads both as ints (0x4c46c0, default 0) at
+                // 0x43659c / 0x4365b2 into rules +0xd4c / +0xd50; the unit update
+                // (0x48aedf / 0x48aee9) needs both nonzero. The TNT header has no
+                // such field: the .ota alone decides.
+                if (gh->intOr("waterdoesdamage", 0) != 0) waterDamage = gh->intOr("waterdamage", 0);
                 const auto restriction = gh->valueOr("useonlyunits", "");
                 if (scenarioOn && !restriction.empty()) {
                     // Map companion names are virtual archive paths, never native paths.
@@ -1250,6 +1298,10 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     world.setTerrain(map.heights, map.width, map.height, map.seaLevel, &map.features);
     world.setNoSeaLevelTrigger(noSeaLevelTrigger);
     world.setLavaWorld(lavaWorld);
+    world.setWaterDamage(waterDamage);
+    // What every peer must have built alike, compared at load (Msg::Loaded).
+    world.setMapDigest(mapDigest(map, otaBytes, genStarts,
+        {windMin, windMax, truncSat32(mapGravity), int32_t(noSeaLevelTrigger), int32_t(lavaWorld), waterDamage}));
     // One nav grid per distinct movement-limit tuple, as retail bakes one per class.
     // After setTerrain (it needs the heights) and before anything blocks a cell.
     world.buildNavClasses(reg);
@@ -1938,7 +1990,8 @@ static bool setupTaMission(World& world, const TypeRegistry& reg, const hpi::Vfs
     setupMeteorStorm(world, reg, vfs, schema);
     world.setStartResources(0, float(schema->numberOr("humanenergy", 1000)), float(schema->numberOr("humanmetal", 1000)));
     world.setStartResources(1, float(schema->numberOr("computerenergy", 1000)), float(schema->numberOr("computermetal", 1000)));
-    if (gh->numberOr("waterdoesdamage", 0) != 0) world.setWaterDamage(gh->intOr("waterdamage", 0));
+    // (waterdoesdamage / waterdamage: setupMatch read them from this .ota, as it does
+    // for every game type.)
     // The computer's income by difficulty, as in a skirmish: TotalA.exe scales every
     // resource credit to a type-2 player's units Easy x0.5, Medium x0.7, Hard x1.0
     // (constants 0x4fc480/0x4fc488, production loop 0x401360; docs/retail-ai.md

@@ -1120,7 +1120,7 @@ void MpClient::startGame() { startRequested_ = true; startError_.clear(); }
 
 // ---- game play ------------------------------------------------------------
 
-void MpClient::reportLoaded(uint64_t dataHash) { Writer w; w.u64(dataHash); send(Msg::Loaded, w); }
+void MpClient::reportLoaded(uint64_t dataHash, uint64_t mapDigest) { Writer w; w.u64(dataHash); w.u64(mapDigest); send(Msg::Loaded, w); }
 void MpClient::reportLoadProgress(int percent) {
     if (spectator_ || room_.mySlot < 0) return;
     Writer w; w.u8(uint8_t(std::clamp(percent, 0, 100)));

@@ -441,6 +441,11 @@ struct Room {
     const char* overWhy = "";
     uint64_t overSent = 0, overSentMs = 0;
     std::string simulationError;
+    // The referee's map (World::mapDigest, sim::mapDigest), taken as the start builds
+    // it: each human's Loaded must report the same. startRefused: why a start a peer
+    // loaded differently was called off before its first tick (told to the room).
+    uint64_t mapDigest = 0;
+    std::string startRefused;
     // Last member: join on shutdown before destroying the World/AI it owns.
     // Normal room teardown waits for readiness without blocking the network loop.
     std::unique_ptr<ta::srv::RoomWorker> worker;
@@ -2569,6 +2574,9 @@ void Server::tryStart(Client& c) {
                 std::fprintf(stderr, "game %u: plays its map scenario (%s) -- %zu units at the start\n", r->id,
                              r->opts.mapScenario ? "MAP SCENARIO" : "Test Map copy", r->ref->units().size());
         }
+        // The map every peer's Loaded must match (Msg::Loaded).
+        r->mapDigest = r->ref->mapDigest();
+        r->startRefused.clear();
     }
     } catch (const std::exception& e) {
         undoStart();
@@ -2981,6 +2989,33 @@ void Server::gameMsg(Client& c, const Frame& f) {
                         int(r->opts.gameMods));
                     return;
                 }
+            }
+            // The map the client built (sim::mapDigest) against the referee's. The data
+            // hash above covers the files; a random map is cut at generation time from
+            // the install's own maps and sections, so two installs that pass it can still
+            // build two maps -- and would desync at the first tick that reads one. Before
+            // the first tick the start is called off for the whole room, naming the
+            // player (the teardown tells everyone); after it, only that client is turned
+            // away. 0: not reported (a client that builds no world).
+            const uint64_t clientMap = rd.ok ? rd.u64() : 0;
+            if (rd.ok && clientMap != 0 && r->mapDigest != 0 && clientMap != r->mapDigest) {
+                const bool generated = r->mission.empty() && ta::mapgen::isGeneratedMapId(r->mapId);
+                const std::string who = "player \"" + c.name + "\" (seat " + std::to_string(c.slot + 1) + ")";
+                char digests[80];
+                std::snprintf(digests, sizeof digests, " (map digest: server %016llx, theirs %016llx)",
+                              (unsigned long long)r->mapDigest, (unsigned long long)clientMap);
+                const std::string why = "game not started: " + who + (generated ? " generated" : " loaded") +
+                    " the map differently from the server" + digests + " -- their install data likely differs";
+                std::fprintf(stderr, "game %u: client %u (%s) map digest %016llx != referee %016llx%s\n",
+                             r->id, c.id, who.c_str(), (unsigned long long)clientMap,
+                             (unsigned long long)r->mapDigest, r->tick == 0 ? ": start refused" : "");
+                if (r->tick == 0) {
+                    if (r->startRefused.empty()) r->startRefused = why;
+                } else {
+                    sendReject(c, why);
+                    c.conn.fail("mapdigest");
+                }
+                return;
             }
             c.loaded = true;
             // Tell the room who just finished loading, so everyone else's loading
@@ -4003,6 +4038,14 @@ int Server::run() {
         std::vector<std::pair<uint32_t, const char*>> doneRooms;
         for (auto& [rid, r] : rooms_) {
             if (!r.running || r.tickJob.valid()) continue;
+            if (!r.startRefused.empty()) {
+                // A peer built another map (Msg::Loaded): the start is called off before
+                // its first tick, and everyone in the room is told who and why.
+                for (auto& [cid, peer] : clients_)
+                    if (peer->roomId == rid) { sendReject(*peer, r.startRefused); peer->conn.fail("map digest"); }
+                doneRooms.push_back({rid, "start refused: map differs"});
+                continue;
+            }
             if(r.resourceLimited || !r.simulationError.empty()) {
                 for(auto& [cid,peer]:clients_)if(peer->roomId==rid) {
                     sendReject(*peer,r.resourceLimited?"game replay memory limit reached":"game simulation failed");peer->conn.fail("game stopped");

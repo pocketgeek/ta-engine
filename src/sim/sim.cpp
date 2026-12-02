@@ -20986,34 +20986,28 @@ void World::tick(float dt) {
             // (The slots go manual with their targets cleared in
             // syncSlotMode, kSlotsStatus, while incapacitated.)
         }
-        // Deadly water (.ota waterdoesdamage, retailDeadlyWaterDamage): once a
-        // second, whole hit points off anything at or below sea level that is
-        // not canhover, through 51a140 with no hitter and damage kind 13: no
-        // hit response (51a333), the death kind 13 that 512610 then gets
-        // (51a348 -> 51e36c), the last hitter kept, credited nothing. A
-        // carried unit is no exception: its height is the attach point its
-        // mover committed last (4dad30, run after this check in 51de30's
-        // update, below as here), so cargo on a ship at sea level is hurt
-        // and cargo of a flyer aloft is not.
-        if (const uint16_t water = retailDeadlyWaterDamage(tickCounter_,
+        // Deadly water (.ota waterdoesdamage, retailDeadlyWaterDamage; TotalA.exe
+        // 0x48aeb5..0x48af32, docs/retail-water-damage.md): after the second's HP
+        // sample (0x48ae5f), once a second, the whole waterdamage off anything at
+        // or below sea level that is not canhover, as a kind-11 record with no
+        // hitter (0x489bb0 -> 0x489ce0, taDamageRecord): through an ARMORED
+        // unit's damagemodifier and its own kills; no hit response (0x489d93),
+        // the last hitter kept, no HitByWeapon or TakeDamage (kind 1 only,
+        // 0x489efa); a death of kind 11 counts neither a loss nor a kill
+        // (0x486892). A carried unit is no exception: its height is the attach
+        // point its mover committed last, so cargo on a ship at sea level is
+        // hurt and cargo of a flyer aloft is not.
+        if (const int32_t water = retailDeadlyWaterDamage(tickCounter_,
                 (u.type->canFly && !u.embarked() ? u.flightY : u.groundY).v, seaLevel_, u.type->canHover,
                 waterDamage_ != 0, waterDamage_)) {
-            // As hurt: 64-bit, clamped so that -hp is representable; through
-            // the damagemodifier of an ARMORED unit (0x489bcd), as any hit.
-            // TotalA.exe 0x48af32: a record of kind 11 with no attacker, through
-            // 0x489bb0's damagemodifier and kill-count scaling (0x489bf3).
-            const int32_t taken = retailTaVeteranDamage(
-                retailDamageModifier(water, 13, retailArmored(u), u.type->damageModifier), u.kills);
-            u.lastHitKind = tadeath::kWater;
-            u.hp = Fixed::raw(int32_t(std::clamp<int64_t>(int64_t(u.hp.v) - int64_t(taken) * Fixed::kOne,
-                                                          -int64_t(INT32_MAX), INT32_MAX)));
+            taDamageRecord(nullptr, u, water, tadeath::kWater);
             if (u.hp <= Fixed()) {
-                u.overkill = fxMax(u.overkill, -u.hp); u.deathType = 13;
-                // 51e357..51e36c: the update that hurt it ends with 512610, so
-                // it dies on this tick, not at the next tick's sweep. The rest
-                // of retail's update does nothing more for a dying unit here:
-                // self-repair and the missions (4d8450) skip it; World runs no
-                // mover step for a dying unit at any death.
+                // 0x489ee5 marks it dying (+0x110 bit 14) and the same update
+                // ends with the death sender (0x48afb9 -> 0x4864b0, the kind in
+                // +0xf5): it dies on this tick, not at the next tick's sweep.
+                // (Retail's update runs the unit's missions once more first,
+                // 0x48af97 / 0x48af9e; World runs no mission step for a dying
+                // unit at any death.)
                 sweepDeath(u); continue;
             }
         }

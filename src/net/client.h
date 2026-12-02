@@ -361,8 +361,10 @@ public:
     // `dataHash` = this client's gameplay-data fingerprint with the ROOM's game
     // mods mounted; the server rejects it if it doesn't match the room's expected
     // data, so a game-mod mismatch is caught
-    // before the game starts, not as a mid-game desync.
-    void reportLoaded(uint64_t dataHash = 0);
+    // before the game starts, not as a mid-game desync. `mapDigest` = the map this
+    // client built (World::mapDigest, sim::mapDigest); the server refuses the start
+    // when it is not the referee's, naming the player. 0 reports neither.
+    void reportLoaded(uint64_t dataHash = 0, uint64_t mapDigest = 0);
     // How far this client's load has got (0..100), for the other players' loading
     // screens (Msg::LoadProgress). Sent at once: the load blocks the poll loop.
     void reportLoadProgress(int percent);

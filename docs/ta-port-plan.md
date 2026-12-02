@@ -1390,6 +1390,33 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (deadly water and the map digest at load, 2026-12-02)
+
+`kNetVersion` 414 -> 415.
+
+- **Deadly water** (docs/retail-water-damage.md). TotalA.exe reads `waterdoesdamage`
+  / `waterdamage` from the `.ota` in every game type (0x43659c / 0x4365b2, the header
+  reader campaign, skirmish and multiplayer share) and the unit update applies them
+  (0x48aeb5..0x48af32, checked under unicorn: `tools/re/water_emu.py`): once a second,
+  every unit at or below sea level that is not canhover takes the whole waterdamage as
+  a kind-11 record with no hitter, through its armour and its kills, and dies of it
+  with no kill or loss counted. The engine applied it in campaign missions only:
+  `setupMatch` now sets it for every map (the ten Acid maps: 10, 6 or 100) and a random
+  Acid map (10, `mapgen::climate`), and the update routes it through
+  `World::taDamageRecord`. No other world's sea does damage; retail's AI does not know
+  it either (no read but the update's), so the engine's AI is left as it is.
+  `water_damage_test`.
+- **Map digest at load.** `sim::mapDigest` (size, sea level, heights, features and
+  their names, tile map and art, the `.ota` bytes, a random map's starts and the
+  header values setupMatch derived) is taken as `setupMatch` builds the map
+  (`World::mapDigest`); `Msg::Loaded` carries it after the data hash. The server
+  compares it with the referee's: before the first tick a mismatch calls the start off
+  for the room, every peer told `game not started: player "<name>" (seat N) generated
+  the map differently from the server ... -- their install data likely differs`; after
+  it only that client is turned away. Shipped and mission maps are covered alike.
+  `map_digest` (tools/map_digest_test.py: a debug hook, `TA_TEST_MAP_DIGEST_XOR`,
+  fakes the mismatch on a random Acid map; the same game runs without it).
+
 ## Resolved (harvested-world review fixes, 2026-12-02)
 
 Recipe version 14, `kNetVersion` 413 -> 414.
@@ -1447,13 +1474,9 @@ Recipe version 14, `kNetVersion` 413 -> 414.
 
 Left as they are:
 
-- Acid water damage: the engine applies water damage in campaign missions only; a
-  random Acid map's saved .ota carries waterdoesdamage=1 / waterdamage=10 as the
-  shipped ones do. Whether TotalA.exe applies it in skirmish (0x48aedf / 0x48aee9) is
-  unchecked.
+- (Acid's deadly water and the map digest at load: "Resolved (deadly water and the map
+  digest at load, 2026-12-02)".)
 - The six section worlds' random maps keep tide 0.5 (shipped maps hold about 20).
-- The Loaded report does not fold the generated map's own digest: an archive edit
-  that keeps every candidate's size and .ota would desync rather than fail at load.
 - The Cartographer's non-random New Map of a harvested world has no sections to fill
   from.
 

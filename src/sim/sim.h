@@ -2807,10 +2807,17 @@ public:
     bool onRoad(float x, float z, int footX = 1, int footZ = 1) const {
         return onRoad(Fixed::fromFloat(x), Fixed::fromFloat(z), footX, footZ);
     }
-    // .ota waterdoesdamage/waterdamage: on two Iron Plague missions the water is
-    // lethal, which is the whole point of their terrain. Whole hit points, once
-    // a second (retailDeadlyWaterDamage).
+    // .ota [GlobalHeader] waterdoesdamage / waterdamage (TotalA.exe 0x43659c /
+    // 0x4365b2 -> rules +0xd4c / +0xd50, every game type): the waterdamage when
+    // waterdoesdamage is nonzero, else 0. The ten Acid maps say 1 (7 x 10, 2 x 6,
+    // Cleanup on Kral 100), as does a random Acid map (mapgen::climate). Whole hit
+    // points, once a second (retailDeadlyWaterDamage, docs/retail-water-damage.md).
     void setWaterDamage(int32_t perSecond) { waterDamage_ = perSecond; }
+    int32_t waterDamage() const { return waterDamage_; }
+    // The map this match was built on, as setupMatch built it (matchsetup.h
+    // mapDigest): peers compare it at load (Msg::Loaded). Not hashed state.
+    void setMapDigest(uint64_t digest) { mapDigest_ = digest; }
+    uint64_t mapDigest() const { return mapDigest_; }
     void setNoSeaLevelTrigger(bool value) { noSeaLevelTrigger_ = value; }
     // .ota lavaworld (a random Lava map: mapgen::lavaWorld). TotalA.exe's map loader
     // blocks a lava world's sea: 0x48359a..0x4835fe, the last pass of the boundary
@@ -4880,6 +4887,7 @@ private:
     int32_t ballisticGravityRaw_ = 8155; // retail default OTA gravity 112, in native 16.16/tick².
     int32_t mapGravity_ = 112;           // the OTA gravity integer (setMapGravity)
     int32_t waterDamage_ = 0;   // .ota waterdamage when waterdoesdamage=1
+    uint64_t mapDigest_ = 0;    // setMapDigest (not hashed: setup, not state)
     SoundReq soundReq_;
     std::vector<SoundReq> pendingSounds_;
     // [EXPLODEAS] blasts queued during the death sweep and applied just after it

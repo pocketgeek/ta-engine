@@ -1864,7 +1864,14 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
                 // no resume ticket, and nothing to report loaded.
                 beginSpectating();
             } else {
-                mp_->reportLoaded(gameDataHash_);
+                // With the map we built (sim::mapDigest): the server refuses the start
+                // if it is not the referee's, rather than let the game desync later.
+                uint64_t mapDigest = world_.mapDigest();
+#ifndef NDEBUG
+                // Test hook (tools/map_digest_test.py): report another map's digest.
+                if (const char* x = ta::devEnv("TA_TEST_MAP_DIGEST_XOR")) mapDigest ^= std::strtoull(x, nullptr, 0);
+#endif
+                mp_->reportLoaded(gameDataHash_, mapDigest);
             }
             mpSetupDone_ = true;
         } else if (st == S::InGame || (st == S::Starting && mpSetupDone_ && mp_->gameOver())) {
