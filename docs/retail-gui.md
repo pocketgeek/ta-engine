@@ -820,8 +820,9 @@ instead of stacking another, the container is a plain dark panel with a stone be
 of BackTile tiled, and Build Time is the game time one builder takes, not the FBI number.
 At the owner's request it also shows what retail's does not: the container widens to 480 px
 for a Sensors column (sight, radar, sonar, jammers) beside Cost / Statistics, and grows
-down for a Weapons table (damage, range, reload, splash and notes per distinct weapon),
-DONE under it; all as the sim applies them, distances in metres at 0.4 m a pixel
+down for a Weapons table (damage, range, reload, splash and notes per distinct weapon;
+splash is the area pass 529dc0's whole-pixel radius aoe >> 1, "-" for aoe 16 and under,
+whose hit on a unit hurts only that unit, 529c10), DONE under it; all as the sim applies them, distances in metres at 0.4 m a pixel
 (`client/unitinfo.h` `sheet`).
 Test: `unit_info_dialog`. Other differences: docs/ta-port-plan.md.
 

@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "client/rangerings.h"
+#include "sim/retailsplash.h"
 #include "sim/sim.h"
 #include "sim/taweapons.h"
 
@@ -232,8 +233,10 @@ inline std::vector<std::pair<std::string, std::string>> sensorRows(const RangeRi
 //           World::interceptorScan guards; its range reaches the whole map);
 //   reload  reloadtime in whole ticks (reloadTicks), "-" for a stockpile weapon
 //           (a shot spends stock and sets no reload);
-//   splash  the radius the blast hurts units in, areaofeffect / 2
-//           (retailSplashUnits); "-" for a direct hit only (aoe <= 16);
+//   splash  the radius the blast hurts units in: retailSplashWindow's whole
+//           pixels, areaofeffect >> 1 (retailSplashUnits). "-" for aoe <= 16,
+//           whose shot hurts only the unit it strikes (retailDirectHitOnly); one
+//           that lands on the ground or a feature still splashes aoe >> 1;
 //   note    D-gun (World::isDgunSlot), manual fire (commandfire), air only
 //           (toairweapon), water only (waterweapon), paralyzer, interceptor;
 //           a stockpile's build time and costs per missile, else the costs of
@@ -272,7 +275,10 @@ inline std::vector<WeaponRow> weaponRows(const sim::UnitType& t) {
         r.range = metres(interceptor ? w.coverage : w.range);
         const bool stockpile = w.hasTaFlag(sim::kWStockpile);
         r.reload = stockpile ? std::string("-") : reloadText(w.reloadTicks);
-        r.splash = uint16_t(w.aoe) <= 16 ? std::string("-") : metres(double(uint16_t(w.aoe)) / 2);
+        const uint16_t aoe = uint16_t(w.aoe);
+        r.splash = sim::retailDirectHitOnly(aoe, true)
+            ? std::string("-")
+            : metres(double(sim::retailSplashWindow(0, 0, aoe, 1, 1).radius));
         std::vector<std::string> notes;
         if (sim::World::isDgunSlot(t, int(i))) notes.emplace_back("D-gun");
         else if (w.commandFire) notes.emplace_back("manual fire");

@@ -177,8 +177,10 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
     type at height 0). A Weapons table, one row per distinct WEAPON1..3: the TDF
     `name` (cut with "..." past 180 px), DAMAGE default (" xN" for a burst, "*" and a
     footnote when some unit takes another amount), range (an interceptor's coverage),
-    reload in whole ticks ("-" for a stockpile weapon), splash radius areaofeffect / 2
-    ("-" at 16 and under: a direct hit), and a note line: D-gun, manual fire, air only,
+    reload in whole ticks ("-" for a stockpile weapon), splash radius areaofeffect >> 1
+    in whole pixels as the sim's area pass ("-" at 16 and under: a hit on a unit hurts
+    only that unit; a ground or feature hit still splashes aoe >> 1), and a note line:
+    D-gun, manual fire, air only,
     water only, paralyzer, interceptor, a stockpile's build time and cost per missile,
     else the cost of a shot. Distances are metres at retail's 0.4 m a pixel, the scale
     of Max Velocity. At 640x480 the dialog is wider than the world view: it is held on

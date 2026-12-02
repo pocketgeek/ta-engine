@@ -4685,7 +4685,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             // `extra` is the engine's Sensors column and Weapons table
             // (unitinfo::sheet), worked by hand from the FBI and weapons TDF files:
             // metres = px * 0.4 (sight, radar + 2 x height, sonar, jammers, range,
-            // splash = areaofeffect / 2, "-" at 16 and under), reload = trunc(30 x
+            // splash = areaofeffect >> 1, "-" at 16 and under), reload = trunc(30 x
             // reloadtime) ticks.
             const auto expect=[&](const char* what,const ta::sim::UnitType* type,const char* name,
                                   std::vector<std::string> values,std::vector<std::string> extra,
