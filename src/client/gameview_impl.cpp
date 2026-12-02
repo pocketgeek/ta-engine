@@ -270,6 +270,9 @@
         hiddenUnitsMode_ = std::clamp(s.hiddenUnits, 0, ta::hiddenunits::kModeCount - 1);   // Options: units behind scenery
         hiddenFadeOpacity_ = ta::hiddenunits::fadeOpacity(s.hiddenFadeOpacity);
         hotkeys_.load(s.hotkeys);                         // Options: rebindable hotkeys
+        // SIDE PANEL and UI SCALE move the world view's origin: the pointer's view
+        // position follows now, not at the next mouse motion.
+        if (screenMouseX_ >= 0 && screenMouseY_ >= 0) trackMouse(screenMouseX_, screenMouseY_);
     }
 
     void GameView::latchSimThreads(int choice, bool localServer, bool pin) {

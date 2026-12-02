@@ -1456,7 +1456,7 @@ void GameView::drawIdleBuilders(int winW, int winH, float barTop) {
         bottom = std::min(bottom, buildRowTop_ - edge);
     // Under the top notices, and under what shares the corner: on the right the resource
     // bar when it reaches it; on the left the top-left overlays (the resource bar, the
-    // clock, the score table), drawn before it.
+    // clock, the score table, the voice speakers), drawn before it.
     const float top = std::max(edge + 30.0f, (left ? topLeft_.next() : statsBottom_) + edge);
     const float room = std::max(bottom - top, unitH * 0.4f);
     const int n = int(idleRects_.size());

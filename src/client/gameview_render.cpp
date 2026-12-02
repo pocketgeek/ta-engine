@@ -2865,11 +2865,12 @@
         SDL_RenderSetViewport(ren_, &viewRect);
         winW = mvw; winH = mvh;
         // Under the resource bar, beside the build row. Beside a left-hand panel the
-        // portraits share the top-left corner: drawn after its overlays, under them.
+        // portraits share the top-left corner: drawn after its overlays (the voice
+        // speakers included), under them.
         const bool idleAfterCorner = hudOnLeft();
         if (!idleAfterCorner) drawIdleBuilders(winW, winH, float(mvh));
         // The top-left column (client/hudcorner.h), top down: the GAME TIME clock, the F4
-        // scoreboard, then (later) the voice speakers.
+        // scoreboard, then the voice speakers (later, unless the idle column follows).
         if (front().scenarioClock) {
             const unsigned seconds=front().gameTick/30;
             char clock[64];
@@ -2882,7 +2883,10 @@
             blockText(clock,14,y+6,2.f,{240,242,248,255});
         }
         if (showCounts_) drawUnitCounts(winW);
-        if (idleAfterCorner) drawIdleBuilders(winW, winH, float(mvh));
+        if (idleAfterCorner) {
+            drawVoiceIndicator(winW, winH);   // who is talking: placed before the column claims the corner
+            drawIdleBuilders(winW, winH, float(mvh));
+        }
         if (showHDebug_) drawHDebug();
 
         if (mp_) {
@@ -2993,7 +2997,7 @@
 
         if (replayMode_) drawReplayBar();
 
-        drawVoiceIndicator(winW, winH);   // who is talking (voice chat), top-left
+        if (!idleAfterCorner) drawVoiceIndicator(winW, winH);   // who is talking (voice chat), top-left
 
         drawGameChat(winW, winH);   // in-game chat box (Options: CHAT POSITION / SCALE)
 

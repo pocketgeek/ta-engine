@@ -1190,6 +1190,8 @@ public:
     // The world view at this output size (left of the command panel, above the
     // bottom bar): the region a render capture comparison should cover.
     std::pair<int,int> renderStudyWorldView(int w, int h) const { return {mapViewW(w), mapViewH(h)}; }
+    // Its top-left in the window (the side panel's width when the panel is on the left).
+    std::pair<int,int> renderStudyWorldOrigin() const { return {viewX0(), viewY0()}; }
     // The zoom actually in force (the map-fills-window clamp can raise a request).
     float renderStudyZoomNow() const { return mapView_.zoom(); }
 #ifndef NDEBUG

@@ -772,10 +772,17 @@ def compare_png(a, b, rect=None):
 
 
 def world_rect(render_env, w, h):
-    # The world view the client reports (left of the command panel, above the
-    # bottom bar). Excludes the HUD and its dynamic text.
-    m = re.match(r"(\d+)x(\d+)$", (render_env or {}).get("world", ""))
-    return (0, 0, int(m[1]), int(m[2])) if m else (0, 0, w, h)
+    # The world view the client reports (beside the side panel, above the bottom bar),
+    # as (x0, y0, x1, y1). Excludes the HUD and its dynamic text. world_at is where the
+    # view starts (the panel's width with the panel on the left); logs without it are
+    # from clients whose view always started at (0, 0).
+    env = render_env or {}
+    m = re.match(r"(\d+)x(\d+)$", env.get("world", ""))
+    if not m:
+        return (0, 0, w, h)
+    o = re.match(r"(\d+),(\d+)$", env.get("world_at", ""))
+    x, y = (int(o[1]), int(o[2])) if o else (0, 0)
+    return (x, y, x + int(m[1]), y + int(m[2]))
 
 
 # ---- Aggregation ----

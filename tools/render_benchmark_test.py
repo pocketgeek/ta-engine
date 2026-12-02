@@ -79,6 +79,8 @@ def main():
     check("stats" not in rb.summarize(old, 4, 10), "pre-telemetry client parses without RENDERSTATS")
     check(rb.world_rect(parsed["env"], 1280, 960) == (0, 0, 1075, 888), "world rect from RENDER_ENV")
     check(rb.world_rect(None, 1280, 960) == (0, 0, 1280, 960), "world rect fallback")
+    check(rb.world_rect(dict(parsed["env"], world_at="205,0"), 1280, 960) == (205, 0, 1280, 888),
+          "world rect beside a left-hand panel")
     check(rb.parse_cpus("16-18,20") == {16, 17, 18, 20}, "cpu list")
 
     with tempfile.TemporaryDirectory() as tmp:

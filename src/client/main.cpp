@@ -2292,10 +2292,11 @@ int main(int argc, char** argv) {
             }
         }
         const auto worldView=gameView->renderStudyWorldView(outW,outH);
-        std::printf("RENDER_ENV video=%s renderer=%s accelerated=%d vsync=%d target=%d output=%dx%d window=%dx%d world=%dx%d scale=%.3fx%.3f max_texture=%dx%d gl_vendor=\"%s\" gl_renderer=\"%s\" gl_version=\"%s\" timer_query=%d\n",
+        const auto worldAt=gameView->renderStudyWorldOrigin();
+        std::printf("RENDER_ENV video=%s renderer=%s accelerated=%d vsync=%d target=%d output=%dx%d window=%dx%d world=%dx%d world_at=%d,%d scale=%.3fx%.3f max_texture=%dx%d gl_vendor=\"%s\" gl_renderer=\"%s\" gl_version=\"%s\" timer_query=%d\n",
             SDL_GetCurrentVideoDriver()?SDL_GetCurrentVideoDriver():"-",info.name?info.name:"-",
             (info.flags&SDL_RENDERER_ACCELERATED)?1:0,(info.flags&SDL_RENDERER_PRESENTVSYNC)?1:0,
-            (info.flags&SDL_RENDERER_TARGETTEXTURE)?1:0,outW,outH,winPtW,winPtH,worldView.first,worldView.second,scaleX,scaleY,
+            (info.flags&SDL_RENDERER_TARGETTEXTURE)?1:0,outW,outH,winPtW,winPtH,worldView.first,worldView.second,worldAt.first,worldAt.second,scaleX,scaleY,
             info.max_texture_width,info.max_texture_height,glVendor,glRenderer,glVersion,studyQuery?1:0);
         std::printf("RENDER_TIMING frame_mode=%s gpu_timeline=%s gpu_busy=unmeasured telemetry=%s\n",
             ta::devFlag("TA_PROF_FINISH") ? "forced_completion" : "pipelined",
