@@ -4955,8 +4955,9 @@
         in.visual=&vt->second;in.meta=meta;in.anim=anim;in.atlas=atlas;in.facing=facing;
         in.reuse=!ta::devFlag("TA_GEOMETRY_REFERENCE");
         in.body={zm,ax,ay,discoBob};
-        // The shadow leans by the flyer's altitude from the same anchor.
-        in.shadow={zm,ax + kShadowLX * altitude * zm,ay + (kProjY - kShadowLZ) * altitude * zm};
+        // The shadow: 5 px right of the body, on the ground row under a flyer
+        // (kShadowOffsetX, TotalA.exe 0x459200).
+        in.shadow={zm,ax + kShadowOffsetX * zm,ay + kProjY * altitude * zm};
         in.material.vetGold=(!conjuring && u.studyTint >= 4)
             ? float(std::min(u.studyTint, 10) - 3) / 7.0f * 0.5f : 0.0f;
         in.material.conjuring=conjuring;in.material.progress=p;in.material.clock=animClock_;
@@ -5275,7 +5276,8 @@
             const float sx=in.shadow.sx,sy=in.shadow.sy,zm=in.shadow.zoom;
             scratch.clear();
             collect(scratch,nullptr,visual.model.root,base,in.anim,in.facing,
-                    u.player,false,true,true,nullptr,in.meta,corpseCull);
+                    u.player,false,true,true,nullptr,in.meta,corpseCull,nullptr,false,nullptr,
+                    shadowShears(u.type));
             size_t opaque=0,masked=0,maskRun=0;
             int inRun=0;
             auto samePoint=[](SDL_FPoint a,SDL_FPoint b){return a.x==b.x && a.y==b.y;};
@@ -5410,6 +5412,7 @@
         // flat-face artifact arises in.
         const bool corpseCull = u.corpsePhase;
         const float cy=std::cos(facing),sn=std::sin(facing);
+        const bool shear=shadowShears(u.type);
         // This traversal emits opaque positions directly. The body collector's
         // texture/atlas lookup, UVs, colours, depth and full Tri staging are not
         // needed for an opaque shadow. Keep its piece/fan order and arithmetic.
@@ -5464,8 +5467,10 @@
                             vertex.y=position[1];
                             vertex.z=-position[0]*sn+position[2]*cy;
                         }
-                        vertex.position={vertex.x+kShadowLX*vertex.y,
-                                         -(vertex.z+kShadowLZ*vertex.y)*kProjZ};
+                        // collect()'s shadow projection, as it computes it.
+                        vertex.position=shear ? SDL_FPoint{vertex.x+kShadowLX*vertex.y,
+                                                           -(vertex.z+kShadowLZ*vertex.y)*kProjZ}
+                                              : SDL_FPoint{vertex.x,-(vertex.z*kProjZ+vertex.y*kProjY)};
                     }
                     for (size_t i=1;i+1<primitive.indices.size();++i) {
                         const size_t indices[3]={0,i,i+1};
@@ -6897,7 +6902,8 @@
         const float zm = zoom;
         // The body anchor is z - y/2. Retail's shadow projection uses z - y/4,
         // so relative to that body anchor the detached shadow moves +y/4 in both
-        // screen axes, exactly like buildUnitShadow's altitude offset.
+        // screen axes (the Kingdoms lean; TA's debris shadow is not traced, and a
+        // unit's own shadow no longer leans by altitude: kShadowOffsetX).
         const float sx = (float(x) - mapView_.offX()) * zm + kShadowLX * altitude * zm;
         const float sy = (float(z - (y >> 1)) - mapView_.offY()) * zm +
                          (kProjY - kShadowLZ) * altitude * zm;
@@ -8369,7 +8375,7 @@
                  bool mirror, bool isRoot, bool shadow,
                  RadialExtent* ext, const PieceMeta* meta,
                  bool shadowCull, const PreparedPiece* prepared,
-                 bool paletteLighting, NanoCollect* nano) {
+                 bool paletteLighting, NanoCollect* nano, bool shadowShear) {
         if (mirror || ext) prepared=nullptr; // special preview/extent paths use the reference transform
         const ta::cob::PieceState* ps = prepared ? nullptr : pieceFor(anim, o.name);
         // Retail tests visibility per piece; hidden parents still transform
@@ -8506,7 +8512,10 @@
                     // reports the sign of the wrong thing. It told me to negate x,
                     // and negating x sent every ground unit's shadow leaning left.
                     // With alt = 0 a ground unit isolates exactly this expression.
-                    vo.pos = {rx + kShadowLX * w[1], -(rz + kShadowLZ * w[1]) * kProjZ};
+                    // A unit that is not a structure takes its body's outline
+                    // (shadowShears, TotalA.exe 0x45a470).
+                    vo.pos = shadowShear ? SDL_FPoint{rx + kShadowLX * w[1], -(rz + kShadowLZ * w[1]) * kProjZ}
+                                         : SDL_FPoint{rx, -ry};
                 } else {
                     vo.pos = {rx, -ry};
                 }
@@ -8719,7 +8728,8 @@
         for (size_t ci = 0; ci < o.children.size(); ++ci) {
             const PieceMeta* cm = (ci < meta->children.size()) ? &meta->children[ci] : nullptr;
             collect(out, atlas, o.children[ci], xf, anim, heading, player, mirror, false,
-                    shadow, ext, cm, shadowCull, prepared ? &prepared->children[ci] : nullptr,paletteLighting,nano);
+                    shadow, ext, cm, shadowCull, prepared ? &prepared->children[ci] : nullptr,paletteLighting,nano,
+                    shadowShear);
         }
     }
 

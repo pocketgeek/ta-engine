@@ -2412,6 +2412,24 @@ private:
     // silhouette equally in +x and +z -- down-and-right, as it does in retail.
     static constexpr float kShadowLX = 0.25f;
     static constexpr float kShadowLZ = 0.25f;
+    // TotalA.exe's unit draw (0x459200) puts a unit's shadow 5 screen pixels
+    // right of its body -- the body at view x + 0x80 (0x459395), the shadow at
+    // + 0x85 (0x459303 / 0x45933d) -- and on the ground row: the body's anchor
+    // row is z - Y/2, the shadow's z - ground/2 (0x459252..0x459280). Which
+    // silhouette it draws depends on the unit (shadowShears):
+    //  - a structure (unit +0x110 bit 29, set for bmcode 0 at 0x485a81), not a
+    //    digger (+0x241 bit 30), alive or above the sea (that last test, for a
+    //    sinking wreck, is not modelled): its visible cached pieces projected
+    //    (x + y/4, -z - y/4) (0x45a790 -> 0x45a610), the shear above;
+    //  - anything else: its body's cached object bitmap (the body projection)
+    //    with every drawn pixel made shadow (0x45a470 -> 0x4b96a0), so an
+    //    airborne unit's shadow is its own outline straight under it.
+    // Pieces a script marks dont-cache are in neither (0x45a64c / 0x459958).
+    // So even a flat building shows a 5-pixel shadow down its right side.
+    static constexpr float kShadowOffsetX = 5.0f;
+    static bool shadowShears(const ta::sim::UnitType* t) {
+        return t && t->buildMovementCode == 0 && !t->digger;
+    }
     // How dark a shadowed pixel goes, as a multiply of the ground under it.
     // 0.55 * 255; measured off a retail screenshot, identical on all three
     // channels, so retail multiplies rather than blending toward a grey.
@@ -2475,7 +2493,8 @@ private:
                  bool mirror = false, bool isRoot = true, bool shadow = false,
                  RadialExtent* ext = nullptr, const PieceMeta* meta = nullptr,
                  bool shadowCull = false, const PreparedPiece* prepared = nullptr,
-                 bool paletteLighting = false, NanoCollect* nano = nullptr);
+                 bool paletteLighting = false, NanoCollect* nano = nullptr,
+                 bool shadowShear = true);
 
     // Walk the piece tree (exactly as collect(), but transform-only) to the named
     // piece and return its model-space origin M = the composed translation. Used to

@@ -422,6 +422,15 @@ What these entries describe is ported; what is left of each is under "Open".
   (cruisealt for stage 1, the link's negated height for stage 3), capped at
   0x1ff0000 (World::followHeight). transport_roster's retailBeCarried.
 
+- Unit shadows (0x459200): 5 screen px right of the body (x + 0x85 against the
+  body's + 0x80) on the ground row. A bmcode-0 structure that is not a digger
+  casts its cached pieces sheared (x + y/4, -z - y/4) (0x45a790 -> 0x45a610);
+  any other unit its body's object bitmap as a silhouette (0x45a470 ->
+  0x4b96a0), so a flyer's shadow is its outline straight below. Dont-cache
+  pieces cast none (an armmex's arms), but its base does. Not ported: the
+  object path skips canhover and floater types (+0x241 0x81000); ours keeps
+  them (GameView::castsShadow).
+
 - Nanoframe (client/nanoraster.h): drawn as retail's height-buffered object
   bitmap, one texel per game pixel -- whole-pixel vertices, retail's polygon
   walk (0x4c0820 / 0x4c8760: left chain backward, rows [ymin, ymax), the walk
