@@ -7128,31 +7128,29 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     else if (!heights_.empty())
         point[1] = Fixed::fromInt(retailTerrainHeight(point[0], point[2], terW_, terH_,
             [&](int x, int z) { return heights_[size_t(z) * size_t(terW_) + size_t(x)]; })).v;
-    // Features under fire (TotalA.exe 0x49a120's feature side, 0x49a427..
-    // 0x49a62b -> DamageFeature 0x4244b0): every feature head met in the
-    // window whose point -- its footprint centre on the ground (0x421eb0) --
-    // lies under aoe>>1 from the 3D impact (retailFeatureSplashDistance: a
-    // shell bursting over the ground misses the scenery a flat test caught).
-    // The impact cell (resolved to its head for footprint tails) is exempt
-    // from the radius check (Kingdoms' 0x529dc0, unverified for TA: 0x49a120
-    // has no such exemption), so a no-splash weapon (aoe 0)
-    // still strikes the cell it hits. A firestarter hit on a flamable feature
-    // IGNITES it instead of damaging it that hit; everything else accumulates
-    // weapon damage, and at the def's `damage` value the feature is destroyed
-    // -- swapped to its `featuredead` stage (npcwreck chains) or removed.
-    // Deterministic in every peer's sim (state + RNG hashed).
-    // unitsonly=1: the effect touches UNITS only, never the scenery. Retail sets it
-    // on the big area spells (Earthen/Wind Wave, Death Aura, Energy Blast, both
-    // Mind Controls) precisely so a 500px nuke doesn't also level every forest and
-    // mana-bearing prop inside it.
+    // Features under fire: the feature side of TotalA.exe's area pass 0x49a120
+    // (0x49a427..0x49a62b), per cell of the same window as the unit side
+    // (retailSplashWindow: far edges exclusive), after that cell's units.
+    // A cell's feature word naming a tail (0xfffe) is resolved to its head
+    // (0x49a443..0x49a474) only to know WHICH feature it is; the point it is
+    // measured from is the cell met (0x49a491: the current cell pointer,
+    // divided into x / z) put through 0x421eb0 with the head's footprint:
+    // (cell*16 + footprintx*8, ground there, cell*16 + footprintz*8). So a
+    // feature is hit when the point of any of its cells in the window lies
+    // under aoe>>1 of the 3D impact (retailFeatureSplashDistance), and only
+    // then is it checked against, and added to, the list of the first 64
+    // heads hit (0x49a5c8..0x49a60e); past 64 a feature met again is hit
+    // again. DamageFeature 0x4244b0 has no other caller in a local game
+    // (0x49a626 here; 0x455496 is a remote player's packet): there is no
+    // impact-cell exemption, so an aoe 0..1 weapon (r = 0) never touches
+    // scenery and a burst in the air (an intercepted nuke, flak at an
+    // aircraft) spares the ground under it. A firestarter hit on a flamable
+    // feature IGNITES it instead of damaging it that hit; everything else
+    // accumulates the weapon's damage, and at the def's `damage` value the
+    // feature is destroyed -- its `featuredead` stage or removed. Wrecks
+    // (corpse footprints) are features like any other. unitsonly (weapon
+    // +0x111 bit 14, 0x49a432) skips the whole feature side.
     if (!featTypes_.empty() && terW_ > 0 && !w.unitsOnly) {
-        const int32_t radius = int32_t(aoe >> 1);
-        const auto inArea = [&](Fixed x, Fixed z) {
-            const int ground = heights_.empty() ? 0 : retailTerrainHeight(x.v, z.v, terW_, terH_,
-                [&](int cx, int cz) { return heights_[size_t(cz) * size_t(terW_) + size_t(cx)]; });
-            return retailFeatureSplashDistance(point, {x.v, int32_t(uint32_t(ground) << 16), z.v}) < radius;
-        };
-        const int icx = int(hx) / 16, icz = int(hz) / 16;
         auto damageFeature = [&](Feature& f) {
             // A reclaimed feature fading out (494fd0) is already removed with
             // no featuredead; ours keeps it inert rather than let a hit or a
@@ -7174,21 +7172,13 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
         };
         // Dead-unit visuals/reclaim targets live separately from scenery, but
         // their installed footprints receive the same feature weapon damage.
-        // Look up only the impacted anchors, never scan every corpse per shot.
-        const auto damageCorpse = [&](int anchor, bool direct) {
-            const auto owner=corpseAnchors_.find(anchor);
-            if (owner==corpseAnchors_.end()) return false;
-            // A death blast's own corpse did not exist yet when it landed.
-            if (sparedCorpse_ && owner->second==sparedCorpse_) return true;
-            auto& footprint=corpseFootprints_.at(owner->second);
-            if (const Unit* fading=unit(owner->second);fading && fading->corpseFading) return true;
+        const auto damageCorpse = [&](int anchor, int unitId) {
+            auto& footprint=corpseFootprints_.at(unitId);
             const auto& ft=featTypes_[size_t(footprint.type)];
-            if (!direct && !inArea(Fixed::fromInt(footprint.x*16+ft.fx*8),Fixed::fromInt(footprint.z*16+ft.fz*8)))
-                return true;
-            if (ft.indestructible || ft.hp<=0) return true;
+            if (ft.indestructible || ft.hp<=0) return;
             footprint.damage += w.damage;
-            if (footprint.damage<ft.hp) return true;
-            Unit* corpse=unit(owner->second);
+            if (footprint.damage<ft.hp) return;
+            Unit* corpse=unit(unitId);
             const int cx=footprint.x,cz=footprint.z,next=ft.deadType;
             retireCorpse(*corpse); // remove the body and resurrection/reclaim target
             if (next>=0) {
@@ -7197,37 +7187,45 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
                     rubble.energy,rubble.fx,rubble.fz,
                     rubble.blocking,next);
             }
-            return true; // never damage the newly installed rubble with this hit
         };
-        // Native 529c10 resolves a hit on a footprint tail to its feature head
-        // before dispatching damage (4961a0). Save the ID before destruction
-        // changes the map cells, and exclude it from the splash pass below.
-        int directId = -1;
-        if (icx >= 0 && icz >= 0 && icx < terW_ && icz < terH_) {
-            int ax = icx, az = icz;
-            if (!mapPlacementCells_.empty()) {
-                const auto& cell = mapPlacementCells_[size_t(icz) * terW_ + icx];
-                if (cell.feature == 0xfffe) { ax -= cell.backX; az -= cell.backZ; }
-            }
-            if (ax >= 0 && az >= 0) {
-                directId = az * terW_ + ax;
-                if (!damageCorpse(directId,true)) {
-                    const auto it = featureIdx_.find(directId);
-                    if (it != featureIdx_.end()) damageFeature(features_[it->second]);
+        const auto window = retailSplashWindow(point[0], point[2], aoe, terW_, terH_);
+        std::array<int,64> heads{};   // 0x49a5ce..0x49a60e: the first 64 heads hit
+        size_t headCount = 0;
+        for (int cz = window.z0; cz < window.z1; ++cz)
+            for (int cx = window.x0; cx < window.x1; ++cx) {
+                int ax = cx, az = cz;
+                if (!mapPlacementCells_.empty()) {
+                    const auto& cell = mapPlacementCells_[size_t(cz) * size_t(terW_) + size_t(cx)];
+                    if (cell.feature == 0xfffe) { ax -= cell.backX; az -= cell.backZ; }
                 }
-            }
-        }
-        const int rc = radius / 16 + 1;
-        for (int dz = -rc; dz <= rc; ++dz)
-            for (int dx = -rc; dx <= rc; ++dx) {
-                const int cx = icx + dx, cz = icz + dz;
-                if (cx < 0 || cz < 0 || cx >= terW_ || cz >= terH_) continue;
-                const int id = cz * terW_ + cx;
-                if (id == directId || damageCorpse(id,false)) continue;
-                const auto it = featureIdx_.find(id);
-                if (it == featureIdx_.end()) continue;
-                Feature& f = features_[it->second];
-                if (inArea(f.x, f.z)) damageFeature(f);
+                if (ax < 0 || az < 0) continue;
+                const int id = az * terW_ + ax;
+                // The feature there, if any (0x49a480: none past 0xfffa). A
+                // corpse is its own record; a death blast's own corpse did not
+                // exist yet when it landed, and a fading one is already gone.
+                int corpseId = 0, fx = 0, fz = 0;
+                Feature* feature = nullptr;
+                if (const auto owner = corpseAnchors_.find(id); owner != corpseAnchors_.end()) {
+                    if (sparedCorpse_ && owner->second == sparedCorpse_) continue;
+                    if (const Unit* fading = unit(owner->second); fading && fading->corpseFading) continue;
+                    corpseId = owner->second;
+                    const auto& ft = featTypes_[size_t(corpseFootprints_.at(corpseId).type)];
+                    fx = ft.fx; fz = ft.fz;
+                } else if (const auto it = featureIdx_.find(id); it != featureIdx_.end()) {
+                    feature = &features_[it->second];
+                    if (!feature->alive || feature->type < 0 || feature->fadeLeft) continue;
+                    fx = feature->fx; fz = feature->fz;
+                } else continue;
+                // 0x421eb0 on the cell met, 0x485070's ground under its point.
+                const int32_t px = int32_t(uint32_t(cx * 16 + fx * 8) << 16), pz = int32_t(uint32_t(cz * 16 + fz * 8) << 16);
+                const int ground = heights_.empty() ? 0 : retailTerrainHeight(px, pz, terW_, terH_,
+                    [&](int x, int z) { return heights_[size_t(z) * size_t(terW_) + size_t(x)]; });
+                if (retailFeatureSplashDistance(point, {px, int32_t(uint32_t(ground) << 16), pz}) >= window.radius)
+                    continue;
+                if (std::find(heads.begin(), heads.begin() + headCount, id) != heads.begin() + headCount) continue;
+                if (headCount < heads.size()) heads[headCount++] = id;
+                if (corpseId) damageCorpse(id, corpseId);
+                else damageFeature(*feature);
             }
     }
 
@@ -21536,10 +21534,10 @@ void World::tick(float dt) {
         bool dropped = bp.wsrc->kind == Weapon::Kind::Dropped;
         // Ballistic = the plain arcing shot: not guided, not a hitscan beam.
         bool ballistic = bp.wsrc->kind == Weapon::Kind::Normal && !bp.wsrc->beam;
-        // Splash weapons only. Retail also strikes whatever feature sits in the
-        // impact cell even for a shot with no areaofeffect, but our applyHit damages
-        // that centre cell unconditionally -- so porting it literally would have
-        // every stray arrow chopping and igniting forests. Deliberate divergence.
+        // Splash weapons only: an aoe-0 shell's area pass (TotalA.exe 0x49a120,
+        // r = 0) would reach no unit and no feature -- there is no impact-cell
+        // feature hit in TA (DamageFeature 0x4244b0's only local caller is the
+        // area pass, 0x49a626) -- though it would still report a wasted shot.
         if (!dropped && !(ballistic && bp.wsrc->aoe > 0.0f)) continue;
         // A fallback 2D bomb is let go over its target, so whatever it lands on
         // takes the DIRECT hit -- several bombs carry no areaofeffect at all. A

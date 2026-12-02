@@ -844,11 +844,24 @@ the window is the impact cell +-(r/16 + 1), clamped, its far edges exclusive.
   under r, for `damage * ((d/r - 1)^2 (1 - edge) + edge)` (1 at d = 0) through 0x499cd0.
   Checked on a nuke's blast with buildings and mobile units of both sides inside r/2, near
   the edge and just outside: every hit is that amount, nothing past r.
-- *Scenery* (0x49a427..0x49a62b), unless the weapon is unitsonly (+0x111 bit 14): each
-  cell's feature (a tail cell resolved to its head), the first 64 remembered; its point is
-  its footprint centre on the ground (0x421eb0: cell*16 + footprint*8, height 0x485070, the
-  same bilinear terrain height as `retailTerrainHeight`) or, for a feature with an object,
-  that object's position (0x49a850); hit when the 3D distance, truncated, is under r.
+- *Scenery* (0x49a427..0x49a62b), unless the weapon is unitsonly (+0x111 bit 14), per
+  cell after that cell's units, over the same window. A cell whose feature word is a tail
+  (0xfffe) is resolved to its head (+0xb / +0xa back offsets, 0x49a443..0x49a474) only to
+  know WHICH feature it is (its definition, the list below, DamageFeature's head x / z);
+  a head word past 0xfffa is no feature. The point measured is the CELL MET's, not the
+  head's: 0x49a491 takes the current cell pointer, divides it into x / z
+  (0x49a493..0x49a4c7) and hands that to 0x421eb0 with the head's definition:
+  (cell*16 + footprintx*8, ground there by 0x485070 -- the bilinear `retailTerrainHeight`
+  -- , cell*16 + footprintz*8). That is the footprint centre for the head cell and the
+  centre shifted by whole cells for a tail, so a feature is hit when the point of ANY of
+  its cells in the window is under r: a 5x5 whose head lies outside the window, or whose
+  centre is past r, is hit through a tail. (When the cell met carries an object, +0xc
+  bit 0 with its index at +0xa, the point is that object's position, 0x49a850; the
+  engine measures such a feature -- burning or playing its death, which takes no weapon
+  damage -- from its cell point too.) Hit when the 3D distance, truncated, is under r
+  (0x49a5c8); only then is the head checked against the list of the first 64 heads hit
+  and added (0x49a5ce..0x49a60e): a feature met in several cells is hit once while the
+  list has room, and once per cell met past 64.
   DamageFeature 0x4244b0: a flamable feature (+0xfe bit 4) hit by a firestarter weapon
   (+0x10b non-zero) catches fire (0x4233a0) instead; otherwise the weapon's default damage
   (+0xd4) accumulates against the feature's `damage` (+0xea) and destroys it there
@@ -857,9 +870,24 @@ the window is the impact cell +-(r/16 + 1), clamped, its far edges exclusive.
   **The engine measured features flat, within max(aoe/2, 8) and with the edge in**: a
   shell bursting over the ground hit the scenery under it, and a nuke reached a rock
   255.6 px off flat but 256.1 px in 3D. Fixed (net 410, `retailFeatureSplashDistance`).
-  Open: the engine still exempts the impact cell's own feature from the radius check (the
-  Kingdoms rule that lets an aoe-0 weapon strike the cell it hits); 0x49a120 has no such
-  exemption, and whether a TA shot that strikes a feature reaches it otherwise is unchecked.
+  **No impact-cell exemption.** DamageFeature 0x4244b0 has two callers: 0x49a626 here and
+  0x455496 in a network packet handler (0x455440..: a remote player's feature damage). The
+  burst dispatch 0x49a03f..0x49a0a9 deals the direct unit hit (aoe <= 16, a unit struck)
+  or calls 0x49a120, and neither touches the struck cell's feature otherwise. So an
+  aoe 0..1 weapon (r = 0) never damages scenery, a shot that stops on a feature reaches
+  it only through this pass, and a burst in the air -- a nuke caught on its cruise leg,
+  flak at an aircraft -- spares the feature under it. **The engine had kept Kingdoms'
+  impact-cell hit** (the feature or wreck in the impact cell, at any distance), **looked
+  only at head cells** (a big feature whose head was outside the window was never met),
+  **measured from the head's centre only**, and ran the window -rc..+rc inclusive (a
+  feature in the extra far row hit when r mod 16 >= 9). Fixed (net 411): `World::applyHit`
+  walks `retailSplashWindow`'s cells as above. `stockpile_test` checks a nuke shot down
+  over a block of rocks (all stand), a burst 300 px over a rock, an aoe-0 burst on a
+  rock's point, a 5x5 hit through a tail with its head outside the window, a 3x3 hit
+  through a tail with its centre past r, the exclusive far row (aoe 60), the 64-head
+  list (one hit behind 63 others, one per cell behind 64), and an armfig at cruise
+  height: a ground burst 199 px off its box in 3D takes the box-distance fraction, one
+  under r flat but 257 px off in 3D nothing.
 
 **The engine's AI** (not retail: Hard / Absurd / Absurdly Defensive,
 `TaRetailBrain::nukes_ / antiNukes_`). With two factories on 20 metal and 800 energy a

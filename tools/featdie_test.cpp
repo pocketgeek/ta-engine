@@ -61,9 +61,11 @@ static void build(World& w) {
 int main(int argc, char** argv) {
     std::printf("featdie_test\n");
     const float tx = 5 * 16 + 8, tz = 5 * 16 + 8;
-    Weapon blow; blow.name = "blow"; blow.damage = 100;
-    Weapon chip; chip.name = "chip"; chip.damage = 30;
-    Weapon torch; torch.name = "torch"; torch.damage = 1; torch.fireStarter = true;
+    // aoe 16 (r = 8): a burst on a feature's point reaches it and not the
+    // neighbour 16 px off (TotalA.exe 0x49a120; an aoe-0 shot reaches none).
+    Weapon blow; blow.name = "blow"; blow.damage = 100; blow.aoe = 16;
+    Weapon chip; chip.name = "chip"; chip.damage = 30; chip.aoe = 16;
+    Weapon torch; torch.name = "torch"; torch.damage = 1; torch.fireStarter = true; torch.aoe = 16;
     {
         World w; build(w);
         for (int i = 0; i < 5; ++i) w.tick(1.0f / 30);

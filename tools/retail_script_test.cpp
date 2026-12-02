@@ -92,7 +92,8 @@ int main(int argc,char** argv) {
         using namespace ta::sim;
         auto vfs=ta::hpi::mountRetailRoot(argv[2]);
         std::map<std::string,ta::tdf::Node> defs;
-        int spacing=4;
+        // Room for each feature's blast below to stay clear of its neighbours.
+        int spacing=8;
         for(const auto& path:vfs.list("features")) {
             if(!path.ends_with(".tdf"))continue;
             const auto bytes=vfs.read(path);
@@ -100,7 +101,7 @@ int main(int argc,char** argv) {
             for(const auto& name:root.childOrder) {
                 std::string key=name;std::transform(key.begin(),key.end(),key.begin(),::tolower);
                 const auto& node=root.children.at(name);defs[key]=node;
-                spacing=std::max(spacing,4+int(std::max(node.numberOr("footprintx",1),node.numberOr("footprintz",1))));
+                spacing=std::max(spacing,8+2*int(std::max(node.numberOr("footprintx",1),node.numberOr("footprintz",1))));
             }
         }
         ta::tnt::Map map;std::vector<std::string> names;
@@ -129,7 +130,12 @@ int main(int argc,char** argv) {
             if(!f && !protectedFeature)throw std::runtime_error("untracked destructible: "+names[i]);
             const int fx=int(node.numberOr("footprintx",1)),fz=int(node.numberOr("footprintz",1));
             const float x=float((id%map.width+fx-1)*16+8),z=float((id/map.width+fz-1)*16+8);
+            // A blast on the far corner cell: TotalA.exe's area pass (0x49a120)
+            // reaches a feature only through the points of its cells in the
+            // window (0x49a491 -> 0x421eb0, cell*16 + footprint*8), so the
+            // radius covers half the footprint, never the next feature.
             const int hp=int(node.numberOr("damage",0));Weapon shot;shot.damage=hp;
+            shot.aoe=2*(8*std::max(fx,fz)+12);
             const auto generation=world.featGeneration();
             RetailReplayProbe::hit(world,shot,x,z,0,0);
             if(protectedFeature) {
@@ -158,7 +164,7 @@ int main(int argc,char** argv) {
         }
         std::cout<<"PASS: "<<destructible<<" authored destructible scenery types ("<<damageOnly
                  <<" damage-only, "<<dying<<" with a death playback), "<<protectedCount
-                 <<" indestructible types; outer-footprint hits and destruction stages\n";
+                 <<" indestructible types; far-corner blasts and destruction stages\n";
         return 0;
     }
     if (argc==3 && (std::string(argv[1])=="--factories" || std::string(argv[1])=="--units")) {
@@ -607,7 +613,9 @@ int main(int argc,char** argv) {
             const int worker=walls.spawn(&builder,280,280,0,0);
             walls.reclaim(worker,id,false);
             require(walls.unit(worker)->orders.empty(),"registering damage-only scenery does not enable reclaim orders");
-            Weapon shot;shot.damage=600;
+            // aoe 32 (r = 16): the tail cell (22, 22)'s point, 22*16 + 4*8 = 384
+            // (TotalA.exe 0x49a491 -> 0x421eb0), is 11 px from the burst.
+            Weapon shot;shot.damage=600;shot.aoe=32;
             RetailReplayProbe::hit(walls,shot,376,376,worker,0);
             require(walls.feature(id)->dmg==600,"nonflammable wall takes ordinary tail-cell damage");
             RetailReplayProbe::hit(walls,shot,376,376,worker,0);
@@ -629,8 +637,11 @@ int main(int argc,char** argv) {
             const int dead=wrecks.spawn(&keep,360,360,0,0);
             require(RetailReplayProbe::corpse(wrecks,dead,0),"install dead building footprint");
             const int anchor=20*64+20;
-            Weapon shot;shot.damage=500;shot.aoe=splash?200:0;
-            // Direct outer footprint hit, or splash whose impact is outside it.
+            // A blast on the footprint whose head point (its centre, 360) is 45 px
+            // off, past r = 32, but whose tail cells' points (cell*16 + 5*8,
+            // TotalA.exe 0x49a491) are within it -- the head is not even in the
+            // window (cells 21..26) -- or a splash whose impact is outside it.
+            Weapon shot;shot.damage=500;shot.aoe=splash?200:64;
             const float x=splash?420.f:392.f,z=392.f;
             const auto before=wrecks.stateHash();
             shot.unitsOnly=true;RetailReplayProbe::hit(wrecks,shot,x,z,0,0);
@@ -649,7 +660,7 @@ int main(int argc,char** argv) {
                     "authored smaller rubble replaces wreck without taking same hit twice");
             RetailReplayProbe::retire(wrecks,dead);
             require(wrecks.feature(anchor)->alive,"retiring old corpse cannot delete replacement rubble");
-            shot.aoe=0;RetailReplayProbe::hit(wrecks,shot,328,328,0,0);
+            shot.aoe=2;RetailReplayProbe::hit(wrecks,shot,328,328,0,0);
             require(!wrecks.feature(anchor)->alive,"replacement rubble can also be destroyed");
             // Reuse the anchor after reclaim/expiry and ensure no stale corpse hit index.
             const int second=wrecks.spawn(&keep,360,360,0,0);
@@ -668,14 +679,16 @@ int main(int argc,char** argv) {
             UnitType archer;archer.maxHp=100;archer.footX=archer.footZ=2;
             const int dead=bodies.spawn(&archer,352,352,0,0);
             require(RetailReplayProbe::corpse(bodies,dead,0),"install nonblocking mobile corpse");
-            Weapon shot;shot.damage=440;
+            Weapon shot;shot.damage=440;shot.aoe=32;
             RetailReplayProbe::hit(bodies,shot,360,360,0,0);
             require(bodies.unit(dead)->corpseUntil==0 && bodies.features().empty(),
                     "mobile corpse without featuredead is removed without invented rubble");
         }
-        // A large Taros tree must take a direct hit anywhere in its footprint,
-        // even when neither its anchor nor its center is inside the splash radius.
-        for (int size : {2,5}) for (float aoe : {0.f,160.f}) {
+        // A blast on a big tree's far corner cell reaches it through the points
+        // of its cells in the window (TotalA.exe 0x49a491), once a blast (the
+        // 64-head list, 0x49a5c8..0x49a60e). An aoe-0 weapon (r = 0) never
+        // touches scenery: DamageFeature 0x4244b0 has no impact-cell path.
+        for (int size : {2,5}) for (int aoe : {0,160}) {
             World trees;
             trees.setTerrain(std::vector<uint8_t>(64*64,10),64,64,0);
             trees.setMapPlacementFeatures(std::vector<uint16_t>(64*64,0xffff),{});
@@ -691,7 +704,8 @@ int main(int argc,char** argv) {
             require(trees.feature(id)->dmg==0,"units-only spells leave footprint tails undamaged");
             shot.unitsOnly=false;
             RetailReplayProbe::hit(trees,shot,hit,hit,0,0);
-            require(trees.feature(id)->dmg==400,"direct tail hit damages the tree exactly once, including with splash");
+            if (!aoe) { require(trees.feature(id)->dmg==0,"an aoe-0 hit on the footprint leaves the tree alone");continue; }
+            require(trees.feature(id)->dmg==400,"a blast on the far corner damages the tree exactly once");
             RetailReplayProbe::hit(trees,shot,hit,hit,0,0);
             require(trees.feature(id)->dmg==800,"successive outer-footprint hits accumulate");
             RetailReplayProbe::hit(trees,shot,hit,hit,0,0);
@@ -707,7 +721,7 @@ int main(int argc,char** argv) {
         {
             UnitType shooter;shooter.maxHp=100;
             Weapon arrow;arrow.ballistic=true;arrow.shotModel="araarrow";arrow.projVel=530;
-            arrow.range=550;arrow.damage=476;arrow.reload=100;
+            arrow.range=550;arrow.damage=476;arrow.reload=100;arrow.aoe=48;
             shooter.weapons={arrow};shooter.weapon=arrow;
             UnitType targetType;targetType.maxHp=2000;targetType.footX=targetType.footZ=2;
             targetType.modelTop=20*65536;
@@ -739,7 +753,7 @@ int main(int argc,char** argv) {
         {
             UnitType shooter,targetType;shooter.maxHp=100;targetType.maxHp=2000;
             Weapon arrow;arrow.ballistic=true;arrow.shotModel="araarrow";arrow.projVel=530;
-            arrow.range=550;arrow.damage=476;arrow.reload=100;
+            arrow.range=550;arrow.damage=476;arrow.reload=100;arrow.aoe=96;
             shooter.weapons={arrow};shooter.weapon=arrow;
             targetType.footX=targetType.footZ=4;targetType.modelTop=80*65536;
             World world;
@@ -768,7 +782,7 @@ int main(int argc,char** argv) {
         {
             UnitType shooter;shooter.maxHp=100;
             Weapon cannon;cannon.ballistic=true;cannon.weaponArt="cannbmed";cannon.projVel=530;
-            cannon.range=550;cannon.damage=476;cannon.reload=100;
+            cannon.range=550;cannon.damage=476;cannon.reload=100;cannon.aoe=48;
             shooter.weapons={cannon};shooter.weapon=cannon;
             UnitType targetType;targetType.maxHp=2000;targetType.footX=targetType.footZ=2;
             targetType.modelTop=20*65536;
@@ -805,7 +819,7 @@ int main(int argc,char** argv) {
         {
             UnitType shooter;shooter.maxHp=100;
             Weapon arrow;arrow.ballistic=true;arrow.shotModel="araarrow";arrow.projVel=750;
-            arrow.range=450;arrow.damage=213;arrow.reload=100;shooter.weapons={arrow};shooter.weapon=arrow;
+            arrow.range=450;arrow.damage=213;arrow.reload=100;arrow.aoe=48;shooter.weapons={arrow};shooter.weapon=arrow;
             UnitType targetType;targetType.maxHp=2000;targetType.footX=targetType.footZ=2;
             targetType.modelTop=80*65536;
             World world;world.setTerrain(std::vector<uint8_t>(64*64,10),64,64,0);

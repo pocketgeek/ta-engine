@@ -36,12 +36,21 @@
 // both sides at several distances take damage x ((d/r - 1)^2 (1 - edge) + edge) of
 // their box distance, none past r = aoe>>1; rocks, a tree and a wreck are hit by
 // their 3D distance from the impact (a rock inside r flat but past it in 3D stands).
+// The feature side cell by cell (0x49a427..0x49a62b): a feature is hit when the
+// point of any of its cells in the window (cell*16 + footprint*8, 0x49a491 ->
+// 0x421eb0) is under r -- a big one whose head is outside the window, or whose
+// centre is past r, through a tail -- the window's far edges exclusive, once while
+// the 64-head list has room; nothing on the ground under a burst in the air (a nuke
+// shot down on its cruise leg, a burst 300 px up), no scenery for an aoe-0 shot
+// (DamageFeature 0x4244b0's only local caller is 0x49a626). Aircraft: in the
+// blast through the air word, by their 3D box distance.
 //
 //   stockpile_test <retail-install-dir>
 #include "hpi/hpi.h"
 #include "net/lockstep.h"
 #include "sim/matchsetup.h"
 #include "sim/footprint.h"
+#include "sim/retailsplash.h"
 #include "sim/sim.h"
 
 #include <algorithm>
@@ -51,6 +60,15 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace ta::sim {
+struct RetailReplayProbe {
+    // A burst at a 16.16 point that struck no unit, as burstTaShot reports one.
+    static void blast(World& w,const Weapon& weapon,std::array<int32_t,3> point,int player) {
+        w.applyHit(weapon,Fixed::raw(point[0]).toFloat(),Fixed::raw(point[2]).toFloat(),player,0,nullptr,point);
+    }
+};
+} // namespace ta::sim
 
 using namespace ta::sim;
 
@@ -499,6 +517,7 @@ int main(int argc,char** argv) {
         tree.burnTicks=300;tree.deadType=1;
         FeatType wreck=rock;wreck.name="armsolar_dead";wreck.fx=solar->footX;wreck.fz=solar->footZ;
         w.setFeatureTypes({rock,heap,tree,wreck});
+        w.setMapPlacementFeatures(std::vector<uint16_t>(256*256,0xffff),{});
         w.mapCorpse(solar,3);
         // (The armsolar dies first: its own death blast would reach the rocks.)
         const int doomed=w.spawn(solar,px+60,pz+200,0.f,1);
@@ -629,14 +648,187 @@ int main(int argc,char** argv) {
             if (corpse) {
                 const int anchorX=footprintOrigin(Fixed::fromFloat(bodyX),solar->footX);
                 const int anchorZ=footprintOrigin(Fixed::fromFloat(bodyZ),solar->footZ);
-                const float cx=float(anchorX*16+solar->footX*8),cz=float(anchorZ*16+solar->footZ*8);
+                // Each of its cells in the window is measured from its own point,
+                // cell*16 + footprint*8 (0x49a491 -> 0x421eb0): the nearest decides.
+                const int c0x=((*impact)[0]>>16)/16-17,c1x=((*impact)[0]>>16)/16+17;
+                const int c0z=((*impact)[2]>>16)/16-17,c1z=((*impact)[2]>>16)/16+17;
+                int d=1<<30;
+                for (int z=anchorZ;z<anchorZ+solar->footZ;++z) for (int x=anchorX;x<anchorX+solar->footX;++x)
+                    if (x>=c0x && x<c1x && z>=c0z && z<c1z)
+                        d=std::min(d,featureDistance(float(x*16+solar->footX*8),float(z*16+solar->footZ*8)));
                 bool heaped=false;
                 for (const auto& g:w.features()) if (g.alive && g.type==1 && g.id==anchorZ*256+anchorX) heaped=true;
-                const int d=featureDistance(cx,cz);
-                std::printf("    wreck d=%d: %s\n",d,heaped ? "now a heap" : "standing");
+                std::printf("    wreck nearest cell point d=%d: %s\n",d,heaped ? "now a heap" : "standing");
                 check(heaped==(d<256),"a wreck in the blast is destroyed to its heap");
             }
         }
+    }
+    // A nuke shot down on its cruise leg bursts 700 px up (burstTaShot ->
+    // applyHit at the missile's head): 0x49a120 measures every feature in 3D,
+    // with no exemption for the cell under the burst, so the rocks along its
+    // path -- the one under the burst too -- all stand. A first flight finds the
+    // burst cell; the same salvo again puts a block of rocks round it.
+    {
+        auto intercept=[&](World& w,std::optional<std::pair<int,int>> rocksAt) {
+            setup(w,registry);
+            FeatType rock;rock.name="rock";rock.hp=1000;rock.blocking=true;rock.reclaimable=true;rock.deadType=1;
+            FeatType heap;heap.name="heap";heap.hp=100000;heap.reclaimable=true;
+            w.setFeatureTypes({rock,heap});
+            if (rocksAt) for (int z=rocksAt->second-6;z<=rocksAt->second+6;++z)
+                for (int x=rocksAt->first-6;x<=rocksAt->first+6;++x)
+                    w.addFeature(z*256+x,float(x*16+8),float(z*16+8),10,1,1,true,0);
+            const int s=w.spawn(silo,600,600,0.f,0);
+            const int a=w.spawn(armamd,3000,3000,0.f,1);
+            w.tick(kTick);
+            w.unit(a)->stock[0]=1;w.unit(s)->stock[0]=1;
+            w.suppress(s,3400,3400,false);
+            std::optional<std::array<int32_t,3>> burst;
+            for (int t=0;t<2400 && !burst;++t) {
+                w.tick(kTick);
+                for (const auto& h:w.hits()) if (h.weapon==&nuke && h.position) burst=*h.position;
+            }
+            check(burst.has_value() && w.unit(a)->stock[0]==0,"the anti-nuke shoots the nuke down");
+            return burst;
+        };
+        World first;
+        const auto seen=intercept(first,std::nullopt);
+        World w;
+        const auto burst=seen ? intercept(w,std::pair{((*seen)[0]>>16)/16,((*seen)[2]>>16)/16}) : std::nullopt;
+        const size_t rocks=w.features().size();
+        if (burst) {
+            const int bx=((*burst)[0]>>16)/16,bz=((*burst)[2]>>16)/16;
+            int hurt=0;
+            bool under=false;
+            for (const auto& f:w.features()) {
+                if (!f.alive || f.type!=0 || f.dmg) ++hurt;
+                if (f.id==bz*256+bx) under=f.alive && f.type==0 && f.dmg==0;
+            }
+            std::printf("  intercepted at (%d, %d, %d), cell (%d, %d): %d of %zu rocks hurt\n",(*burst)[0]>>16,
+                        (*burst)[1]>>16,(*burst)[2]>>16,bx,bz,hurt,rocks);
+            check(((*burst)[1]>>16)-60>256,"it bursts more than aoe>>1 above the ground");
+            check(under,"the rock in the cell under the burst stands untouched");
+            check(hurt==0,"and so does every rock round it");
+        }
+    }
+
+    // The feature side cell by cell, on bursts at chosen points (r = 256 for
+    // the nuke): the impact (2008, 60, 2008) is in cell c = 125.
+    {
+        const int c=125;
+        const int32_t ground=60<<16;
+        const std::array<int32_t,3> centre{(c*16+8)<<16,ground,(c*16+8)<<16};
+        FeatType rock;rock.name="rock";rock.hp=1000;rock.blocking=true;
+        FeatType big=rock;big.name="big";big.fx=big.fz=5;
+        FeatType mid=rock;mid.name="mid";mid.fx=mid.fz=3;
+        FeatType hard=rock;hard.name="hard";hard.hp=100000;
+        FeatType tough=mid;tough.name="tough";tough.hp=2*int(nuke.damage)-1;
+        auto world=[&](World& w) {
+            setup(w,registry);
+            w.setFeatureTypes({rock,big,mid,hard,tough});
+            w.setMapPlacementFeatures(std::vector<uint16_t>(256*256,0xffff),{});
+        };
+        auto put=[&](World& w,int x,int z,int type) {
+            const int f=type==1 ? 5 : type==2 || type==4 ? 3 : 1;
+            w.addFeature(z*256+x,float(x*16+f*8),float(z*16+f*8),10,f,f,true,type);
+            return z*256+x;
+        };
+        auto standing=[&](const World& w,int id) {
+            const Feature* f=w.feature(id);
+            return f && f->alive && f->dmg==0;
+        };
+        {
+            World w;world(w);
+            // A 5x5 with its head at (c-18, c), outside the window (c-17..c+16):
+            // its centre is 258 px off, its tail cell (c-17, c)'s point
+            // (1768, 2040) 242 px. A 3x3 at (c, c-17): head point 256.5 px off,
+            // tail (c, c-16)'s 240.5. A 3x3 at (c+15, c), whose nearest point
+            // in the window (its head's) is 256 px off.
+            const int outside=put(w,c-18,c,1),past=put(w,c,c-17,2),beyond=put(w,c+15,c,2);
+            RetailReplayProbe::blast(w,nuke,centre,0);
+            check(!w.feature(outside)->alive,
+                  "a 5x5 whose head is outside the window is hit through its tail cell's point");
+            check(!w.feature(past)->alive,"a 3x3 whose centre is past r is hit through a tail cell's point");
+            check(standing(w,beyond),"a 3x3 whose every point is r or more away stands");
+        }
+        {
+            // The window's far edges are exclusive (0x49a200 / 0x49a65e): aoe 60
+            // (r = 30) at x = 2015, cell 125, covers cells 123..126. A rock in
+            // 127 is 25 px off and stands; one in 126, 9 px off, goes.
+            World w;world(w);
+            Weapon small=nuke;small.aoe=60;
+            const int far=put(w,c+2,c,0),near=put(w,c+1,c,0);
+            RetailReplayProbe::blast(w,small,{2015<<16,ground,(c*16+8)<<16},0);
+            check(standing(w,far),"a rock in the row past the window's far edge stands, though under r");
+            check(!w.feature(near)->alive,"one inside the window under r is hit");
+        }
+        {
+            // A burst 300 px up over a rock (a nuke shot down low, flak at an
+            // aircraft) and an aoe-0 hit on a rock's own point: nothing.
+            World w;world(w);
+            const int under=put(w,c,c,0),struck=put(w,c+40,c,0);
+            RetailReplayProbe::blast(w,nuke,{centre[0],ground+(300<<16),centre[2]},0);
+            Weapon pin=nuke;pin.aoe=0;
+            RetailReplayProbe::blast(w,pin,{((c+40)*16+8)<<16,ground,(c*16+8)<<16},0);
+            check(standing(w,under),"a nuke bursting 300 px over a rock leaves it standing");
+            check(standing(w,struck),"an aoe-0 burst on a rock's own point leaves it standing (r = 0)");
+        }
+        // The 64-head list (0x49a5ce..0x49a60e): a 3x3 whose nine cells are
+        // all under r takes one hit while the list has room; behind 64 other
+        // features hit first (rows c-3..c-1 come first) it takes one per
+        // cell and dies.
+        for (const int others:{0,63,64}) {
+            World w;world(w);
+            int placed=0;
+            for (int z=c-3;z<=c-1 && placed<others;++z)
+                for (int x=c-12;x<=c+12 && placed<others;++x) { put(w,x,z,3);++placed; }
+            const int id=put(w,c,c+5,4);
+            RetailReplayProbe::blast(w,nuke,centre,0);
+            const Feature* f=w.feature(id);
+            const bool once=f && f->alive && f->dmg==int(nuke.damage);
+            std::printf("  3x3 behind %d others: %s (dmg %d)\n",others,f && f->alive ? "stands" : "destroyed",
+                        f ? f->dmg : -1);
+            check(others<64 ? once : f && !f->alive,others<64
+                  ? "a feature met in several cells is hit once while the 64-head list has room"
+                  : "past 64 heads remembered, it is hit once per cell met");
+        }
+    }
+
+    // Aircraft (0x49a214..0x49a24e: each cell's air word, +2, after its ground
+    // word): an armfig at cruise height is met through the air grid and takes
+    // damage x the fraction of its 3D box distance; a ground burst within r of
+    // it flat but r or more away in 3D leaves it whole.
+    {
+        auto fighter=*registry.find("armfig");fighter.maxHp=30000;fighter.healTime=0;
+        World w;setup(w,registry);
+        const int a=w.spawn(&fighter,1000,1000,0.f,1);
+        w.order(a,3800,1000,false);
+        for (int t=0;t<150;++t) w.tick(kTick);
+        const int32_t ground=60<<16;
+        const Unit* u=w.unit(a);
+        const int alt=(u->flightY.v-ground)>>16;
+        std::printf("  armfig at (%.0f, %d, %.0f), %d px over the ground\n",u->x.toFloat(),u->flightY.v>>16,
+                    u->z.toFloat(),alt);
+        check(u->flightGroundMode==2 && alt>32,"the armfig cruises");
+        // A ground burst `gap` px east of its box: the test's own distance, in doubles.
+        auto burstEast=[&](int gap) {
+            const Unit& f=*w.unit(a);
+            const std::array<int32_t,3> at{f.x.v+(fighter.footX<<19)+(gap<<16),ground,f.z.v};
+            const double dx=double(at[0])-double(f.x.v+(fighter.footX<<19));
+            const double dy=double(f.flightY.v)-double(ground);
+            const int d=int(int64_t(std::sqrt(dx*dx+dy*dy))>>16);
+            const Fixed before=f.hp;
+            RetailReplayProbe::blast(w,nuke,at,0);
+            const int lost=(before-w.unit(a)->hp).floorInt();
+            const int want=d<256 ? int(double(nuke.damageVs(&fighter))*double(retailSplashFraction(d,256,nuke.edge))) : 0;
+            std::printf("    ground burst %d px east of its box: d=%d, lost %d, want %d\n",gap,d,lost,want);
+            return std::pair{d,lost==want};
+        };
+        const int inGap=alt<200 ? int(std::sqrt(200.0*200.0-double(alt)*alt)) : 0;
+        const auto [dIn,okIn]=burstEast(inGap);
+        check(dIn<256 && okIn,"an aircraft within r in 3D takes damage x the fraction of its box distance");
+        const int outGap=alt<256 ? int(std::ceil(std::sqrt(256.0*256.0-double(alt)*alt)))+1 : 0;
+        const auto [dOut,okOut]=burstEast(outGap);
+        check(outGap<256 && dOut>=256 && okOut,"one within r flat but r or more away in 3D takes nothing");
     }
     // The engine's AI levels (Player::safeNukes): an AI silo's auto-fired nuke takes
     // only a target whose blast (areaofeffect + 160 px) reaches none of its side.

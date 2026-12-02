@@ -56,8 +56,10 @@ inline int32_t retailSplashDistance(const std::array<int32_t,3>& impact,
 }
 
 // TotalA.exe 0x49a55f..0x49a5c8 (the feature side of the area pass 0x49a120):
-// distance from the 3D impact to a feature's point -- its footprint centre on
-// the ground, 0x421eb0 -- as wrapping 32-bit differences, x87 doubles summed
+// distance from the 3D impact to the point of one cell of a feature met in the
+// window -- 0x421eb0 on THAT cell (0x49a491), cell*16 + footprint*8 on the
+// ground: the footprint centre for the head, shifted by whole cells for a
+// tail -- as wrapping 32-bit differences, x87 doubles summed
 // dx*dx + dy*dy, then + dz*dz, square-rooted, truncated (_ftol 0x4e43a0) and
 // kept to its whole-pixel word. The feature is hit when this is under aoe>>1.
 inline int32_t retailFeatureSplashDistance(const std::array<int32_t,3>& impact,
