@@ -289,6 +289,45 @@ int main(int argc, char** argv) {
             check(dg == 1, "a D-gun order on a target 420 px away walks in and fires the D-gun",
                   std::to_string(dg) + " D-gun shots");
         }
+        // A rock between the commander and a target in D-gun range: TotalA.exe's
+        // range gate 0x49aa80 has no line-of-fire test
+        // (docs/retail-weapon-scripts.md 3.3), and a noexplode shot is not
+        // retired by its burst (0x499ede jumps past 0x499f32): it fires at
+        // once and flies through. The engine's 2D clear-line deviation held it
+        // back and walked the commander round the rock.
+        {
+            Pair q;
+            setup(q, reg, vfs, map);
+            const sim::Feature* rock = nullptr;
+            for (const auto& f : q.a.features()) {
+                if (!f.alive || !f.blocks || f.type < 0 || f.x.toFloat() < 400 || f.z.toFloat() < 400) continue;
+                if (q.a.featureTypes()[size_t(f.type)].indestructible) continue;
+                rock = &f; break;
+            }
+            if (!rock) check(false, "D-gun through a rock: a destructible blocking feature");
+            else {
+                const float rx = rock->x.toFloat(), rz = rock->z.toFloat();
+                int c = 0, t = 0;
+                for (auto* w : {&q.a, &q.b}) {
+                    c = w->spawn(com, rx - 100, rz, 0.0f, 0);
+                    t = w->spawn(radar, rx + 60, rz, 0.0f, 1);
+                }
+                for (int i = 0; i < 3; ++i) q.tick();
+                q.a.dgun(c, t, false); q.b.dgun(c, t, false);
+                const float cx = q.a.unit(c)->x.toFloat(), cz = q.a.unit(c)->z.toFloat();
+                int dg = 0, lst = 0;
+                for (int tick = 1; tick <= 150 && dg == 0; ++tick) {
+                    q.tick();
+                    const sim::Unit* u = q.a.unit(c);
+                    if (u->reloads[1] > lst) ++dg;
+                    lst = u->reloads[1];
+                }
+                const sim::Unit* u = q.a.unit(c);
+                const float moved = std::hypot(u->x.toFloat() - cx, u->z.toFloat() - cz);
+                check(dg == 1 && moved < 24, "a D-gun order fires through a rock in the way, without walking round",
+                      std::to_string(dg) + " D-gun shots, moved " + std::to_string(int(moved)) + " px");
+            }
+        }
     }
     if (only && std::string(only) != "move") return failures ? 1 : 0;
 

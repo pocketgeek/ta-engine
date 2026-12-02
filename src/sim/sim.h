@@ -124,10 +124,15 @@ struct Weapon {
     // as in retail, and World::noteShotImpact catches a shell that keeps
     // landing short. Decided per weapon -- the firing slot's, or the approach
     // slot's for the unit as a whole -- never by "any weapon of the unit".
+    // A noexplode shot (bit 22, the disintegrator) is exempt too: TotalA.exe's
+    // burst does not retire it (0x499ede jumps past the retire at 0x499f32),
+    // so it flies through and destroys what it meets, and the range gate
+    // 0x49aa80 has no line test to hold it back (docs/retail-weapon-scripts.md
+    // 3.3). With the test, a D-gun order walked the commander round a rock.
     // A weapon's reach to a structure is measured centre to centre, with no
     // allowance for the structure's size: retail's unit-target range test
     // (530580, inclusive) for every TA class.
-    bool needsClearLine() const { return range > 64 && !ballisticClass(); }
+    bool needsClearLine() const { return range > 64 && !ballisticClass() && !hasTaFlag(22 /* kWNoExplode */); }
 
     float turnRate = 0;      // guided: steering rate, radians/sec (FBI deg/s)
     // Retail splits a projectile's per-tick travel into sub-steps so no sub-step is
