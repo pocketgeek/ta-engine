@@ -861,3 +861,20 @@ the window is the impact cell +-(r/16 + 1), clamped, its far edges exclusive.
   Kingdoms rule that lets an aoe-0 weapon strike the cell it hits); 0x49a120 has no such
   exemption, and whether a TA shot that strikes a feature reaches it otherwise is unchecked.
 
+**The engine's AI** (not retail: Hard / Absurd / Absurdly Defensive,
+`TaRetailBrain::nukes_ / antiNukes_`). With two factories on 20 metal and 800 energy a
+second an anti-nuke (two once an enemy has a silo), then one silo (not Absurdly Defensive);
+each silo kept one missile, each anti-nuke two, while energy is plentiful; an AI silo's own
+auto-fire takes only a target whose blast reaches none of its side (`Player::safeNukes`,
+the engine's levels only: `net::matchConfigFor`). The tests found two faults: the stockpile
+button was pressed only for the economy squad (1), and silos and anti-nukes, armed
+structures, are in the defence squad (5): no AI ever stocked one; and the census counted
+only standing silos and anti-nukes, so two advanced constructors free in one think each
+put up an anti-nuke. Both fixed. Headless games (TA_SPEED=111, TA_AILOG): two Absurdly
+Defensive AIs on Metal Heck, 60 minutes: each builds one anti-nuke (35 / 36 thousand ticks)
+and stocks it (MAKEANTI), no silo. Two Absurd AIs on Coremageddon, 60 minutes: each builds
+an anti-nuke (25 / 28 thousand ticks), then a silo, then a second anti-nuke (the enemy has
+a silo), and stocks them (MAKEANTI, MAKENUKE at 73 / 80 thousand ticks); no missile had
+landed by the hour's end (TA_SPLASHLOG names the shooter and its own side's units hit).
+Absurd against Absurd or Absurdly Defensive on the smaller metal maps (Metal Heck, Core
+Prime Industrial Area) ends inside 20 minutes, before either economy reaches the threshold.

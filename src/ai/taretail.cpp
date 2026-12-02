@@ -224,8 +224,13 @@ const TaRetailBrain::Census& TaRetailBrain::census(const sim::World& world) {
         ++c.have[kindOf(t, windSpeed)];
         // And what its builders are already on their way to build: four builders
         // each choosing "another factory" in one think all went off to build one.
+        // Silos and anti-nukes on the way too: two advanced constructors free in one
+        // think each put up an anti-nuke where one was wanted (tools/ai_behavior_test).
         for (const auto& o : u.orders)
-            if (o.buildType && !(u.buildSiteId && &o == &u.orders.front())) ++c.have[kindOf(*o.buildType, windSpeed)];
+            if (o.buildType && !(u.buildSiteId && &o == &u.orders.front())) {
+                ++c.have[kindOf(*o.buildType, windSpeed)];
+                c.silos += nukeSilo(*o.buildType); c.antis += antiNuke(*o.buildType);
+            }
         if (f & kPlatformBuilder) c.platBuilder = true;
         if (f & kWaterPlatform) c.plat = true;
         if (f & kLevel2Builder) ++c.level2;
@@ -1705,19 +1710,6 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
                 c.unitId = id; c.targetId = want; sink(c);
             }
         }
-        // Hard / Absurd: keep each silo one missile and each anti-nuke two in hand
-        // (MAKENUKE / MAKEANTI, the sidebar's stockpile button), only while energy is
-        // plentiful -- a missile is 180000 energy and would stall everything else.
-        if (!u->underConstruction && ((nukes_ && nukeSilo(*u->type)) || (antiNukes_ && antiNuke(*u->type))) &&
-            b.stored[0] >= 0.5f * std::max(1.0f, b.cap[0]) && b.income[0] > b.expense[0]) {
-            const int want = antiNuke(*u->type) ? 2 : 1;
-            if (int(u->stock[0]) + world.queuedStock(*u, 0) < want) {
-                net::Command c; c.kind = net::Cmd::Train; c.player = uint8_t(player_); c.unitId = id;
-                std::strncpy(c.type, antiNuke(*u->type) ? "MAKEANTI" : "MAKENUKE", sizeof c.type - 1);
-                c.targetId = 1;
-                sink(c);
-            }
-        }
         if (builds(*u->type) && u->buildQueue.empty()) {
             if (const sim::UnitType* t = choose(world, u->type)) {
                 net::Command c; c.kind = net::Cmd::Train; c.player = uint8_t(player_); c.unitId = id;
@@ -1727,6 +1719,27 @@ void TaRetailBrain::taskEconomy(const sim::World& world, uint32_t, const Command
             }
         }
     }
+    // Hard / Absurd: keep each silo one missile and each anti-nuke two in hand
+    // (MAKENUKE / MAKEANTI, the sidebar's stockpile button), only while energy is
+    // plentiful -- a missile is 180000 energy and would stall everything else. Both
+    // are armed structures, in the defence squad (5, assignSquads), not the economy
+    // one: looked for among squad 1 alone, none was ever stocked.
+    if (!nukes_ && !antiNukes_) return;
+    if (b.stored[0] < 0.5f * std::max(1.0f, b.cap[0]) || b.income[0] <= b.expense[0]) return;
+    for (int sq : {5, 1})
+        for (int id : squads_[size_t(sq)].units) {
+            const sim::Unit* u = world.unit(id);
+            if (!u || !u->type || u->underConstruction) continue;
+            if (!((nukes_ && nukeSilo(*u->type)) || (antiNukes_ && antiNuke(*u->type)))) continue;
+            const int want = antiNuke(*u->type) ? 2 : 1;
+            if (int(u->stock[0]) + world.queuedStock(*u, 0) >= want) continue;
+            net::Command c; c.kind = net::Cmd::Train; c.player = uint8_t(player_); c.unitId = id;
+            std::strncpy(c.type, antiNuke(*u->type) ? "MAKEANTI" : "MAKENUKE", sizeof c.type - 1);
+            c.targetId = 1;
+            if (kAiLog) std::fprintf(stderr, "ai p%d t%u: %s %d %s (stock %d)\n", player_, now_, u->type->id.c_str(), id,
+                                     c.type, int(u->stock[0]));
+            sink(c);
+        }
 }
 
 void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const CommandSink& sinkOut) {
@@ -1892,6 +1905,9 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         sink(c);
         exitFirst(world, *u, sink);
         if (smart_) { issued_[id] = {t, sx, sz, now}; noteSite(world, *t, sx, sz); }
+        // The census is the think's: the next builder this think sees this one's silo or
+        // anti-nuke (chooseSmart's counts), as it will once the order is in.
+        if (censusValid_) { census_.silos += nukeSilo(*t); census_.antis += antiNuke(*t); }
     }
     for (int id : squads_[4].units) {   // pass 2: idle builders patrol the base
         const sim::Unit* u = world.unit(id);

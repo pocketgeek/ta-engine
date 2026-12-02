@@ -17,7 +17,9 @@
 //    Ashap Plateau, opens a base from its commander's build menu, the defensive
 //    and passive levels never send an attack in the opening, and a level's game
 //    is the same game every time (lockstep);
-//  - a smart level builds geothermal plants only on vents (geothermalAi).
+//  - a smart level builds geothermal plants only on vents (geothermalAi);
+//  - Hard / Absurd build and stock anti-nukes and a silo, Absurdly Defensive
+//    anti-nukes only, the other levels neither (nukeAi).
 #include "ai/ai.h"
 #include "ai/taretail.h"
 #include "ai/classicprofile.h"
@@ -30,6 +32,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace ta;
@@ -97,6 +100,13 @@ static void levelWiring() {
     };
     net::GameOptions opts;
     check(expect(net::matchConfigFor(opts,slots,7)),"the match config gives each seat its level's multiplier and stance");
+    {
+        // Player::safeNukes: an engine AI level's silo never launches onto its own side
+        // (tools/stockpile_test); a human's and a RETAIL level's fire as retail does.
+        const auto cfg=net::matchConfigFor(opts,slots,7);
+        check(!cfg.slots[0].safeNukes && cfg.slots[1].safeNukes && cfg.slots[2].safeNukes && !cfg.slots[3].safeNukes,
+              "safe nukes for the engine's AI levels only, not a human or a RETAIL level");
+    }
     // Through a replay header and back, as the replay loader rebuilds the config.
     net::Writer wr;net::writeReplayHeader(wr,net::replayHeaderFor(opts,"Ashap Plateau","",slots,7));
     net::Reader rd(wr.b.data()+4,wr.b.size()-4);   // past the magic, as the loader reads
@@ -288,6 +298,106 @@ static void geothermalAi(const char* root) {
     }
 }
 
+// The smart levels' nukes (TaRetailBrain nukes_ / antiNukes_, chooseSmart and the
+// stockpile button in its squad pass): with two factories and 20 metal + 800 energy
+// a second, Hard and Absurd put up an anti-nuke (two once an enemy has a silo) and
+// then one silo, and keep the silo one missile and each anti-nuke two in hand
+// (MAKENUKE / MAKEANTI, only while energy is plentiful); Absurdly Defensive builds
+// and stocks anti-nukes but no silo; Normal, Easy and the RETAIL levels build and
+// stock neither. A long real game is too slow for ctest, so the AI is handed the
+// economy and the buildings: an ARM base of three factories, extractors, fusion and
+// two advanced kbot constructors (the builders of armamd / armsilo), its books held
+// at 30 metal and 1000 energy a second (600 spent at most), the stores half full.
+static void nukeAi(const char* root) {
+    auto vfs=hpi::mountRetailRoot(root);
+    sim::TypeRegistry reg;sim::setupRegistry(reg,vfs);
+    const sim::UnitType* silo=reg.find("armsilo");
+    const sim::UnitType* anti=reg.find("armamd");
+    const sim::UnitType* builder=reg.find("armack");
+    if (!silo || !anti || !builder) { check(false,"armsilo, armamd and armack are in the roster");return; }
+    const auto& menu=reg.buildable("armack");
+    check(std::find(menu.begin(),menu.end(),"armsilo")!=menu.end() && std::find(menu.begin(),menu.end(),"armamd")!=menu.end(),
+          "the advanced kbot constructor builds armsilo and armamd");
+    struct Result { int antiOrders=0,siloOrders=0,antis=0,silos=0,nukeStock=0,antiStock=0,makeNuke=0,makeAnti=0; };
+    auto play=[&](ai::Difficulty level,bool enemySilo,bool given) {
+        sim::World w;
+        w.setSerialThreads(true);
+        w.setPlayerCount(2);
+        w.setTerrain(std::vector<uint8_t>(256*256,60),256,256,20);
+        w.buildNavClasses(reg);w.setPathService(true);
+        w.player(0).automaticGates=true;
+        w.player(0).safeNukes=!ai::retailLevel(level);
+        for (const auto& [id,x,z]:{std::tuple{"armlab",800.f,800.f},std::tuple{"armvp",1200.f,800.f},
+                                   std::tuple{"armalab",1600.f,800.f},std::tuple{"armmex",700.f,1200.f},
+                                   std::tuple{"armmex",800.f,1200.f},std::tuple{"armfus",1300.f,1300.f}})
+            w.spawn(reg.find(id),x,z,std::nullopt,0);
+        for (int i=0;i<2;++i) w.spawn(builder,900.f+float(i)*80.f,1500.f,std::nullopt,0);
+        int givenSilo=0,givenAnti=0;
+        if (given) {   // finished ones from the start: the stockpile button alone
+            givenSilo=w.spawn(silo,2000.f,1500.f,std::nullopt,0);
+            givenAnti=w.spawn(anti,2200.f,1200.f,std::nullopt,0);
+        }
+        w.spawn(reg.find("corcom"),3600.f,3600.f,std::nullopt,1);
+        if (enemySilo) w.spawn(reg.find("corsilo"),3400.f,3400.f,std::nullopt,1);
+        w.setStartResources(0,50000.f,5000.f);w.setStartResources(1,1000.f,1000.f);
+        for (int i=0;i<30;++i) w.tick(1.f/30.f);
+        ai::Controller controller(0,reg,0x1234,level);
+        Result r;
+        for (uint32_t tick=0;tick<4*60*30;++tick) {
+            auto& books=w.player(0).books;
+            books.income[0]=1000;books.income[1]=30;books.expense[0]=std::min(books.expense[0],600.f);
+            books.cap[0]=std::max(books.cap[0],400000.f);books.cap[1]=std::max(books.cap[1],10000.f);
+            books.stored[0]=std::max(books.stored[0],0.6f*books.cap[0]);books.stored[1]=std::max(books.stored[1],0.5f*books.cap[1]);
+            controller.tick(w,tick,[&](const net::Command& c) {
+                if (c.kind==net::Cmd::Build) {
+                    if (std::string(c.type)=="armamd") ++r.antiOrders;
+                    if (std::string(c.type)=="armsilo") ++r.siloOrders;
+                }
+                if (c.kind==net::Cmd::Train && std::string(c.type)=="MAKENUKE") ++r.makeNuke;
+                if (c.kind==net::Cmd::Train && std::string(c.type)=="MAKEANTI") ++r.makeAnti;
+                sim::applyCommand(w,reg,c);
+            });
+            w.tick(1.f/30.f);
+        }
+        for (const auto& u:w.units()) {
+            if (!u.alive() || u.player!=0) continue;
+            if (u.type==anti) ++r.antis;
+            if (u.type==silo) ++r.silos;
+        }
+        if (given) {
+            const sim::Unit* s=w.unit(givenSilo);const sim::Unit* a=w.unit(givenAnti);
+            r.nukeStock=s ? int(s->stock[0])+w.queuedStock(*s,0) : -1;
+            r.antiStock=a ? int(a->stock[0])+w.queuedStock(*a,0) : -1;
+        }
+        return r;
+    };
+    for (auto level:{ai::Difficulty::Hard,ai::Difficulty::Absurd,ai::Difficulty::AbsurdlyDefensive,ai::Difficulty::Normal,
+                     ai::Difficulty::Easy,ai::Difficulty::RetailEasy,ai::Difficulty::Classic,ai::Difficulty::RetailHard}) {
+        const std::string name="level "+std::to_string(int(level));
+        const bool nukes=level==ai::Difficulty::Hard || level==ai::Difficulty::Absurd;
+        const bool antis=nukes || level==ai::Difficulty::AbsurdlyDefensive;
+        const Result b=play(level,false,false);
+        std::printf("  %s builds: %d armamd orders (%d standing), %d armsilo orders (%d standing)\n",name.c_str(),
+                    b.antiOrders,b.antis,b.siloOrders,b.silos);
+        if (antis) check(b.antis==1,name+": builds one anti-nuke");
+        else check(b.antiOrders==0 && b.antis==0,name+": builds no anti-nuke");
+        if (nukes) check(b.silos==1,name+": then one silo");
+        else check(b.siloOrders==0 && b.silos==0,name+": builds no silo");
+        if (antis) {
+            const Result e=play(level,true,false);
+            std::printf("  %s with an enemy silo: %d armamd standing, %d armsilo\n",name.c_str(),e.antis,e.silos);
+            check(e.antis==2,name+": two anti-nukes once an enemy has a silo");
+        }
+        const Result g=play(level,false,true);
+        std::printf("  %s stocks: MAKENUKE x%d, MAKEANTI x%d; silo %d, anti-nuke %d in stock or queued\n",name.c_str(),
+                    g.makeNuke,g.makeAnti,g.nukeStock,g.antiStock);
+        check(nukes ? g.makeNuke>0 && g.nukeStock==1 : g.makeNuke==0 && g.nukeStock==0,
+              name+(nukes ? ": keeps its silo one missile" : ": never stocks a silo"));
+        check(antis ? g.makeAnti>0 && g.antiStock==2 : g.makeAnti==0 && g.antiStock==0,
+              name+(antis ? ": keeps each anti-nuke two" : ": never stocks an anti-nuke"));
+    }
+}
+
 int main(int argc,char** argv) {
     // <install> --geothermal: that check alone.
     if (argc>2 && std::string(argv[2])=="--geothermal") {
@@ -295,10 +405,17 @@ int main(int argc,char** argv) {
         std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
         return fails ? 1 : 0;
     }
+    // <install> --nukes: that check alone.
+    if (argc>2 && std::string(argv[2])=="--nukes") {
+        nukeAi(argv[1]);
+        std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
+        return fails ? 1 : 0;
+    }
     levelWiring();
     if (argc>1) retailOpenings(argv[1]);
     if (argc>1) waterBackoff(argv[1]);
     if (argc>1) geothermalAi(argv[1]);
+    if (argc>1) nukeAi(argv[1]);
     std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
     return fails ? 1 : 0;
 }
