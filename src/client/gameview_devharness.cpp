@@ -3458,6 +3458,84 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             std::fprintf(stderr,"PASS: mex upgrade\n");
             return;
         }
+        if (ta::devFlag("TA_RANGE_RINGS_TEST")) {
+            // Shift range rings (client/rangerings.h) through the real draw(): rings show
+            // only with a selection AND Shift held, in the main view and on the minimap,
+            // one per range the unit has -- the Commander included, which had retail's
+            // always-on minimap radar/sonar ring before.
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("range rings: "+what);
+                std::fprintf(stderr,"PASS: range rings: %s\n",what.c_str());
+            };
+            noFog_=true;edgeScrollOn_=false;
+            // The window's own size, so the minimap and the sidebar are in the captures.
+            int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
+            const float cx=float(mapView_.map().blocksX)*16.0f,cz=float(mapView_.map().blocksY)*16.0f;
+            const int me=localPlayer_;
+            const int com=spawn("armcom",cx,cz,0,me);
+            const int rad=spawn("armrad",cx+260,cz-120,0,me);
+            const int son=spawn("armsonar",cx-260,cz-120,0,me);
+            const int pw=spawn("armpw",cx+120,cz+140,0,me);
+            const int llt=spawn("armllt",cx-140,cz+150,0,me);
+            check(com>=0 && rad>=0 && son>=0 && pw>=0 && llt>=0,"fixture spawned");
+            const char* capture=ta::devEnv("TA_RANGE_RINGS_CAPTURE");   // a file prefix
+            const auto frame=[&](const char* name,float zoom=1.0f) {
+                captureFrame();beginFrame();cosmeticStep(0);
+                mapView_.setZoom(zoom);
+                mapView_.setOffset(cx-float(mapViewW(W))*0.5f/zoom,cz-float(mapViewH(H))*0.5f/zoom);
+                prepare(W,H);draw(W,H);
+                if (capture && name) {
+                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                    std::vector<uint8_t> px(size_t(ow)*size_t(oh)*4);
+                    if (readViewPixels(px.data(),ow*4)==0)
+                        ta::png::write(std::string(capture)+name+".png",ow,oh,px);
+                }
+                endFrame();
+            };
+            // What rangerings.h makes of the units: the count the frame must draw.
+            const auto expect=[&](std::initializer_list<int> ids) {
+                int n=0;
+                for (int id:ids) {
+                    const UnitR* u=frameUnitP(id);
+                    if (!u || !u->type) continue;
+                    std::vector<ta::client::RangeRing> rings;
+                    ta::client::appendRangeRings(rings,ta::client::rangeRingStats(worldTables(),*u->type,
+                        int(u->worldPosition[1]>>16),true));
+                    n+=int(rings.size());
+                }
+                return n;
+            };
+            const auto savedMod=SDL_GetModState();
+            const auto shift=[&](bool on) {SDL_SetModState(on ? KMOD_LSHIFT : KMOD_NONE);};
+            shift(false);selection_={com};frame("commander-noshift");
+            check(debugRangeRings_==0 && debugMiniRangeRings_==0,"Commander selected, no Shift: no rings anywhere");
+            shift(true);selection_.clear();frame(nullptr);
+            check(debugRangeRings_==0 && debugMiniRangeRings_==0,"Shift without a selection: no rings");
+            selection_={com};frame("commander-shift");
+            check(expect({com})==5,"the Commander has sight, radar, sonar and two weapon ranges");
+            check(debugRangeRings_==5 && debugMiniRangeRings_==5 && debugRangeRingSegs_>0,
+                  "Commander + Shift: its five rings, in the view and on the minimap");
+            // Zoomed out, so the 1440 px radar and 1180 px sonar rings are on screen.
+            selection_={rad};frame("radar-shift",0.3f);
+            check(debugRangeRings_==expect({rad}) && debugRangeRings_==2 && debugRangeRingSegs_>0,
+                  "radar tower + Shift: sight and radar");
+            selection_={son};frame("sonar-shift",0.3f);
+            check(debugRangeRings_==expect({son}) && debugRangeRings_==2 && debugRangeRingSegs_>0,
+                  "sonar station + Shift: sight and sonar");
+            selection_={llt};frame(nullptr);
+            check(debugRangeRings_==2,"a defence tower + Shift: sight and its weapon");
+            selection_={com,rad,son,pw,llt};frame("group-shift");
+            check(debugRangeRings_==expect({com,rad,son,pw,llt}) && debugMiniRangeRings_==debugRangeRings_,
+                  "a mixed group + Shift: every unit's rings");
+            frame("group-shift-far",0.3f);
+            const std::vector<int> before=selection_;
+            shift(false);frame("group-noshift");
+            check(debugRangeRings_==0 && debugMiniRangeRings_==0 && selection_==before,
+                  "Shift released: the rings go, the selection stays");
+            SDL_SetModState(savedMod);
+            std::fprintf(stderr,"PASS: range rings\n");
+            return;
+        }
         if (ta::devFlag("TA_SELBAR_TEST")) {
             // The selection at the bottom centre: a multi-selection's portraits, one per
             // type; a click keeps that type, Shift+click drops it.

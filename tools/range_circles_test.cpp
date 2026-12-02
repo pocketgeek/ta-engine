@@ -2,6 +2,7 @@
 // With --rows / --ring it prints the port's answers for tools/re/check_range_circles.py,
 // which runs retail's 0x4d6530 / 0x4d5c40 under emulation on the same inputs.
 #include "client/orderoverlay.h"
+#include "client/rangerings.h"
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -89,6 +90,44 @@ int main(int argc, char** argv) try {
     // Area-order rectangles (0x4d5180): white, yellow when the ordering unit is selected.
     check(retailAreaOrderArgb(false) == 0xffffffffu && retailAreaOrderArgb(true) == 0xffffff00u,
           "area rectangle colours");
+    // Shift range rings (client/rangerings.h): only with a selection and Shift.
+    check(showRangeRings(true, true) && !showRangeRings(false, true) && !showRangeRings(true, false) &&
+              !showRangeRings(false, false), "rings need a selection and Shift");
+    {   // The Commander: sight 290, radar and sonar 400, a 200 laser and a 240 D-gun.
+        RangeRingStats com;
+        com.sight = 290; com.radar = 400; com.sonar = 400; com.weaponRanges = {200, 240, 0};
+        std::vector<RangeRing> rings;
+        appendRangeRings(rings, com);
+        check(rings.size() == 5 && rings[0].kind == RingKind::Sight && rings[1].kind == RingKind::Radar &&
+                  rings[2].kind == RingKind::Sonar, "Commander: sight, radar, sonar");
+        check(rings[3].kind == RingKind::Weapon && rings[3].radius == 240 && rings[3].slot == 0 &&
+                  rings[4].radius == 200 && rings[4].slot == 1, "weapons longest first, an empty slot skipped");
+        RangeRingStats twin;
+        twin.weaponRanges = {300, 300, 300};
+        rings.clear(); appendRangeRings(rings, twin);
+        check(rings.size() == 1 && rings[0].radius == 300, "equal weapon ranges ring once");
+        RangeRingStats off;
+        off.sight = 350; off.radar = 1440; off.radarJam = 500; off.sensorsLive = false;
+        rings.clear(); appendRangeRings(rings, off);
+        check(rings.size() == 3 && !rings[0].faded && rings[1].faded && rings[2].faded &&
+                  rings[2].kind == RingKind::RadarJam, "a switched-off radar/jammer rings faded, its sight not");
+        RangeRingStats amd;
+        amd.sight = 400; amd.antiMissileCover = {2000};
+        rings.clear(); appendRangeRings(rings, amd);
+        check(rings.size() == 2 && rings[1].kind == RingKind::AntiMissile && rings[1].radius == 2000,
+              "anti-missile: its coverage, not its map-wide range");
+    }
+    check(rangeRingSegments(1) == 16 && rangeRingSegments(1e6f) == 720 && rangeRingSegments(120) == 125,
+          "segments scale with the on-screen radius");
+    check(rangeRingCrossesRect(0, 0, 100, -80, -80, 80, 80, 0), "a ring through the view crosses it");
+    check(!rangeRingCrossesRect(0, 0, 100, -20, -20, 20, 20, 0), "a view wholly inside the ring: culled");
+    check(!rangeRingCrossesRect(0, 0, 100, 500, 500, 600, 600, 0), "a view wholly outside: culled");
+    {
+        float x0 = -10, y0 = 5, x1 = 10, y1 = 5;
+        check(clipRingSegment(x0, y0, x1, y1, 0, 0, 20, 20) && x0 == 0 && x1 == 10, "segment clipped to the box");
+        x0 = -10; y0 = -5; x1 = -1; y1 = -5;
+        check(!clipRingSegment(x0, y0, x1, y1, 0, 0, 20, 20), "segment outside the box dropped");
+    }
     std::printf("range_circles: ok\n");
     return 0;
 } catch (const std::exception& e) {

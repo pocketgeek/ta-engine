@@ -47,6 +47,7 @@
 #include "client/situation.h"    // TA_SITUATION (debug builds)
 #include "client/guisound.h"     // TA GUI sounds (allsound.tdf)
 #include "client/metalspots.h"
+#include "client/rangerings.h"
 #include "client/retailnano.h"    // the nanolathe spray (0x4720d0 / 0x473d50)
 #include "client/pacelog.h"       // TA_PACELOG (debug builds)
 #include <future>
@@ -469,7 +470,14 @@ public:
     uint32_t ackRng_ = 0x9e3779b9u;
     // Retail's order line: beads strung between a selected unit's queued orders.
     void drawOrderTrails(int mvw, int winH);
-    void drawRangeCircles(int mvw, int winH);   // retail's Shift range circles (0x4d6530)
+    // Shift range rings round the selected units (client/rangerings.h), with
+    // retail's own Shift circles (0x4d6530) for them.
+    void drawRangeCircles(int mvw, int winH);
+    std::vector<ta::client::RangeRing> ringScratch_;   // one unit's rings (reused)
+    std::vector<SDL_Vertex> ringShadowBatch_;          // the rings' dark under-lines (reused)
+    // Rings this frame: main view (before the view cull) and its drawn segments,
+    // and the minimap's. Read by TA_RANGE_RINGS_TEST.
+    int debugRangeRings_ = 0, debugRangeRingSegs_ = 0, debugMiniRangeRings_ = 0;
     // Destination markers (ours, not retail): the footprint outline of each own unit's
     // OWN spot (UnitR::hasSpot: its Legion slot, else its group order's own point,
     // sim/groupspots.h), in both pathfinding modes, flashed for kSpotFlashMs after a move-like order

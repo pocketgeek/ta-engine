@@ -13,6 +13,7 @@
 #include "client/buildghost.h"
 #include "client/reclaimpick.h"
 #include "client/orderoverlay.h"
+#include "client/rangerings.h"
 #include "client/reclaimfade.h"
 #include "client/featuredie.h"
 #include "client/tabeamdraw.h"
@@ -8091,74 +8092,102 @@
         }
     }
 
-    // ---- Shift range circles (retail 0x4d6530, client/orderoverlay.h) -----------
-    // With Shift held retail rings each selected own unit, and the own unit under
-    // the pointer (main view or minimap), with its mincloakdistance while it is
-    // cloaked (white), and a kamikaze type with a red blast pulse and a red
-    // trigger ring. Each ring point sits on the higher of the unit and the ground
-    // under the point.
+    // ---- Shift range rings (client/rangerings.h; ours, not retail) ----------------
+    // While units are selected and Shift is held, each selected unit is ringed with
+    // its sight, radar, sonar, jammer, anti-missile and weapon ranges, laid on the
+    // ground (each point lifted by the relief under it) round the unit and following
+    // it. Retail's own Shift circles (0x4d6530, client/orderoverlay.h: mincloakdistance
+    // while cloaked, a kamikaze's blast pulse and trigger ring) are drawn with them
+    // for the selected units; retail's ring round the hovered unit is not, as nothing
+    // rings without a selection.
     void GameView::drawRangeCircles(int mvw, int winH) {
-        if (!(SDL_GetModState() & KMOD_SHIFT)) return;
-        const auto area = pointerArea();
-        const bool pointerPicks = area == ta::client::PointerArea::World || area == ta::client::PointerArea::Minimap;
-        if (selection_.empty() && !pointerPicks) return;
+        debugRangeRings_ = 0;
+        debugRangeRingSegs_ = 0;
+        const bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0 && !chatTyping_;
+        if (!ta::client::showRangeRings(shiftHeld, !selection_.empty())) return;
         const float zm = mapView_.zoom();
         const uint32_t tick = front().gameTick;
-        const float th = std::max(1.0f, zm);
+        const float th = std::clamp(zm, 1.0f, 2.0f);
+        // Relief lifts a point up to ~128 px (255 * kHeightScale_): the cull's slack.
+        const float liftPad = 130.0f * zm + 4.0f;
+        // A cap on the points sampled per frame, so a box round a whole army stays
+        // cheap: past it the remaining rings are dropped for this frame.
+        constexpr int kPointBudget = 120000;
+        int points = 0;
         overlayBatch_.clear();
-        const auto rings = [&](const UnitR& u) {
-            if (!u.alive() || !u.type || u.embarked() || u.player != hudPlayer()) return;
-            const auto& orders = u.orders;
-            if (!ta::client::missionsShowRangeCircles(orders.size(), [&](size_t i) {
-                    return orders[i].load || orders[i].unload || orders[i].reclaimArea; }))
-                return;
+        ringShadowBatch_.clear();
+        struct Draw { int radius; SDL_Color col; };
+        std::vector<Draw> draws;
+        for (int id : selection_) {
+            const UnitR* up = frameUnitP(id);
+            if (!up || !up->alive() || !up->type || up->embarked()) continue;
+            const UnitR& u = *up;
             const auto& t = *u.type;
-            ta::client::RangeCircleInput in;
-            in.minCloakDistance = t.minCloakDist; in.cloaked = u.cloaked;
-            in.kamikaze = t.kamikaze; in.hasExplodeAs = t.hasExplodeAs; in.explodeAoe = t.explodeAs.aoe;
-            in.kamikazeDistance = t.kamikazeDist; in.sightDistance = t.sight;
-            in.mobile = !isStructure(&t);
-            const auto circles = ta::client::retailRangeCircles(in, tick);
-            if (circles.empty()) return;
+            draws.clear();
+            ringScratch_.clear();
+            const bool live = !u.underConstruction && !(t.onOffable && !u.active);
+            ta::client::appendRangeRings(ringScratch_,
+                ta::client::rangeRingStats(worldTables(), t, int(u.worldPosition[1] >> 16), live));
+            for (const auto& ring : ringScratch_) {
+                const auto c = ta::client::rangeRingColour(ring);
+                draws.push_back({ring.radius, SDL_Color{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 235)}});
+            }
+            // Retail's own Shift circles, off the mission gate retail puts on them.
+            const auto& orders = u.orders;
+            if (u.player == hudPlayer() && ta::client::missionsShowRangeCircles(orders.size(), [&](size_t i) {
+                    return orders[i].load || orders[i].unload || orders[i].reclaimArea; })) {
+                ta::client::RangeCircleInput in;
+                in.minCloakDistance = t.minCloakDist; in.cloaked = u.cloaked;
+                in.kamikaze = t.kamikaze; in.hasExplodeAs = t.hasExplodeAs; in.explodeAoe = t.explodeAs.aoe;
+                in.kamikazeDistance = t.kamikazeDist; in.sightDistance = t.sight;
+                in.mobile = !isStructure(&t);
+                for (const auto& c : ta::client::retailRangeCircles(in, tick))
+                    draws.push_back({c.radius, SDL_Color{Uint8(c.argb >> 16), Uint8(c.argb >> 8), Uint8(c.argb),
+                                                         Uint8(c.argb >> 24)}});
+            }
+            if (draws.empty()) continue;
             float cx, cz, ch; interpPose(u, cx, cz, ch);
-            const float unitLift = uLiftY(u) + altLift(u);
             const auto screen = [&](float wx, float wz) {
-                const float lift = std::max(unitLift, terrainLift(wx, wz));
                 return SDL_FPoint{(wx - mapView_.offX()) * zm - terrainLiftX(wx, wz) * zm,
-                                  (wz - mapView_.offY()) * zm - lift * zm};
+                                  (wz - mapView_.offY()) * zm - terrainLift(wx, wz) * zm};
             };
-            const auto onScreen = [&](SDL_FPoint p) { return p.x >= 0 && p.x < float(mvw) && p.y >= 0 && p.y < float(winH); };
-            for (const auto& c : circles) {
-                const int n = ta::client::retailCircleSegments(c.radius);
-                if (n <= 0) continue;
-                // Whole ring off screen: skip it before sampling the relief.
-                const float reach = float(c.radius) * zm + 128.0f * zm;
-                const SDL_FPoint mid = screen(cx, cz);
-                if (mid.x + reach < 0 || mid.x - reach > float(mvw) || mid.y + reach < 0 || mid.y - reach > float(winH))
+            const float flatX = (cx - mapView_.offX()) * zm, flatY = (cz - mapView_.offY()) * zm;
+            const auto near = [&](SDL_FPoint p) {
+                return p.x >= -8 && p.x < float(mvw) + 8 && p.y >= -8 && p.y < float(winH) + 8;
+            };
+            for (const Draw& d : draws) {
+                if (d.radius <= 0) continue;
+                ++debugRangeRings_;
+                const float sr = float(d.radius) * zm;
+                // Wholly off the view, or the view wholly inside it: nothing to draw.
+                if (!ta::client::rangeRingCrossesRect(flatX, flatY, sr, 0, 0, float(mvw), float(winH), liftPad))
                     continue;
-                const SDL_Color col{Uint8(c.argb >> 16), Uint8(c.argb >> 8), Uint8(c.argb), Uint8(c.argb >> 24)};
-                auto o = ta::client::retailCirclePoint(c.radius, n, 0);
-                SDL_FPoint prev = screen(cx + o.dx, cz + o.dz);
+                const int n = ta::client::rangeRingSegments(sr);
+                if (points + n > kPointBudget) continue;
+                points += n + 1;
+                const double step = 6.283185307179586 / n, cs = std::cos(step), sn = std::sin(step);
+                double ox = 0, oz = d.radius;   // point 0 due +z, as retail's circles start
+                SDL_FPoint prev = screen(cx + float(ox), cz + float(oz));
+                const SDL_Color shade{0, 0, 0, Uint8(d.col.a / 3)};
                 for (int k = 1; k <= n; ++k) {
-                    o = ta::client::retailCirclePoint(c.radius, n, k);
-                    const SDL_FPoint next = screen(cx + o.dx, cz + o.dz);
-                    if (onScreen(prev) || onScreen(next))
-                        pushSeg(overlayBatch_, prev.x, prev.y, next.x, next.y, th, col);
+                    const double nx = ox * cs + oz * sn, nz = oz * cs - ox * sn;
+                    ox = nx; oz = nz;
+                    if (k == n) { ox = 0; oz = d.radius; }   // close exactly
+                    const SDL_FPoint next = screen(cx + float(ox), cz + float(oz));
+                    if (near(prev) || near(next)) {
+                        pushSeg(ringShadowBatch_, prev.x, prev.y + 1, next.x, next.y + 1, th + 1.5f, shade);
+                        pushSeg(overlayBatch_, prev.x, prev.y, next.x, next.y, th, d.col);
+                        ++debugRangeRingSegs_;
+                    }
                     prev = next;
                 }
             }
-        };
-        for (int id : selection_)
-            if (const UnitR* up = frameUnitP(id)) rings(*up);
-        // 0x521260 picks the hovered unit in the main view or on the minimap.
-        if (pointerPicks)
-            if (const UnitR* hovered = hoveredUnit(area);
-                hovered && !selSet_.count(hovered->id))
-                rings(*hovered);
-        if (!overlayBatch_.empty()) {
-            SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-            SDL_RenderGeometry(ren_, nullptr, overlayBatch_.data(), int(overlayBatch_.size()), nullptr, 0);
         }
+        if (overlayBatch_.empty()) return;
+        SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+        // A faint dark shadow under each line keeps it legible on pale ground.
+        SDL_RenderGeometry(ren_, nullptr, ringShadowBatch_.data(), int(ringShadowBatch_.size()), nullptr, 0);
+        SDL_RenderGeometry(ren_, nullptr, overlayBatch_.data(), int(overlayBatch_.size()), nullptr, 0);
     }
 
     void GameView::drawShotModel(const std::string& name, int player, float x, float z,

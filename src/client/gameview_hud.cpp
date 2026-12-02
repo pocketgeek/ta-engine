@@ -690,7 +690,9 @@
     //  - each shown unit is its owner colour's radlogo frame at its projected point;
     //  - a selected unit draws its radar and sonar range in green and its jammer
     //    ranges in red (guipal 0xa / 0xc, 0x4c0070) -- an onoffable one only while
-    //    switched on -- and an antiweapons unit its weapons' coverage;
+    //    switched on -- and an antiweapons unit its weapons' coverage. NOT KEPT, by
+    //    request: here a selected unit is ringed only while Shift is held, with the
+    //    main view's set of rings (client/rangerings.h);
     //  - every shot in view, or the viewed player's own, is a yellow pixel (guipal
     //    0xe), a targetable or interceptor weapon's (bits 29-30) a nuclogo in its
     //    owner's colour; a noradar weapon's never shows.
@@ -790,19 +792,7 @@
             miniLogoBatch_.clear();
         };
         miniLogoBatch_.clear();
-        auto ring = [&](SDL_FPoint c, float radiusPx, SDL_Color col) {
-            if (radiusPx <= 0) return;
-            const float rx = radiusPx / mapW * r.w, rz = radiusPx / mapH * r.h;
-            SDL_SetRenderDrawColor(ren_, col.r, col.g, col.b, 255);
-            constexpr int kSegs = 48;
-            SDL_FPoint pts[kSegs + 1];
-            for (int i = 0; i <= kSegs; ++i) {
-                const float a = float(i) * 6.2831853f / kSegs;
-                pts[i] = {c.x + rx * std::cos(a), c.y + rz * std::sin(a)};
-            }
-            SDL_RenderDrawLinesF(ren_, pts, kSegs + 1);
-        };
-        constexpr SDL_Color kGreen{85, 255, 85, 255}, kRed{255, 85, 85, 255}, kYellow{255, 255, 85, 255};
+        constexpr SDL_Color kYellow{255, 255, 85, 255};
         const auto& f = front();
         const UnitR* pointed = pointerUnit();
         // 0x466eb9..0x466eca: a blinking dot shows only in the phase where game
@@ -821,19 +811,46 @@
             if (&u == pointed) logo(radLogoHigh_, p, 6);
         }
         flushLogos();
-        for (int id : selection_) {
-            const UnitR* u = frameUnitP(id);
-            if (!u || !u->alive() || !u->type) continue;
-            if (u->type->onOffable && !u->active) continue;
-            const SDL_FPoint p = toMini(u->x, u->z - float((u->worldPosition[1] >> 16) >> 1));
-            const float ypx = float(u->worldPosition[1] >> 16);
-            // The ranges detection uses: DOUBLE SIGHT/RADAR doubles them (World::radarDistance).
-            if (u->type->radar) ring(p, float(worldTables().radarDistance(*u->type)) + 2 * std::max(0.0f, ypx), kGreen);
-            if (u->type->sonar) ring(p, float(worldTables().sonarDistance(*u->type)), kGreen);
-            if (u->type->radarJam) ring(p, float(u->type->radarJam), kRed);
-            if (u->type->sonarJam) ring(p, float(u->type->sonarJam), kRed);
-            if (u->type->antiWeapons)
-                for (const auto& w : u->type->weapons) if (w.coverage > 0) ring(p, float(w.coverage), kGreen);
+        // The selected units' range rings, only while Shift is held (client/rangerings.h,
+        // the main view's rings in small). Retail rings a selected unit's radar, sonar
+        // and jammers here at all times (0x4671a0); by request nothing shows without
+        // Shift. Clipped to the minimap: a ring can reach well past the map.
+        debugMiniRangeRings_ = 0;
+        const bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0 && !chatTyping_;
+        if (ta::client::showRangeRings(shiftHeld, !selection_.empty())) {
+            overlayBatch_.clear();
+            for (int id : selection_) {
+                const UnitR* u = frameUnitP(id);
+                if (!u || !u->alive() || !u->type || u->embarked()) continue;
+                const SDL_FPoint p = toMini(u->x, u->z - float((u->worldPosition[1] >> 16) >> 1));
+                const bool live = !u->underConstruction && !(u->type->onOffable && !u->active);
+                ringScratch_.clear();
+                ta::client::appendRangeRings(ringScratch_,
+                    ta::client::rangeRingStats(worldTables(), *u->type, int(u->worldPosition[1] >> 16), live));
+                for (const auto& ring : ringScratch_) {
+                    ++debugMiniRangeRings_;
+                    const float rx = float(ring.radius) / mapW * r.w, rz = float(ring.radius) / mapH * r.h;
+                    if (!ta::client::rangeRingCrossesRect(p.x, p.y, std::max(rx, rz), r.x, r.y, r.x + r.w, r.y + r.h,
+                                                          std::abs(rx - rz) + 1))
+                        continue;
+                    const auto c = ta::client::rangeRingColour(ring);
+                    const SDL_Color col{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 255)};
+                    const int n = std::clamp(int(std::max(rx, rz) * 6.2831853f / 4.0f), 12, 160);
+                    SDL_FPoint prev{p.x, p.y + rz};
+                    for (int k = 1; k <= n; ++k) {
+                        const float a = float(k) * 6.2831853f / float(n);
+                        const SDL_FPoint next{p.x + rx * std::sin(a), p.y + rz * std::cos(a)};
+                        float x0 = prev.x, y0 = prev.y, x1 = next.x, y1 = next.y;
+                        if (ta::client::clipRingSegment(x0, y0, x1, y1, r.x, r.y, r.x + r.w, r.y + r.h))
+                            pushSeg(overlayBatch_, x0, y0, x1, y1, 1.0f, col);
+                        prev = next;
+                    }
+                }
+            }
+            if (!overlayBatch_.empty()) {
+                SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+                SDL_RenderGeometry(ren_, nullptr, overlayBatch_.data(), int(overlayBatch_.size()), nullptr, 0);
+            }
         }
         overlayBatch_.clear();
         for (const auto& shot : f.projectiles) {

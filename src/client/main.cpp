@@ -2194,6 +2194,11 @@ int main(int argc, char** argv) {
             gameView->cosmeticStep(0);
             if (ta::devEnv("TA_SHOT_SELECT")) gameView->selectFirstOwnForShot();
             if (const char* flags = ta::devEnv("TA_SHOT_HUDTEXT")) gameView->hudTextForShot(flags);
+#ifndef NDEBUG
+            // TA_SHOT_SHIFT=1: Shift held for this capture too (the range rings,
+            // the order overlay), as in the interactive loop's shots.
+            if (ta::devFlag("TA_SHOT_SHIFT")) SDL_SetModState(KMOD_LSHIFT);
+#endif
             gameView->draw(w,h);
             screenshot(ren,w,h,shot);
             gameView->endFrame();

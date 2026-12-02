@@ -1786,6 +1786,13 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_MEX_UPGRADE_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: mex upgrade\n"
             TIMEOUT 300)
+        add_test(NAME range_rings COMMAND taclient game "Ashap Plateau"
+            --data "${TA_TEST_DATA}" --testbuild --time 0
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/range-rings-test.png")
+        set_tests_properties(range_rings PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_RANGE_RINGS_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: range rings\n"
+            TIMEOUT 120)
         add_test(NAME selection_bar COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0
             --shot "${CMAKE_CURRENT_BINARY_DIR}/selection-bar-test.png")
