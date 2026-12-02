@@ -3891,7 +3891,7 @@ private:
     float mdX0_ = 0, mdZ0_ = 0;                  // the press on the map
     uint8_t mdQueue_ = 0;                        // keyQueue() at the press
     ta::client::areadrag::Anchor mdAnchor_;      // the press on the map plane, for the box test
-    std::map<int, std::vector<ta::client::metalspots::Spot>> metalSpots_;   // by footprint (fx << 8 | fz)
+    std::map<const ta::sim::UnitType*, std::vector<ta::client::metalspots::Spot>> metalSpots_;   // by extractor type
     std::vector<uint8_t> metalCellBuf_;
     int metalCellsW_ = -1, metalCellsH_ = -1, metalCellsSurface_ = -1;
     bool metalPlanet_ = true;

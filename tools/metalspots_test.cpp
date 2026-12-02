@@ -47,6 +47,13 @@ int main() {
         const auto moho = ms::find(map.cells(), 5, 5);
         check(moho.size() == 1 && moho[0].ox == 9 && moho[0].oz == 9, "a 5x5 extractor (a Moho) sits centred on a 3x3 patch");
         check(!ms::metalPlanet(map.cells()), "a patched map with SurfaceMetal 3 is no metal planet");
+        // Where the Moho cannot stand centred (too steep there), a position it can
+        // stand on that still covers the whole patch; where it stands nowhere, no spot.
+        const auto stands = ms::find(map.cells(), 5, 5, [](int ox, int oz) { return !(ox == 9 && oz == 9); });
+        check(stands.size() == 1 && !(stands[0].ox == 9 && stands[0].oz == 9) && stands[0].yield == moho[0].yield,
+              "a 5x5 extractor that cannot stand centred takes another cover of the patch");
+        check(ms::find(map.cells(), 5, 5, [](int, int) { return false; }).empty(),
+              "a patch no extractor can stand over has no spot");
     }
     {
         Map map(64, 64, 3);

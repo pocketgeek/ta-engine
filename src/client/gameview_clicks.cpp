@@ -395,12 +395,16 @@ namespace {
     const std::vector<ta::client::metalspots::Spot>& GameView::metalSpots(const ta::sim::UnitType* t) {
         static const std::vector<ta::client::metalspots::Spot> kNone;
         if (!snapsToMetal(t)) return kNone;
-        const int key = (std::max(1, t->footX) << 8) | std::max(1, t->footZ);
-        auto it = metalSpots_.find(key);
-        if (it == metalSpots_.end())
-            it = metalSpots_.emplace(key, ta::client::metalspots::find(
-                     {metalCellBuf_.data(), metalCellsW_, metalCellsH_, metalCellsSurface_},
-                     std::max(1, t->footX), std::max(1, t->footZ))).first;
+        auto it = metalSpots_.find(t);
+        if (it == metalSpots_.end()) {
+            // Only where this type can stand (its slope and water limits): the map's
+            // heights are fixed once the match is set up, like its metal.
+            const int fx = std::max(1, t->footX), fz = std::max(1, t->footZ);
+            const auto& w = worldTables();
+            it = metalSpots_.emplace(t, ta::client::metalspots::find(
+                     {metalCellBuf_.data(), metalCellsW_, metalCellsH_, metalCellsSurface_}, fx, fz,
+                     [&](int ox, int oz) { return w.yardTerrainFits(t, float(ox * 16 + fx * 8), float(oz * 16 + fz * 8)); })).first;
+        }
         return it->second;
     }
 

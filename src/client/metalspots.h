@@ -15,12 +15,20 @@
 // of the best one's yield -- so a lone 3x3 patch is one 2x2 spot, not two half ones,
 // and a field of patches side by side is one spot per patch.
 //
+// Only footprint positions where the extractor can stand are candidates (`fits`, the
+// client passes World::yardTerrainFits: its slope and water limits, TotalA.exe 0x47d2e0).
+// Retail has no snap: the player puts a Moho anywhere over a patch, so where the richest
+// position is too steep (a 5x5 Moho over a 3x3 patch on a slope, Ashap Plateau) one off
+// it that stands still covers the patch. Snapping to the refused one left the deposit
+// with no Moho at all.
+//
 // A metal planet -- SurfaceMetal at least kPlanetSurface (the Core-world campaign
 // maps, Metal Gridlock and the lava maps: 20..255) or no deposit anywhere -- has no
 // spots: extractors are placed freely there and Shift draws a line of them.
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace ta::client::metalspots {
@@ -53,8 +61,12 @@ inline bool anyDeposit(const Cells& c) {
 
 inline bool metalPlanet(const Cells& c) { return c.surface >= kPlanetSurface || !anyDeposit(c); }
 
+// Whether an extractor can stand with its footprint origin at cell (ox, oz). Empty:
+// anywhere on the map.
+using Fits = std::function<bool(int ox, int oz)>;
+
 // The spots for an extractor with an fx x fz footprint, in map order (top row first).
-inline std::vector<Spot> find(const Cells& c, int fx, int fz) {
+inline std::vector<Spot> find(const Cells& c, int fx, int fz, const Fits& fits = {}) {
     std::vector<Spot> out;
     if (!c.metal || c.w <= 0 || c.h <= 0 || fx <= 0 || fz <= 0 || metalPlanet(c)) return out;
     std::vector<int> label(size_t(c.w) * size_t(c.h), -1);
@@ -90,6 +102,7 @@ inline std::vector<Spot> find(const Cells& c, int fx, int fz) {
             for (int oz = minZ - fz + 1; oz <= maxZ; ++oz)
                 for (int ox = minX - fx + 1; ox <= maxX; ++ox) {
                     if (ox < 0 || oz < 0 || ox + fx > c.w || oz + fz > c.h) continue;
+                    if (fits && !fits(ox, oz)) continue;
                     int yield = 0, cells = 0;
                     for (int z = oz; z < oz + fz; ++z)
                         for (int x = ox; x < ox + fx; ++x) {
