@@ -1420,7 +1420,8 @@ bool GameView::idleBuilder(const UnitR& u) const {
 // play area; at the bottom it stays above a build menu that reaches under it.
 void GameView::drawIdleBuilders(int winW, int winH, float barTop) {
     idleRects_.clear();
-    if (!idleBuilders_ || watchOnly() || !hudShown()) return;
+    // Nothing over the full-screen radar (its clicks too: idleRects_ stays empty).
+    if (!idleBuilders_ || watchOnly() || !hudShown() || fsRadar_) return;
     const int me = localPlayer_;
     for (const UnitR* up : front().live) {
         const UnitR& u = *up;
