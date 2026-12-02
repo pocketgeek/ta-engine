@@ -709,7 +709,7 @@ std::string defaultGameName(const std::string& player) {
         });
     }
 
-    void GameView::buildMapPreview(const std::string& tntPath, const ta::hpi::Vfs* src) {
+    void GameView::buildMapPreview(const std::string& tntPath, const ta::hpi::Vfs* src, int seats) {
         const bool gen = ta::mapgen::isGeneratedMapId(tntPath);
         ++genSeq_;   // any newer preview supersedes a roll still running
         genPreviewPending_ = false;
@@ -746,7 +746,7 @@ std::string defaultGameName(const std::string& player) {
                  | (uint32_t(d[o + 2]) << 16) | (uint32_t(d[o + 3]) << 24); };
         // The radar pictures cover the whole map (16 px cells), so a start's world
         // position scales straight onto the drawn image.
-        mapPreviewStarts_ = ta::sim::parseStartPositions(from, tntPath);
+        mapPreviewStarts_ = ta::sim::parseStartPositions(from, tntPath, seats);
         mapPreviewWorldW_ = float(u32(4)) * 16; mapPreviewWorldH_ = float(u32(8)) * 16;
         std::string ota;
         if (!src) ota = readOta(tntPath);
@@ -1314,13 +1314,18 @@ std::string defaultGameName(const std::string& player) {
         // in the VFS, or it is a generated id. Rebuilt only when the map changes.
         const auto pkg = mp_->mapPackage();
         const bool gen = ta::mapgen::isGeneratedMapId(room.mapId);
-        const std::string key = "room:" + room.mapId + "#" + (pkg && !gen ? pkg->digest : std::string());
+        // A file map's starts are those of the .ota schema the seats play (the game
+        // starts there, sim::parseStartPositions), so a seat change can move them.
+        const int seated = gen ? 0 : ta::sim::otaPlayerCount(ta::net::matchConfigFor(room.opts, room.slots, 0).slots);
+        const int players = seated > 0 ? seated : -1;
+        const std::string key = "room:" + room.mapId + "#" + (pkg && !gen ? pkg->digest : std::string()) +
+                                (gen ? std::string() : "#" + std::to_string(players));
         if (mapPreviewFor_ != key) {
             if (pkg && !gen && pkg->files) {
                 ta::hpi::Vfs view; view.setMapFiles(pkg->files);
-                buildMapPreview(pkg->mapPath, &view);
+                buildMapPreview(pkg->mapPath, &view, players);
             } else {
-                buildMapPreview(gen ? room.mapId : ta::hpi::findMap(vfs_, room.mapId));
+                buildMapPreview(gen ? room.mapId : ta::hpi::findMap(vfs_, room.mapId), nullptr, players);
             }
             mapPreviewFor_ = key;
         }

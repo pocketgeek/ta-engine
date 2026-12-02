@@ -82,9 +82,10 @@ int32_t classicAtoi(std::string_view token);
 // x87 conversion's 64-bit truncation and its low 32 bits taken as the result.
 uint8_t classicScaledPref(uint8_t pref, float w);
 
-// The `aiprofile=` key of a map's .ota ([GlobalHeader] -> [Map Data]), or "" when
-// the map has none (or no .ota).
-std::string classicMapAiProfile(const ta::hpi::Vfs& vfs, const std::string& mapPath);
+// The `aiprofile=` key of a map's .ota: the [Schema N] the game plays for `players`
+// seats (sim::pickOtaSchema; < 0: seats unknown, the most starts), else [Map Data];
+// "" when the map has none (or no .ota).
+std::string classicMapAiProfile(const ta::hpi::Vfs& vfs, const std::string& mapPath, int players = -1);
 struct ClassicProfileScript { std::string path, text; };
 // Retail's file choice (map loader 0x4c8608 and loader 0x4f6860): ai/<key>.txt
 // with any extension of the key dropped; an empty key means ai/default.txt; an

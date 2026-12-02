@@ -1108,6 +1108,25 @@ int main(int argc, char** argv) try {
                 check(info.status==S::NoScenario && !info.offerable(),(std::string(name)+": a TA map offers a scenario").c_str());
             }
         }
+        {
+            // A feature only the .ota's schema names ([Schema N]\[features], which
+            // setupMatch places) travels with the map: its definition is packed and the
+            // package verifies, as the TNT's own features do.
+            const auto stock=net::maps::build(vfs,"Ashap Plateau");
+            auto files=std::make_shared<hpi::Vfs::Files>();
+            (*files)["kmap/schema test.tnt"]=stock->files->at(stock->mapPath);
+            const std::string ota="[GlobalHeader]\n{\nmissionname=schema test;\nnumplayers=2;\n[Schema 0]\n{\nType=Network 1;\n"
+                "[specials]\n{\n[special0]\n{\nspecialwhat=StartPos1;\nXPos=304;\nZPos=304;\n}\n[special1]\n{\nspecialwhat=StartPos2;\nXPos=1504;\nZPos=1504;\n}\n}\n"
+                "[features]\n{\n[feature0]\n{\nFeaturename=schema_only_rock;\nXPos=40;\nZPos=40;\n}\n}\n}\n}\n";
+            (*files)["kmap/schema test.ota"]={ota.begin(),ota.end()};
+            const std::string def="[schema_only_rock]\n{\nblocking=1;\nfootprintx=1;\nfootprintz=1;\nreclaimable=1;\nmetal=5;\n}\n";
+            (*files)["features/schema-only.tdf"]={def.begin(),def.end()};
+            hpi::Vfs view(&vfs); view.setMapFiles(files);
+            const auto package=net::maps::build(view,"schema test");
+            check(package->files->count("features/schema-only.tdf")!=0,"a feature only the .ota's schema names is not packed");
+            check(net::maps::decode(package->bytes,"")->files->count("features/schema-only.tdf")!=0,
+                  "a package with a schema-named feature does not verify");
+        }
         mapgen::Params params; params.waterDensity=0; params.name="My Lake";
         auto recipe=mapgen::encodeMapId(params);
         auto output=net::maps::saveGenerated(root,vfs,recipe);

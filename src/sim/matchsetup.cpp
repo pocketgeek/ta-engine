@@ -466,8 +466,58 @@ bool balanceUnitFile(const hpi::Vfs& vfs, const std::string& name) {
     return vfs.has("units/" + name + ".fbi");
 }
 
+int otaPlayerCount(const std::vector<MatchSlot>& slots) {
+    int players = 0;
+    for (size_t i = 0; i < slots.size(); ++i) if (slots[i].used) players = int(i) + 1;
+    return players;
+}
+
+const tdf::Node* pickOtaSchema(const tdf::Node* gh, int players, int missionSchema) {
+    if (!gh) return nullptr;
+    if (missionSchema >= 0) return gh->child("Schema " + std::to_string(missionSchema));   // 0x436860 mode 1
+    // TotalA.exe 0x436860 modes 2 / 3 (0x436963 / 0x43693e): the player count is the
+    // highest seated slot + 1. The types "Network 1" .. "Network 4" are tried in that
+    // order, each over [Schema 0], [Schema 1], ... up to the first missing one
+    // (0x436a1e), and a schema's count is its specials whose specialwhat starts with
+    // StartPos (_strnicmp, 0x436b02). A schema with no starts is passed over; one whose
+    // count is the player count is taken (the last such wins); otherwise one with more
+    // starts than the pick so far, unless that pick is an exact match (0x436b23..
+    // 0x436b3d). So with no exact match the schema with the most starts plays -- not
+    // the one nearest the player count: King of the Hill with two seats plays its
+    // ten-start Network 1 schema, not the three-start Network 2. Seats not known
+    // (players < 0): no count matches, so the most starts.
+    const tdf::Node* pick = nullptr;
+    int picked = 0;
+    for (int n = 1; n <= 4; ++n) {
+        const std::string want = "network " + std::to_string(n);
+        for (int i = 0;; ++i) {
+            const tdf::Node* sc = gh->child("Schema " + std::to_string(i));
+            if (!sc) break;
+            std::string type = sc->valueOr("type", "");
+            for (char& ch : type) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            if (type != want) continue;
+            int starts = 0;
+            if (const tdf::Node* sp = sc->child("specials"))
+                for (const auto& [name, node] : sp->children) {
+                    std::string what = node.valueOr("specialwhat", "");
+                    for (char& ch : what) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                    if (what.rfind("startpos", 0) == 0) ++starts;
+                }
+            if (starts == 0) continue;
+            if (starts != players && players != 0 && (starts <= picked || picked == players))
+                continue;
+            pick = sc;
+            picked = starts;
+        }
+    }
+    // No schema at all: retail stops ("No suitable schema type in mission file!",
+    // 0x436627); here [Schema 0] plays.
+    return pick ? pick : gh->child("Schema 0");
+}
+
 std::vector<std::pair<float, float>> parseStartPositions(const hpi::Vfs& vfs,
-                                                         const std::string& mapPath) {
+                                                         const std::string& mapPath,
+                                                         int players, int missionSchema) {
     std::vector<std::pair<float, float>> out;
     std::string otaPath = ta::vpath::replaceExtension(mapPath,".ota");
     if (!vfs.has(otaPath)) return out;
@@ -475,19 +525,11 @@ std::vector<std::pair<float, float>> parseStartPositions(const hpi::Vfs& vfs,
         auto b = vfs.read(otaPath);
         auto root = ta::tdf::parseText(std::string(b.begin(), b.end()), otaPath);
         const auto* gh = root.child("globalheader");
-        // Total Annihilation: [Schema N]\[specials], XPos/ZPos in PIXELS (0x436860;
-        // e.g. Ashap Plateau StartPos1 at 3504,304 on a 4128 px map). The first
-        // "Network" schema serves skirmish, else Schema 0. TAK-era engine maps keep
-        // [Map Data]\[specials] in cells.
-        const ta::tdf::Node* schema = nullptr;
-        if (gh)
-            for (int i = 0; i < 16 && !schema; ++i)
-                if (const auto* sc = gh->child("schema " + std::to_string(i))) {
-                    std::string type = sc->valueOr("type", "");
-                    for (char& c : type) c = char(std::tolower(static_cast<unsigned char>(c)));
-                    if (type.rfind("network", 0) == 0) schema = sc;
-                }
-        if (gh && !schema) schema = gh->child("schema 0");
+        // Total Annihilation: [Schema N]\[specials], XPos/ZPos in PIXELS (0x43700c;
+        // e.g. Ashap Plateau StartPos1 at 3504,304 on a 4128 px map), of the schema the
+        // game plays (pickOtaSchema): 0x436c30 reads [units], [specials] and [features]
+        // of that one schema. TAK-era engine maps keep [Map Data]\[specials] in cells.
+        const ta::tdf::Node* schema = pickOtaSchema(gh, players, missionSchema);
         const bool pixels = schema && schema->child("specials");
         const auto* md = gh ? gh->child("map data") : nullptr;
         const auto* sp = pixels ? schema->child("specials") : (md ? md->child("specials") : nullptr);
@@ -1074,56 +1116,14 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
                          (authoredPlaytest || (cfg.mapScenario && declared));
             if (gh) {
                 // TA economy inputs: tidalstrength (default 0.5) and the schema's
-                // SurfaceMetal. Skirmish/MP use the "Network" schema whose start
-                // count best matches the players (docs/retail-ai.md section 1).
+                // SurfaceMetal. Skirmish/MP use the Network schema retail picks for
+                // the seats (pickOtaSchema, docs/retail-ai.md section 1).
                 world.setTidalStrength(float(gh->numberOr("tidalstrength", 0.5)));
                 world.setScoreWeights(float(gh->numberOr("killmul", 0)), float(gh->numberOr("timemul", 0)));
                 {
-                    // TotalA.exe 0x436860 modes 2 / 3 (0x43693e / 0x436963): the player
-                    // count is the highest seated slot + 1. The types "Network 1" .. "Network
-                    // 4" are tried in that order, each over [Schema 0], [Schema 1], ... up to
-                    // the first missing one (0x436a1e), and a schema's count is its specials
-                    // whose specialwhat starts with StartPos (_strnicmp, 0x436b02). A schema
-                    // with no starts is passed over; one whose count is the player count is
-                    // taken (the last such wins); otherwise one with more starts than the
-                    // pick so far, unless that pick is an exact match (0x436b23..0x436b3d).
-                    // So with no exact match the schema with the most starts plays -- not
-                    // the one nearest the player count: King of the Hill with two seats
-                    // plays its ten-start Network 1 schema, not the three-start Network 2.
-                    int players = 0;
-                    for (size_t i = 0; i < cfg.slots.size(); ++i) if (cfg.slots[i].used) players = int(i) + 1;
-                    const tdf::Node* best = gh->child("Schema 0");
-                    if (cfg.otaSchema >= 0) {   // a campaign mission's own pick (0x436860 mode 1)
-                        best = gh->child("Schema " + std::to_string(cfg.otaSchema));
-                    } else {
-                        const tdf::Node* pick = nullptr;
-                        int picked = 0;
-                        for (int n = 1; n <= 4; ++n) {
-                            const std::string want = "network " + std::to_string(n);
-                            for (int i = 0;; ++i) {
-                                const tdf::Node* sc = gh->child("Schema " + std::to_string(i));
-                                if (!sc) break;
-                                std::string type = sc->valueOr("type", "");
-                                for (char& ch : type) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-                                if (type != want) continue;
-                                int starts = 0;
-                                if (const tdf::Node* sp = sc->child("specials"))
-                                    for (const auto& [name, node] : sp->children) {
-                                        std::string what = node.valueOr("specialwhat", "");
-                                        for (char& ch : what) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-                                        if (what.rfind("startpos", 0) == 0) ++starts;
-                                    }
-                                if (starts == 0) continue;
-                                if (starts != players && players != 0 && (starts <= picked || picked == players))
-                                    continue;
-                                pick = sc;
-                                picked = starts;
-                            }
-                        }
-                        // No schema at all: retail stops ("No suitable schema type in mission
-                        // file!", 0x436627); here [Schema 0] plays, as before.
-                        if (pick) best = pick;
-                    }
+                    // The schema retail plays (pickOtaSchema): the one parseStartPositions
+                    // reads the starts of, for the same seats.
+                    const tdf::Node* best = pickOtaSchema(gh, otaPlayerCount(cfg.slots), cfg.otaSchema);
                     world.setSurfaceMetal(best ? best->intOr("surfacemetal", 0) : 0);
                     // 0x436824 -> 0x436c30: the same schema's [features], placed with
                     // the map (scanFeaturePlane) in every mode.
@@ -1342,7 +1342,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
             // in any mode: CRT owners are slot numbers and no Commander is spawned. A
             // scenario of rules alone falls through to the assignment below, which does.
             std::vector<std::pair<float,float>> assigned;
-            const auto starts = parseStartPositions(vfs, cfg.mapPath);
+            const auto starts = parseStartPositions(vfs, cfg.mapPath, otaPlayerCount(cfg.slots), cfg.otaSchema);
             for (size_t p = 0; p < cfg.slots.size(); ++p) if (cfg.slots[p].used) {
                 if (counts[p]) assigned.push_back({centers[p].first / counts[p], centers[p].second / counts[p]});
                 else assigned.push_back(p < starts.size() ? starts[p] : std::pair<float,float>{float(map.width)*8, float(map.height)*8});
@@ -1372,7 +1372,7 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // BY SLOT, which is not retail, gives slot N spot N instead (startSpotsFor).
     int used = 0;
     for (auto& s : cfg.slots) if (s.used) ++used;
-    auto starts = generated ? genStarts : parseStartPositions(vfs, cfg.mapPath);
+    auto starts = generated ? genStarts : parseStartPositions(vfs, cfg.mapPath, otaPlayerCount(cfg.slots), cfg.otaSchema);
     float cx = map.blocksX * 16.0f, cz = map.blocksY * 16.0f;
     std::vector<std::pair<float, float>> spots = starts;
     StartMode startMode = cfg.startMode;

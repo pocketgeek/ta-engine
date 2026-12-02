@@ -1,4 +1,5 @@
 #include "ai/classicprofile.h"
+#include "sim/matchsetup.h"
 
 #include <algorithm>
 #include <climits>
@@ -182,23 +183,17 @@ void ClassicProfile::execute(std::string_view script, const ClassicCatalogue& ca
     }
 }
 
-std::string classicMapAiProfile(const ta::hpi::Vfs& vfs, const std::string& mapPath) {
+std::string classicMapAiProfile(const ta::hpi::Vfs& vfs, const std::string& mapPath, int players) {
     const std::string ota = ta::vpath::replaceExtension(mapPath, ".ota");
     const auto bytes = vfs.tryRead(ota);
     if (!bytes) return {};
     try {
         const auto root = ta::tdf::parseText(std::string(bytes->begin(), bytes->end()), ota);
         if (const auto* gh = root.child("globalheader")) {
-            // Total Annihilation keeps aiprofile in the [Schema N] blocks (0x436860):
-            // skirmish/MP use a "Network" schema; here the first one, else Schema 0.
-            const ta::tdf::Node* pick = nullptr;
-            for (int i = 0; i < 16 && !pick; ++i)
-                if (const auto* sc = gh->child("schema " + std::to_string(i))) {
-                    std::string type = sc->valueOr("type", "");
-                    for (char& c : type) c = char(std::tolower(static_cast<unsigned char>(c)));
-                    if (type.rfind("network", 0) == 0) pick = sc;
-                }
-            if (!pick) pick = gh->child("schema 0");
+            // Total Annihilation keeps aiprofile in the [Schema N] blocks: the one the
+            // game plays for these seats (0x436860, 0x4366d5), whose starts and
+            // features setupMatch uses too.
+            const ta::tdf::Node* pick = ta::sim::pickOtaSchema(gh, players);
             if (pick) return pick->valueOr("aiprofile", "");
             if (const auto* md = gh->child("map data")) return md->valueOr("aiprofile", "");
         }

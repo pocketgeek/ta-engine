@@ -28,11 +28,21 @@
 // metal under its 3x3 footprint, is a deposit spot an extractor snaps to, takes
 // one and pays it.
 //
+// One schema plays: its starts are where the seats open and its features are the
+// ones that go down (0x436c30 reads the picked schema's [specials] and [features]).
+// Lava Run with four seats plays [Schema 1] (Network 2, exactly four starts): its
+// four starts and twelve deposits, none of [Schema 0]'s 31. Painted Desert with two
+// plays [Schema 1] (Network 2, exactly two starts, no features): none of [Schema
+// 0]'s seven deposits, though that schema has the most starts.
+//
 // extractor_deposits_test <install> --all-maps: every schema of every shipped map
 // with a [features] block, through the same install (registerMapFeatures): no
-// name is unknown, nothing throws, and each record a feature file names went down
-// unless retail's install refuses it (an indestructible feature, a road or the
-// map edge under its footprint); prints the count per map and schema.
+// name is unknown, nothing throws, and 1689 of the 1706 records stand; the 17 the
+// install refuses are the named ones (an indestructible feature or the map edge
+// under the footprint). A feature with a 3D object is centred on its cell
+// (anchor XPos - footprintx/2, ZPos - footprintz/2, TotalA.exe 0x42321d..0x423246):
+// FIREBASE's 2x2 DragonsTeeth and EXP1AC02's 3x3 Corfhlt_dead / 4x4 cormls_dead
+// wrecks stand at their shifted anchors. Prints the count per map and schema.
 
 #include "client/metalspots.h"
 #include "hpi/hpi.h"
@@ -45,8 +55,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -197,11 +211,18 @@ static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, in
             if (sp.ox >= c[0] && sp.ox + mex->footX <= c[0] + 3 && sp.oz >= c[1] && sp.oz + mex->footZ <= c[1] + 3) spot = &sp;
         check(spot != nullptr, "an extractor snaps onto it " + at);
         if (!spot) continue;
-        int commander = 0;
+        // The nearest Commander's player builds it: a schema's deposits lie by its
+        // starts, so another seat's would be in that Commander's reach.
+        int commander = 0, owner = 0;
+        float nearest = 0;
         for (const auto& u : world.units())
-            if (u.alive() && u.player == 0 && u.type && u.type->isBuilder) commander = u.id;
-        check(world.canPlaceOrder(mex, spot->x, spot->z, 0, commander), "the build order accepts armmex there " + at);
-        const int id = world.spawn(mex, spot->x, spot->z, std::nullopt, 0, true);
+            if (u.alive() && u.type && u.type->isBuilder) {
+                const float dx = u.x.toFloat() - spot->x, dz = u.z.toFloat() - spot->z, d = dx * dx + dz * dz;
+                if (!commander || d < nearest) { commander = u.id; owner = u.player; nearest = d; }
+            }
+        world.setStartResources(owner, 1e6f, 1e6f);
+        check(world.canPlaceOrder(mex, spot->x, spot->z, owner, commander), "the build order accepts armmex there " + at);
+        const int id = world.spawn(mex, spot->x, spot->z, std::nullopt, owner, true);
         for (int t = 0; t < 30 * 3; ++t) world.tick(1.0f / 30);
         const sim::Unit* u = world.unit(id);
         const float bare = mex->extractsMetal * float(mex->footX * mex->footZ) * float(world.surfaceMetal() + 1);
@@ -212,8 +233,96 @@ static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, in
     }
 }
 
+static uint16_t featureAt(const sim::World& world, int x, int z) {
+    const auto& installed = world.installedMapFeatures();
+    const size_t i = size_t(z) * size_t(world.mapW()) + size_t(x);
+    return x >= 0 && z >= 0 && x < world.mapW() && i < installed.size() ? installed[i] : uint16_t(0xffff);
+}
+
+static bool namedAt(const sim::World& world, int x, int z, const std::string& name) {
+    const uint16_t v = featureAt(world, x, z);
+    return v < world.mapFeatureNames().size() && sameName(world.mapFeatureNames()[v], name);
+}
+
+// `seats` seated slots on `mapName` play [Schema `schema`]: setupMatch opens them at
+// its StartPos specials (FIXED: seat k at StartPos k+1), parseStartPositions given the
+// seats returns them, its [features] (GAF deposits: anchored at their cell) stand and
+// no other schema's record does.
+static void schemaLayout(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, const char* mapName, int seats,
+                         int schema, size_t features) {
+    std::printf("%s, %d seats: [Schema %d]'s starts and features\n", mapName, seats, schema);
+    const std::string path = hpi::findMap(vfs, mapName);
+    if (path.empty()) { check(false, "the map is in the install"); return; }
+    const auto bytes = vfs.read(vpath::replaceExtension(path, ".ota"));
+    const tdf::Node root = tdf::parseText(std::string(bytes.begin(), bytes.end()), path);
+    const tdf::Node* gh = root.child("globalheader");
+    const tdf::Node* played = gh ? gh->child("schema " + std::to_string(schema)) : nullptr;
+    check(played && sim::pickOtaSchema(gh, seats) == played, "retail's pick for the seats is that schema");
+    if (!played) return;
+    std::map<int, std::pair<float, float>> byIndex;
+    if (const tdf::Node* sp = played->child("specials"))
+        for (const auto& [name, node] : sp->children) {
+            const std::string what = node.valueOr("specialwhat", "");
+            if (what.size() > 8 && sameName(what.substr(0, 8), "startpos"))
+                byIndex[std::atoi(what.c_str() + 8)] = {float(node.numberOr("xpos", 0)), float(node.numberOr("zpos", 0))};
+        }
+    std::vector<std::pair<float, float>> want;
+    for (const auto& [n, pos] : byIndex) want.push_back(pos);
+    check(sim::parseStartPositions(vfs, path, seats) == want,
+          "parseStartPositions for the seats is its " + std::to_string(want.size()) + " starts");
+    sim::World world;
+    sim::MatchConfig config;
+    config.vfs = &vfs;
+    config.mapPath = path;
+    for (int i = 0; i < seats; ++i) config.slots.push_back({true, i % 2, i, 1.0f, false, false});
+    const auto spots = sim::setupMatch(world, reg, config);
+    bool opens = spots.size() == size_t(seats) && want.size() >= size_t(seats);
+    for (size_t k = 0; opens && k < spots.size(); ++k) opens = spots[k] == want[k];
+    check(opens, "each seat opens at the schema's StartPos of its number");
+    const auto records = sim::readSchemaFeatures(played);
+    check(records.size() == features, "it has " + std::to_string(features) + " feature records");
+    int stand = 0;
+    std::set<std::pair<int, int>> own;
+    for (const auto& f : records) {
+        stand += namedAt(world, f.x, f.z, f.name);
+        own.insert({f.x, f.z});
+    }
+    check(stand == int(records.size()), "all " + std::to_string(stand) + " stand at their cells");
+    int others = 0, other = 0;
+    for (int i = 0; i < 16; ++i) {
+        if (i == schema) continue;
+        for (const auto& f : sim::readSchemaFeatures(gh->child("schema " + std::to_string(i)))) {
+            if (f.name.empty() || own.count({f.x, f.z})) continue;
+            ++others;
+            other += namedAt(world, f.x, f.z, f.name);
+        }
+    }
+    check(others > 0 && other == 0, "none of the other schemas' " + std::to_string(others) + " records stands");
+}
+
+// Each (map, schema, feature, XPos, ZPos, anchor x, anchor z): a 3D-object feature's
+// record and the cell its footprint is installed from.
+struct Centred { const char* ota; int schema; const char* name; int x, z, ax, az; };
+static const Centred kCentred[] = {
+    {"maps/firebase.ota", 0, "DragonsTeeth", 51, 48, 50, 47},     // 2x2
+    {"maps/exp1ac02.ota", 0, "Corfhlt_dead", 192, 359, 191, 358},  // 3x3
+    {"maps/exp1ac02.ota", 0, "cormls_dead", 164, 369, 162, 367},   // 4x4
+};
+
+// The 17 records retail's install refuses (each schema that repeats one counts it).
+static const char* const kRefused[] = {
+    "Coruwmex_dead at (226,388): on an indestructible feature",
+    "Coruwmex_dead at (234,368): on an indestructible feature",
+    "DragonsTeeth at (14,190): on an indestructible feature",
+    "DragonsTeeth at (15,166): on an indestructible feature",
+    "DragonsTeeth at (9,119): on an indestructible feature",
+    "RockMetal3 at (49,62): past the map edge",
+    "SlateMetal3 at (127,418): on an indestructible feature",
+};
+
 static void allMaps(const hpi::Vfs& vfs, const sim::TypeRegistry& reg) {
-    int maps = 0, records = 0, standing = 0;
+    int maps = 0, records = 0, standing = 0, refused = 0, centred = 0;
+    bool knownRefusals = true;
     for (const std::string& ota : vfs.list("maps")) {
         if (vpath::extension(ota) != ".ota") continue;
         const std::string tnt = vpath::replaceExtension(ota, ".tnt");
@@ -251,22 +360,39 @@ static void allMaps(const hpi::Vfs& vfs, const sim::TypeRegistry& reg) {
                     world.setTerrain(map->heights, map->width, map->height, map->seaLevel, &map->features);
                     n = sim::registerMapFeatures(world, *map, vfs, &reg, features);
                     seen.push_back({features, n});
+                    for (const auto& c : kCentred) {
+                        if (!sameName(ota, c.ota) || c.schema != i) continue;
+                        const bool listed = std::any_of(features.begin(), features.end(), [&](const auto& f) {
+                            return sameName(f.name, c.name) && f.x == c.x && f.z == c.z;
+                        });
+                        const bool at = namedAt(world, c.ax, c.az, c.name) && !namedAt(world, c.x, c.z, c.name);
+                        check(listed && at, what + ": " + c.name + " at (" + std::to_string(c.x) + "," +
+                                                std::to_string(c.z) + ") stands from (" + std::to_string(c.ax) + "," +
+                                                std::to_string(c.az) + ")");
+                        ++centred;
+                    }
                 }
                 std::printf("  %-48s %3d records, %3d named, %3d known, %3d placed, %3d stand\n", what.c_str(),
                             n.records, named, n.known, n.placed, n.standing);
                 check(n.known == named, what + ": every name is a feature file's");
                 // Each known record went down, or retail's install refuses it (and says why).
-                for (const auto& r : n.refused) std::printf("    refused: %s\n", r.c_str());
-                check(n.placed + int(n.refused.size()) == n.known, what + ": each known record placed or refused by rule");
-                records += n.records; standing += n.standing; counted = true;
+                for (const auto& r : n.refused) {
+                    std::printf("    refused: %s\n", r.c_str());
+                    knownRefusals = knownRefusals && std::any_of(std::begin(kRefused), std::end(kRefused),
+                                                                 [&](const char* k) { return r == k; });
+                }
+                records += n.records; standing += n.standing; refused += int(n.refused.size()); counted = true;
             } catch (const std::exception& e) {
                 check(false, what + ": " + e.what());
             }
         }
         maps += counted;
     }
-    std::printf("  %d maps, %d schema feature records, %d standing\n", maps, records, standing);
-    check(maps >= 44, "the 44 shipped maps with schema features load");
+    std::printf("  %d maps, %d schema feature records, %d standing, %d refused\n", maps, records, standing, refused);
+    check(maps == 44, "the 44 shipped maps with schema features load");
+    check(records == 1706 && standing == 1689, "1689 of the 1706 records stand");
+    check(refused == 17 && knownRefusals, "the install refuses the 17 named records, for their reasons");
+    check(centred == int(std::size(kCentred)), "each 3D-object feature case was checked");
 }
 
 int main(int argc, char** argv) {
@@ -287,6 +413,8 @@ int main(int argc, char** argv) {
     const Cells network2 = {{93, 361}, {307, 109}, {391, 394}};
     schemaDeposits(vfs, reg, 2, network1, network2);
     schemaDeposits(vfs, reg, 3, network2, network1);
+    schemaLayout(vfs, reg, "Lava Run", 4, 1, 12);
+    schemaLayout(vfs, reg, "Painted Desert", 2, 1, 0);
     runMap(vfs, reg, "King of the Hill", 93);
     runMap(vfs, reg, "Ashap Plateau", 4);
     std::printf("%s\n", g_fail ? "FAIL" : "PASS");

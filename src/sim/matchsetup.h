@@ -80,9 +80,9 @@ struct MatchConfig {
     // skirmish defaults 1000 / 1000, docs/retail-gui.md section 5). Base storage is
     // max(start, 200) (docs/retail-economy.md).
     float startMetal = 1000, startEnergy = 1000;
-    // The .ota [Schema N] the match plays: its SurfaceMetal, meteor storm and
-    // [features]. -1: the Network schema whose start count best matches the seats
-    // (skirmish / multiplayer); a campaign mission names its difficulty's schema.
+    // The .ota [Schema N] the match plays: its start positions, SurfaceMetal, meteor
+    // storm and [features] (pickOtaSchema). -1: the Network schema retail picks for
+    // the seats (skirmish / multiplayer); a campaign mission names its difficulty's.
     int otaSchema = -1;
     int unitCap = 2000;             // per-player live-unit limit (0 = unlimited)
     bool commanderExpendable = true;  // false = losing your Commander loses the game
@@ -156,9 +156,28 @@ std::string scenarioTypeMissingText(const ScenarioTypeMissing& missing);
 // and inspectScenario agree on it.
 bool balanceUnitFile(const hpi::Vfs& vfs, const std::string& name);
 
-// Start positions from the map's .ota (world pixels), ordered by StartPos index.
+// The player count retail's schema pick reads: the highest seated slot + 1
+// (TotalA.exe 0x436860 modes 2 / 3), 0 when no slot is seated.
+int otaPlayerCount(const std::vector<MatchSlot>& slots);
+
+// The [Schema N] of an .ota [GlobalHeader] a game plays (TotalA.exe 0x436860,
+// docs/retail-ai.md section 1). Its [specials] (the start positions), [features],
+// SurfaceMetal, meteor storm and aiprofile all come from this one schema (0x436c30).
+// `missionSchema` >= 0: that schema (a campaign mission's difficulty pick, mode 1).
+// Otherwise the Network schema for `players` seats: an exact start count wins, else
+// the most starts. `players` < 0: the seats are not known yet (the lobby's map list,
+// preview and capacity), so the schema the most seats play -- the most starts. No
+// Network schema with starts: [Schema 0] (retail stops instead, 0x436627). Null
+// without a [Schema 0].
+const tdf::Node* pickOtaSchema(const tdf::Node* globalHeader, int players, int missionSchema = -1);
+
+// Start positions from the map's .ota (world pixels), ordered by StartPos index:
+// the [specials] of pickOtaSchema(players, missionSchema), so the starts and the
+// features setupMatch places are one layout. The default is the lobby's (seats
+// unknown); setupMatch passes otaPlayerCount of its slots.
 std::vector<std::pair<float, float>> parseStartPositions(const hpi::Vfs& vfs,
-                                                         const std::string& mapPath);
+                                                         const std::string& mapPath,
+                                                         int players = -1, int missionSchema = -1);
 
 // The entry of setupMatch's spot list each slot opens at (index = slot, -1 = not
 // seated). The list is the map's `authored` starts in StartPos order (shuffled for

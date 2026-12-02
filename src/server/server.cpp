@@ -2555,8 +2555,9 @@ void Server::tryStart(Client& c) {
             // file (every shipped skirmish map names DEFAULT); read once per game.
             // Every level runs the TA brain and reads the map's profile; a seat the
             // AI takes over later (takeOver) is set up from the same one.
-            const auto classicProfile = classicProfileFor(*r, ta::ai::classicMapAiProfile(*cfg.vfs, mapPath),
-                                                          *cfg.vfs, !r->mapVfs);
+            // The key is the played schema's (the seats' pick, as setupMatch's starts).
+            const auto profileKey = ta::ai::classicMapAiProfile(*cfg.vfs, mapPath, ta::sim::otaPlayerCount(cfg.slots));
+            const auto classicProfile = classicProfileFor(*r, profileKey, *cfg.vfs, !r->mapVfs);
             for (int i = 0; i <= maxSlot; ++i)
                 if (r->slots[i].type == 2) {
                     auto diff = ta::ai::difficultyFromLevel(r->slots[i].aiLevel);

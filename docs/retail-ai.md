@@ -153,9 +153,18 @@ waves planned against a timeline, and no base-layout planner. It consists of:
     count every schema with starts is taken (the last wins). So with no exact match the
     schema with the most starts plays, not the nearest: King of the Hill with two players
     plays `Network 1` (10 starts), with three `Network 2` (exactly 3). No match at all:
-    "No suitable schema type in mission file!" (0x436627). [C] Engine: setupMatch (the
-    schema's SurfaceMetal, meteor storm and `[features]`; start positions and the AI
-    profile still read the first Network schema).
+    "No suitable schema type in mission file!" (0x436627). [C]
+  - Everything per-schema comes from that one pick: 0x436c30 (called from 0x436824 after
+    the pick) reads its `[units]`, `[specials]` (the start positions, 0x43700c) and
+    `[features]`, and 0x436677 / 0x4366d5 its start resources and `aiprofile`. So the
+    starts and the schema features are one layout. Shipped maps where the pick is not
+    the first Network schema: King of the Hill (3 players), Lava Run (4, 6, 7), Metal
+    Heck (3, 5, 7), Painted Desert (2, 4), The Cold Place (6), Yerrot Mountains (4, 6);
+    e.g. Painted Desert with two players plays `Network 2` (exactly 2 starts, no
+    features), not `Network 1` (10 starts, 7 features). Engine: `sim::pickOtaSchema`,
+    used by setupMatch (SurfaceMetal, meteor storm, `[features]`), parseStartPositions
+    (given the seats; the lobby's capacity and map list, which know no seats, take the
+    most starts) and `ai::classicMapAiProfile`.
 - That schema's `aiprofile=` value becomes `ai\<value>.txt`, stored at map-info `+0x804`
   (0x4366d5 → 0x435430(7,…)).
 - If the value is empty, `ai\default.txt` is used (0x43671a).

@@ -4709,7 +4709,9 @@ private:
     void sortMapList();
 
     // `src` reads a map the VFS does not hold (a room's verified map package).
-    void buildMapPreview(const std::string& tntPath, const ta::hpi::Vfs* src = nullptr);
+    // `seats`: the room's seat count (sim::otaPlayerCount), which picks the .ota
+    // schema whose starts are shown; -1 (seats unknown): the most starts.
+    void buildMapPreview(const std::string& tntPath, const ta::hpi::Vfs* src = nullptr, int seats = -1);
     // Numbered start markers over a preview image drawn at `img` (the whole map):
     // marker k is the map's (k+1)-th start in StartPosN order (the order setupMatch
     // assigns), filled with player colour colorOfStart[k]

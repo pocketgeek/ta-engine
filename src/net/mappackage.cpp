@@ -63,8 +63,12 @@ std::set<std::string> aiProfilePaths(const hpi::Vfs::Files& files, const std::st
 }
 // Follow feature burn/death chains as well as their sprites. A feature file may
 // define several names, so include dependencies of every definition it brings
-// into the room, not only the initially placed feature.
-std::set<std::string> featureResources(const tnt::Map& map, const hpi::Vfs& vfs, ta::StopToken stop = {}) {
+// into the room, not only the initially placed feature. The features a map puts
+// down are the TNT's and those its .ota schemas name ([Schema N]\[features]
+// Featurename, placed with the map by setupMatch, TotalA.exe 0x436c30 / 0x423160):
+// every schema's, as which one plays depends on the seats.
+std::set<std::string> featureResources(const tnt::Map& map, const std::string& mapPath, const hpi::Vfs& vfs,
+                                       ta::StopToken stop = {}) {
     std::map<std::string, tdf::Node> definitions;
     size_t featureBytes=0;
     tdf::ParseUsage usage;
@@ -84,6 +88,22 @@ std::set<std::string> featureResources(const tnt::Map& map, const hpi::Vfs& vfs,
         definitions.emplace(key, std::move(parsed));
     }
     std::vector<std::string> pending = map.featureNames;
+    if (const auto ota = vfs.tryRead(vpath::replaceExtension(mapPath, ".ota"))) {
+        tdf::Node root;
+        try {
+            root = tdf::parseText(std::string(ota->begin(), ota->end()), mapPath, {65536,262144,64u<<20,stop,&usage});
+        } catch (const tdf::ParseLimitError&) {throw;}
+        catch (const std::exception&) {}   // an unreadable .ota places no schema features
+        if (const tdf::Node* gh = root.child("globalheader"))
+            for (const auto& [section, schema] : gh->children) {
+                if (!section.starts_with("schema ")) continue;
+                if (const tdf::Node* block = schema.child("features"))
+                    for (const auto& [record, f] : block->children) {
+                        const auto name = f.valueOr("featurename", "");
+                        if (!name.empty()) pending.push_back(name);
+                    }
+            }
+    }
     std::set<std::string> files;
     auto art = [&](const std::string& path) {
         const auto key = hpi::MountSet::key(path);
@@ -152,7 +172,7 @@ static std::shared_ptr<Package> buildUncached(const hpi::Vfs& vfs, const std::st
     // A map carries its tile art inside the TNT. One without tiles is an error, not
     // a black map silently propagated to peers.
     if (map.tileCount == 0) throw std::runtime_error("map has no tile graphics: " + path);
-    for (const auto& resource : featureResources(map, vfs)) (*files)[resource] = vfs.read(resource);
+    for (const auto& resource : featureResources(map, path, vfs)) (*files)[resource] = vfs.read(resource);
     // From the map's own archive: another installed map carrying the same file name
     // must not take it (nor a game mod's copy, which the server's lookup prefers anyway).
     for (const auto& ai : aiProfilePaths(*files, path))
@@ -279,7 +299,7 @@ std::shared_ptr<Package> decode(std::vector<uint8_t> bytes, const std::string& d
         if (files->count(ai)) required.insert(ai);
     if (map.tileCount == 0) throw std::runtime_error("map has no tile graphics");
     hpi::Vfs view; view.setMapFiles(files);
-    const auto features = featureResources(map, view, stop);
+    const auto features = featureResources(map, path, view, stop);
     required.insert(features.begin(), features.end());
     if (required.size() != files->size()) throw std::runtime_error("unreferenced map resources");
     for (const auto& name : required) if (!files->count(name)) throw std::runtime_error("missing map resource: " + name);
