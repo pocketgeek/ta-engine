@@ -474,6 +474,11 @@ public:
     // retail's own Shift circles (0x4d6530) for them.
     void drawRangeCircles(int mvw, int winH);
     std::vector<ta::client::RangeRing> ringScratch_;   // one unit's rings (reused)
+    // One unit's rings to draw this frame (reused): ours lie on the ground; retail's
+    // 0x4d6530 circles sit on the higher of the unit and the ground, with retail's
+    // own segment count; an anti-missile coverage is a square.
+    struct RangeDraw { int radius; SDL_Color col; bool retail; bool square; };
+    std::vector<RangeDraw> rangeDraws_;
     std::vector<SDL_Vertex> ringShadowBatch_;          // the rings' dark under-lines (reused)
     // Rings this frame: main view (before the view cull) and its drawn segments,
     // and the minimap's. Read by TA_RANGE_RINGS_TEST.

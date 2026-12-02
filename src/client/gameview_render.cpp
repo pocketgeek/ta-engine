@@ -8094,12 +8094,16 @@
 
     // ---- Shift range rings (client/rangerings.h; ours, not retail) ----------------
     // While units are selected and Shift is held, each selected unit is ringed with
-    // its sight, radar, sonar, jammer, anti-missile and weapon ranges, laid on the
-    // ground (each point lifted by the relief under it) round the unit and following
-    // it. Retail's own Shift circles (0x4d6530, client/orderoverlay.h: mincloakdistance
-    // while cloaked, a kamikaze's blast pulse and trigger ring) are drawn with them
-    // for the selected units; retail's ring round the hovered unit is not, as nothing
-    // rings without a selection.
+    // its sight, radar, sonar, jammer and weapon ranges (and its anti-missile
+    // coverage, a square), laid on the ground (each point lifted by the relief under
+    // it) round the unit and following it. Retail's own Shift circles (0x4d6530,
+    // client/orderoverlay.h: mincloakdistance while cloaked, a kamikaze's blast pulse
+    // and trigger ring) are drawn with them for the selected units, as retail draws
+    // them: retail's segment count, each point on the higher of the unit (its lift
+    // and altitude) and the ground under the point. Retail's ring round the hovered
+    // unit is not drawn, as nothing rings without a selection.
+    static_assert(ta::client::kRangeRingInterceptorBit == uint32_t(ta::sim::kWInterceptor),
+                  "rangerings.h's interceptor bit is sim/taweapons.h's kWInterceptor");
     void GameView::drawRangeCircles(int mvw, int winH) {
         debugRangeRings_ = 0;
         debugRangeRingSegs_ = 0;
@@ -8116,9 +8120,9 @@
         int points = 0;
         overlayBatch_.clear();
         ringShadowBatch_.clear();
-        struct Draw { int radius; SDL_Color col; };
-        std::vector<Draw> draws;
+        auto& draws = rangeDraws_;
         for (int id : selection_) {
+            if (points >= kPointBudget) break;
             const UnitR* up = frameUnitP(id);
             if (!up || !up->alive() || !up->type || up->embarked()) continue;
             const UnitR& u = *up;
@@ -8130,7 +8134,8 @@
                 ta::client::rangeRingStats(worldTables(), t, int(u.worldPosition[1] >> 16), live));
             for (const auto& ring : ringScratch_) {
                 const auto c = ta::client::rangeRingColour(ring);
-                draws.push_back({ring.radius, SDL_Color{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 235)}});
+                draws.push_back({ring.radius, SDL_Color{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 235)}, false,
+                                 ta::client::rangeRingIsSquare(ring)});
             }
             // Retail's own Shift circles, off the mission gate retail puts on them.
             const auto& orders = u.orders;
@@ -8143,37 +8148,63 @@
                 in.mobile = !isStructure(&t);
                 for (const auto& c : ta::client::retailRangeCircles(in, tick))
                     draws.push_back({c.radius, SDL_Color{Uint8(c.argb >> 16), Uint8(c.argb >> 8), Uint8(c.argb),
-                                                         Uint8(c.argb >> 24)}});
+                                                         Uint8(c.argb >> 24)}, true, false});
             }
             if (draws.empty()) continue;
             float cx, cz, ch; interpPose(u, cx, cz, ch);
-            const auto screen = [&](float wx, float wz) {
+            // Ours on the ground; retail's on max(unit lift, ground lift), as 0x4d6530.
+            const float unitLift = uLiftY(u) + altLift(u);
+            const auto screen = [&](float wx, float wz, bool retail) {
+                const float ground = terrainLift(wx, wz);
+                const float lift = retail ? std::max(unitLift, ground) : ground;
                 return SDL_FPoint{(wx - mapView_.offX()) * zm - terrainLiftX(wx, wz) * zm,
-                                  (wz - mapView_.offY()) * zm - terrainLift(wx, wz) * zm};
+                                  (wz - mapView_.offY()) * zm - lift * zm};
             };
             const float flatX = (cx - mapView_.offX()) * zm, flatY = (cz - mapView_.offY()) * zm;
             const auto near = [&](SDL_FPoint p) {
                 return p.x >= -8 && p.x < float(mvw) + 8 && p.y >= -8 && p.y < float(winH) + 8;
             };
-            for (const Draw& d : draws) {
+            for (const RangeDraw& d : draws) {
                 if (d.radius <= 0) continue;
                 ++debugRangeRings_;
                 const float sr = float(d.radius) * zm;
                 // Wholly off the view, or the view wholly inside it: nothing to draw.
-                if (!ta::client::rangeRingCrossesRect(flatX, flatY, sr, 0, 0, float(mvw), float(winH), liftPad))
+                // A retail circle is no lower than the unit: its centre rides up with it.
+                const float midY = d.retail ? flatY - std::max(0.0f, unitLift) * zm : flatY;
+                if (d.square ? !ta::client::rangeSquareCrossesRect(flatX, midY, sr, 0, 0, float(mvw), float(winH), liftPad)
+                             : !ta::client::rangeRingCrossesRect(flatX, midY, sr, 0, 0, float(mvw), float(winH), liftPad))
                     continue;
-                const int n = ta::client::rangeRingSegments(sr);
-                if (points + n > kPointBudget) continue;
+                const int n = d.retail ? ta::client::retailCircleSegments(d.radius)
+                            : d.square ? ta::client::rangeSquareSegments(sr) : ta::client::rangeRingSegments(sr);
+                if (n <= 0 || points + n > kPointBudget) continue;
                 points += n + 1;
+                // Our circles step by a rotation, squares walk the perimeter, and
+                // retail's circles take retail's own points.
                 const double step = 6.283185307179586 / n, cs = std::cos(step), sn = std::sin(step);
                 double ox = 0, oz = d.radius;   // point 0 due +z, as retail's circles start
-                SDL_FPoint prev = screen(cx + float(ox), cz + float(oz));
+                const auto offset = [&](int k, float& dx, float& dz) {
+                    if (d.retail) {
+                        const auto o = ta::client::retailCirclePoint(d.radius, n, k);
+                        dx = o.dx; dz = o.dz;
+                    } else if (d.square) {
+                        ta::client::rangeSquarePoint(n, k, dx, dz);
+                        dx *= float(d.radius); dz *= float(d.radius);
+                    } else {
+                        if (k == n) { ox = 0; oz = d.radius; }   // close exactly
+                        else if (k > 0) {
+                            const double nx = ox * cs + oz * sn, nz = oz * cs - ox * sn;
+                            ox = nx; oz = nz;
+                        }
+                        dx = float(ox); dz = float(oz);
+                    }
+                };
+                float dx = 0, dz = 0;
+                offset(0, dx, dz);
+                SDL_FPoint prev = screen(cx + dx, cz + dz, d.retail);
                 const SDL_Color shade{0, 0, 0, Uint8(d.col.a / 3)};
                 for (int k = 1; k <= n; ++k) {
-                    const double nx = ox * cs + oz * sn, nz = oz * cs - ox * sn;
-                    ox = nx; oz = nz;
-                    if (k == n) { ox = 0; oz = d.radius; }   // close exactly
-                    const SDL_FPoint next = screen(cx + float(ox), cz + float(oz));
+                    offset(k, dx, dz);
+                    const SDL_FPoint next = screen(cx + dx, cz + dz, d.retail);
                     if (near(prev) || near(next)) {
                         pushSeg(ringShadowBatch_, prev.x, prev.y + 1, next.x, next.y + 1, th + 1.5f, shade);
                         pushSeg(overlayBatch_, prev.x, prev.y, next.x, next.y, th, d.col);

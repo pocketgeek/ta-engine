@@ -117,6 +117,57 @@ int main(int argc, char** argv) try {
         check(rings.size() == 2 && rings[1].kind == RingKind::AntiMissile && rings[1].radius == 2000,
               "anti-missile: its coverage, not its map-wide range");
     }
+    {   // rangeRingStats: an interceptor weapon (kWInterceptor + coverage) rings its
+        // coverage, as World::interceptorScan's callers; antiweapons alone does not.
+        struct Wp {
+            int range = 0, coverage = 0; uint32_t taFlags = 0;
+            bool hasTaFlag(uint32_t bit) const { return (taFlags >> bit) & 1u; }
+        };
+        struct Type {
+            bool radar = false, sonar = false, antiWeapons = false;
+            int radarJam = 0, sonarJam = 0;
+            std::vector<Wp> weapons;
+        };
+        struct W {
+            int sightDistance(const Type&) const { return 400; }
+            int radarDistance(const Type&) const { return 0; }
+            int sonarDistance(const Type&) const { return 0; }
+        };
+        Type amd;
+        amd.weapons = {Wp{32000, 2000, 1u << kRangeRingInterceptorBit}, Wp{300, 0, 0}};
+        auto st = rangeRingStats(W{}, amd, 0, true);
+        check(st.antiMissileCover[0] == 2000 && st.weaponRanges[0] == 0 && st.weaponRanges[1] == 300,
+              "an interceptor slot rings its coverage, not its range");
+        Type flagless;
+        flagless.antiWeapons = true;
+        flagless.weapons = {Wp{500, 2000, 0}};
+        st = rangeRingStats(W{}, flagless, 0, true);
+        check(st.antiMissileCover[0] == 0 && st.weaponRanges[0] == 500, "no interceptor flag: a weapon range");
+        std::vector<RangeRing> rings;
+        appendRangeRings(rings, rangeRingStats(W{}, amd, 0, true));
+        check(rings.size() == 3 && rangeRingIsSquare(rings[1]) && !rangeRingIsSquare(rings[0]) &&
+                  !rangeRingIsSquare(rings[2]), "the anti-missile coverage is the square");
+    }
+    {   // The coverage square (interceptorScan's +/-coverage on x and z): point 0 at
+        // +z, corners exactly on the perimeter walk, closed at k = n.
+        const int n = rangeSquareSegments(100);
+        check(n % 8 == 0 && n >= 16 && rangeSquareSegments(1) == 16 && rangeSquareSegments(1e6f) == 720,
+              "square segments: a multiple of 8, 16..720");
+        float ux, uz;
+        rangeSquarePoint(16, 0, ux, uz); check(ux == 0 && uz == 1, "square point 0 due +z");
+        rangeSquarePoint(16, 2, ux, uz); check(ux == 1 && uz == 1, "corner +x+z");
+        rangeSquarePoint(16, 4, ux, uz); check(ux == 1 && uz == 0, "+x edge middle");
+        rangeSquarePoint(16, 6, ux, uz); check(ux == 1 && uz == -1, "corner +x-z");
+        rangeSquarePoint(16, 10, ux, uz); check(ux == -1 && uz == -1, "corner -x-z");
+        rangeSquarePoint(16, 14, ux, uz); check(ux == -1 && uz == 1, "corner -x+z");
+        rangeSquarePoint(16, 16, ux, uz); check(ux == 0 && uz == 1, "closed");
+        check(rangeSquareCrossesRect(0, 0, 100, 90, -10, 110, 10, 0), "a view across an edge crosses it");
+        check(!rangeSquareCrossesRect(0, 0, 100, 120, 120, 200, 200, 0), "a view past the corner: culled");
+        check(rangeSquareCrossesRect(0, 0, 100, 90, 90, 110, 110, 0) &&
+                  !rangeRingCrossesRect(0, 0, 100, 90, 90, 110, 110, 0),
+              "a view over the corner crosses the square, not the inscribed circle");
+        check(!rangeSquareCrossesRect(0, 0, 100, -20, -20, 20, 20, 0), "a view wholly inside: culled");
+    }
     check(rangeRingSegments(1) == 16 && rangeRingSegments(1e6f) == 720 && rangeRingSegments(120) == 125,
           "segments scale with the on-screen radius");
     check(rangeRingCrossesRect(0, 0, 100, -80, -80, 80, 80, 0), "a ring through the view crosses it");

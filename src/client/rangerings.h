@@ -7,8 +7,12 @@
 //   radar      World::radarDistance + 2 * the unit's height (the sim's radar disc)
 //   sonar      World::sonarDistance
 //   weapons    one ring per distinct Weapon::range (px); a slot without range is
-//              skipped, and an anti-missile weapon (antiweapons + coverage) is
-//              ringed at its coverage instead of its (map-wide) range
+//              skipped
+//   anti-missile  an interceptor weapon (kWInterceptor with a coverage) is shown
+//              by its coverage instead of its (map-wide) range, and as the SQUARE
+//              World::interceptorScan tests (TotalA.exe 0x49d18d..0x49d1a6: the
+//              target point within +/-coverage on x and on z, edges in), not a
+//              circle: a circle would leave out the corners it still defends
 //   jammers    radardistancejam / sonardistancejam
 //
 // Nothing shows without Shift, and nothing without a selection. Retail instead
@@ -18,6 +22,7 @@
 // of a unit switched off or still a nanoframe are drawn faded: the sim does not
 // apply them until it runs.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -33,17 +38,26 @@ struct RangeRing {
     bool faded = false;    // the sim does not apply it right now (switched off / nanoframe)
 };
 
+// An anti-missile coverage is drawn as an axis-aligned square of half-side `radius`.
+constexpr bool rangeRingIsSquare(const RangeRing& ring) { return ring.kind == RingKind::AntiMissile; }
+
 // The rule the user asked for: rings only with a selection and Shift held.
 constexpr bool showRangeRings(bool shiftHeld, bool anySelected) { return shiftHeld && anySelected; }
 
 // The per-unit inputs, already in the sim's terms (pixels; distances as the
-// World applies them).
+// World applies them). Fixed arrays, one entry per weapon slot (WEAPON1..3), so
+// a frame over a large selection allocates nothing.
+constexpr int kRangeRingWeaponSlots = 3;
 struct RangeRingStats {
     int sight = 0, radar = 0, sonar = 0, radarJam = 0, sonarJam = 0;
-    bool sensorsLive = true;            // switched on and finished: radar/sonar/jammers apply
-    std::vector<int> weaponRanges;      // every weapon slot's range (0: none)
-    std::vector<int> antiMissileCover;  // coverage of an anti-missile type's weapons (0: none)
+    bool sensorsLive = true;   // switched on and finished: radar/sonar/jammers apply
+    std::array<int, kRangeRingWeaponSlots> weaponRanges{};      // each slot's range (0: none)
+    std::array<int, kRangeRingWeaponSlots> antiMissileCover{};  // each interceptor slot's coverage (0: none)
 };
+
+// ta::sim::kWInterceptor (sim/taweapons.h), spelt out so this header needs no
+// sim include; gameview_render.cpp static_asserts that they agree.
+constexpr uint32_t kRangeRingInterceptorBit = 30;
 
 // Appends this unit's rings to `out`: sight, radar, sonar, the jammers, the
 // anti-missile coverage, then the weapons longest first, duplicates dropped.
@@ -82,9 +96,12 @@ RangeRingStats rangeRingStats(const World& w, const UnitType& t, int heightPx, b
     s.radarJam = t.radarJam;
     s.sonarJam = t.sonarJam;
     s.sensorsLive = sensorsLive;
-    for (const auto& wp : t.weapons) {
-        if (t.antiWeapons && wp.coverage > 0) s.antiMissileCover.push_back(wp.coverage);
-        else s.weaponRanges.push_back(wp.range);
+    // As World::interceptorScan's callers: an interceptor weapon guards its
+    // coverage (its range reaches the whole map, so is not ringed).
+    for (size_t i = 0; i < t.weapons.size() && i < size_t(kRangeRingWeaponSlots); ++i) {
+        const auto& wp = t.weapons[i];
+        if (wp.hasTaFlag(kRangeRingInterceptorBit) && wp.coverage > 0) s.antiMissileCover[i] = wp.coverage;
+        else s.weaponRanges[i] = wp.range;
     }
     return s;
 }
@@ -113,6 +130,34 @@ inline RingColour rangeRingColour(const RangeRing& ring) {
 inline int rangeRingSegments(float screenRadius) {
     const float n = screenRadius * 6.2831853f / 6.0f;
     return n <= 16.0f ? 16 : n >= 720.0f ? 720 : int(n);
+}
+
+// Segments for an anti-missile square of half-side `screenHalf` px on screen:
+// about one per 6 px of perimeter, a multiple of 8 (so the corners are points),
+// at least 16, at most 720.
+inline int rangeSquareSegments(float screenHalf) {
+    const float n = screenHalf * 8.0f / 6.0f;
+    return n <= 16.0f ? 16 : n >= 720.0f ? 720 : (int(n) + 7) / 8 * 8;
+}
+
+// Point k of n (n a multiple of 8) round a square of half-side 1: point 0 due +z,
+// then on towards +x, the way the circles go (point n/4 at the +x edge's middle).
+inline void rangeSquarePoint(int n, int k, float& ux, float& uz) {
+    const float s = 8.0f * float(k % n) / float(n);   // perimeter walked, half-sides
+    if (s < 1.0f) { ux = s; uz = 1.0f; }
+    else if (s < 3.0f) { ux = 1.0f; uz = 2.0f - s; }
+    else if (s < 5.0f) { ux = 4.0f - s; uz = -1.0f; }
+    else if (s < 7.0f) { ux = -1.0f; uz = s - 6.0f; }
+    else { ux = s - 8.0f; uz = 1.0f; }
+}
+
+// Whether a square centred at (cx,cy) of half-side h can cross the rectangle
+// [x0,x1) x [y0,y1): not when the rectangle lies wholly outside it nor wholly
+// inside it. `pad` widens the test for relief lift.
+inline bool rangeSquareCrossesRect(float cx, float cy, float h, float x0, float y0, float x1, float y1, float pad) {
+    const float o = h + pad, i = h - pad;
+    if (x1 < cx - o || x0 > cx + o || y1 < cy - o || y0 > cy + o) return false;
+    return !(x0 > cx - i && x1 < cx + i && y0 > cy - i && y1 < cy + i);
 }
 
 // Whether a ring centred at (cx,cy) of radius r can cross the rectangle

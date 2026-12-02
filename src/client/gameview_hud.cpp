@@ -819,7 +819,12 @@
         const bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0 && !chatTyping_;
         if (ta::client::showRangeRings(shiftHeld, !selection_.empty())) {
             overlayBatch_.clear();
+            // A cap on the segments per frame, as the main view's point budget: past
+            // it a whole-army selection's remaining rings are dropped this frame.
+            constexpr int kMiniSegBudget = 30000;
+            int segs = 0;
             for (int id : selection_) {
+                if (segs >= kMiniSegBudget) break;
                 const UnitR* u = frameUnitP(id);
                 if (!u || !u->alive() || !u->type || u->embarked()) continue;
                 const SDL_FPoint p = toMini(u->x, u->z - float((u->worldPosition[1] >> 16) >> 1));
@@ -830,16 +835,27 @@
                 for (const auto& ring : ringScratch_) {
                     ++debugMiniRangeRings_;
                     const float rx = float(ring.radius) / mapW * r.w, rz = float(ring.radius) / mapH * r.h;
-                    if (!ta::client::rangeRingCrossesRect(p.x, p.y, std::max(rx, rz), r.x, r.y, r.x + r.w, r.y + r.h,
-                                                          std::abs(rx - rz) + 1))
+                    const bool square = ta::client::rangeRingIsSquare(ring);   // anti-missile coverage
+                    if (square ? !ta::client::rangeSquareCrossesRect(p.x, p.y, std::max(rx, rz), r.x, r.y, r.x + r.w,
+                                                                     r.y + r.h, std::abs(rx - rz) + 1)
+                               : !ta::client::rangeRingCrossesRect(p.x, p.y, std::max(rx, rz), r.x, r.y, r.x + r.w,
+                                                                   r.y + r.h, std::abs(rx - rz) + 1))
                         continue;
                     const auto c = ta::client::rangeRingColour(ring);
                     const SDL_Color col{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 255)};
-                    const int n = std::clamp(int(std::max(rx, rz) * 6.2831853f / 4.0f), 12, 160);
+                    // Flat here: a square needs only its corners and edge middles.
+                    const int n = square ? 8 : std::clamp(int(std::max(rx, rz) * 6.2831853f / 4.0f), 12, 160);
+                    if (segs + n > kMiniSegBudget) continue;
+                    segs += n;
                     SDL_FPoint prev{p.x, p.y + rz};
                     for (int k = 1; k <= n; ++k) {
-                        const float a = float(k) * 6.2831853f / float(n);
-                        const SDL_FPoint next{p.x + rx * std::sin(a), p.y + rz * std::cos(a)};
+                        float ux, uz;
+                        if (square) ta::client::rangeSquarePoint(n, k, ux, uz);
+                        else {
+                            const float a = float(k) * 6.2831853f / float(n);
+                            ux = std::sin(a); uz = std::cos(a);
+                        }
+                        const SDL_FPoint next{p.x + rx * ux, p.y + rz * uz};
                         float x0 = prev.x, y0 = prev.y, x1 = next.x, y1 = next.y;
                         if (ta::client::clipRingSegment(x0, y0, x1, y1, r.x, r.y, r.x + r.w, r.y + r.h))
                             pushSeg(overlayBatch_, x0, y0, x1, y1, 1.0f, col);

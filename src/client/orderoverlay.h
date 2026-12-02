@@ -78,8 +78,19 @@ struct RangeCircleInput {
     int sightDistance = 0;      // UnitDef+0x226 (signed word)
     bool mobile = false;
 };
-inline std::vector<RangeCircle> retailRangeCircles(const RangeCircleInput& in, uint32_t tick) {
-    std::vector<RangeCircle> out;
+// At most three circles: a fixed list, so a frame allocates nothing.
+struct RangeCircleList {
+    RangeCircle items[3];
+    uint8_t count = 0;
+    void push_back(const RangeCircle& c) { if (count < 3) items[count++] = c; }
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    const RangeCircle& operator[](size_t i) const { return items[i]; }
+    const RangeCircle* begin() const { return items; }
+    const RangeCircle* end() const { return items + count; }
+};
+inline RangeCircleList retailRangeCircles(const RangeCircleInput& in, uint32_t tick) {
+    RangeCircleList out;
     const int16_t cloak = int16_t(in.minCloakDistance);
     if (cloak != 0 && in.cloaked) out.push_back({cloak, 0xffffffffu});
     if (in.kamikaze && in.hasExplodeAs) {

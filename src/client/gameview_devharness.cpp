@@ -3569,6 +3569,23 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                   "sonar station + Shift: sight and sonar");
             selection_={llt};frame(nullptr);
             check(debugRangeRings_==2,"a defence tower + Shift: sight and its weapon");
+            // An anti-nuke: its interceptor's coverage (the square interceptorScan tests),
+            // not the interceptor's map-wide range.
+            if (const int amd=spawn("armamd",cx,cz-320,0,me); amd>=0) {
+                selection_={amd};frame("antinuke-shift",0.15f);   // also captures it; the square in view
+                std::vector<ta::client::RangeRing> rings;
+                const UnitR* u=frameUnitP(amd);
+                if (u && u->type)
+                    ta::client::appendRangeRings(rings,ta::client::rangeRingStats(worldTables(),*u->type,
+                        int(u->worldPosition[1]>>16),true));
+                check(std::any_of(rings.begin(),rings.end(),[](const ta::client::RangeRing& r) {
+                          return ta::client::rangeRingIsSquare(r) && r.radius>0; }) &&
+                      std::none_of(rings.begin(),rings.end(),[](const ta::client::RangeRing& r) {
+                          return r.kind==ta::client::RingKind::Weapon && r.radius>5000; }),
+                      "an anti-nuke rings its coverage square, not its interceptor's range");
+                check(debugRangeRings_==int(rings.size()) && debugRangeRingSegs_>0 &&
+                          debugMiniRangeRings_==debugRangeRings_,"anti-nuke + Shift: its rings drawn");
+            }
             selection_={com,rad,son,pw,llt};frame("group-shift");
             check(debugRangeRings_==expect({com,rad,son,pw,llt}) && debugMiniRangeRings_==debugRangeRings_,
                   "a mixed group + Shift: every unit's rings");
