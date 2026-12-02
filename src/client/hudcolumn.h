@@ -14,10 +14,13 @@
 //     its bottom on the window's bottom edge.
 // When the three do not fit the window's height, the stats give way first (they drop
 // rows, GameView::drawStatsPanel), then the minimap shrinks (centred, its aspect kept)
-// down to `miniFloor`, and only then does the order page scale down from the column's
-// width so it still never runs under the minimap. The page's room is kept whether or
-// not it is on show, so the minimap never changes size on a selection; with no page on
-// show (nothing selected) the caller lets the stats run on down the column.
+// down to `miniFloor` (its size at MINIMAP SCALE, so a wider column from that option
+// never leaves it smaller), then the order page scales down from the column's width
+// to `pageFloor` (its scale at UI SCALE x ORDERS SCALE, so its buttons stay legible),
+// then the minimap again down to `miniMin`, and last the page, so it never runs under
+// the minimap. The page's room is kept whether or not it is on show, so the minimap
+// never changes size on a selection; with no page on show (nothing selected) the
+// caller lets the stats run on down the column.
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +34,9 @@ struct ColumnIn {
     float mapAspect = 1;   // the playable map's height over its width
     float pageW = 0;       // the order page's crop in its own units; 0 wide or high = none on show
     float pageH = 0;
-    float miniFloor = 0;   // the smallest the minimap's box is squeezed to (its longer side)
+    float miniFloor = 0;   // the minimap's box (its longer side) before the page shrinks
+    float miniMin = 0;     // the box's last-resort floor, once the page is at pageFloor
+    float pageFloor = 0;   // the page's scale floor before the minimap passes miniFloor
 };
 
 struct ColumnOut {
@@ -50,23 +55,34 @@ inline ColumnOut layoutColumn(const ColumnIn& in) {
     const float inner = std::max(1.0f, in.colW - 2 * in.pad);
     const float aspect = std::max(0.01f, in.mapAspect);
     // The box at full width: a wide map's own height, a tall map's square.
-    float boxW = inner, boxH = std::floor(inner * std::min(1.0f, aspect));
+    const float fullW = inner, fullH = std::max(1.0f, std::floor(inner * std::min(1.0f, aspect)));
+    float boxW = fullW, boxH = fullH;
+    // The box's height for a longer side of `side` (never over the full box).
+    const auto sideH = [&](float side) {
+        return std::max(1.0f, std::floor(std::min(side, inner) * std::min(1.0f, aspect)));
+    };
     const bool page = in.pageW > 0 && in.pageH > 0;
-    float s = page ? in.colW / in.pageW : 0.0f;
-    float pageH = page ? in.pageH * s : 0.0f;
+    const float sFull = page ? in.colW / in.pageW : 0.0f;
+    float s = sFull;
     // Room for the box: above the page, less the pad over the box and the one under it.
-    const float room = in.winH - pageH - (page ? 2 * in.pad : in.pad);
-    if (boxH > room) {
-        // The minimap gives way, down to its floor (the floor on the box's longer side).
-        const float floorH = std::floor(std::min(in.miniFloor, inner) * std::min(1.0f, aspect));
-        const float h = std::max(floorH, std::floor(room));
-        boxW = std::floor(boxW * h / std::max(1.0f, boxH));
-        boxH = h;
-        if (page && boxH > room) {   // and then the page
-            s = std::max(0.1f, (in.winH - boxH - 2 * in.pad) / in.pageH);
-            pageH = in.pageH * s;
-        }
-    }
+    const auto room = [&](float scale) {
+        return page ? in.winH - in.pageH * scale - 2 * in.pad : in.winH - in.pad;
+    };
+    // Squeeze the box down to `room`, but not under the height `floorH`.
+    const auto squeeze = [&](float floorH) {
+        if (boxH > room(s)) boxH = std::min(boxH, std::max(floorH, std::floor(room(s))));
+    };
+    // Scale the page down to fit under the box, but not under `floorS`.
+    const auto shrinkPage = [&](float floorS) {
+        if (page && boxH > room(s)) s = std::min(s, std::max(floorS, (in.winH - boxH - 2 * in.pad) / in.pageH));
+    };
+    squeeze(sideH(in.miniFloor));                         // the minimap to its floor
+    shrinkPage(std::min(sFull, in.pageFloor));            // the page to its floor
+    squeeze(sideH(std::min(in.miniMin, in.miniFloor)));   // the minimap to its last resort
+    shrinkPage(0.01f);                                    // and the page, as far as it takes
+    squeeze(1.0f);                                        // (a window too short for both)
+    boxW = std::max(1.0f, std::floor(fullW * boxH / fullH));
+    const float pageH = page ? in.pageH * s : 0.0f;
     o.boxW = boxW;
     o.boxH = boxH;
     // The map in its box: the longer side fills it (a tall map fills its height).

@@ -365,7 +365,12 @@
             in.pageW = taGenCrop_.w;
             in.pageH = taGenCrop_.h - taGenCrop_.top;
         }
-        in.miniFloor = std::round(126 * uiScale_);   // the old box: retail's 126 at UI SCALE
+        // The minimap keeps its size at MINIMAP SCALE (retail's 126 box at UI SCALE times
+        // it) before the page gives way; the page keeps UI SCALE x ORDERS SCALE before the
+        // minimap goes under that, down to half retail's box.
+        in.miniFloor = miniBoxSize();
+        in.pageFloor = ordersScaleEff();
+        in.miniMin = std::round(64 * uiScale_);
         return ta::hud::layoutColumn(in);
     }
 

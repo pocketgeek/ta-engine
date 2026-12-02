@@ -21,7 +21,8 @@ void check(const std::string& what, bool ok) {
 // ARMGEN.GUI cropped: 128 wide, 352 high less the tab strip's rows.
 constexpr float kPageW = 128, kPageH = 312;
 
-ta::hud::ColumnOut lay(float colW, float winH, float aspect, bool page = true, float pad = 6, float floor = 126) {
+ta::hud::ColumnOut lay(float colW, float winH, float aspect, bool page = true, float pad = 6, float floor = 126,
+                       float pageFloor = 1, float miniMin = 64) {
     ta::hud::ColumnIn in;
     in.colW = colW;
     in.winH = winH;
@@ -29,6 +30,8 @@ ta::hud::ColumnOut lay(float colW, float winH, float aspect, bool page = true, f
     in.mapAspect = aspect;
     if (page) { in.pageW = kPageW; in.pageH = kPageH; }
     in.miniFloor = floor;
+    in.pageFloor = pageFloor;
+    in.miniMin = miniMin;
     return ta::hud::layoutColumn(in);
 }
 
@@ -75,6 +78,29 @@ int main() {
                                                                          near(d.pageTop + kPageH * d.pageScale, 480));
         check("and it never runs under the minimap", d.miniY + d.miniH + 6 <= d.pageTop + 0.5f);
         check("centred in the column", d.pageX > 0 && near(2 * d.pageX + kPageW * d.pageScale, 202));
+    }
+    {   // MINIMAP SCALE 200% at 1024x768: the column is 264 wide, the floor 252. The page
+        // gives way, not the minimap: never smaller than at 100% (190).
+        const auto c = lay(264, 768, 1.0f, true, 6, 252);
+        check("MINIMAP SCALE 200%, 768 high: the minimap at its 252 floor", c.miniW == 252 && c.miniW >= 190);
+        check("the page scales down under it, at least 1:1", c.pageScale >= 1 && c.miniY + c.miniH + 6 <= c.pageTop + 0.5f);
+        check("and on the window's bottom", near(c.pageTop + kPageH * c.pageScale, 768));
+        // ORDERS SCALE 200%: column 268, the minimap at its 100% floor, the page at 2x.
+        const auto o = lay(268, 768, 1.0f, true, 6, 126, 2);
+        check("ORDERS SCALE 200%, 768 high: the minimap at 126, the page at least 2x",
+              o.miniW == 126 && o.pageScale >= 2 && o.miniY + o.miniH + 6 <= o.pageTop + 0.5f);
+    }
+    {   // UI SCALE 2 at 640x480 (stats panel: column 404, pad 12): the page keeps what it
+        // can of 2x, the minimap goes under its 252 floor down to 128 instead.
+        const auto c = lay(404, 480, 1.0f, true, 12, 252, 2, 128);
+        check("UI SCALE 2, 480 high: the minimap at its last resort (128)", c.miniW == 128 && c.miniH == 128);
+        check("the page at least 1:1, its bottom on the window's", c.pageScale >= 1 &&
+                                                                 near(c.pageTop + kPageH * c.pageScale, 480));
+        check("and it never runs under the minimap", c.miniY + c.miniH + 12 <= c.pageTop + 0.5f);
+        // Shorter still: the page shrinks past its floor rather than overlap.
+        const auto d = lay(404, 300, 1.0f, true, 12, 252, 2, 128);
+        check("300 high: the page shrinks, never under the minimap",
+              d.miniH == 128 && d.pageScale > 0 && d.miniY + d.miniH + 12 <= d.pageTop + 0.5f);
     }
     std::printf(failures ? "hudcolumn: %d FAILED\n" : "PASS: hudcolumn\n", failures);
     return failures ? 1 : 0;

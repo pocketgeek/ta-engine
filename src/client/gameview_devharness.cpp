@@ -3852,7 +3852,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(o.x>=colX-0.5f && o.x+o.w<=float(w)+0.5f,at+"the order page is inside the column");
                 check(!fullWidth || (std::fabs(o.w-float(hudColW()))<1.0f && std::fabs(m.w-inner)<1.0f),
                       at+"the page and the minimap fill the column's width");
-                check(m.w>=std::round(126*uiScale_)-0.5f && m.y+m.h+hudColPad()<=o.y+0.5f,
+                check(m.w>=miniBoxSize()-0.5f && m.y+m.h+hudColPad()<=o.y+0.5f,
                       at+"the minimap (at least its floor) ends over the page");
                 ta::TaGuiView* page=taPage(taHudPage_);
                 float gx=0,gy=0;
