@@ -3028,7 +3028,13 @@ private:
     std::string playerName_[ta::sim::kMaxPlayers];   // net games: display name per player (from lobby)
     std::optional<uint16_t> resultParticipants_; // frozen starting roster; keep defeated/disconnected players
     bool playerAi_[ta::sim::kMaxPlayers] = {};       // net games: which players are server-run AI
-    int8_t playerAiLevel_[ta::sim::kMaxPlayers] = {};  // and each one's wire aiLevel (F4 shows its name)
+    // and each one's level (F4 shows its name); Normal until set, as difficultyFromLevel
+    // falls back, so an AI seat whose level was never set does not read as Defensive (0).
+    std::array<int8_t, ta::sim::kMaxPlayers> playerAiLevel_ = [] {
+        std::array<int8_t, ta::sim::kMaxPlayers> a{};
+        a.fill(int8_t(ta::ai::Difficulty::Normal));
+        return a;
+    }();
     bool showHDebug_ = false;   // terrain-height / lift diagnostic overlay (TA_HDEBUG env)
     float fps_ = 0;             // smoothed render FPS, shown on the F4 overlay
     int winW_ = 0, winH_ = 0;   // last-known window size (for centering/culling)

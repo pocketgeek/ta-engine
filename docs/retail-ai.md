@@ -298,8 +298,9 @@ home: it builds no site past 1280 px of its base (`TaRetailBrain::kSmartCmdLeash
 §3.4 Builders keeps retail's limit for the RETAIL levels). On a low income the
 Commander builds the base for longer and, the near spots taken, walked to mid-map
 extractors where any raid, even a Passive seat's defenders, ended the game (Easy at 0.7
-lost 2 of 12 to a 0.6 Passive that way at 9-10 minutes before the leash; none of 18
-after).
+lost 2 of 12 to a 0.6 Passive that way at 9-10 minutes before the leash; with it, 1 of
+18 at 0.7 versus Passive, at 20 minutes, and none of 18 at the final Easy = Passive =
+0.65).
 
 **Campaign versus skirmish.**
 - Campaign (mode 1): the AI never builds `downloadable=1` units (0x40bb7b). Start

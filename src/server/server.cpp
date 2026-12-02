@@ -2520,9 +2520,9 @@ void Server::tryStart(Client& c) {
                                  classicProfile.path.empty() ? "no profile" : classicProfile.path.c_str());
             }
         } else {
-            // The same builder every client mirrors (net/matchconfig.h): the Absurd and
-            // Absurdly Defensive income, the defensive stance and the player count all
-            // come from it.
+            // The same builder every client mirrors (net/matchconfig.h): each AI slot's
+            // income multiplier (ai::incomeMultFor), the defensive stance and the player
+            // count all come from it.
             ta::sim::MatchConfig cfg = ta::net::matchConfigFor(r->opts, r->slots, r->seed);
             cfg.vfs = r->mapVfs ? r->mapVfs.get() : &ds->vfs;
             cfg.mapPath = mapPath;

@@ -319,7 +319,8 @@
         loadScreen_->setPartQuiet(ta::LoadPart::Textures, 100);
         loadScreen_->setPart(ta::LoadPart::Terrain, 100);
         // The referee's own builder (net/matchconfig.h) -- the same seed, slot table,
-        // Absurd AI income and player count -- so hashed state matches (lockstep).
+        // per-level AI income (ai::incomeMultFor) and player count -- so hashed state
+        // matches (lockstep).
         ta::sim::MatchConfig cfg = ta::net::matchConfigFor(room.opts, room.slots, seed);
         cfg.vfs = &vfs_;
         cfg.mapPath = mapPath_;
