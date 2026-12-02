@@ -15596,9 +15596,20 @@ void World::tickConstruction(Unit& b) {
     // no range test of its own). Admission is the hover latched on this site: a flyer
     // helping a site someone else began must fly there first.
     const float flyingReach=b.type->buildDist;
+    // A ground builder also works from wherever MobileBuild's own reach test
+    // admits it (TotalA.exe 0x4057ec, retailBuildWithinReach: the distance less
+    // both footprints' half diagonals within builddistance), which takes in
+    // every cell of its approach rectangle (makeBuildOrder). Its work stage
+    // (0x403e0c..0x403e4a) measures nothing at all. The centre radius above
+    // alone refused a site from the rectangle's corners: a 3x3 builder with
+    // builddistance 40 (armcv, corcv) that came in diagonally to a 3x3
+    // extractor stood 68 px off, past the 64 px radius, never worked, and
+    // the watchdog below dropped the site 8 s later.
     const bool outOfReach=b.type->canFly
         ? b.buildHoverTarget!=site->id && gd>=flyingReach*flyingReach
-        : gd>reach*reach;
+        : gd>reach*reach && !retailBuildWithinReach(b.x,b.z,site->x,site->z,
+              int16_t(b.type->footX),int16_t(b.type->footZ),
+              int16_t(site->type->footX),int16_t(site->type->footZ),uint16_t(b.type->buildDist));
     if (outOfReach) {                                  // out of range: still walking there
         // Give-up watchdog: if the builder gets no closer (~20px, squared 400) for ~8s,
         // it can't reach the site -- abandon it and pop the next queued build. Uses the
