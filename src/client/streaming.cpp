@@ -213,6 +213,7 @@ struct Streaming::Impl {
     std::unique_ptr<StreamKeyMemory> keys;
     int resolution=5; // 720p, 1080p, 1440p, 4K, full window, max width 3840
     bool visible=false,editing=false,wasActive=false,wasTextInput=false;
+    float bannerLeft=0; // setBannerLeft: the game view's left edge, past a left-hand side panel
     bool localCopy=false; // SAVE A LOCAL COPY: settings->streamLocalCopy when there are settings
 #ifdef TA_STREAM_TESTING
     bool testCursorSet=false;video::StreamCursor testCursor;
@@ -372,9 +373,9 @@ struct Streaming::Impl {
         }
         if(!visible) {
             if(const std::string text=bannerText(bannerStatus(s),upload.warning(),panelKey());!text.empty()) {
-                const auto box=hudcorner::streamBanner(uiTextWidth(text,1.5f),w); // GameView keeps its overlays below it
-                SDL_SetRenderDrawColor(ren,10,12,18,230);SDL_FRect r{box.x,box.y,box.w,box.h};SDL_RenderFillRectF(ren,&r);
-                uiText(ren,text,20,20,1.5f,{255,210,100,255});
+                const auto box=hudcorner::streamBanner(uiTextWidth(text,1.5f),w-int(bannerLeft)); // GameView keeps its overlays below it
+                SDL_SetRenderDrawColor(ren,10,12,18,230);SDL_FRect r{bannerLeft+box.x,box.y,box.w,box.h};SDL_RenderFillRectF(ren,&r);
+                uiText(ren,text,bannerLeft+20,20,1.5f,{255,210,100,255});
             }
             return;
         }
@@ -603,6 +604,7 @@ bool Streaming::input(const SDL_Event& e,int w,int h) {
     return e.type==SDL_KEYDOWN||e.type==SDL_KEYUP||e.type==SDL_TEXTINPUT||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP||e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEWHEEL;
 }
 void Streaming::draw(int w,int h) { p_->draw(w,h); }
+void Streaming::setBannerLeft(float x) { p_->bannerLeft=std::max(0.0f,x); }
 float Streaming::bannerBottom(int w) const {
     if(p_->visible)return 0;
     const std::string text=Impl::bannerText(p_->bannerStatus(p_->stream.status()),p_->upload.warning(),p_->panelKey());

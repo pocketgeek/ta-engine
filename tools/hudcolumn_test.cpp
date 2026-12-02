@@ -1,6 +1,7 @@
-// The right-hand column's layout (src/client/hudcolumn.h): the minimap as wide as the
+// The side column's layout (src/client/hudcolumn.h): the minimap as wide as the
 // column, the order page scaled to the column's width at the bottom, the stats between,
-// and what gives way first when the window is short. Arithmetic only: SDL's dummy
+// and what gives way first when the window is short; and the column on either edge of
+// the window (SIDE PANEL) with the world view beside it. Arithmetic only: SDL's dummy
 // driver cannot resize a window, so a screenshot run cannot cover the sizes.
 
 #include "client/hudcolumn.h"
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -101,6 +103,40 @@ int main() {
         const auto d = lay(404, 300, 1.0f, true, 12, 252, 2, 128);
         check("300 high: the page shrinks, never under the minimap",
               d.miniH == 128 && d.pageScale > 0 && d.miniY + d.miniH + 12 <= d.pageTop + 0.5f);
+    }
+    // SIDE PANEL: the column against either edge, the world view beside it. The column's
+    // own layout is measured from its left edge, so on either side the minimap and the
+    // page land inside it.
+    for (const ta::hud::Side side : {ta::hud::Side::Left, ta::hud::Side::Right}) {
+        const bool left = side == ta::hud::Side::Left;
+        const std::string tag = left ? "left: " : "right: ";
+        for (const auto& [w, h] : {std::pair{1024.0f, 768.0f}, std::pair{1920.0f, 1080.0f}, std::pair{640.0f, 480.0f}}) {
+            const std::string at = tag + std::to_string(int(w)) + "x" + std::to_string(int(h)) + ": ";
+            const auto f = ta::hud::placeColumn(w, 202, side);
+            check(at + "the column is on its edge", left ? f.colX == 0 : f.colX + 202 == w);
+            check(at + "the view and the column tile the window",
+                  f.viewW == w - 202 && (left ? f.viewX == 202 : f.viewX == 0 && f.viewX + f.viewW == f.colX));
+            check(at + "the border line is the column's pixel next to the view",
+                  left ? f.edgeX == f.viewX - 1 : f.edgeX == f.viewX + f.viewW);
+            const auto c = lay(202, h, 1.0f);
+            const float miniX = f.colX + c.miniX, pageX = f.colX + c.pageX, pageW = kPageW * c.pageScale;
+            check(at + "the minimap and the page sit inside the column, clear of the view",
+                  miniX >= f.colX && miniX + c.miniW <= f.colX + 202 && pageX >= f.colX - 0.5f &&
+                  pageX + pageW <= f.colX + 202.5f && (left ? pageX + pageW <= f.viewX + 0.5f
+                                                           : miniX >= f.viewW && pageX >= f.viewW - 0.5f));
+        }
+        // A window too narrow for the column and a 64 px view: the view keeps its 64.
+        const auto n = ta::hud::placeColumn(200, 202, side);
+        check(tag + "a window narrower than the column keeps a 64 px view", n.viewW == 64);
+    }
+    // Right is what it always was: the column at winW - colW, the view from 0.
+    {
+        const auto f = ta::hud::placeColumn(1024, 202, ta::hud::Side::Right);
+        check("right: the column at 822, the view 0..822, the line at 822",
+              f.colX == 822 && f.viewX == 0 && f.viewW == 822 && f.edgeX == 822);
+        const auto l = ta::hud::placeColumn(1024, 202, ta::hud::Side::Left);
+        check("left: the column at 0, the view 202..1024, the line at 201",
+              l.colX == 0 && l.viewX == 202 && l.viewW == 822 && l.edgeX == 201);
     }
     std::printf(failures ? "hudcolumn: %d FAILED\n" : "PASS: hudcolumn\n", failures);
     return failures ? 1 : 0;

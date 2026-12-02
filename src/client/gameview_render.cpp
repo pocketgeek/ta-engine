@@ -2842,7 +2842,7 @@
         if (posterFrame_) { SDL_RenderSetClipRect(ren_, nullptr); SDL_RenderSetViewport(ren_, nullptr); return; }
 
         // Done with world-space: drop the clip and the view's viewport and draw the
-        // HUD in window coordinates (client/gameview_tahud.cpp): the right-hand column
+        // HUD in window coordinates (client/gameview_tahud.cpp): the side column
         // with the minimap, the stats and the order buttons, the resource bar and the
         // build row over the view. Spectators get the column, the minimap and the
         // stats; the rest is the shown player's (hudShown).
@@ -2864,7 +2864,10 @@
         const int fullW = winW, fullH = winH;
         SDL_RenderSetViewport(ren_, &viewRect);
         winW = mvw; winH = mvh;
-        drawIdleBuilders(winW, winH, float(mvh));   // under the resource bar, beside the build row
+        // Under the resource bar, beside the build row. Beside a left-hand panel the
+        // portraits share the top-left corner: drawn after its overlays, under them.
+        const bool idleAfterCorner = hudOnLeft();
+        if (!idleAfterCorner) drawIdleBuilders(winW, winH, float(mvh));
         // The top-left column (client/hudcorner.h), top down: the GAME TIME clock, the F4
         // scoreboard, then (later) the voice speakers.
         if (front().scenarioClock) {
@@ -2879,6 +2882,7 @@
             blockText(clock,14,y+6,2.f,{240,242,248,255});
         }
         if (showCounts_) drawUnitCounts(winW);
+        if (idleAfterCorner) drawIdleBuilders(winW, winH, float(mvh));
         if (showHDebug_) drawHDebug();
 
         if (mp_) {
@@ -2970,7 +2974,8 @@
             // Left of the metal counter (the top bar's left end), clear of the selection
             // panel that hangs in the bar's middle; under the bar's left end when the bar
             // sits against the view's left edge.
-            const SDL_FRect bar = taResourceRect_;
+            SDL_FRect bar = taResourceRect_;   // window coordinates; this draws in the view's
+            bar.x -= float(viewX0());
             float px = bar.h > 0 ? std::clamp(bar.h / 10.0f, 1.6f, 3.0f) : 3.0f;
             float tw = blockWidth(m, px), th = 7 * px;
             float bx = (winW - tw) / 2, by = 24;

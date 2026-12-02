@@ -1,8 +1,13 @@
 #pragma once
 
-// The right-hand column's vertical layout (GameView::hudColumn), as arithmetic with no
-// renderer, so tools/hudcolumn_test.cpp can check it at any window size (SDL's dummy
-// driver cannot resize a window). An engine layout, not retail's 640x480 frame.
+// The side panel's layout (GameView::hudColumn), as arithmetic with no renderer, so
+// tools/hudcolumn_test.cpp can check it at any window size (SDL's dummy driver cannot
+// resize a window). An engine layout, not retail's 640x480 frame.
+//
+// The column stands against the window's left edge (SIDE PANEL Left, the default, as
+// TotalA.exe's side panel) or its right edge (Right); placeColumn puts it and the
+// world view beside it. Everything below is measured from the column's own left edge,
+// so it is the same on either side.
 //
 // The column's WIDTH is not decided here: it is GameView::hudColW(), as wide as its
 // widest piece at UI SCALE, and nothing below changes it. Top down the column holds:
@@ -26,6 +31,32 @@
 #include <cmath>
 
 namespace ta::hud {
+
+// SIDE PANEL (Settings::hudSide): which edge of the window the column stands on.
+enum class Side { Left = 0, Right = 1 };
+
+// The window across: the column and the world view beside it, in window x.
+struct Frame {
+    float colX = 0;    // the column's left edge
+    float viewX = 0;   // the world view's left edge (GameView::viewX0)
+    float viewW = 0;   // the world view's width (GameView::mapViewW)
+    float edgeX = 0;   // the column's border line, its pixel column next to the view
+};
+
+inline Frame placeColumn(float winW, float colW, Side side, float minViewW = 64) {
+    Frame f;
+    f.viewW = std::max(minViewW, winW - colW);
+    if (side == Side::Left) {
+        f.colX = 0;
+        f.viewX = colW;
+        f.edgeX = colW - 1;
+    } else {
+        f.colX = winW - colW;
+        f.viewX = 0;
+        f.edgeX = f.colX;
+    }
+    return f;
+}
 
 struct ColumnIn {
     float colW = 0;        // the column's width (hudColW)

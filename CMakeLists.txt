@@ -2403,6 +2403,16 @@ if(TA_BUILD_CLIENT)
           --testbuild --winsize 1000 700 --shot "${CMAKE_CURRENT_BINARY_DIR}/click-input.png")
       set_tests_properties(click_input PROPERTIES TIMEOUT 90
           PASS_REGULAR_EXPRESSION "PASS: clicks all")
+      # The same clicks with the side panel on the right (Options SIDE PANEL; the profile's
+      # default is the left).
+      add_test(NAME click_input_right COMMAND ${CMAKE_COMMAND} -E env
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TA_CLICK_TEST=1 TA_CLICK_SIDE=right
+          XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/click-input-right-profile
+          XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/click-input-right-profile
+          $<TARGET_FILE:taclient> game "Ashap Plateau" --data "${TA_TEST_DATA}"
+          --testbuild --winsize 1000 700 --shot "${CMAKE_CURRENT_BINARY_DIR}/click-input-right.png")
+      set_tests_properties(click_input_right PROPERTIES TIMEOUT 90
+          PASS_REGULAR_EXPRESSION "PASS: clicks all")
       # Destination markers: every unit of a mixed-speed group move (ground units, far
       # stragglers and flyers) gets its own spot and shows it, flashed after the order and
       # held under Shift (GameView::drawUnitSpots), in Legion and in Retail mode.

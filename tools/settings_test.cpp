@@ -67,6 +67,7 @@ int main() {
     flips("textureFilter 0", [](Settings& s) { s.textureFilter = 0; });
     flips("buildBarAlign",   [](Settings& s) { s.buildBarAlign = (s.buildBarAlign + 1) % 3; });
     flips("buildBarScale",   [](Settings& s) { s.buildBarScale += 0.25f; });
+    flips("hudSide",         [](Settings& s) { s.hudSide = 1 - s.hudSide; });
     flips("minimapScale",    [](Settings& s) { s.minimapScale += 0.25f; });
     flips("statsScale",      [](Settings& s) { s.statsScale += 0.25f; });
     flips("ordersScale",     [](Settings& s) { s.ordersScale += 0.25f; });
@@ -320,7 +321,7 @@ int main() {
             all.ignoreDpiScaling = !all.ignoreDpiScaling; all.smoothArt = !all.smoothArt; all.treeSway = !all.treeSway;
             all.smoothMotion = !all.smoothMotion; all.scorecardScale = 1.5f; all.healthBars = 2; all.statsPanel = !all.statsPanel;
             all.buildBarAlign = 2; all.buildBarScale = 2.5f; all.idleBuilders = 3; all.idleBuildersScale = 2.0f;
-            all.minimapScale = 1.5f; all.statsScale = 1.5f; all.ordersScale = 1.5f; all.resourceBarAlign = 2; all.resourceBarScale = 1.5f;
+            all.hudSide = 1; all.minimapScale = 1.5f; all.statsScale = 1.5f; all.ordersScale = 1.5f; all.resourceBarAlign = 2; all.resourceBarScale = 1.5f;
             all.chatAlign = 1; all.chatScale = 2.0f; all.hardwareCursor = !all.hardwareCursor; all.cursorScale = 5;
             all.mouseZoomSpeed = 2.0f; all.mouseZoom = !all.mouseZoom; all.edgeScroll = !all.edgeScroll; all.edgeScrollSpeed = 3.0f;
             const Settings pages = ta::gameDefaults(ta::uiDefaults(ta::graphicsDefaults(all)));
@@ -698,6 +699,30 @@ int main() {
             { std::ofstream(path) << "customMusic.track4 = zz\ncustomMusic.track0 = 41\n"; }
             return ta::loadSettings().customMusicTracks.empty();
         }());
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+    // SIDE PANEL: Left (0) by default, for a fresh profile and for a settings file written
+    // before the key existed; Right (1) round-trips; anything else is clamped.
+    {
+        auto check = [&](const char* what, bool ok) {
+            std::printf("  %-22s %s\n", what, ok ? "ok" : "FAIL");
+            if (!ok) ++g_fail;
+        };
+        const auto path = std::filesystem::temp_directory_path() /
+                          ("settings_test_side_" + std::to_string(std::random_device{}()) + ".ini");
+        ta::setSettingsPath(path.string());
+        auto sideFrom = [&](const std::string& body) {
+            { std::ofstream(path) << body; }
+            return ta::loadSettings().hudSide;
+        };
+        check("side: default left", ta::Settings{}.hudSide == 0);
+        check("side: old file left", sideFrom("uiScale = 1.25\nminimapScale = 1.5\n") == 0);
+        Settings saved;
+        saved.hudSide = 1;
+        check("side: save right", ta::saveSettings(saved) && ta::loadSettings().hudSide == 1);
+        check("side: 7 -> right", sideFrom("hudSide = 7\n") == 1);
+        check("side: -3 -> left", sideFrom("hudSide = -3\n") == 0);
         std::error_code ec;
         std::filesystem::remove(path, ec);
     }

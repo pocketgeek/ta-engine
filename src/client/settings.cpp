@@ -214,6 +214,7 @@ Settings loadSettings(bool* fileFound) {
         // went to 400%, so 300-400% survived until the next restart and then silently
         // snapped back to 200%.
         else if (key == "buildBarScale")   s.buildBarScale = asFloat(0.5f, 4.0f);
+        else if (key == "hudSide")         s.hudSide = asInt(0, 1);
         else if (key == "minimapScale")    s.minimapScale = asFloat(0.5f, 4.0f);
         else if (key == "statsScale")      s.statsScale = asFloat(0.5f, 4.0f);
         else if (key == "ordersScale")     s.ordersScale = asFloat(0.5f, 4.0f);
@@ -337,6 +338,7 @@ std::string serializeSettings(const Settings& s) {
     o << "textureFilter = " << std::clamp(s.textureFilter, 0, 2) << "\n";
     o << "buildBarAlign = " << s.buildBarAlign << "\n";
     o << "buildBarScale = " << s.buildBarScale << "\n";
+    o << "hudSide = " << s.hudSide << "\n";
     o << "minimapScale = " << s.minimapScale << "\n";
     o << "statsScale = " << s.statsScale << "\n";
     o << "ordersScale = " << s.ordersScale << "\n";

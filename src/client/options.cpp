@@ -914,7 +914,7 @@ void OptionsScreen::build(int channels) {
         [] { return std::vector<std::string>{"Off", "Damaged", "Always"}; },
         [this] { return float(std::clamp(s_.healthBars, 0, 2)); },
         [this](float idx) { s_.healthBars = std::clamp(int(idx + 0.5f), 0, 2); });
-    // A live readout in the right-hand column, between the selected unit's readout and
+    // A live readout in the side panel, between the selected unit's readout and
     // the order buttons. It is sized to the room left there: on a short window, or at a
     // large scale, it drops rows from the bottom of its priority list, and disappears
     // entirely rather than pushing the order buttons off the window.
@@ -935,23 +935,33 @@ void OptionsScreen::build(int channels) {
         [this](float idx) { s_.resourceBarAlign = std::clamp(int(idx + 0.5f), 0, 2); });
     slider("RESOURCE BAR SCALE", 0.5f, 4.0f, [&] { return s_.resourceBarScale; },
            [&](float v) { s_.resourceBarScale = v; }, [](float v) { return pctOf(v, 1); });
-    // The right-hand column, top down: minimap, stats, order buttons. Each scales ON
-    // TOP of UI SCALE.
+    // The side panel, top down: minimap, stats, order buttons. It stands against the
+    // window's left edge (retail's side, the default) or its right edge; each piece
+    // scales ON TOP of UI SCALE.
+    dropdown("SIDE PANEL",
+        [] { return std::vector<std::string>{"Left", "Right"}; },
+        [this] { return float(std::clamp(s_.hudSide, 0, 1)); },
+        [this](float idx) { s_.hudSide = std::clamp(int(idx + 0.5f), 0, 1); });
+    ctls_.back().help = [] {
+        return std::vector<std::string>{
+            "WHICH SIDE OF THE SCREEN THE PANEL WITH THE MINIMAP, THE STATS AND THE ORDER BUTTONS",
+            "STANDS ON. LEFT IS TOTAL ANNIHILATION'S OWN LAYOUT."};
+    };
     slider("MINIMAP SCALE", 0.5f, 4.0f, [&] { return s_.minimapScale; },
            [&](float v) { s_.minimapScale = v; }, [](float v) { return pctOf(v, 1); });
     slider("STATS SCALE", 0.5f, 4.0f, [&] { return s_.statsScale; },
            [&](float v) { s_.statsScale = v; }, [](float v) { return pctOf(v, 1); });
     slider("ORDERS SCALE", 0.5f, 4.0f, [&] { return s_.ordersScale; },
            [&](float v) { s_.ordersScale = v; }, [](float v) { return pctOf(v, 1); });
-    // A column of idle builders' portraits at the right edge of the play area.
+    // A column of idle builders' portraits at the play area's edge beside the side panel.
     dropdown("IDLE BUILDERS",
         [] { return std::vector<std::string>{"Off", "Top", "Middle", "Bottom"}; },
         [this] { return float(std::clamp(s_.idleBuilders, 0, 3)); },
         [this](float idx) { s_.idleBuilders = std::clamp(int(idx + 0.5f), 0, 3); });
     ctls_.back().help = [] {
         return std::vector<std::string>{
-            "A PORTRAIT FOR EACH KIND OF BUILDER OR FACTORY OF YOURS WITH NOTHING TO DO, AT THE RIGHT",
-            "OF THE MAP. CLICK ONE TO SELECT THE NEXT AND GO TO IT; SHIFT+CLICK SELECTS THEM ALL."};
+            "A PORTRAIT FOR EACH KIND OF BUILDER OR FACTORY OF YOURS WITH NOTHING TO DO, NEXT TO THE",
+            "SIDE PANEL. CLICK ONE TO SELECT THE NEXT AND GO TO IT; SHIFT+CLICK SELECTS THEM ALL."};
     };
     // Extra scale for that column, ON TOP of UI SCALE (as BUILD MENU SCALE).
     slider("IDLE BUILDERS SCALE", 0.5f, 4.0f, [&] { return s_.idleBuildersScale; },

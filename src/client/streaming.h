@@ -28,6 +28,9 @@ public:
     // panel is closed (STREAM LIVE ... - F9), or 0 with none: the game's own top-left
     // overlays go below it (client/hudcorner.h).
     float bannerBottom(int w) const;
+    // Where that banner's corner starts across: the game's world view's left edge (past a
+    // left-hand side panel, Options SIDE PANEL), 0 outside a game.
+    void setBannerLeft(float x);
     // Tests and screenshots: the REMEMBER KEY row, and a wait for its credential-store work.
     SDL_FRect rememberRect(int w, int h);
     SDL_FRect localCopyRect(int w, int h); // the SAVE A LOCAL COPY row

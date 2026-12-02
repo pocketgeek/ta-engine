@@ -349,7 +349,7 @@
 
     int GameView::cmdPanelW() const { return hudColW(); }
 
-    // The right-hand column at this window height (client/hudcolumn.h). The order page
+    // The side column at this window height (client/hudcolumn.h). The order page
     // is reserved whenever the HUD is (hudShown), selection or not, so the minimap and
     // the stats do not move when a unit is selected.
     ta::hud::ColumnOut GameView::hudColumn(int winH) const {
@@ -375,7 +375,7 @@
     }
 
     // Window coordinates. The minimap is the map fitted into a box as wide as the
-    // right-hand column's inside, at its top (hudColumn; TotalA.exe's 0x466780 fits it
+    // side column's inside, at its top (hudColumn; TotalA.exe's 0x466780 fits it
     // into 126x126): the longer side fills the box, the shorter one its share, centred
     // on that axis (0x4667c6 / 0x4667eb).
     SDL_FRect GameView::minimapRect(int winW, int winH) const {
@@ -392,7 +392,7 @@
             return {float(viewX0()) + (vw - w) * 0.5f, float(viewY0()) + (vh - h) * 0.5f, w, h};
         }
         const ta::hud::ColumnOut c = hudColumn(winH);
-        const float colX = float(winW - hudColW());
+        const float colX = hudColX(winW);
         return {colX + c.miniX, c.miniY, c.miniW, c.miniH};
     }
 
@@ -469,7 +469,7 @@
         // The rows draw in the UI face (blockText -> ta::uiText).
         if (!statsPanel_) return top;
 
-        // WHERE IT GOES: the right-hand column, under the minimap and the selected
+        // WHERE IT GOES: the side column, under the minimap and the selected
         // unit's readout (window coordinates, x0..x1 from `top` down to `bot`), at
         // UI SCALE x STATS SCALE.
         const float pad = std::max(4.0f, 6.0f * statsScaleEff());
@@ -1060,8 +1060,8 @@
             sp::Rect r = sp::slot(L, i, p0, gap);
             return SDL_FRect{r.x, r.y, r.w, r.h};
         };
-        auto hot = [&](const SDL_FRect& r) {
-            return mouseX_ >= r.x && mouseX_ <= r.x + r.w && mouseY_ >= r.y && mouseY_ <= r.y + r.h;
+        auto hot = [&](const SDL_FRect& r) {   // window coordinates, as the strip is drawn
+            return screenMouseX_ >= r.x && screenMouseX_ <= r.x + r.w && screenMouseY_ >= r.y && screenMouseY_ <= r.y + r.h;
         };
         // A count in the portrait's bottom-right corner on a dark plate (the build
         // menu's queued-count badge), sized down with a shrunk portrait.
@@ -1109,8 +1109,8 @@
         }
         if (!tip.empty()) {   // the hovered portrait's unit name, just above the bar
             const float tpx = std::max(1.0f, px), tw = blockWidth(tip, tpx), dh = ta::uiTextDescent(tpx);
-            const float tx = std::clamp(tipAt.x + tipAt.w / 2 - tw / 2, 6.0f,
-                                        std::max(6.0f, float(winW_) - tw - 6));
+            const float lo = float(viewX0()) + 6;   // clear of a left-hand column
+            const float tx = std::clamp(tipAt.x + tipAt.w / 2 - tw / 2, lo, std::max(lo, float(winW_) - tw - 6));
             const float ty = tipAt.y + tipAt.h + 14;   // below the strip (it hangs from the top bar)
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 210);
             SDL_FRect tb{tx - 5, ty - 4, tw + 10, 7 * tpx + dh + 8};
@@ -1267,9 +1267,14 @@
         const int n = int(menu.size()) + (stock.empty() ? 0 : 1);
         if (n <= 0) return;
         const float areaW = float(mapViewW(winW));
-        // Square cells: TA's unitpics are 64x64.
-        const auto lay = ta::buildrow::layout(n, float(winH), buildRowBaseH(), buildBarScale_,
-                                              areaW, areaW, buildBarAlign_, 1.0f);
+        // Square cells: TA's unitpics are 64x64. Laid out across the view, then moved
+        // into window coordinates past a left-hand column (vx).
+        auto lay = ta::buildrow::layout(n, float(winH), buildRowBaseH(), buildBarScale_,
+                                        areaW, areaW, buildBarAlign_, 1.0f);
+        const float vx = float(viewX0());
+        for (auto& r : lay.icons) r.x += vx;
+        lay.box.x += vx;
+        lay.textX += vx;
         // Everything drawn INSIDE an icon (the +++ badge, the queue count, the
         // tooltip) is sized from the scale in effect, so a shrunken icon does not
         // get full-size furniture spilling out of it.
@@ -1321,7 +1326,8 @@
                 SDL_SetRenderDrawColor(ren_, 0, 0, 0, 150);
                 SDL_RenderFillRectF(ren_, &r);
             }
-            const bool hot = mouseX_ >= r.x && mouseX_ <= r.x + r.w && mouseY_ >= r.y && mouseY_ <= r.y + r.h;
+            const bool hot = screenMouseX_ >= r.x && screenMouseX_ <= r.x + r.w && screenMouseY_ >= r.y &&
+                             screenMouseY_ <= r.y + r.h;   // window coordinates, as the row
             SDL_SetRenderDrawColor(ren_, hot ? 255 : 110, hot ? 230 : 100, hot ? 120 : 70, 255);
             SDL_RenderDrawRectF(ren_, &r);
             if (isStock) {
@@ -1367,7 +1373,7 @@
         }
         if (!tip.empty()) {
             const float px = 2.0f * bScale, tw = blockWidth(tip, px);
-            const float tipx = std::max(6.0f, std::min(tipCentre - tw / 2, areaW - tw - 6));
+            const float tipx = vx + std::max(6.0f, std::min(tipCentre - vx - tw / 2, areaW - tw - 6));
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 210);
             const SDL_FRect tb{tipx - 6, iconTop - 28 * bScale, tw + 12, 26 * bScale};
             SDL_RenderFillRectF(ren_, &tb);
@@ -1382,8 +1388,8 @@
             else
                 std::snprintf(q, sizeof q, "BUILDING %s (%zu)", front->name.c_str(), b->buildQueue.size());
             const float px = 1.8f * bScale;
-            const float qx = std::max(ta::buildrow::kEdge,
-                                      std::min(lay.textX, areaW - ta::buildrow::kEdge - blockWidth(q, px)));
+            const float qx = vx + std::max(ta::buildrow::kEdge,
+                                           std::min(lay.textX - vx, areaW - ta::buildrow::kEdge - blockWidth(q, px)));
             blockText(q, qx, iconTop - 24 * bScale, px, {160, 210, 255, 255});
         }
     }
@@ -1439,20 +1445,26 @@ void GameView::drawIdleBuilders(int winW, int winH, float barTop) {
     // The column's room: the play area's height, above any build menu whose box
     // reaches under the column.
     // In the world view's coordinates (drawn through its viewport): winW is its width.
+    // The column stands at the view's edge beside the side panel: its right edge with
+    // the panel on the right, its left edge with the panel on the left.
+    const bool left = hudOnLeft();
     const float right = float(winW) - edge;
     float bottom = barTop - edge;
     const float wantW = unitW * idleBuildersScale_;
-    if (buildMenuRect_.w > 0 && buildMenuRect_.x + buildMenuRect_.w > right - wantW)
+    const float menuX = buildMenuRect_.x - float(viewX0());   // the build row's box, in view coordinates
+    if (buildMenuRect_.w > 0 && (left ? menuX < edge + wantW : menuX + buildMenuRect_.w > right - wantW))
         bottom = std::min(bottom, buildRowTop_ - edge);
-    // Under the top notices, and under the stats column that shares the corner.
-    const float top = std::max(edge + 30.0f, statsBottom_ + edge);
+    // Under the top notices, and under what shares the corner: on the right the resource
+    // bar when it reaches it; on the left the top-left overlays (the resource bar, the
+    // clock, the score table), drawn before it.
+    const float top = std::max(edge + 30.0f, (left ? topLeft_.next() : statsBottom_) + edge);
     const float room = std::max(bottom - top, unitH * 0.4f);
     const int n = int(idleRects_.size());
     const float scale = std::min(idleBuildersScale_, room / (n * unitH + (n - 1) * unitGap));
     const float iw = unitW * scale, ih = unitH * scale, gap = unitGap * scale;
     const float colH = n * ih + (n - 1) * gap;
     const float y0 = idleBuilders_ == 1 ? top : idleBuilders_ == 3 ? bottom - colH : top + (room - colH) / 2;
-    const float x = right - iw;
+    const float x = left ? edge : right - iw;
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
     SDL_FRect box{x - 4, y0 - 4, iw + 8, colH + 8};
     SDL_SetRenderDrawColor(ren_, 14, 12, 10, 200);
@@ -1491,14 +1503,15 @@ void GameView::drawIdleBuilders(int winW, int winH, float barTop) {
             SDL_RenderFillRectF(ren_, &nb);
             blockText(num, r.x + r.w - nw - 4 * scale, r.y + r.h - 18 * scale, px, {255, 235, 140, 255});
         }
-        if (hot) {   // the name, to the left of the column
+        if (hot) {   // the name, on the column's map side
             // Readable whatever the column's scale: at least the build menu's text size.
             const std::string tip = icon.type->name;
             const float px = std::max(2.6f, 3.2f * scale), tw = blockWidth(tip, px), th = 7.0f * px;
+            const float tx = left ? r.x + r.w + 18 : r.x - tw - 18;
             SDL_SetRenderDrawColor(ren_, 0, 0, 0, 215);
-            SDL_FRect tb{r.x - tw - 26, r.y + r.h / 2 - th / 2 - 7, tw + 16, th + 14};
+            SDL_FRect tb{left ? tx - 8 : r.x - tw - 26, r.y + r.h / 2 - th / 2 - 7, tw + 16, th + 14};
             SDL_RenderFillRectF(ren_, &tb);
-            blockText(tip, r.x - tw - 18, r.y + r.h / 2 - th / 2, px, {255, 240, 190, 255});
+            blockText(tip, tx, r.y + r.h / 2 - th / 2, px, {255, 240, 190, 255});
         }
     }
 }

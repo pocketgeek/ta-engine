@@ -1,7 +1,8 @@
 // Total Annihilation's in-game interface, laid out as the TAK engine lays out its
 // HUD rather than in retail's 640x480 frame (docs/retail-gui.md section 3 has that
-// frame): the world view runs from the window's left edge to a column on the right,
-// the whole height of the window. The column holds, top down, the minimap as wide as
+// frame): the world view runs beside a column against the window's left edge (as
+// retail's side panel) or its right (SIDE PANEL), the whole height of the window.
+// The column holds, top down, the minimap as wide as
 // the column, the STATS PANEL under it, and the <SIDE>GEN order buttons (retail's art
 // and rules, client/orderpage.h) scaled to the column's width at its bottom
 // (client/hudcolumn.h). The selected builder's menu
@@ -208,16 +209,18 @@ std::string upperStr(std::string s) {
         return stockButtons_[typeId] = found;
     }
 
-    // The right-hand column's backing, behind the minimap and everything under it.
+    // The side column's backing, behind the minimap and everything under it, with a
+    // border line on its edge next to the view.
     void GameView::renderTaFrame(int winW, int winH) {
         loadTaFrame();
-        const float x = float(winW - hudColW());
+        const ta::hud::Frame f = hudFrame(winW);
+        const float x = f.colX;
         const SDL_FRect col{x, 0, float(hudColW()), float(winH)};
         SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(ren_, 16, 17, 20, 255);
         SDL_RenderFillRectF(ren_, &col);
         SDL_SetRenderDrawColor(ren_, 70, 74, 82, 255);
-        SDL_RenderDrawLineF(ren_, x, 0, x, float(winH));
+        SDL_RenderDrawLineF(ren_, f.edgeX, 0, f.edgeX, float(winH));
         {   // the minimap's well
             const ta::hud::ColumnOut c = hudColumn(winH);
             const SDL_FRect well{x + std::floor((float(hudColW()) - c.boxW) / 2) - 1, hudColPad() - 1, c.boxW + 2, c.boxH + 2};
@@ -237,13 +240,13 @@ std::string upperStr(std::string s) {
         taOrdersRect_ = {};
         statsBottom_ = 0;
         const float pad = hudColPad();
-        const float colX = float(winW - hudColW());
+        const float colX = hudColX(winW);
         const ta::hud::ColumnOut col = hudColumn(winH);
         // The STATS PANEL drops rows rather than run under the order buttons; with none
         // on show (nothing selected) it has the column down to the bottom. The minimap
         // keeps its size either way (hudColumn reserves the page).
         const float statsBot = hudShown() && !taSidebarPage().empty() ? col.statsBot : float(winH) - pad;
-        if (statsBot > col.statsTop) drawStatsPanel(colX + pad, float(winW) - pad, col.statsTop + pad / 2, statsBot);
+        if (statsBot > col.statsTop) drawStatsPanel(colX + pad, colX + float(hudColW()) - pad, col.statsTop + pad / 2, statsBot);
         if (hudShown()) {
             renderTaOrders(winW, col);
             renderTaResourceBar(winW, winH);
@@ -287,7 +290,7 @@ std::string upperStr(std::string s) {
         const TaOrdersCrop crop = taOrdersCrop(*page);
         const float pageW = crop.w, pageH = crop.h, cropTop = crop.top;
         const float s = col.pageScale;
-        const float x0 = float(winW - hudColW()) + col.pageX;
+        const float x0 = hudColX(winW) + col.pageX;
         ta::GuiLayout L;
         L.scale = s;
         L.ox = x0 - float(page->originX()) * s;
@@ -462,9 +465,10 @@ std::string upperStr(std::string s) {
         const float sc = std::max(0.1f, std::min(uiScale_ * resourceBarScale_, (areaW - gapW0) / kArtW));
         const float gapW = std::min(gapW0, std::max(0.0f, areaW - kArtW * sc));
         const float barW = kArtW * sc + gapW, barH = kArtH * sc;
-        const float x = resourceBarAlign_ == 0 ? 0.0f
-                      : resourceBarAlign_ == 2 ? areaW - barW
-                                               : std::round((areaW - barW) / 2);
+        // Window coordinates: across the view, which starts past a left-hand column.
+        const float x = float(viewX0()) + (resourceBarAlign_ == 0 ? 0.0f
+                                          : resourceBarAlign_ == 2 ? areaW - barW
+                                                                   : std::round((areaW - barW) / 2));
         const float y = replayMode_ && replayBar_.box.h > 0 ? replayBar_.box.y + replayBar_.box.h + 4 : 0.0f;
         // The overlays in the view's corners stack under it.
         if (resourceBarAlign_ != 2) topLeft_.place(y, barH);

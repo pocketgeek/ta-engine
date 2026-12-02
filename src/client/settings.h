@@ -57,10 +57,14 @@ struct Settings {
     int   buildBarAlign = 1;       // conjure/build icon row: 0=left, 1=center, 2=right
     float buildBarScale = 1.0f;    // extra scale on the build icon row, ON TOP of uiScale; 0.5..4.0
     // The in-game HUD's other pieces (gameview_tahud.cpp), each with its own scale ON
-    // TOP of uiScale: the right-hand column's minimap, its stats (the selected unit's
+    // TOP of uiScale: the side column's minimap, its stats (the selected unit's
     // readout and the STATS PANEL) and the order buttons; and the metal / energy bar,
     // which floats over the top of the map at 0=left, 1=center, 2=right.
     float minimapScale = 1.0f;     // 0.5..4.0
+    // SIDE PANEL: the column (minimap, stats, order buttons) against the window's left
+    // edge, as TotalA.exe's side panel (0, the default; a file without the key gets
+    // it), or its right edge (1). Persisted as hudSide.
+    int   hudSide = 0;
     float statsScale = 1.0f;       // 0.5..4.0
     float ordersScale = 1.0f;      // 0.5..4.0
     int   resourceBarAlign = 1;
@@ -315,7 +319,7 @@ struct Settings {
         return a.fullscreen == b.fullscreen && a.vsync == b.vsync && a.maxFps == b.maxFps
             && a.scorecardScale == b.scorecardScale && a.uiScale == b.uiScale && a.textureFilter == b.textureFilter
             && a.buildBarAlign == b.buildBarAlign && a.buildBarScale == b.buildBarScale
-            && a.minimapScale == b.minimapScale && a.statsScale == b.statsScale && a.ordersScale == b.ordersScale
+            && a.hudSide == b.hudSide && a.minimapScale == b.minimapScale && a.statsScale == b.statsScale && a.ordersScale == b.ordersScale
             && a.resourceBarAlign == b.resourceBarAlign && a.resourceBarScale == b.resourceBarScale && a.idleBuilders == b.idleBuilders && a.idleBuildersScale == b.idleBuildersScale
             && a.chatScale == b.chatScale && a.chatAlign == b.chatAlign && a.uiFont == b.uiFont
             && a.treeSway == b.treeSway && a.tacticalDots == b.tacticalDots
@@ -491,6 +495,7 @@ inline Settings uiDefaults(const Settings& cur) {   // UI: interface, camera (+ 
     d.uiFont = f.uiFont; d.scorecardScale = f.scorecardScale; d.uiScale = f.uiScale;
     d.healthBars = f.healthBars; d.statsPanel = f.statsPanel;
     d.buildBarAlign = f.buildBarAlign; d.buildBarScale = f.buildBarScale;
+    d.hudSide = f.hudSide;
     d.minimapScale = f.minimapScale; d.statsScale = f.statsScale; d.ordersScale = f.ordersScale;
     d.resourceBarAlign = f.resourceBarAlign; d.resourceBarScale = f.resourceBarScale;
     d.idleBuilders = f.idleBuilders; d.idleBuildersScale = f.idleBuildersScale;

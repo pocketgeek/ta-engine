@@ -2195,6 +2195,11 @@ int main(int argc, char** argv) {
             if (ta::devEnv("TA_SHOT_SELECT")) gameView->selectFirstOwnForShot();
             if (const char* flags = ta::devEnv("TA_SHOT_HUDTEXT")) gameView->hudTextForShot(flags);
 #ifndef NDEBUG
+            // TA_SHOT_OPTIONS=1|interface: the in-game Options overlay over the frame, as
+            // the interactive loop's shot opens it.
+            if (ta::devFlag("TA_SHOT_OPTIONS"))
+                gameView->openOptions(std::string(ta::devEnv("TA_SHOT_OPTIONS")) == "interface"
+                                          ? ta::OptionsPage::Interface : ta::OptionsPage::Game);
             // TA_SHOT_SHIFT=1: Shift held for this capture too (the range rings,
             // the order overlay), as in the interactive loop's shots.
             if (ta::devFlag("TA_SHOT_SHIFT")) SDL_SetModState(KMOD_LSHIFT);
@@ -2695,6 +2700,7 @@ int main(int argc, char** argv) {
             gameView->posterStep(w, h);   // a MakePoster tile, drawn and read back before the frame
             // The stream banner is drawn after the capture (Streaming::frame); the HUD's
             // top-left overlays still start below it, on screen and in the broadcast alike.
+            streaming.setBannerLeft(gameView->worldViewLeft());   // the view's corner, past a left-hand panel
             gameView->setStreamBannerBottom(streaming.bannerBottom(w));
             gameView->draw(w, h);
 #ifndef NDEBUG
@@ -3167,8 +3173,11 @@ int main(int argc, char** argv) {
                     shotArmed = true;
 #ifndef NDEBUG
                     // TA_SHOT_OPTIONS=1: capture the in-game Options overlay (its GAME
-                    // DATA FOLDER row greyed, with the reason).
-                    if (gameView && ta::devFlag("TA_SHOT_OPTIONS")) gameView->openOptions();
+                    // DATA FOLDER row greyed, with the reason); =interface its USER
+                    // INTERFACE page.
+                    if (gameView && ta::devFlag("TA_SHOT_OPTIONS"))
+                        gameView->openOptions(std::string(ta::devEnv("TA_SHOT_OPTIONS")) == "interface"
+                                                  ? ta::OptionsPage::Interface : ta::OptionsPage::Game);
 #endif
                     // TA_SHOT_PRESS=<SDL key name> taps one key before the capture, so
                     // a harness run can shoot an overlay (the F4 scoreboard, the stats panel)

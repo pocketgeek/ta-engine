@@ -769,7 +769,7 @@
                 ta::TaGuiView* page=taHudPage_.empty() ? nullptr : taPage(taHudPage_);
                 if (!page) return out;
                 std::set<std::string> seen;
-                const SDL_FRect& o=taOrdersRect_;   // the order buttons in the right-hand column
+                const SDL_FRect& o=taOrdersRect_;   // the order buttons in the side column
                 for (float y=o.y;y<o.y+o.h;y+=3)
                     for (float x=o.x;x<o.x+o.w;x+=3)
                         if (const auto* g=page->at(x,y,taHudLayout_);
@@ -2321,6 +2321,11 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             };
             constexpr int W=1000,H=700;
             winW_=W;winH_=H;noFog_=true;edgeScrollOn_=false;uiScale_=1.0f;
+            // TA_CLICK_SIDE=left|right: the side panel's edge (SIDE PANEL); the clicks below
+            // aim at view points (inputFromView) and minimap points, so they hold on either.
+            if (const char* side=ta::devEnv("TA_CLICK_SIDE"))
+                hudSide_=std::string(side)=="right" ? ta::hud::Side::Right : ta::hud::Side::Left;
+            std::fprintf(stderr,"clicks: the side panel on the %s\n",hudOnLeft() ? "left" : "right");
             writableWorld().setPlayerCount(2);
             const float cx=float(mapView_.map().blocksX)*16.0f,cz=float(mapView_.map().blocksY)*16.0f;
             const ta::sim::UnitType *flyerType=nullptr,*transportType=nullptr;
@@ -2841,6 +2846,35 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 }
                 selection_.clear();publish();
             }
+            // A player's click in the main view, in WINDOW coordinates (past a left-hand
+            // panel the view starts at its right edge): armed ATTACK on open ground fires at
+            // the world point drawn under the pointer; a press on the side column between
+            // the minimap and the order buttons orders nothing.
+            selection_={archer};pendingCmd_=0;publish();
+            {
+                const auto raw=[&](uint32_t kind,float x,float y) {
+                    SDL_Event e{};e.type=kind;
+                    if (kind==SDL_MOUSEMOTION) {e.motion.x=int(x);e.motion.y=int(y);}
+                    else {e.button.button=SDL_BUTTON_LEFT;e.button.x=int(x);e.button.y=int(y);e.button.clicks=1;}
+                    input(e,W,H);
+                };
+                const float vx=std::floor(float(mapViewW(W))*0.85f),vy=std::floor(float(mapViewH(H))*0.85f);
+                float wx=0,wz=0;pickWorld(vx,vy,wx,wz);
+                const float sx=float(viewX0())+vx,sy=float(viewY0())+vy;
+                check(inView(sx,sy),"the main-view point is in the view (window "+std::to_string(int(sx))+","+std::to_string(int(sy))+")");
+                pendingCmd_='a';
+                auto cmds=capture([&] {raw(SDL_MOUSEMOTION,sx,sy);raw(SDL_MOUSEBUTTONDOWN,sx,sy);raw(SDL_MOUSEBUTTONUP,sx,sy);});
+                check(cmds.size()==1 && cmds[0].kind==ta::net::Cmd::AttackGround && std::abs(cmds[0].x-wx)<2 && std::abs(cmds[0].z-wz)<2,
+                      "a window click in the main view lands on the world point under it ("+std::to_string(int(wx))+","+
+                      std::to_string(int(wz))+")");
+                const ta::hud::ColumnOut col=hudColumn(H);
+                const float px=hudColX(W)+float(hudColW())/2,py=(col.statsTop+col.statsBot)/2;
+                check(!inView(px,py),"the column's stats band is not the view");
+                pendingCmd_='a';
+                cmds=capture([&] {raw(SDL_MOUSEMOTION,px,py);raw(SDL_MOUSEBUTTONDOWN,px,py);raw(SDL_MOUSEBUTTONUP,px,py);});
+                check(cmds.empty(),"a press on the side column orders nothing");
+                pendingCmd_=0;
+            }
             // 2.11 / C6 / C7: left-click select rules.
             selection_={archer};publish();
             {
@@ -3131,7 +3165,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 SDL_Event e{};e.type=type;
                 if (type==SDL_MOUSEMOTION) {e.motion.x=int(x);e.motion.y=int(y);}
                 else {e.button.button=button;e.button.x=int(x);e.button.y=int(y);e.button.clicks=1;}
-                input(e,W,H);
+                inputFromView(e,W,H);   // a point in the world view
             };
             const auto mexOrders=[&] {
                 std::vector<std::pair<float,float>> out;
@@ -3270,7 +3304,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 SDL_Event e{};e.type=type;
                 if (type==SDL_MOUSEMOTION) {e.motion.x=int(x);e.motion.y=int(y);}
                 else {e.button.button=button;e.button.x=int(x);e.button.y=int(y);e.button.clicks=1;}
-                input(e,W,H);
+                inputFromView(e,W,H);   // a point in the world view
             };
             const auto geoOrders=[&] {
                 std::vector<std::pair<float,float>> out;
@@ -3727,7 +3761,11 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             }
             check(ordered,"commander, mobile builders, factories, each basic (cheap) to advanced");
             const SDL_FRect mid=idleRects_.front().r;
-            check(mid.x+mid.w<=float(mapViewW(W)) && mid.x>float(mapViewW(W))/2,"the column sits at the right of the play area");
+            // Beside the side panel: the play area's right edge with the panel on the right,
+            // its left edge with it on the left (view coordinates).
+            check(mid.x+mid.w<=float(mapViewW(W)) && (hudOnLeft() ? mid.x+mid.w<float(mapViewW(W))/2
+                                                                  : mid.x>float(mapViewW(W))/2),
+                  std::string("the column sits at the play area's edge beside the panel (")+(hudOnLeft() ? "left" : "right")+")");
             check(std::abs(mid.w-mid.h)<1.0f,"each frame hugs its square unitpic");
             const std::vector<int> kings=iconOf("armcom")->ids;
             check(idleBuilderClick(mid.x+mid.w/2,mid.y+mid.h/2,true) && selection_==std::vector<int>{kings.front()},
@@ -3740,7 +3778,8 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(idleBuilderClick(castle.x+castle.w/2,castle.y+castle.h/2,true) && selection_==std::vector<int>{idleFactory},
                   "Shift+click selects every idle lab");
             SDL_SetModState(KMOD_NONE);
-            check(!idleBuilderClick(mid.x-50,mid.y+mid.h/2,true),"a click beside the column is not taken");
+            check(!idleBuilderClick(hudOnLeft() ? mid.x+mid.w+50 : mid.x-50,mid.y+mid.h/2,true),
+                  "a click beside the column is not taken");
             const float smallW=mid.w;
             idleBuildersScale_=1.5f;frame();
             check(idleRects_.front().r.w>smallW*1.2f,"IDLE BUILDERS SCALE enlarges the portraits");
@@ -3839,29 +3878,54 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 }
             };
             show({ids["armcv"]},"armcv");
-            // The right-hand column (client/hudcolumn.h): the page scaled to the column's
-            // width at its bottom, the minimap as wide as the column over it. At 640x480
-            // the minimap is at its floor and the page scales down to fit under it.
-            const auto layoutAt=[&](int w,int h,bool fullWidth) {
+            // The side column (client/hudcolumn.h), on either edge (SIDE PANEL): the page
+            // scaled to the column's width at its bottom, the minimap as wide as the column
+            // over it. At 640x480 the minimap is at its floor and the page scales down to
+            // fit under it. The world view starts beside the column.
+            const auto layoutAt=[&](int w,int h,bool fullWidth,ta::hud::Side side) {
+                hudSide_=side;
                 winW_=w;winH_=h;
                 captureFrame();beginFrame();cosmeticStep(0);prepare(w,h);draw(w,h);endFrame();
                 const SDL_FRect o=taOrdersRect_,m=minimapRect(w,h);
-                const float colX=float(w-hudColW()),inner=float(hudColW())-2*hudColPad();
-                const std::string at=std::to_string(w)+"x"+std::to_string(h)+": ";
+                const bool left=side==ta::hud::Side::Left;
+                const float colW=float(hudColW()),colX=left ? 0.0f : float(w)-colW,inner=colW-2*hudColPad();
+                const std::string at=std::string(left ? "left " : "right ")+std::to_string(w)+"x"+std::to_string(h)+": ";
+                check(hudColX(w)==colX && viewX0()==(left ? hudColW() : 0) && mapViewW(w)==w-hudColW(),
+                      at+"the column on its edge, the world view beside it");
                 check(std::fabs(o.y+o.h-float(h))<1.0f,at+"the order page sits on the window's bottom");
-                check(o.x>=colX-0.5f && o.x+o.w<=float(w)+0.5f,at+"the order page is inside the column");
-                check(!fullWidth || (std::fabs(o.w-float(hudColW()))<1.0f && std::fabs(m.w-inner)<1.0f),
+                check(o.x>=colX-0.5f && o.x+o.w<=colX+colW+0.5f,at+"the order page is inside the column");
+                check(m.x>=colX && m.x+m.w<=colX+colW,at+"the minimap is inside the column");
+                check(!fullWidth || (std::fabs(o.w-colW)<1.0f && std::fabs(m.w-inner)<1.0f),
                       at+"the page and the minimap fill the column's width");
                 check(m.w>=miniBoxSize()-0.5f && m.y+m.h+hudColPad()<=o.y+0.5f,
                       at+"the minimap (at least its floor) ends over the page");
+                check(!inView(o.x+o.w/2,o.y+o.h/2) && !inView(m.x+m.w/2,m.y+m.h/2) &&
+                      inView(left ? colW+2 : 2,float(h)/2) && !inView(left ? colW-2 : float(w)-2,float(h)/2),
+                      at+"the view's edge is the column's");
                 ta::TaGuiView* page=taPage(taHudPage_);
                 float gx=0,gy=0;
                 const ta::tagui::Gadget* g=page && page->gadgetCentre(pre+"MOVE",gx,gy)
                     ? page->at(taHudLayout_.px(gx),taHudLayout_.py(gy),taHudLayout_) : nullptr;
                 check(g && SDL_strcasecmp(g->name.c_str(),(pre+"MOVE").c_str())==0,at+"a click on MOVE as drawn hits MOVE");
+                // The same click as a player's, in window coordinates through input().
+                pendingCmd_=0;
+                for (Uint32 kind:{Uint32(SDL_MOUSEMOTION),Uint32(SDL_MOUSEBUTTONDOWN),Uint32(SDL_MOUSEBUTTONUP)}) {
+                    SDL_Event e{};e.type=kind;
+                    const int x=int(taHudLayout_.px(gx)),y=int(taHudLayout_.py(gy));
+                    if (kind==SDL_MOUSEMOTION) {e.motion.x=x;e.motion.y=y;}
+                    else {e.button.button=SDL_BUTTON_LEFT;e.button.x=x;e.button.y=y;e.button.clicks=1;}
+                    input(e,w,h);
+                }
+                check(pendingCmd_=='m',at+"a player's click on MOVE arms MOVE");
+                pendingCmd_=0;
+                captureFrame();beginFrame();cosmeticStep(0);prepare(w,h);draw(w,h);endFrame();
             };
-            layoutAt(1024,768,true);
-            layoutAt(W,H,false);
+            const ta::hud::Side side0=hudSide_;
+            for (const ta::hud::Side side:{ta::hud::Side::Left,ta::hud::Side::Right}) {
+                layoutAt(1024,768,true,side);
+                layoutAt(W,H,false,side);
+            }
+            hudSide_=side0;winW_=W;winH_=H;frame();
             check(state("REPAIR")=="on" && state("RECLAIM")=="on","armcv: REPAIR and RECLAIM work (canreclamate)");
             check(state("ATTACK")=="grey" && state("FIREORD")=="grey" && state("MOVEORD")=="on",
                   "armcv: no weapons, so ATTACK and FIREORD are grey; MOVEORD works");

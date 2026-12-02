@@ -283,9 +283,15 @@ public:
     struct TaOrdersCrop { float w = 128, h = 352, top = 0; };
     TaOrdersCrop taOrdersCrop(ta::TaGuiView& page) const;
     TaOrdersCrop taGenCrop_{0, 0, 0};   // the side's <SIDE>GEN page cropped (loadTaFrame), 0 wide until loaded
-    // The right-hand column's layout at this window height (client/hudcolumn.h): the
+    // The side column's layout at this window height (client/hudcolumn.h): the
     // minimap's box, the stats' band and the order page's scale and place.
     ta::hud::ColumnOut hudColumn(int winH) const;
+    // The column and the world view across a window `winW` wide (SIDE PANEL).
+    ta::hud::Frame hudFrame(int winW) const {
+        return ta::hud::placeColumn(float(winW), float(hudColW()), hudSide_);
+    }
+    float hudColX(int winW) const { return hudFrame(winW).colX; }
+    bool hudOnLeft() const { return hudSide_ == ta::hud::Side::Left && hudColW() > 0; }
     void renderTaOrders(int winW, const ta::hud::ColumnOut& col);
     void renderTaSelection(int winW, int winH);          // bottom centre of the view
     SDL_FRect taGapRect_{0, 0, 0, 0};
@@ -293,7 +299,7 @@ public:
     bool overRect(const SDL_FRect& r, float x, float y) const { return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }   // the gap between the top bar's metal and energy halves: the selection panel
     float taGapWidth() const { return 294.0f * statsScaleEff(); }   // the single-unit panel's width
     void renderTaResourceBar(int winW, int winH);
-    void renderTaFrame(int winW, int winH);   // the right-hand column's backing
+    void renderTaFrame(int winW, int winH);   // the side column's backing
     void loadTaFrame();
     SDL_Texture* taLogo(int colorSlot);
     // The stockpile button a type's build page carries (MAKENUKE / MAKEANTI), "" for none.
@@ -1045,6 +1051,9 @@ public:
     // The stream status banner's bottom edge (Streaming::bannerBottom; 0 with none), set
     // before each draw(): the top-left overlays start below it.
     void setStreamBannerBottom(float y) { streamBannerBottom_ = y; }
+    // The world view's left edge in the window (SIDE PANEL; 0 in the room): where the
+    // stream banner, which goes in the view's top-left corner, starts.
+    float worldViewLeft() const { return inLobbyPhase() ? 0.0f : float(viewX0()); }
 #ifndef NDEBUG
     uint64_t geometryChecks() const { return geometryChecks_.load(); }
     uint64_t animatedTextureChecks() const { return animatedTextureChecks_.load(); }
@@ -1208,7 +1217,7 @@ public:
 
     // Smallest window that still fits the widest build-icon row at full size
     // (icons are 60px on a 66px pitch, centred over the map viewport with a small
-    // margin, beside the fixed right-hand panel). Enforced in main() so the icons
+    // margin, beside the side panel). Enforced in main() so the icons
     // never have to shrink and the last builder tier is never clipped off.
     int minWindowWidth() const;
 
@@ -2244,7 +2253,10 @@ public:
 private:
     int buildBarAlign_ = 1;     // conjure/build row: 0=left 1=center 2=right (Options)
     float buildBarScale_ = 1.0f;   // extra row scale on top of uiScale_ (Options)
-    float minimapScale_ = 1.0f;    // the right column: how wide its minimap asks it to be, on top of uiScale_ (Options); the minimap then fills it
+    // SIDE PANEL (Options): the column against the window's left edge (retail's side,
+    // the default) or its right (client/hudcolumn.h placeColumn).
+    ta::hud::Side hudSide_ = ta::hud::Side::Left;
+    float minimapScale_ = 1.0f;    // the side column: how wide its minimap asks it to be, on top of uiScale_ (Options); the minimap then fills it
     float statsScale_ = 1.0f;      // its unit readout and STATS PANEL, on top of uiScale_
     float ordersScale_ = 1.0f;     // likewise its order buttons, which are then scaled to its width (hudcolumn.h)
     int resourceBarAlign_ = 1;     // the metal / energy bar: 0=left 1=center 2=right (Options)
@@ -2279,7 +2291,7 @@ private:
     ta::proc::Sample statsServer_;
     ta::proc::GpuSample statsGpu_;
     std::future<ta::proc::GpuSample> statsGpuPending_;
-    bool statsPanel_ = true;    // Options: live readout in the right-hand column
+    bool statsPanel_ = true;    // Options: live readout in the side column
     float statsBottom_ = 0;     // the top-right of the view's first free y (under a right-aligned resource bar)
     // Animation stall gate (see animFrame): the sim tick last observed, and when it
     // last CHANGED. Animation freezes when the sim clock stops, so a network stall looks
@@ -4115,8 +4127,9 @@ private:
     static constexpr float kHudBase = 1080.0f / 700.0f;
     float guiS() const { return uiScale_ * kHudBase; }
     // The in-game frame, laid out as the TAK engine lays it out (not retail's 640x480
-    // frame): the world view starts at the window's top-left corner and runs to the
-    // right-hand column (hudColW), the whole height of the window. The column holds,
+    // frame): the world view runs the whole height of the window beside the side
+    // column (hudColW), which stands against the window's left edge or its right one
+    // (SIDE PANEL, hudFrame). The column holds,
     // top down, the minimap as wide as the column, the STATS PANEL, and the order
     // buttons scaled to the column's width at its bottom (client/hudcolumn.h); the
     // build row and the metal / energy bar float over the bottom and the top of the
@@ -4137,10 +4150,11 @@ private:
     // The world view's top-left corner on screen. The world (and every overlay drawn
     // over it) is drawn in view coordinates through an SDL viewport there; mouseX_ /
     // mouseY_ are view coordinates, screenMouseX_ / screenMouseY_ the window's. With
-    // the column on the right both are the window's corner.
-    int viewX0() const { return 0; }
+    // the column on the right both are the window's corner; on the left the view
+    // starts at the column's right edge.
+    int viewX0() const { return hudOnLeft() ? hudColW() : 0; }
     int viewY0() const { return 0; }
-    // Width of the right-hand column.
+    // Width of the side column.
     int cmdPanelW() const;
     int mapViewW(int winW) const { return std::max(64, winW - cmdPanelW()); }
     // Height of the world view: the whole window (no top or bottom bar). With

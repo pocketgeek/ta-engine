@@ -252,6 +252,7 @@
         screenShake_ = s.screenShake;                     // Options: camera shake
         buildBarAlign_ = std::clamp(s.buildBarAlign, 0, 2);   // Options: build-menu row
         buildBarScale_ = std::clamp(s.buildBarScale, 0.5f, 4.0f);
+        hudSide_ = s.hudSide == 1 ? ta::hud::Side::Right : ta::hud::Side::Left;   // Options: SIDE PANEL
         minimapScale_ = std::clamp(s.minimapScale, 0.5f, 4.0f);   // Options: the HUD's pieces
         statsScale_ = std::clamp(s.statsScale, 0.5f, 4.0f);
         ordersScale_ = std::clamp(s.ordersScale, 0.5f, 4.0f);
