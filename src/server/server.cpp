@@ -3004,8 +3004,13 @@ void Server::gameMsg(Client& c, const Frame& f) {
                 char digests[80];
                 std::snprintf(digests, sizeof digests, " (map digest: server %016llx, theirs %016llx)",
                               (unsigned long long)r->mapDigest, (unsigned long long)clientMap);
-                const std::string why = "game not started: " + who + (generated ? " generated" : " loaded") +
-                    " the map differently from the server" + digests + " -- their install data likely differs";
+                // Before the first tick the whole room hears who; after it (a seat resumed
+                // mid-game) only that client is told, and the game goes on without it.
+                const std::string why = r->tick == 0
+                    ? "game not started: " + who + (generated ? " generated" : " loaded") +
+                          " the map differently from the server" + digests + " -- their install data likely differs"
+                    : std::string("cannot rejoin: your map was ") + (generated ? "generated" : "loaded") +
+                          " differently from the server's" + digests + " -- your install data likely differs";
                 std::fprintf(stderr, "game %u: client %u (%s) map digest %016llx != referee %016llx%s\n",
                              r->id, c.id, who.c_str(), (unsigned long long)clientMap,
                              (unsigned long long)r->mapDigest, r->tick == 0 ? ": start refused" : "");
@@ -3017,6 +3022,9 @@ void Server::gameMsg(Client& c, const Frame& f) {
                 }
                 return;
             }
+            if (rd.ok && clientMap != 0 && r->mapDigest != 0)   // (tools/map_digest_test.py reads it)
+                std::fprintf(stderr, "game %u: client %u map digest %016llx matches the referee's\n",
+                             r->id, c.id, (unsigned long long)clientMap);
             c.loaded = true;
             // Tell the room who just finished loading, so everyone else's loading
             // screen can fill that player's bar instead of sitting at "waiting".

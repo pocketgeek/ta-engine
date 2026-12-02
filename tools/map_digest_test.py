@@ -9,8 +9,13 @@ games on a random Acid map (recipe 14, 64 x 64, with acid):
 
   mismatch  TA_TEST_MAP_DIGEST_XOR=1 (debug client) reports another digest: the client
             ends at tick 0 with "game not started: player ... generated the map
-            differently from the server", and the server logs the refused start
-  normal    the same map without it: the game runs to its time limit, err=none
+            differently from the server", the digest it names as theirs is the one the
+            client printed, the server's is that one XOR 1, and the server logs the
+            refused start
+  normal    the same map without it: the game runs to its time limit, err=none, and the
+            server logs that it compared the client's digest -- nonzero, and the one the
+            client printed -- with the referee's and found them equal (so a client that
+            reported nothing, 0, which the server does not compare, would fail here)
 """
 import argparse
 import os
@@ -39,7 +44,9 @@ def play(a, root, name, extra_env):
         out = result.stdout + result.stderr
         done = re.search(r'mp-headless done: tick=(\d+) hash=\S+ units=\d+ err=(.*?) end=', out)
         assert done, out[-4000:]
-        return result.returncode, int(done[1]), done[2], (work / 'log').read_text()
+        reported = re.findall(r'^loaded: reporting map digest ([0-9a-f]{16})$', out, re.M)
+        assert len(reported) == 1, out[-4000:]
+        return result.returncode, int(done[1]), done[2], (work / 'log').read_text(), int(reported[0], 16)
 
 
 def main():
@@ -50,17 +57,22 @@ def main():
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix='ta-map-digest-') as tmp:
         root = Path(tmp)
-        code, tick, err, log = play(a, root, 'mismatch', {'TA_TEST_MAP_DIGEST_XOR': '1'})
+        code, tick, err, log, sent = play(a, root, 'mismatch', {'TA_TEST_MAP_DIGEST_XOR': '1'})
         print('mismatch: exit %d tick %d err=%s' % (code, tick, err))
         assert code != 0 and tick == 0, (code, tick, err)
-        assert re.match(r'game not started: player "[^"]*" \(seat 1\) generated the map differently from the '
-                        r'server \(map digest: server [0-9a-f]{16}, theirs [0-9a-f]{16}\) -- their install data '
-                        r'likely differs$', err), err
+        m = re.match(r'game not started: player "[^"]*" \(seat 1\) generated the map differently from the '
+                     r'server \(map digest: server ([0-9a-f]{16}), theirs ([0-9a-f]{16})\) -- their install data '
+                     r'likely differs$', err)
+        assert m, err
+        assert int(m[2], 16) == sent and int(m[1], 16) == sent ^ 1, (m[1], m[2], '%016x' % sent)
         assert 'start refused' in log and 'ended (start refused: map differs)' in log, log[-4000:]
-        code, tick, err, log = play(a, root, 'normal', {})
-        print('normal: exit %d tick %d err=%s' % (code, tick, err))
+        code, tick, err, log, sent = play(a, root, 'normal', {})
+        print('normal: exit %d tick %d err=%s digest %016x' % (code, tick, err, sent))
         assert code == 0 and tick > 0 and err == 'none', (code, tick, err)
-        assert 'map digest' not in log, log[-4000:]
+        assert sent != 0, 'the client reported no map digest'
+        matched = re.findall(r'map digest ([0-9a-f]{16}) matches the referee\'s', log)
+        assert matched == ['%016x' % sent], (matched, '%016x' % sent, log[-4000:])
+        assert '!= referee' not in log, log[-4000:]
     print('PASS map digest: a peer that built another map is refused at load by name; a normal game starts')
 
 

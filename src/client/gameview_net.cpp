@@ -1871,6 +1871,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
                 // Test hook (tools/map_digest_test.py): report another map's digest.
                 if (const char* x = ta::devEnv("TA_TEST_MAP_DIGEST_XOR")) mapDigest ^= std::strtoull(x, nullptr, 0);
 #endif
+                std::fprintf(stderr, "loaded: reporting map digest %016llx\n", (unsigned long long)mapDigest);
                 mp_->reportLoaded(gameDataHash_, mapDigest);
             }
             mpSetupDone_ = true;

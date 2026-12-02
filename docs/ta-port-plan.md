@@ -1413,9 +1413,15 @@ Found on the way, not Kingdoms leftovers:
   compares it with the referee's: before the first tick a mismatch calls the start off
   for the room, every peer told `game not started: player "<name>" (seat N) generated
   the map differently from the server ... -- their install data likely differs`; after
-  it only that client is turned away. Shipped and mission maps are covered alike.
-  `map_digest` (tools/map_digest_test.py: a debug hook, `TA_TEST_MAP_DIGEST_XOR`,
-  fakes the mismatch on a random Acid map; the same game runs without it).
+  it (a seat resumed mid-game) only that client is turned away, told `cannot rejoin:
+  your map was generated differently from the server's ...`. Shipped and mission maps
+  are covered alike. A match is logged on the server (`map digest <hex> matches the
+  referee's`) and the client prints the digest it reports (`loaded: reporting map
+  digest <hex>`). `map_digest` (tools/map_digest_test.py: a debug hook,
+  `TA_TEST_MAP_DIGEST_XOR`, fakes the mismatch on a random Acid map and the refusal
+  names the client's printed digest; the same game runs without it, and the server's
+  match line carries the client's nonzero digest, so a client that reported none
+  fails).
 
 ## Resolved (harvested-world review fixes, 2026-12-02)
 

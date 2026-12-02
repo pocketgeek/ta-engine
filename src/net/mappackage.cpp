@@ -394,7 +394,9 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     sc.tidalStrength = weather.tidal >= 0 ? double(weather.tidal) : double(sim::econ::kTidalDefault);
     sc.lavaWorld = mapgen::lavaWorld(params.mapType) ? 1 : 0;
     // Acid's shipped maps say its sea does damage (waterdoesdamage=1, waterdamage=10);
-    // the copy says the same (the engine reads it for campaign missions only).
+    // the copy says the same: setupMatch reads both keys in every game type (TotalA.exe
+    // 0x43659c / 0x4365b2), so a saved copy of a random Acid map plays with the same 10
+    // a second as its map id.
     if (weather.waterDamage > 0) {
         sc.headerExtra["waterdoesdamage"] = "1";
         sc.headerExtra["waterdamage"] = std::to_string(weather.waterDamage);
