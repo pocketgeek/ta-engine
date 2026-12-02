@@ -3401,9 +3401,14 @@ private:
     // move. NOTE: the FBI `canmove` flag is unreliable -- some buildings (the Keep,
     // arakeep) set canmove=1 with NO velocity -- so key off maxVel, not type->canMove.
     static bool isStructure(const ta::sim::UnitType* t) { return !t || t->maxVel <= ta::sim::Fixed(); }
-    // Retail Glide skips both `noshadow` and `floater` types (KINGDOMS.icd, unverified for TA:
-    // 0x4ec8d8 / 0x4ecac6). We deliberately allow floating units to cast the
-    // same animated silhouettes as land units. The global Shadows option still applies.
+    // TotalA.exe's unit draw (0x459200) casts no shadow for a `noshadow` type
+    // (UnitDef +0x241 0x2000000, 0x4592ac), and its object-bitmap path -- every
+    // unit that is not a sheared structure (shadowShears) -- skips canhover and
+    // floater types (+0x241 0x81000, 0x45932b / 0x45957f; the FBI reader sets
+    // canhover 0x1000, floater 0x80000, noshadow 0x2000000 at 0x42c727 /
+    // 0x42c779 / 0x42c7ea): ships and hovercraft cast none there. Ours DO cast
+    // one (a deliberate deviation, the player's choice: every unit has a shadow);
+    // `noshadow` and the global Shadows option still apply.
     static bool castsShadow(const ta::sim::UnitType* t) {
         return t && !t->noShadow;
     }

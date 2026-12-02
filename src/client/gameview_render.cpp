@@ -4844,6 +4844,12 @@
                                  ? atlasTex_[size_t(slot)] : nullptr;
         const float occlusion=wallOcclusionY(u.x,u.z);
         const float altitude=anim ? anim->altitude : 0.0f;
+        // A flyer's shadow row is the ground under it, z - ground/2, with ground
+        // the raw heightmap at its x/z (TotalA.exe 0x459252 -> 0x485070: bilinear
+        // over the 16-px cells, no sea floor) -- not the dilated datum its body
+        // rides (flyerDatum), so over a valley or the sea the shadow falls to the
+        // relief below. A ground unit's body row already is its ground row.
+        const float groundLift=flying ? std::floor(rawHeight(ix,iz)*kHeightScale_) : 0.0f;
         const float birthP=birthProgress(u.id);
         // TA's own under-construction look replaces the conjure tint (nanoframe.h).
         const bool nano=u.type && u.underConstruction && u.buildBegun && !u.replacementModel &&
@@ -4891,9 +4897,10 @@
             floatBits(discoMix),floatBits(p),conjuring ? floatBits(animClock_) : 0u,
             uint64_t(255-u.corpseFade())};
         // PLACEMENT: zoom, interpolated anchor (lift, sink, altitude), emote bob,
-        // flyer altitude (shadow lean), wall occlusion line (draw-only clip).
+        // flyer altitude, the ground under a flyer (its shadow row), wall
+        // occlusion line (draw-only clip).
         const PlacementKey placementKey{floatBits(zm),floatBits(ax),floatBits(ay),floatBits(discoBob),
-            floatBits(altitude),floatBits(occlusion)};
+            floatBits(altitude),floatBits(groundLift),floatBits(occlusion)};
         const bool reference=ta::devFlag("TA_GEOMETRY_NOCACHE") || ta::devFlag("TA_GEOMETRY_REFERENCE");
         const bool localValid=!reference && !g.localKey.empty() && key==g.localKey;
         // "Materialising" = the summon fade-in/shimmer: either a site still conjuring
@@ -4955,9 +4962,10 @@
         in.visual=&vt->second;in.meta=meta;in.anim=anim;in.atlas=atlas;in.facing=facing;
         in.reuse=!ta::devFlag("TA_GEOMETRY_REFERENCE");
         in.body={zm,ax,ay,discoBob};
-        // The shadow: 5 px right of the body, on the ground row under a flyer
-        // (kShadowOffsetX, TotalA.exe 0x459200).
-        in.shadow={zm,ax + kShadowOffsetX * zm,ay + kProjY * altitude * zm};
+        // The shadow: 5 px right of the body, on the ground row (kShadowOffsetX,
+        // TotalA.exe 0x459200); for a flyer that is the terrain under it.
+        in.shadow={zm,ax + kShadowOffsetX * zm,
+                   flying ? (iz - mapView_.offY()) * zm - groundLift * zm : ay + kProjY * altitude * zm};
         in.material.vetGold=(!conjuring && u.studyTint >= 4)
             ? float(std::min(u.studyTint, 10) - 3) / 7.0f * 0.5f : 0.0f;
         in.material.conjuring=conjuring;in.material.progress=p;in.material.clock=animClock_;

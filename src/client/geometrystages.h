@@ -129,7 +129,7 @@ using MaterialKey = std::array<uint64_t, kMaterialWords>;
 // ---- placement stage key ---------------------------------------------------
 enum PlacementWord : size_t {
     kPlacementZoom, kPlacementAnchorX, kPlacementAnchorY, kPlacementBob, kPlacementAltitude,
-    kPlacementOcclusion, kPlacementWords
+    kPlacementGround, kPlacementOcclusion, kPlacementWords
 };
 using PlacementKey = std::array<uint32_t, kPlacementWords>;
 

@@ -111,7 +111,7 @@ MaterialKey materialKeyOf(const FormerInputs& in) {
             floatBits(in.discoMix), floatBits(in.p), in.conjuring ? floatBits(in.animClock) : 0u};
 }
 PlacementKey placementKeyOf(const FormerInputs& in) {
-    return {floatBits(in.zm), floatBits(in.ax), floatBits(in.ay), floatBits(in.discoBob), 0, 0};
+    return {floatBits(in.zm), floatBits(in.ax), floatBits(in.ay), floatBits(in.discoBob), 0, 0, 0};
 }
 }  // namespace
 

@@ -426,10 +426,11 @@ What these entries describe is ported; what is left of each is under "Open".
   body's + 0x80) on the ground row. A bmcode-0 structure that is not a digger
   casts its cached pieces sheared (x + y/4, -z - y/4) (0x45a790 -> 0x45a610);
   any other unit its body's object bitmap as a silhouette (0x45a470 ->
-  0x4b96a0), so a flyer's shadow is its outline straight below. Dont-cache
-  pieces cast none (an armmex's arms), but its base does. Not ported: the
-  object path skips canhover and floater types (+0x241 0x81000); ours keeps
-  them (GameView::castsShadow).
+  0x4b96a0), so a flyer's shadow is its outline straight below, on the row of
+  the raw terrain under it (0x485070, no sea floor), not its flight datum.
+  Dont-cache pieces cast none (an armmex's arms), but its base does. The
+  object path skips canhover and floater types (+0x241 0x81000, 0x45932b);
+  ours keeps them on purpose: every unit casts a shadow (GameView::castsShadow).
 
 - Nanoframe (client/nanoraster.h): drawn as retail's height-buffered object
   bitmap, one texel per game pixel -- whole-pixel vertices, retail's polygon

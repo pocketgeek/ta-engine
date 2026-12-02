@@ -163,7 +163,7 @@ int main() {
         auto placeWith = [&](size_t i) { auto k = place; k[i] = 1; return k; };
         check(placementKeyChanges(place, placeWith(kPlacementZoom)) == missBit(MissCause::Zoom), "zoom");
         for (size_t i : {size_t(kPlacementAnchorX), size_t(kPlacementAnchorY), size_t(kPlacementBob),
-                         size_t(kPlacementAltitude), size_t(kPlacementOcclusion)})
+                         size_t(kPlacementAltitude), size_t(kPlacementGround), size_t(kPlacementOcclusion)})
             check(placementKeyChanges(place, placeWith(i)) == missBit(MissCause::Placement), "anchor/clip is placement");
         check(placementKeyChanges(place, place) == 0, "same placement");
         MaterialKey material{};
