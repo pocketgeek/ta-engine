@@ -286,6 +286,14 @@ struct UnitType {
     // flag is set on some buildings too (e.g. the Keep, or the Taros Hell), so a
     // canMove building would otherwise be mistaken for a mobile builder.
     bool isStructure() const { return maxVel <= Fixed(); }
+    // A geothermal plant (armgeo, corgeo): a TA yard map with a 'G' cell (code 0x8f,
+    // bit 7; docs/retail-data.md 2.4). TotalA.exe's building test 0x47d2e0 then needs
+    // some 'G' cell over a geothermal feature (World::geothermalAt). There is no FBI
+    // key for it: the binary has no "needgeo" string, only the yard code.
+    bool needsGeothermal() const {
+        return isStructure() && yardMap.find('G') != std::string::npos &&
+               yardMap.find_first_not_of(".CGOYcfowy") == std::string::npos;
+    }
     int32_t buildDist = 0;  // FBI builddistance (readInt): how far a builder reaches to build
 
     // Total Annihilation economy (FBI; TotalA.exe 0x42bf40, docs/retail-data.md 2.2).
@@ -1832,6 +1840,9 @@ struct FeatType {
     bool autoReclaimable = true;
 
     bool indestructible = false;
+    // TDF geothermal (feature flags +0xfe bit 5, `geothermal` & 1, 0x422b43): a vent
+    // a geothermal plant stands on (UnitType::needsGeothermal).
+    bool geothermal = false;
     int32_t hp = 0;          // TDF damage= -- readInt in retail, so an int here too
     int  deadType = -1;      // TDF featuredead -> destroyed-replacement (placed neutral)
     uint8_t projectileHeight = 0; // Native feature collision height.
@@ -2531,6 +2542,18 @@ public:
     // map's slope and water limits over the snapped site, no units or features.
     // Whether the ground could take `type` once whatever stands there is gone.
     bool yardTerrainFits(const UnitType* type, float x, float z) const;
+    // A geothermal site (TotalA.exe 0x47d684..0x47d711): whether map cell (gx, gz)
+    // lies on a feature whose type has `geothermal` (flags +0xfe bit 5), a footprint
+    // tail (0xfffe) followed back to its anchor. Off the map, a marker (0xfffb up) or
+    // no feature: false.
+    bool geothermalAt(int gx, int gz) const;
+    // Every map cell geothermalAt, row by row. A vent is indestructible in every
+    // shipped feature file, so the list stays good for the match.
+    std::vector<std::pair<int, int>> geothermalCells() const;
+    // The footprint origins of `type` (a needsGeothermal one) whose 'G' cells cover
+    // cell (gx, gz) and whose ground takes it (yardTerrainFits), the one most centred
+    // on the cell first (then top row, left). The snap and the AI's vent search.
+    std::vector<std::pair<int, int>> geothermalOrigins(const UnitType* type, int gx, int gz) const;
     bool canPlaceOrder(const UnitType* type, float x, float z, int player, int builderId = 0) const;
     // Observational whole-map query at cell centers. Returns empty on cancellation.
     // Reuses placementCheck with spatially bounded occupant candidates.

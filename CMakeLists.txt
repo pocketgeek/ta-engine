@@ -1823,6 +1823,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_METAL_SNAP_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: metal snap build"
             TIMEOUT 120)
+        # Geothermal plants snap onto vents (World::geothermalOrigins) and are refused
+        # off one (TotalA.exe 0x47d2e0), through the real input path.
+        add_test(NAME geo_snap_build COMMAND taclient game "King of the Hill"
+            --data "${TA_TEST_DATA}" --testbuild --time 0
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/geo-snap-test.png")
+        set_tests_properties(geo_snap_build PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_GEO_SNAP_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: geo snap build"
+            TIMEOUT 120)
         # The sidebar's ORDERS page on the real page (client/orderpage.h; TotalA.exe
         # 0x41b2e0 / 0x41a120 / 0x41a490): greyed and hidden order buttons per unit,
         # and FIREORD / MOVEORD / ONOFF through taHudEvent.

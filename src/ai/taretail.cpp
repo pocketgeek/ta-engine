@@ -1415,6 +1415,36 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
         if (!haveBase_ || d <= 0) { cx = px; cz = pz; }
         else { cx = px + dx / d * R_; cz = pz + dz / d * R_; }
     }
+    // Smart: a geothermal plant on a vent, nearest the builder first -- TotalA.exe's
+    // building test (0x47d2e0, World::placementCheck) refuses one with no 'G' cell on
+    // a geothermal feature, and the generic lattice below almost never lands on one
+    // (retail's own AI places it there all the same, and so mostly fails). No vent in
+    // reach: no site, the type waits a minute (siteFailed); none on the map: it was
+    // blocked for the game (blockDryTypes).
+    if (smart_ && t->needsGeothermal()) {
+        if (!ventsBuilt_) { vents_ = world.geothermalCells(); ventsBuilt_ = true; }
+        const int pcx = int(px) / 16, pcz = int(pz) / 16;
+        const int64_t r4 = int64_t(4 * R_ / 16) * int64_t(4 * R_ / 16);
+        std::vector<std::pair<int64_t, size_t>> cand;
+        for (size_t i = 0; i < vents_.size(); ++i) {
+            const int64_t ddx = vents_[i].first - pcx, ddz = vents_[i].second - pcz;
+            if (ddx * ddx + ddz * ddz <= r4) cand.push_back({ddx * ddx + ddz * ddz, i});
+        }
+        std::sort(cand.begin(), cand.end());
+        for (const auto& [d2, i] : cand) {
+            (void)d2;
+            for (const auto& [ox, oz] : world.geothermalOrigins(t, vents_[i].first, vents_[i].second)) {
+                const float x = float(ox * 16 + t->footX * 8), z = float(oz * 16 + t->footZ * 8);
+                if (!world.canPlace(t, x, z, player_) || !shoreOk(x, z)) continue;
+                outX = x; outZ = z;
+                if (kAiLog) std::fprintf(stderr, "ai p%d: %s on the vent at (%d,%d)\n", player_, t->id.c_str(),
+                                         vents_[i].first, vents_[i].second);
+                return true;
+            }
+        }
+        if (kAiLog) std::fprintf(stderr, "ai p%d: %s: no free vent in reach (%zu candidates)\n", player_, t->id.c_str(), cand.size());
+        return false;
+    }
     // Extractors go to the ore features when Random(255) > SurfaceMetal (0x40bfe0):
     // the most metal under the footprint (0x40a260), no fallback when none fits.
     // Smart: always to the ore while the map has any, nearest first.
@@ -1535,6 +1565,15 @@ bool TaRetailBrain::findSite(const sim::World& world, const sim::UnitType* build
 // the whole map for it and chose it again the minute after.
 void TaRetailBrain::blockDryTypes(const sim::World& world) {
     dryBlocked_ = true;
+    // A geothermal plant on a map without a vent (World::geothermalCells): the
+    // building test refuses it everywhere, and the vents never change.
+    if (!ventsBuilt_) { vents_ = world.geothermalCells(); ventsBuilt_ = true; }
+    if (vents_.empty())
+        for (size_t i = 0; i < types_.size(); ++i)
+            if (types_[i]->needsGeothermal()) {
+                noSiteUntil_[i] = UINT32_MAX;
+                if (kAiLog) std::fprintf(stderr, "ai p%d: %s needs a vent, the map has none: never\n", player_, types_[i]->id.c_str());
+            }
     const auto& heights = world.mapHeights();
     if (heights.empty() || heights.size() != size_t(world.mapW()) * size_t(world.mapH())) return;
     const int deepest = world.mapSea() - int(*std::min_element(heights.begin(), heights.end()));

@@ -610,6 +610,7 @@ struct FeatDef { bool deposit = false; int blocking = 0; int fx = 1, fz = 1;
                  int decomposeTicks = 0; bool resurrectable = false;
 
                  bool indestructible = false;
+                 bool geothermal = false;   // TDF geothermal & 1 (0x422b43)
                  float hp = 0; std::string dead;
                  std::string object;
                  bool treeOrRock = false; };
@@ -662,6 +663,7 @@ std::unordered_map<std::string, FeatDef> loadFeatureDefs(const hpi::Vfs& vfs) {
                     std::transform(d.object.begin(), d.object.end(), d.object.begin(), ::tolower);
 
                     d.indestructible = node.numberOr("indestructible", 0) != 0;
+                    d.geothermal = (node.intOr("geothermal", 0) & 1) != 0;
                     d.hp = float(node.numberOr("damage", 0));
                     d.dead = node.valueOr("featuredead", "");
                     std::transform(d.dead.begin(), d.dead.end(), d.dead.begin(), ::tolower);
@@ -714,6 +716,7 @@ struct FeatTypeInterner {
         t.autoReclaimable = di->second.autoReclaimable;
 
         t.indestructible = di->second.indestructible;
+        t.geothermal = di->second.geothermal;
         t.hp = di->second.hp;
         t.object = di->second.object;
         table.push_back(std::move(t));
@@ -794,6 +797,7 @@ static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map
             type={name,it->second.fx,it->second.fz,it->second.blocking!=0,it->second.indestructible};
             type.projectileHeight=it->second.projectileHeight;
             type.treeOrRock=it->second.treeOrRock;
+            type.geothermal=it->second.geothermal;
             // 4945bb: grade-1 blockers must remain removable through every
             // dead/burnt replacement, including cycles and shared successors.
             type.clearable=!type.indestructible;

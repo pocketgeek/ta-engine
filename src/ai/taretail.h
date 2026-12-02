@@ -283,6 +283,10 @@ private:
     int buildCapable_ = 0;
     std::vector<std::array<int, 3>> oreSpots_;   // cell x, cell z, metal
     bool oreBuilt_ = false;
+    // Smart: the map's geothermal cells (World::geothermalCells), read once; a
+    // geothermal plant goes only on one (findSite).
+    std::vector<std::pair<int, int>> vents_;
+    bool ventsBuilt_ = false;
     Lattice land_, water_;
     bool latticeBuilt_ = false;
     uint32_t cmdHoldUntil_ = 0;
@@ -305,7 +309,8 @@ private:
     // to a radius that only grew, up to five times a think, once a minute, for good --
     // on a map with no water at all that is a full-map walk per AI per minute.
     //  - dryBlocked_: once, the types this map can never take (a building needing more
-    //    water than the map's deepest cell holds) are blocked for the game.
+    //    water than the map's deepest cell holds, a geothermal plant on a map with no
+    //    vent) are blocked for the game.
     //  - scan_: within one think, a repeated search from the same centre goes on from
     //    the ring the last one stopped at instead of from the centre again.
     //  - The scan stops at kWaterScanMax px, or at the map's longer side where that is

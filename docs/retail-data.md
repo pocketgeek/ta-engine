@@ -180,7 +180,26 @@ Observed consumers:
   +0xc bit 1, bit1/2 cells on another unit's occupancy, bit5 on a blocking feature, bit6 on
   a feature with def +0xff bit 1, and a bit7 yard needs some cell on a feature with def
   +0xfe bit 5 (geothermal) [S].
-- bits 5/6/7: 7 = `G` (geothermal) and 6 = `f` are [U].
+- bit7 (`G`, geothermal), in 0x47d2e0 [S]: a yard cell with bit 7 sets a "needs a vent"
+  word (0x47d68f) and reads the cell's feature word (+8): below 0xfffb a feature number,
+  none at or past the type count (0x47d6b4); 0xfffe a footprint tail, whose anchor's word
+  (back by +0xa / +0xb) is read instead, with no count test (0x47d6c7..0x47d6f3); 0xffff
+  and the other markers none. A type with flags +0xfe bit 5 (TDF `geothermal` & 1,
+  0x422b43) sets "on a vent" (0x47d711). After the loop "needs" without "on a vent"
+  fails (0x47d75b..0x47d769). So any one `G` cell on a vent places the whole yard: armgeo
+  and corgeo (`GGGGGGGGGGGGGGGG`, 4x4) stand on a 1x1 vent from any of 16 origins. There
+  is no FBI key for it: TotalA.exe has no "needgeo" string, the yard code is the whole
+  rule. `G` (0x8f) has no bit 5 or 6, so its cells run no blocking- or
+  indestructible-feature test: the plant stands on the vent (every shipped vent is
+  `indestructible=1` with no `blocking`) [S]. Its wreck goes down through 0x495360, which
+  refuses a footprint over an indestructible feature (`retailMapInstall`, sim/retailmap.h):
+  the 4x4 `armgeo_dead` always covers the vent, so the plant leaves no wreck and the vent
+  outlives it and takes another.
+  Engine: `UnitType::needsGeothermal`, `World::geothermalAt` and the taYard branch of
+  `World::placementCheck` (whose blocker overlay still tests a `G` cell: a blocking
+  feature under one is cleared or refuses, ours); `extractor_deposits` (King of the
+  Hill's four MarsVents), `ai_behavior_data` (the smart AI's vent search), `geo_snap_build`.
+- What `f` (bit 6: refused on an indestructible feature) is for is [U].
 
 ### 2.5 moveinfo.tdf (0x42d2e0 → 0x440340)
 Static init 0x440230 gives each of the 32 classes: name null, fx=fz=0, maxwaterdepth 10000,

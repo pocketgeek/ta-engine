@@ -3210,6 +3210,112 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             std::fprintf(stderr,"PASS: metal snap build\n");
             return;
         }
+        if (ta::devFlag("TA_GEO_SNAP_TEST")) {
+            // Geothermal plants snap onto vents as extractors onto deposits (GameView::
+            // metalSpots, World::geothermalOrigins), through the real input path: the
+            // ghost near a vent stands on it, unwashed; a click there queues the plant on
+            // it; with no vent in reach the ghost is red and a click builds nothing (the
+            // sim refuses one off a vent, TotalA.exe 0x47d2e0). TA_GEO_SNAP_CAPTURE=<p>
+            // writes <p>-vent.png and <p>-off.png, the ghost at each.
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("geo snap: "+what);
+                std::fprintf(stderr,"PASS: geo snap: %s\n",what.c_str());
+            };
+            noFog_=true;edgeScrollOn_=false;
+            constexpr int W=1280,H=960;
+            winW_=W;winH_=H;
+            const auto* geo=registry_.find("armgeo");
+            check(geo && geo->needsGeothermal(),"armgeo needs a vent");
+            check(snapsToMetal(geo),"it snaps");
+            const auto spots=metalSpots(geo);
+            check(!spots.empty(),"the map's vents are its spots ("+std::to_string(spots.size())+")");
+            const auto& s0=spots.front();
+            const int me=localPlayer_;
+            const int cv=spawn("armcv",s0.x+96,s0.z+96,0,me);
+            check(cv>=0,"fixture armcv spawned");
+            for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+            const auto frame=[&] {captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);endFrame();};
+            const auto shot=[&](const char* tag) {
+                const char* cap=ta::devEnv("TA_GEO_SNAP_CAPTURE");
+                if (!cap) return;
+                captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
+                std::vector<uint8_t> px(size_t(W)*H*4);
+                const SDL_Rect r{0,0,W,H};
+                if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
+                    ta::png::write(std::string(cap)+"-"+tag+".png",W,H,px);
+                endFrame();
+            };
+            const auto mouse=[&](Uint32 type,float x,float y,Uint8 button) {
+                SDL_Event e{};e.type=type;
+                if (type==SDL_MOUSEMOTION) {e.motion.x=int(x);e.motion.y=int(y);}
+                else {e.button.button=button;e.button.x=int(x);e.button.y=int(y);e.button.clicks=1;}
+                input(e,W,H);
+            };
+            const auto geoOrders=[&] {
+                std::vector<std::pair<float,float>> out;
+                if (const auto* u=world_.unit(cv))
+                    for (const auto& o:u->orders) if (o.buildType==geo) out.push_back({o.buildX.toFloat(),o.buildZ.toFloat()});
+                return out;
+            };
+            mapView_.setZoom(1.0f);
+            const float vw=float(mapViewW(W)),vh=float(mapViewH(H));
+            mapView_.setOffset(s0.x-vw/2,s0.z-vh/2);
+            selection_={cv};
+            frame();frame();
+            // The screen point over ground 30 px off the vent's spot: the summit is
+            // drawn lifted, so the view's centre is not over it.
+            float nx=vw/2,ny=vh/2;
+            {
+                float best=1e30f;
+                for (float y=8;y<vh-8;y+=4)
+                    for (float x=8;x<vw-8;x+=4) {
+                        float wx,wz;pickWorld(x,y,wx,wz);
+                        const float d=std::hypot(wx-(s0.x+30),wz-(s0.z+20));
+                        if (d<best) {best=d;nx=x;ny=y;}
+                    }
+            }
+            // Near the vent: snapped and placeable.
+            placing_=geo;
+            mouse(SDL_MOUSEMOTION,nx,ny,0);frame();
+            {
+                float wx,wz;pickWorld(nx,ny,wx,wz);
+                check(snapToMetal(geo,wx,wz) && wx==s0.x && wz==s0.z,"the ghost snaps onto the vent's spot");
+                check(canPlacePreview(geo,wx,wz),"and is placeable there (not red-washed)");
+            }
+            shot("vent");
+            // No vent in reach: the ghost stays at the pointer, red; a click builds nothing.
+            float fx=-1,fy=-1,fwx=0,fwz=0;
+            for (float y=40;y<vh-40 && fx<0;y+=40)
+                for (float x=40;x<vw-40;x+=40) {
+                    float wx,wz;pickWorld(x,y,wx,wz);
+                    if (!ta::client::metalspots::nearest(spots,wx,wz,ta::client::metalspots::kSnapRadius+32)) {fx=x;fy=y;fwx=wx;fwz=wz;break;}
+                }
+            check(fx>=0,"ground with no vent in reach is on screen");
+            mouse(SDL_MOUSEMOTION,fx,fy,0);frame();
+            {
+                float wx=fwx,wz=fwz;
+                check(!snapToMetal(geo,wx,wz) && !liveWorld()->canPlaceOrder(geo,fwx,fwz,me,cv),
+                      "there it does not snap, and the sim refuses the plant");
+            }
+            shot("off");
+            SDL_SetModState(KMOD_SHIFT);
+            mouse(SDL_MOUSEBUTTONDOWN,fx,fy,SDL_BUTTON_LEFT);
+            mouse(SDL_MOUSEBUTTONUP,fx,fy,SDL_BUTTON_LEFT);
+            SDL_SetModState(KMOD_NONE);
+            frame();
+            check(geoOrders().empty(),"a click with no vent in reach builds nothing");
+            // A click by the vent: the plant, on its spot.
+            placing_=geo;
+            mouse(SDL_MOUSEMOTION,nx,ny,0);frame();
+            mouse(SDL_MOUSEBUTTONDOWN,nx,ny,SDL_BUTTON_LEFT);
+            mouse(SDL_MOUSEBUTTONUP,nx,ny,SDL_BUTTON_LEFT);
+            frame();
+            const auto o=geoOrders();
+            check(o.size()==1 && o[0].first==s0.x && o[0].second==s0.z,"a click by the vent queues the plant on it");
+            placing_=nullptr;
+            std::fprintf(stderr,"PASS: geo snap build\n");
+            return;
+        }
         if (ta::devFlag("TA_FACTORY_MENU_TEST")) {
             // A factory's build page queues production (TotalA.exe 0x41aa00 ->
             // 0x419b00): a click on a mobile unit's picture is a Train order to the

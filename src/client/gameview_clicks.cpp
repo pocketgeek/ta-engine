@@ -387,7 +387,11 @@ namespace {
     }
 
     bool GameView::snapsToMetal(const ta::sim::UnitType* t) {
-        if (!t || t->extractsMetal <= 0) return false;
+        if (!t) return false;
+        // A geothermal plant snaps onto vents the way an extractor snaps onto deposits:
+        // it stands nowhere else (World::geothermalAt, TotalA.exe 0x47d2e0).
+        if (t->needsGeothermal()) { loadMetalCells(); return true; }
+        if (t->extractsMetal <= 0) return false;
         loadMetalCells();
         return !metalPlanet_;
     }
@@ -396,6 +400,23 @@ namespace {
         static const std::vector<ta::client::metalspots::Spot> kNone;
         if (!snapsToMetal(t)) return kNone;
         auto it = metalSpots_.find(t);
+        if (it == metalSpots_.end() && t->needsGeothermal()) {
+            // One spot a vent: the origin most centred on it whose ground takes the
+            // plant (World::geothermalOrigins). The vents are indestructible and the
+            // heights fixed, so the list holds for the match; read once, under the lock.
+            std::vector<ta::client::metalspots::Spot> spots;
+            {
+                const auto live = liveWorld();
+                for (const auto& [vx, vz] : live->geothermalCells()) {
+                    const auto origins = live->geothermalOrigins(t, vx, vz);
+                    if (origins.empty()) continue;
+                    const auto [ox, oz] = origins.front();
+                    const bool dup = std::any_of(spots.begin(), spots.end(), [&](const auto& s) { return s.ox == ox && s.oz == oz; });
+                    if (!dup) spots.push_back({ox, oz, 0, float(ox * 16 + t->footX * 8), float(oz * 16 + t->footZ * 8)});
+                }
+            }
+            it = metalSpots_.emplace(t, std::move(spots)).first;
+        }
         if (it == metalSpots_.end()) {
             // Only where this type can stand (its slope and water limits): the map's
             // heights are fixed once the match is set up, like its metal.

@@ -16,6 +16,7 @@ struct RetailMapFeatureType {
     int footX=1,footZ=1;
     bool blocking=false,indestructible=false;
     bool clearable=false; // No indestructible blocker in the dead/burnt replacement graph.
+    bool geothermal=false; // TDF geothermal (+0xfe bit 5, 0x422b43): a geothermal plant's vent.
     uint8_t projectileHeight=0; // Feature TDF height, stored as a byte by retail.
     // TDF category trees, plant, plants or rocks. Legion only (not retail): a
     // lone one is no wall end to its pinwheel (LegionNavigator, wallOrigin).

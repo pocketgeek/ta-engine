@@ -11515,6 +11515,50 @@ bool World::yardTerrainFits(const UnitType* type, float x, float z) const {
     return true;
 }
 
+bool World::geothermalAt(int gx, int gz) const {
+    // TotalA.exe 0x47d69d..0x47d70f: the cell's feature word; below 0xfffb a feature
+    // number (none past the type count, 0x47d6b4), 0xfffe a tail whose anchor's word
+    // is read instead (+0xa / +0xb back), anything else none. Then the type's flags
+    // +0xfe bit 5, the TDF's `geothermal`.
+    if (hW_ <= 0 || mapPlacementCells_.size() != size_t(hW_) * hH_) return false;
+    if (gx < 0 || gz < 0 || gx >= hW_ || gz >= hH_) return false;
+    const auto& cell = mapPlacementCells_[size_t(gz) * hW_ + gx];
+    uint16_t feature = cell.feature;
+    if (feature == 0xfffe) {
+        const int ox = gx - cell.backX, oz = gz - cell.backZ;
+        if (ox < 0 || oz < 0) return false;
+        feature = mapPlacementCells_[size_t(oz) * hW_ + ox].feature;
+    }
+    return feature < 0xfffb && feature < mapPlacementTypes_.size() && mapPlacementTypes_[feature].geothermal;
+}
+
+std::vector<std::pair<int, int>> World::geothermalCells() const {
+    std::vector<std::pair<int, int>> out;
+    for (int z = 0; z < hH_; ++z)
+        for (int x = 0; x < hW_; ++x)
+            if (geothermalAt(x, z)) out.push_back({x, z});
+    return out;
+}
+
+std::vector<std::pair<int, int>> World::geothermalOrigins(const UnitType* type, int gx, int gz) const {
+    std::vector<std::pair<int, int>> out;
+    if (!type || !type->needsGeothermal() || !geothermalAt(gx, gz)) return out;
+    const int fx = type->footX, fz = type->footZ;
+    for (int oz = gz - fz + 1; oz <= gz; ++oz)
+        for (int ox = gx - fx + 1; ox <= gx; ++ox) {
+            if (type->yardMap[size_t(gz - oz) * fx + size_t(gx - ox)] != 'G') continue;
+            if (!yardTerrainFits(type, float(ox * 16 + fx * 8), float(oz * 16 + fz * 8))) continue;
+            out.push_back({ox, oz});
+        }
+    // Centred first, in half cells (doubled): the vent's centre 2g + 1, the
+    // footprint's 2o + f.
+    const auto off = [&](const std::pair<int, int>& o) {
+        return std::abs(2 * o.first + fx - 2 * gx - 1) + std::abs(2 * o.second + fz - 2 * gz - 1);
+    };
+    std::stable_sort(out.begin(), out.end(), [&](const auto& a, const auto& b) { return off(a) < off(b); });
+    return out;
+}
+
 bool World::canPlaceOrder(const UnitType* type, float x, float z, int player, int builderId) const {
     if (!type) return false;
     // The site the order stores (makeBuildOrder), which is the one startBuild
@@ -11647,6 +11691,16 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
     if (taYard) {
         const int sea = seaLevel_;
         int lo = 255, hi = 0, wHi = 0;
+        // A yard with a 'G' cell (bit 7) needs one of them on a geothermal feature
+        // (TotalA.exe 0x47d684..0x47d711, refused at 0x47d75b..0x47d769). The plant
+        // stands ON the vent: no shipped vent blocks (TDF blocking defaults to 0), so
+        // nothing here clears it, and it outlives the plant (the wreck's install,
+        // 495360, is refused by the indestructible vent: placeMapFeature). Retail's
+        // 'G' code (0x8f) has no bit 5 or 6, so it runs no blocking- or
+        // indestructible-feature test either; ours keeps the overlay test below on
+        // every yard cell (a blocking feature under a 'G' cell is still cleared
+        // first or refuses the site).
+        bool geoYard = false, onVent = false;
         for (int j = 0; j < type->footZ; ++j)
             for (int i = 0; i < type->footX; ++i) {
                 const char cell = type->yardMap[size_t(j) * type->footX + i];
@@ -11663,6 +11717,7 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
                     }
                 if (land) { lo = std::min(lo, cellLo); hi = std::max(hi, cellHi); }
                 if (water) wHi = std::max(wHi, cellHi);
+                if (cell == 'G') { geoYard = true; onVent = onVent || geothermalAt(gx, gz); }
                 const size_t at = size_t(gz) * terW_ + gx;
                 // A lava world's sea (setLavaWorld): its cells are 0xfffd, which the
                 // building test refuses under every yard cell with bit 5 -- all but
@@ -11672,6 +11727,7 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
                 if (obst_.empty() || !obst_[at]) continue;
                 if (!clearObstacle(gx,gz)) return false;
             }
+        if (geoYard && !onVent) return false;
         int base;
         if (hi < lo) base = uint8_t(sea - type->waterline);
         else {
@@ -12229,6 +12285,7 @@ bool World::placeMapFeature(const Feature& f,uint8_t owner) {
         const auto& definition=featTypes_.at(size_t(f.type));
         type.name=definition.name;type.indestructible=definition.indestructible;
         type.projectileHeight=definition.projectileHeight;type.treeOrRock=definition.treeOrRock;
+        type.geothermal=definition.geothermal;
         type.clearable=!type.indestructible;
         std::vector<int> pending{f.type};
         std::vector<bool> seen(featTypes_.size(),false);
@@ -12244,7 +12301,7 @@ bool World::placeMapFeature(const Feature& f,uint8_t owner) {
     auto found=std::find_if(mapPlacementTypes_.begin(),mapPlacementTypes_.end(),[&](const auto& t) {
         return t.name==type.name && t.footX==type.footX && t.footZ==type.footZ &&
             t.blocking==type.blocking && t.indestructible==type.indestructible && t.clearable==type.clearable &&
-            t.projectileHeight==type.projectileHeight;
+            t.projectileHeight==type.projectileHeight && t.geothermal==type.geothermal;
     });
     const size_t index=size_t(found-mapPlacementTypes_.begin());
     if (found==mapPlacementTypes_.end()) {

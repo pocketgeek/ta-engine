@@ -3887,6 +3887,7 @@ private:
     const ta::sim::UnitType* placing_ = nullptr;
     // Metal extractors on a map with deposits (client/metalspots.h): they snap onto
     // the nearest deposit, and a left drag boxes deposits to build on them all.
+    // Geothermal plants (UnitType::needsGeothermal) the same, onto vents, on any map.
     bool mexDrag_ = false;                       // a left press with an extractor armed, until its release
     float mdX0_ = 0, mdZ0_ = 0;                  // the press on the map
     uint8_t mdQueue_ = 0;                        // keyQueue() at the press

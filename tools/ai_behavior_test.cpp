@@ -16,7 +16,8 @@
 //  - with the retail install (argv[1]): every level, given CORE against ARM on
 //    Ashap Plateau, opens a base from its commander's build menu, the defensive
 //    and passive levels never send an attack in the opening, and a level's game
-//    is the same game every time (lockstep).
+//    is the same game every time (lockstep);
+//  - a smart level builds geothermal plants only on vents (geothermalAi).
 #include "ai/ai.h"
 #include "ai/taretail.h"
 #include "ai/classicprofile.h"
@@ -24,6 +25,7 @@
 #include "net/replayhdr.h"
 #include "sim/matchsetup.h"
 #include "sim/sides.h"
+#include "sim/footprint.h"
 #include "hpi/hpi.h"
 #include <algorithm>
 #include <cstdio>
@@ -213,10 +215,90 @@ static void waterBackoff(const char* root) {
           "the wait doubles once the search has covered the map (was a flat minute on maps under 4096 px)");
 }
 
+// A smart level's geothermal plants (TaRetailBrain::findSite): only on a vent. On
+// King of the Hill (four MarsVents at the summit) a base short of energy with the
+// stores to pay for one -- two construction vehicles, factories, extractors, a solar
+// plant, the books held there each tick -- builds armgeo, every Build order for one
+// lands with a 'G' cell on a vent, and a plant goes up on one. On Ashap Plateau (no
+// vent) the type is ruled out for the game (blockDryTypes) and never ordered. The
+// sim refuses one off a vent (World::placementCheck, TotalA.exe 0x47d2e0); the
+// generic lattice placed it anywhere before.
+static bool onVent(const sim::World& w,const sim::UnitType& t,float x,float z) {
+    const int ox=sim::footprintOrigin(sim::footprintSnap(sim::Fixed::fromFloat(x),t.footX),t.footX);
+    const int oz=sim::footprintOrigin(sim::footprintSnap(sim::Fixed::fromFloat(z),t.footZ),t.footZ);
+    for (int j=0;j<t.footZ;++j) for (int i=0;i<t.footX;++i)
+        if (t.yardMap[size_t(j)*t.footX+i]=='G' && w.geothermalAt(ox+i,oz+j)) return true;
+    return false;
+}
+
+static void geothermalAi(const char* root) {
+    auto vfs=hpi::mountRetailRoot(root);
+    sim::TypeRegistry reg;sim::setupRegistry(reg,vfs);
+    const sim::UnitType* geo=reg.find("armgeo");
+    if (!geo || !geo->needsGeothermal()) { check(false,"armgeo needs a vent"); return; }
+    for (const char* mapName:{"Yerrot Mountains","Ashap Plateau"}) {
+        sim::World w;
+        sim::MatchConfig cfg;cfg.vfs=&vfs;cfg.mapPath=hpi::findMap(vfs,mapName);
+        cfg.slots.resize(2);
+        cfg.slots[0].used=true;cfg.slots[0].faction=0;cfg.slots[0].team=0;
+        cfg.slots[1].used=true;cfg.slots[1].faction=1;cfg.slots[1].team=1;
+        sim::setupMatch(w,reg,cfg);
+        const auto vents=w.geothermalCells();
+        const bool vented=!vents.empty();
+        // The base: by the first vent on Yerrot Mountains, by its start on Ashap Plateau.
+        float bx=0,bz=0;
+        if (vented) {bx=float(vents.front().first*16+8);bz=float(vents.front().second*16+8);}
+        else
+            for (const auto& u:w.units()) if (u.alive() && u.player==0) {bx=u.x.toFloat();bz=u.z.toFloat();}
+        w.spawn(reg.find("armlab"),bx-400.f,bz-400.f,std::nullopt,0);
+        w.spawn(reg.find("armvp"),bx+400.f,bz-400.f,std::nullopt,0);
+        w.spawn(reg.find("armmex"),bx-400.f,bz+400.f,std::nullopt,0);
+        w.spawn(reg.find("armmex"),bx-300.f,bz+400.f,std::nullopt,0);
+        w.spawn(reg.find("armsolar"),bx+400.f,bz+400.f,std::nullopt,0);
+        for (int i=0;i<2;++i) w.spawn(reg.find("armcv"),bx-250.f+float(i)*80.f,bz+250.f,std::nullopt,0);
+        for (int i=0;i<30;++i) w.tick(1.f/30.f);
+        ai::Controller controller(0,reg,0x1234,ai::Difficulty::Normal);
+        const auto* brain=controller.retailBrain();
+        int orders=0,offVent=0;
+        for (uint32_t tick=0;tick<5*60*30;++tick) {
+            // Short of energy (under 30 a second), the stores full enough for a plant.
+            auto& books=w.player(0).books;
+            books.income[0]=10;books.income[1]=7;
+            books.stored[0]=std::max(books.stored[0],20000.f);books.stored[1]=std::max(books.stored[1],5000.f);
+            books.cap[0]=std::max(books.cap[0],100000.f);books.cap[1]=std::max(books.cap[1],10000.f);
+            controller.tick(w,tick,[&](const net::Command& c) {
+                const sim::UnitType* t=c.kind==net::Cmd::Build ? reg.find(c.type) : nullptr;
+                if (t && t->needsGeothermal()) {++orders;offVent+=!onVent(w,*t,c.x,c.z);}
+                sim::applyCommand(w,reg,c);
+            });
+            w.tick(1.f/30.f);
+        }
+        int plants=0,plantsOnVent=0;
+        for (const auto& u:w.units())
+            if (u.alive() && u.player==0 && u.type==geo) {++plants;plantsOnVent+=onVent(w,*geo,u.x.toFloat(),u.z.toFloat());}
+        std::printf("  %s: %zu vent cells, %d armgeo orders (%d off a vent), %d plants (%d on a vent)\n",mapName,vents.size(),
+                    orders,offVent,plants,plantsOnVent);
+        if (vented) {
+            check(orders>0 && offVent==0,std::string(mapName)+": the smart AI orders armgeo, only on a vent");
+            check(plants>0 && plantsOnVent==plants,std::string(mapName)+": its geothermal plants stand on vents");
+        } else {
+            check(orders==0 && plants==0,std::string(mapName)+": no vent, no armgeo ordered");
+            check(brain && brain->noSiteUntilOf("armgeo")==UINT32_MAX,std::string(mapName)+": the type is ruled out for the game");
+        }
+    }
+}
+
 int main(int argc,char** argv) {
+    // <install> --geothermal: that check alone.
+    if (argc>2 && std::string(argv[2])=="--geothermal") {
+        geothermalAi(argv[1]);
+        std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
+        return fails ? 1 : 0;
+    }
     levelWiring();
     if (argc>1) retailOpenings(argv[1]);
     if (argc>1) waterBackoff(argv[1]);
+    if (argc>1) geothermalAi(argv[1]);
     std::printf(fails ? "%d FAILED\n" : "all passed\n",fails);
     return fails ? 1 : 0;
 }

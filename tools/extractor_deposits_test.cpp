@@ -20,6 +20,9 @@
 //     site was dropped 8 s later with no work done -- "the deposit can't be built
 //     on", most often with a construction vehicle.
 //
+// Geothermal plants (geothermal()): refused on bare ground, accepted on King of the
+// Hill's vents, built there by an armcv, making energy, the vent outliving them.
+//
 // King of the Hill's schemas put MarsMetal03 deposits down at map load (.ota
 // [features], TotalA.exe 0x436c30 / 0x423160): two seats play [Schema 0] (Network 1,
 // ten starts: no schema has exactly two, so the most starts, 0x436860), eight
@@ -233,6 +236,138 @@ static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, in
     }
 }
 
+// Geothermal plants (a TA yard map with a 'G' cell: armgeo, corgeo) on King of the
+// Hill's vents (MarsVent*, TDF geothermal=1). TotalA.exe's building test 0x47d2e0
+// needs some 'G' cell on a geothermal feature (0x47d684..0x47d711, refused at
+// 0x47d769): the plant is refused on bare ground its terrain takes, accepted on a
+// vent; a construction vehicle told to build one off a vent puts no site down, on
+// one it builds it and the base makes 250 energy a second more; the vent outlives the plant
+// (the wreck's install is refused by the indestructible vent) and takes another.
+static void geothermal(const hpi::Vfs& vfs, const sim::TypeRegistry& reg) {
+    std::printf("King of the Hill: geothermal plants on the vents\n");
+    sim::World world;
+    sim::MatchConfig config;
+    config.vfs = &vfs;
+    config.mapPath = hpi::findMap(vfs, "King of the Hill");
+    if (config.mapPath.empty()) { check(false, "the map is in the install"); return; }
+    config.slots.push_back({true, 0, 0, 1.0f, false, false});
+    sim::setupMatch(world, reg, config);
+    world.setStartResources(0, 1e6f, 1e6f);
+    const sim::UnitType* geo = reg.find("armgeo");
+    const sim::UnitType* corgeo = reg.find("corgeo");
+    const sim::UnitType* solar = reg.find("armsolar");
+    check(geo && corgeo && solar && geo->needsGeothermal() && corgeo->needsGeothermal() && !solar->needsGeothermal(),
+          "armgeo and corgeo need a vent (their 'G' yard), armsolar does not");
+    if (!geo || !corgeo || !solar) return;
+    const auto vents = world.geothermalCells();
+    for (const auto& [vx, vz] : vents)
+        std::printf("    vent at (%d,%d), %zu armgeo origins\n", vx, vz, world.geothermalOrigins(geo, vx, vz).size());
+    check(vents.size() >= 4, std::to_string(vents.size()) + " geothermal cells (the TNT's MarsVents)");
+    int commander = 0;
+    for (const auto& u : world.units())
+        if (u.alive() && u.player == 0 && u.type && u.type->isBuilder) commander = u.id;
+    check(commander != 0, "the Commander stands at its start");
+    if (!commander || vents.empty()) return;
+
+    // Bare ground the plant's terrain test takes, 10+ cells from every vent.
+    int bare = 0, bareRefused = 0;
+    for (int oz = 2; oz + geo->footZ < world.mapH() - 1; oz += 7)
+        for (int ox = 2; ox + geo->footX < world.mapW() - 1; ox += 7) {
+            bool far = true;
+            for (const auto& [vx, vz] : vents) far = far && (std::abs(vx - ox) > 10 || std::abs(vz - oz) > 10);
+            const float x = float(ox * 16 + geo->footX * 8), z = float(oz * 16 + geo->footZ * 8);
+            if (!far || !world.yardTerrainFits(geo, x, z) || !world.canPlace(solar, x, z, 0)) continue;
+            ++bare;
+            bareRefused += !world.canPlace(geo, x, z, 0) && !world.canPlaceOrder(geo, x, z, 0, commander) &&
+                           !world.canPlace(corgeo, x, z, 0);
+        }
+    check(bare > 20 && bareRefused == bare, "a geothermal plant is refused on bare ground a solar plant takes (" +
+                                                std::to_string(bareRefused) + " of " + std::to_string(bare) + ")");
+    int onVent = 0, ventsTaken = 0;
+    for (const auto& [vx, vz] : vents) {
+        const auto origins = world.geothermalOrigins(geo, vx, vz);
+        bool any = false;
+        for (const auto& [ox, oz] : origins) {
+            const float x = float(ox * 16 + geo->footX * 8), z = float(oz * 16 + geo->footZ * 8);
+            any = any || world.canPlaceOrder(geo, x, z, 0, commander);
+        }
+        onVent += !origins.empty();
+        ventsTaken += any;
+    }
+    check(onVent > 0 && ventsTaken == onVent, "a vent whose ground takes the plant takes it (" + std::to_string(ventsTaken) +
+                                                  " of " + std::to_string(onVent) + ")");
+
+    // A construction vehicle (armcv: armgeo is on its menu, not the Commander's) by the
+    // first vent: off it, no site; on it, the plant.
+    const sim::UnitType* cv = reg.find("armcv");
+    std::pair<int, int> vent{-1, -1};
+    for (const auto& [vx, vz] : vents)
+        if (vent.first < 0 && !world.geothermalOrigins(geo, vx, vz).empty()) vent = {vx, vz};
+    if (!cv || vent.first < 0) { check(false, "armcv and a vent that takes a plant"); return; }
+    const auto [ox, oz] = world.geothermalOrigins(geo, vent.first, vent.second).front();
+    const float gx = float(ox * 16 + geo->footX * 8), gz = float(oz * 16 + geo->footZ * 8);
+    // Its footprint touching the site's at the top-left corner, as runMap's.
+    const int builder = world.spawn(cv, float((ox - cv->footX) * 16 + cv->footX * 8),
+                                    float((oz - cv->footZ) * 16 + cv->footZ * 8), std::nullopt, 0, true);
+    for (int t = 0; t < 3; ++t) world.tick(1.0f / 30);
+    auto order = [&](float x, float z) {
+        net::Command c;
+        c.kind = net::Cmd::Build;
+        c.player = 0;
+        c.unitId = builder;
+        c.x = x;
+        c.z = z;
+        std::snprintf(c.type, sizeof c.type, "%s", geo->id.c_str());
+        sim::applyCommand(world, reg, c);
+    };
+    auto plantAt = [&](float x, float z) -> const sim::Unit* {
+        for (const auto& u : world.units())
+            if (u.alive() && u.type == geo && u.x.toFloat() == x && u.z.toFloat() == z) return &u;
+        return nullptr;
+    };
+    auto plants = [&] {
+        int n = 0;
+        for (const auto& u : world.units()) n += u.alive() && u.type == geo;
+        return n;
+    };
+    // Off the vent: the nearest origin with no vent under it whose ground a solar
+    // plant takes.
+    float offX = 0, offZ = 0;
+    for (int r = 5; r < 20 && offX == 0; ++r)
+        for (int dz = -r; dz <= r && offX == 0; ++dz)
+            for (int dx = -r; dx <= r && offX == 0; ++dx) {
+                const float x = float((ox + dx) * 16 + geo->footX * 8), z = float((oz + dz) * 16 + geo->footZ * 8);
+                bool vented = false;
+                for (int j = 0; j < geo->footZ; ++j)
+                    for (int i = 0; i < geo->footX; ++i) vented = vented || world.geothermalAt(ox + dx + i, oz + dz + j);
+                if (!vented && world.yardTerrainFits(geo, x, z) && world.canPlace(solar, x, z, 0)) { offX = x; offZ = z; }
+            }
+    check(offX != 0 && !world.canPlaceOrder(geo, offX, offZ, 0, builder),
+          "beside the vent, ground a solar plant takes refuses the plant");
+    order(offX, offZ);
+    for (int t = 0; t < 30 * 5; ++t) world.tick(1.0f / 30);
+    check(offX != 0 && plants() == 0, "told to build armgeo there, the armcv puts no site down");
+    const float before = world.player(0).books.income[0];
+    order(gx, gz);
+    const sim::Unit* plant = nullptr;
+    for (int t = 0; t < 30 * 200 && !(plant && !plant->underConstruction); ++t) {
+        world.tick(1.0f / 30);
+        plant = plantAt(gx, gz);
+    }
+    check(plant && !plant->underConstruction, "on the vent at (" + std::to_string(vent.first) + "," +
+                                                  std::to_string(vent.second) + ") it builds it");
+    for (int t = 0; t < 30 * 3; ++t) world.tick(1.0f / 30);
+    const float after = world.player(0).books.income[0];
+    check(after - before >= 240.0f, "the base makes " + std::to_string(after - before) + " energy a second more (250)");
+    if (!plant) return;
+    const int plantId = plant->id;
+    world.destroy(plantId);
+    for (int t = 0; t < 30 * 10; ++t) world.tick(1.0f / 30);
+    check(!world.unit(plantId) || !world.unit(plantId)->alive(), "the plant is destroyed");
+    check(world.geothermalAt(vent.first, vent.second) && world.canPlaceOrder(geo, gx, gz, 0, builder),
+          "the vent outlives it and takes another plant");
+}
+
 static uint16_t featureAt(const sim::World& world, int x, int z) {
     const auto& installed = world.installedMapFeatures();
     const size_t i = size_t(z) * size_t(world.mapW()) + size_t(x);
@@ -415,6 +550,7 @@ int main(int argc, char** argv) {
     schemaDeposits(vfs, reg, 3, network2, network1);
     schemaLayout(vfs, reg, "Lava Run", 4, 1, 12);
     schemaLayout(vfs, reg, "Painted Desert", 2, 1, 0);
+    geothermal(vfs, reg);
     runMap(vfs, reg, "King of the Hill", 93);
     runMap(vfs, reg, "Ashap Plateau", 4);
     std::printf("%s\n", g_fail ? "FAIL" : "PASS");
