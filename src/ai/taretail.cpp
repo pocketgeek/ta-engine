@@ -1897,8 +1897,13 @@ void TaRetailBrain::taskBuilders(const sim::World& world, uint32_t now, const Co
         // 160 px a call); with the smart search's extra calls it reached the map's size
         // in minutes and sent builders across the map while the stores sat full.
         if (smart_ && ti < typeR_.size()) typeR_[ti] = R_ = std::max(480.0f, R_ - 480.0f);
+        // Retail rejects a Commander site past ((W-32)+(H-128))/3 of the base (docs/retail-ai.md
+        // section 3.4, Builders pass 1). Smart: past kSmartCmdLeash too. On a low income the
+        // Commander builds the early base for longer and, the near spots taken, walked to
+        // extractors mid-map, where any raid (even a Passive seat's defenders) ended the game.
         if (u->type->commander && haveBase_ &&
-            std::hypot(baseX_ - sx, baseZ_ - sz) > ((W - 32) + (H - 128)) / 3) continue;
+            std::hypot(baseX_ - sx, baseZ_ - sz) >
+                (smart_ ? std::min(kSmartCmdLeash, ((W - 32) + (H - 128)) / 3) : ((W - 32) + (H - 128)) / 3)) continue;
         net::Command c; c.kind = net::Cmd::Build; c.player = uint8_t(player_); c.unitId = id;
         std::strncpy(c.type, t->id.c_str(), sizeof c.type - 1);
         c.x = sx; c.z = sz; c.queue = net::kQueueReplace;

@@ -26,8 +26,10 @@ live in `docs/retail-*.md` with the addresses they come from.
   SINGLE, SKIRMISH (+ map select), MULTI (SELPROV / TCP); in game the side's build and
   order pages, ORDERS/BUILD tabs, paging, and the top bar's metal/energy readouts.
 - **Computer players** (`docs/retail-ai.md`): Total Annihilation's own AI ported from
-  TotalA.exe (RETAIL EASY / RETAIL / RETAIL HARD, with retail's 0.5/0.7/1.0 income
-  multipliers); the engine's other levels run the same brain on the matching plan.
+  TotalA.exe (RETAIL EASY / RETAIL MEDIUM / RETAIL HARD, with retail's 0.5/0.7/1.0
+  income multipliers); the engine's levels (Easy, Normal, Hard, Absurd, Passive and the
+  defensive two) run the same brain, smarter, on the matching plan with their own
+  income steps. Every level can be picked for skirmish and multiplayer.
 - **Music by battle status** (`docs/retail-music.md`): retail's 30-second battle monitor
   switches between battle and building tracks from `music/*.mp3`.
 - **Two pathfinding modes**: Retail and Legion; deterministic lockstep multiplayer

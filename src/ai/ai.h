@@ -36,9 +36,10 @@ struct ClassicProfileScript;   // ai/classicprofile.h
 // RETAIL EASY (8), RETAIL MEDIUM (6, named Classic) and RETAIL HARD (9) are its
 // Easy / Medium / Hard exactly, with retail's 0.5 / 0.7 / 1.0 income scale; the
 // engine's levels map onto its plans (Easy -> easy, Normal -> medium, Hard and
-// Absurd -> hard; Absurd and Absurdly Defensive earn double, incomeMultFor),
-// and Defensive (0), Absurdly Defensive (5) and Passive (7, Easy that stays
-// home) never launch strike groups. Renumbering is versioned by kNetVersion.
+// Absurd -> hard) and play them smarter, on their own income steps (Easy 0.65,
+// Normal 0.8, Hard 1.0, Absurd 1.5, Absurdly Defensive 2.0: incomeMultFor), and
+// Defensive (0), Absurdly Defensive (5) and Passive (7, Easy that stays home) never
+// launch strike groups. Renumbering is versioned by kNetVersion.
 enum class Difficulty : uint8_t {
     Defensive = 0, Easy = 1, Normal = 2, Hard = 3, Absurd = 4, AbsurdlyDefensive = 5, Classic = 6, Passive = 7,
     // Total Annihilation's own computer player (ai/taretail.h) at retail Easy and
@@ -54,6 +55,19 @@ inline constexpr int retailDifficulty(Difficulty d) {
     return d == Difficulty::RetailEasy ? 0 : d == Difficulty::RetailHard ? 2 : 1;
 }
 
+// A level's name wherever a player picks or sees it (the room's AI column, the TA
+// SKIRMISH screen's Difficulty button, the F4 score table). The three RETAIL levels
+// say so: RETAIL MEDIUM is Difficulty::Classic.
+inline constexpr const char* levelName(Difficulty d) {
+    constexpr const char* kNames[kAiLevels] = {"DEFENSIVE", "EASY", "NORMAL", "HARD", "ABSURD",
+                                               "ABSURDLY DEFENSIVE", "RETAIL MEDIUM", "PASSIVE",
+                                               "RETAIL EASY", "RETAIL HARD"};
+    return uint8_t(d) < kAiLevels ? kNames[uint8_t(d)] : "NORMAL";
+}
+// The order a level picker steps through (not the wire order): the engine's levels
+// from mildest to strongest, its two defensive ones, then the RETAIL three.
+inline constexpr uint8_t kLevelCycle[kAiLevels] = {7, 1, 2, 3, 4, 0, 5, 8, 6, 9};
+
 // Map a wire aiLevel to a Difficulty, clamping anything out of range to Normal.
 inline Difficulty difficultyFromLevel(uint8_t lvl) {
     return lvl < kAiLevels ? Difficulty(lvl) : Difficulty::Normal;
@@ -65,18 +79,35 @@ inline constexpr bool defensiveLevel(Difficulty d) {
     return d == Difficulty::Defensive || d == Difficulty::AbsurdlyDefensive;
 }
 
-// Per-player production multiplier for a difficulty (PlayerBooks::mult). The one cheat:
-// Absurd and Absurdly Defensive earn double from every income source. It scales
-// HASHED sim state (the metal / energy books), so every peer must apply the same factor to the same
-// player -- it is derived from the broadcast aiLevel and set on the sim player at
-// match setup, never AI-local.
+// Per-player production multiplier for a difficulty (PlayerBooks::mult). It scales
+// HASHED sim state (the metal / energy books), so every peer must apply the same
+// factor to the same player -- it is derived from the broadcast aiLevel and set on the
+// sim player at match setup, never AI-local.
+//
+// The RETAIL levels earn exactly retail's 0.5 / 0.7 / 1.0. The engine's levels mirror
+// them -- Easy a step under Normal under Hard, Hard on RETAIL HARD's 1.0 -- but their
+// smarter play needs smaller steps: on retail's own 0.5 / 0.7 / 1.0 the engine's
+// Normal beat its Easy and Hard its Normal 12 games of 12 (headless AI-only games), and
+// Absurd at 2.0 beat Hard 17 of 18. So Easy earns 0.65, Normal 0.8, Hard 1.0 and Absurd
+// 1.5, and each beats the one below 12-5 / 14-3 / 13-3, and its RETAIL counterpart
+// 17-1 or 18-0 (docs/retail-ai.md section 2, "The engine's levels").
+// Passive (Easy that stays home) earns Easy's, Defensive Normal's; Absurdly Defensive
+// keeps the double income it always had (it never attacks).
 inline constexpr float incomeMultFor(Difficulty d) {
+    switch (d) {
     // TotalA.exe scales every resource credit to a computer's units by its
     // difficulty: Easy 0.5, Medium 0.7, Hard 1.0 (docs/retail-ai.md section 2).
-    if (d == Difficulty::RetailEasy) return 0.5f;
-    if (d == Difficulty::Classic) return 0.7f;
-    if (d == Difficulty::RetailHard) return 1.0f;
-    return d == Difficulty::Absurd || d == Difficulty::AbsurdlyDefensive ? 2.0f : 1.0f;
+    case Difficulty::RetailEasy: return 0.5f;
+    case Difficulty::Classic: return 0.7f;
+    case Difficulty::RetailHard: return 1.0f;
+    // The engine's levels (not retail).
+    case Difficulty::Easy: case Difficulty::Passive: return 0.65f;
+    case Difficulty::Normal: case Difficulty::Defensive: return 0.8f;
+    case Difficulty::Hard: return 1.0f;
+    case Difficulty::Absurd: return 1.5f;
+    case Difficulty::AbsurdlyDefensive: return 2.0f;
+    }
+    return 1.0f;
 }
 
 // Sink for the commands a Controller decides to issue this tick. Offline this
@@ -86,8 +117,8 @@ using CommandSink = std::function<void(const ta::net::Command&)>;
 // One AI brain, driving a single player. Every level runs Total Annihilation's
 // own computer player (TaRetailBrain, ai/taretail.h): the retail levels exactly,
 // the engine's levels mapped onto its difficulty plans (Easy -> easy, Normal ->
-// medium, Hard/Absurd -> hard; Absurd keeps its 2x income) with the defensive
-// levels and Passive never launching strike groups.
+// medium, Hard/Absurd -> hard; each on its own income, incomeMultFor) with the
+// defensive levels and Passive never launching strike groups.
 class Controller {
 public:
     Controller(int player, const ta::sim::TypeRegistry& registry, uint32_t seed,

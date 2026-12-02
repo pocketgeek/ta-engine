@@ -693,13 +693,16 @@ nobody.
   room through the same members with `TA_ROOM_SCRIPT` (`tools/room_flow_test.py`).
 
 AI seats carry their level in `SlotInfo.aiLevel`: 0-4 our Defensive, Easy,
-Normal, Hard and Absurd, 5 Absurdly Defensive (every peer derives its double
-income and defensive stance from the level), 6 Classic, shown to players as
-RETAIL (a server-side port of the retail AI, `ai::ClassicBrain`; its seat gets
-exactly a Normal seat's match config), and 7 Passive (run as Easy with no
-exploring and builders held near home; an Easy seat's match config). A level of
-8 or more is stored as Normal. A campaign mission's strategic computer players
-are always Classic. The server's classic AI tells the sims its squads with
+Normal, Hard and Absurd, 5 Absurdly Defensive, 6 RETAIL MEDIUM (`Difficulty::Classic`),
+7 Passive (Easy that never attacks), 8 RETAIL EASY and 9 RETAIL HARD. Every level
+runs TA's own computer player (`ai::TaRetailBrain`); every peer derives the seat's
+income multiplier (`ai::incomeMultFor`: the RETAIL levels retail's 0.5 / 0.7 / 1.0;
+Easy and Passive 0.65, Normal and Defensive 0.8, Hard 1.0, Absurd 1.5, Absurdly
+Defensive 2) and defensive stance from the level. The room's level column, the TA
+SKIRMISH screen's Difficulty button and the F4 score table name the levels alike
+(`ai::levelName`; the pickers step through `ai::kLevelCycle`). A level of 10 or more
+is stored as Normal. A campaign mission's strategic computer players are always
+Classic. The server's AI tells the sims its squads with
 `Cmd::AiGroup`, applied only for a computer-owned player and never accepted from
 a client.
 

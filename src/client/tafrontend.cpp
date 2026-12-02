@@ -7,6 +7,7 @@
 #include "client/settings.h"
 #include "client/hotkeys.h"
 #include "client/taguiview.h"
+#include "ai/ai.h"   // levelName / kLevelCycle (header-only helpers)
 #include "gaf/gaf.h"
 #include "gui/tagui.h"
 #include "hpi/hpi.h"
@@ -194,6 +195,14 @@ std::string TaCampaign::mapName() const {
 }
 
 namespace {
+// SKIRMISH's Difficulty label for a kLevelCycle index: the level's name (ai::levelName)
+// in the screen's own mixed case ("Retail Easy", "Absurdly Defensive").
+std::string skirmishLevelLabel(int index) {
+    std::string n = ai::levelName(ai::Difficulty(ai::kLevelCycle[std::clamp(index, 0, ai::kAiLevels - 1)]));
+    for (size_t i = 1; i < n.size(); ++i)
+        if (n[i - 1] != ' ') n[i] = char(std::tolower(static_cast<unsigned char>(n[i])));
+    return n;
+}
 std::optional<tdf::Node> readTdf(const hpi::Vfs& vfs, const std::string& path) {
     if (!vfs.has(path)) return std::nullopt;
     try {
@@ -313,19 +322,32 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
             for (auto& g : s.gadgets)
                 if (upper(g.name) == "SINGLE") g.text = "SKIRMISH";
         }
+        // SKIRMISH's Difficulty (retail: a 3-stage button, Easy|Medium|Hard) offers every
+        // computer level, in the room's order (ai::kLevelCycle): a plain button naming
+        // the level (syncSkirmish), as no stage lights fit ten. A click steps forward, a
+        // right click back (the skirmish page's event loop).
+        if (std::string(screen) == "skirmish")
+            if (tagui::Gadget* d = s.find("Difficulty")) d->stages = 0;
         view = std::make_unique<TaGuiView>(ren_, vfs_, std::move(s), true);
         if (backdrop) view->setBackdrop(std::string("bitmaps/") + backdrop + ".pcx");
     };
     const auto maps = skirmishMaps(vfs_);
     Pic preview;
     std::string previewFor;
+    // The Difficulty button's label; one too wide for its 120 px (Absurdly Defensive)
+    // takes the screen's smaller face, hattfont11.
+    auto showDifficulty = [&]() {
+        const std::string label = skirmishLevelLabel(setup.difficulty);
+        view->setText("Difficulty", label);
+        if (tagui::Gadget* d = view->screen().find("Difficulty")) d->fontNumber = label.size() > 14 ? 1 : 0;
+    };
     auto syncSkirmish = [&]() {
         if (!view) return;
         view->setStage("CommanderDeath", setup.commanderEnds ? 0 : 1);
         view->setStage("StartLocation", setup.fixedStarts ? 0 : 1);
         view->setStage("Mapping", setup.mapped ? 1 : 0);
         view->setStage("LineOfSight", setup.lineOfSight);
-        view->setStage("Difficulty", setup.difficulty);
+        showDifficulty();
         view->setText("MapName", setup.map);
     };
     auto readSkirmish = [&]() {
@@ -333,7 +355,11 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
         setup.fixedStarts = view->stage("StartLocation") == 0;
         setup.mapped = view->stage("Mapping") == 1;
         setup.lineOfSight = view->stage("LineOfSight");
-        setup.difficulty = view->stage("Difficulty");
+    };
+    auto stepDifficulty = [&](int by) {   // setup.difficulty indexes ai::kLevelCycle
+        const int n = ai::kAiLevels;
+        setup.difficulty = (std::clamp(setup.difficulty, 0, n - 1) + by + n) % n;
+        showDifficulty();
     };
     // ---- campaign screen state ----
     std::vector<std::string> campNames;    // NEWGAME's Campaign list for the side
@@ -629,6 +655,7 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
         case Page::Skirmish:
             readSkirmish();
             if (h2 == "PREVMENU") goPage(Page::Single);
+            else if (h2 == "DIFFICULTY") stepDifficulty(1);
             else if (h2 == "SELECTMAP") {
                 popup = std::make_unique<TaGuiView>(ren_, vfs_, tagui::load(vfs_, "selmap"), true);
                 popup->setBackdrop("bitmaps/dselectmap2.pcx");
@@ -809,6 +836,12 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
                 briefScroll = std::clamp(briefScroll - e.wheel.y * 3, 0, std::max(0, int(briefLines.size()) - 8));
             TaGuiView& active = popup ? *popup : *view;
             const std::string hit = active.handle(e, L);
+            if (page_ == Page::Skirmish && !popup && e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT)
+                if (const tagui::Gadget* g = view->at(float(e.button.x), float(e.button.y), L);
+                    g && upper(g->name) == "DIFFICULTY") {   // a right click: the level before
+                    pressSound("SKIRMISH", "DIFFICULTY");
+                    stepDifficulty(-1);
+                }
             if (page_ == Page::Skirmish && !popup && e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                 const float mx = (float(e.button.x) - L.ox) / L.scale, my = (float(e.button.y) - L.oy) / L.scale;
                 const int row = int((my - kRowY) / kRowH);

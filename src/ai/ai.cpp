@@ -31,7 +31,8 @@ Controller::Controller(int player, const ta::sim::TypeRegistry& registry,
       stayHome_(difficulty == Difficulty::Passive) {
     // Every level runs Total Annihilation's own AI (TotalA.exe port, ai/taretail.h):
     // RETAIL EASY/RETAIL/RETAIL HARD exactly; the engine's levels map onto its plans
-    // (Easy -> easy, Normal -> medium, Hard/Absurd -> hard; Absurd keeps its 2x income)
+    // (Easy -> easy, Normal -> medium, Hard/Absurd -> hard; each level's income is
+    // ai::incomeMultFor's)
     // and the defensive levels never launch strike groups.
     const int d = retailLevel(diff_) ? retailDifficulty(diff_)
                 : diff_ == Difficulty::Easy ? 0

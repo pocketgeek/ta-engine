@@ -31,6 +31,7 @@
 #include "hpi/hpi.h"
 #include <algorithm>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -73,12 +74,27 @@ static void levelWiring() {
           ai::difficultyFromLevel(10)==ai::Difficulty::Normal && ai::difficultyFromLevel(255)==ai::Difficulty::Normal,
           "wire levels 0-9 name the levels; an unknown level (10 and up) is Normal");
     // docs/retail-ai.md section 2: a computer player's credits are scaled 0.5/0.7/1.0
-    // by retail difficulty; Absurd and Absurdly Defensive are the engine's 2x cheat.
+    // by retail difficulty. The engine's levels have their own steps (ai.h incomeMultFor).
     check(ai::incomeMultFor(ai::Difficulty::RetailEasy)==0.5f && ai::incomeMultFor(ai::Difficulty::Classic)==0.7f &&
           ai::incomeMultFor(ai::Difficulty::RetailHard)==1.0f,"the RETAIL levels earn retail's 0.5 / 0.7 / 1.0");
-    check(ai::incomeMultFor(ai::Difficulty::AbsurdlyDefensive)==2.0f && ai::incomeMultFor(ai::Difficulty::Absurd)==2.0f &&
-          ai::incomeMultFor(ai::Difficulty::Defensive)==1.0f && ai::incomeMultFor(ai::Difficulty::Passive)==1.0f,
-          "Absurd and Absurdly Defensive earn double; Defensive and Passive do not");
+    check(ai::incomeMultFor(ai::Difficulty::Easy)==0.65f && ai::incomeMultFor(ai::Difficulty::Normal)==0.8f &&
+          ai::incomeMultFor(ai::Difficulty::Hard)==1.0f && ai::incomeMultFor(ai::Difficulty::Absurd)==1.5f,
+          "the engine's staircase: Easy 0.65, Normal 0.8, Hard 1.0, Absurd 1.5");
+    check(ai::incomeMultFor(ai::Difficulty::Passive)==0.65f && ai::incomeMultFor(ai::Difficulty::Defensive)==0.8f &&
+          ai::incomeMultFor(ai::Difficulty::AbsurdlyDefensive)==2.0f,
+          "Passive earns Easy's, Defensive Normal's; Absurdly Defensive double");
+    {
+        // Every level is offered by the pickers (the room, SKIRMISH), once, under its own name.
+        bool all=true;std::set<std::string> names;
+        for (int i=0;i<ai::kAiLevels;++i) {
+            all=all && std::count(ai::kLevelCycle,ai::kLevelCycle+ai::kAiLevels,uint8_t(i))==1;
+            names.insert(ai::levelName(ai::Difficulty(i)));
+        }
+        check(all && names.size()==ai::kAiLevels && std::string(ai::levelName(ai::Difficulty::Classic))=="RETAIL MEDIUM" &&
+              std::string(ai::levelName(ai::Difficulty::RetailEasy))=="RETAIL EASY" &&
+              ai::kLevelCycle[2]==uint8_t(ai::Difficulty::Normal),
+              "the level cycle offers every level once, by distinct names (RETAIL ones say so); index 2 is Normal");
+    }
     check(ai::defensiveLevel(ai::Difficulty::Defensive) && ai::defensiveLevel(ai::Difficulty::AbsurdlyDefensive) &&
           !ai::defensiveLevel(ai::Difficulty::Passive) && !ai::defensiveLevel(ai::Difficulty::Classic),
           "only Defensive and Absurdly Defensive take the defensive stance");
@@ -95,7 +111,7 @@ static void levelWiring() {
     auto expect=[](const sim::MatchConfig& cfg) {
         return cfg.slots.size()==4 && cfg.slots[0].incomeMult==1 && !cfg.slots[0].defensiveAi &&
             cfg.slots[1].incomeMult==2 && cfg.slots[1].defensiveAi &&
-            cfg.slots[2].incomeMult==1 && cfg.slots[2].defensiveAi &&
+            cfg.slots[2].incomeMult==0.8f && cfg.slots[2].defensiveAi &&
             cfg.slots[3].incomeMult==0.5f && !cfg.slots[3].defensiveAi;
     };
     net::GameOptions opts;

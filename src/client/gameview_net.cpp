@@ -330,6 +330,7 @@
             const auto& s = room.slots[i];
             colorSlot_[i % ta::sim::kMaxPlayers] = s.color % 10;
             playerAi_[i % ta::sim::kMaxPlayers] = (s.type == 2);
+            playerAiLevel_[i % ta::sim::kMaxPlayers] = int8_t(ta::ai::difficultyFromLevel(s.aiLevel));
             playerName_[i % ta::sim::kMaxPlayers] = !s.name.empty()
                                      ? s.name   // human name, or the AI's random name
                                      : s.type == 2 ? ("AI " + std::to_string(i + 1))
@@ -1526,6 +1527,7 @@ void GameView::autoplayHelpStep(const std::function<uint32_t()>& rnd) {
     void GameView::noteEvent(const ta::net::Event& e) {
         if (e.kind != ta::net::Event::Kind::AiTakeover || e.player >= ta::sim::kMaxPlayers) return;
         playerAi_[e.player] = true;
+        playerAiLevel_[e.player] = int8_t(ta::ai::Difficulty::Normal);   // the takeover AI's level
         if (replayInTransit_) return;   // a jump passes it by
         const std::string& name = playerName_[e.player];
         notice_ = (name.empty() ? "PLAYER " + std::to_string(e.player + 1) : name) +

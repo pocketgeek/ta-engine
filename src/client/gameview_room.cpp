@@ -505,14 +505,11 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
                 cell(s.name.empty() ? "Computer" : s.name, x + kName, y + 5, 1.6f, kLevel - kName - 4 + wide, {210, 200, 150, 255});
                 // AI difficulty (host cycles PASSIVE -> EASY -> NORMAL -> HARD -> ABSURD ->
                 // DEFENSIVE -> ABSURDLY DEFENSIVE -> RETAIL EASY -> RETAIL MEDIUM ->
-                // RETAIL HARD: kCycle, which is not the wire aiLevel order that diffName
-                // and diffCol follow). Every level runs TA's own AI (TaRetailBrain);
+                // RETAIL HARD: ai::kLevelCycle, which is not the wire aiLevel order that
+                // diffCol and ai::levelName follow). Every level runs TA's own AI (TaRetailBrain);
                 // the three RETAIL levels are its Easy / Medium / Hard exactly (Medium is
                 // level 6, Difficulty::Classic). A new AI seat still starts NORMAL.
                 constexpr int kLevels = ta::ai::kAiLevels;
-                static const char* diffName[kLevels] = {"DEFENSIVE", "EASY", "NORMAL", "HARD", "ABSURD",
-                                                        "ABSURDLY DEFENSIVE", "RETAIL MEDIUM", "PASSIVE",
-                                                        "RETAIL EASY", "RETAIL HARD"};
                 static const SDL_Color diffCol[kLevels] = {
                     {150, 180, 210, 255},   // defensive (calm blue)
                     {150, 200, 150, 255},   // easy     (green)
@@ -524,21 +521,21 @@ void seedChosen(ta::net::GameOptions& chosen, bool& set, const ta::net::RoomView
                     {170, 195, 175, 255},   // passive (pale green): Easy that stays home
                     {215, 190, 140, 255},   // retail easy (light bronze)
                     {190, 130, 80, 255}};   // retail hard (dark bronze)
-                static constexpr uint8_t kCycle[kLevels] = {7, 1, 2, 3, 4, 0, 5, 8, 6, 9};
-                static_assert(sizeof kCycle == kLevels, "the cycle offers every level");
                 const uint8_t lvl = uint8_t(s.aiLevel % kLevels);
+                const char* const name = ta::ai::levelName(ta::ai::Difficulty(lvl));
                 // Two words that overrun the column stack in two smaller lines.
                 constexpr float kLevelW = kSide - kLevel - 2;
-                if (const char* gap = std::strchr(diffName[lvl], ' ')) {
-                    cell(std::string(diffName[lvl], gap), x + kLevel + wide, y + 1, 1.1f, kLevelW, diffCol[lvl]);
+                if (const char* gap = std::strchr(name, ' ')) {
+                    cell(std::string(name, gap), x + kLevel + wide, y + 1, 1.1f, kLevelW, diffCol[lvl]);
                     cell(gap + 1, x + kLevel + wide, y + 11, 1.1f, kLevelW, diffCol[lvl]);
                 } else
-                    cell(diffName[lvl], x + kLevel + wide, y + 6, 1.4f, kLevelW, diffCol[lvl]);
+                    cell(name, x + kLevel + wide, y + 6, 1.4f, kLevelW, diffCol[lvl]);
                 if (edit) { SDL_FRect db{x + kLevel - 2 + wide, y, kLevelW + 2, kSlotPitch};
                     lobbyHots_.push_back({db, [this, i](int direction) { const auto& s2 = mpRoom().slots[i];
-                        const int at = int(std::find(kCycle, kCycle + kLevels, s2.aiLevel) - kCycle);
+                        const int at = int(std::find(ta::ai::kLevelCycle, ta::ai::kLevelCycle + kLevels, s2.aiLevel) -
+                                             ta::ai::kLevelCycle);
                         mp_->setSlot(i, s2.type, s2.faction, s2.color, s2.team, s2.ready,
-                                     kCycle[(at + direction + kLevels) % kLevels]); }}); }
+                                     ta::ai::kLevelCycle[(at + direction + kLevels) % kLevels]); }}); }
             }
             if (i >= startCount && size_t(i) < bySlotSpot.size() && bySlotSpot[size_t(i)] >= 0) {
                 const int spot = bySlotSpot[size_t(i)];

@@ -434,9 +434,12 @@ public:
             if (*f == 'd') outcome_ = -1;
         }
     }
-    // SKIRMISH Difficulty -> the computer's wire aiLevel (ai::Difficulty).
-    // TA's own computer player (ai/taretail.h): RetailEasy 8, Classic 6 (Medium), RetailHard 9.
-    static int skirmishAiLevel(int difficulty) { return difficulty <= 0 ? 8 : difficulty == 1 ? 6 : 9; }
+    // SKIRMISH Difficulty -> the computer's wire aiLevel (ai::Difficulty): the button
+    // steps through every level in the room's order (ai::kLevelCycle), the engine's
+    // levels and RETAIL EASY / RETAIL MEDIUM / RETAIL HARD alike.
+    static int skirmishAiLevel(int difficulty) {
+        return ta::ai::kLevelCycle[std::clamp(difficulty, 0, int(ta::ai::kAiLevels) - 1)];
+    }
     // LOCAL SERVER from the CONNECT screen: the host's room opens straight away from the
     // multiplayer remembered settings, named "<name>'s Game" by the server, with the game
     // password typed on CONNECT. LEAVE closes the game and goes back to CONNECT.
@@ -3025,6 +3028,7 @@ private:
     std::string playerName_[ta::sim::kMaxPlayers];   // net games: display name per player (from lobby)
     std::optional<uint16_t> resultParticipants_; // frozen starting roster; keep defeated/disconnected players
     bool playerAi_[ta::sim::kMaxPlayers] = {};       // net games: which players are server-run AI
+    int8_t playerAiLevel_[ta::sim::kMaxPlayers] = {};  // and each one's wire aiLevel (F4 shows its name)
     bool showHDebug_ = false;   // terrain-height / lift diagnostic overlay (TA_HDEBUG env)
     float fps_ = 0;             // smoothed render FPS, shown on the F4 overlay
     int winW_ = 0, winH_ = 0;   // last-known window size (for centering/culling)

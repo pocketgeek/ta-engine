@@ -255,6 +255,52 @@ All difficulty effects found:
 4. No difficulty-dependent timer, unit cap, aggression or cheat vision was found. The
    AI attack code does cheat by using nearest-enemy without any visibility test (§3.5).
 
+**The engine's levels (not retail).** Every level runs this brain. The RETAIL levels run
+it exactly (plan, 0.5 / 0.7 / 1.0 income); the engine's levels run it with its smart
+improvements (`TaRetailBrain::setSmart`) on the plan they mirror and their own income
+(`ai::incomeMultFor`, hashed: set on the seat at match setup):
+
+| Level (wire) | Plan | Income | Notes |
+|---|---|---|---|
+| RETAIL EASY (8) | easy | 0.5 | retail |
+| RETAIL MEDIUM (6, `Classic`) | medium | 0.7 | retail; campaign opponents |
+| RETAIL HARD (9) | hard | 1.0 | retail |
+| Passive (7) | easy | 0.65 | Easy that never attacks, builders kept home |
+| Easy (1) | easy | 0.65 | |
+| Normal (2) | medium | 0.8 | |
+| Defensive (0) | medium | 0.8 | never attacks; defensive stance |
+| Hard (3) | hard | 1.0 | artillery, anti-nukes, nukes |
+| Absurd (4) | hard | 1.5 | as Hard |
+| Absurdly Defensive (5) | medium | 2.0 | never attacks; artillery, anti-nukes |
+
+The engine's incomes mirror retail's steps but are closer together: the smart brain
+turns a small income edge into a large army edge. Headless AI-only games (TA_SPEED=111,
+Ashap Plateau, The Cold Place, Painted Desert; seeds 1-3; both seat orders, 60-minute
+cap; 2026-12-02) gave, for the stronger level's wins-losses-draws:
+
+| Pairing | Retail-mirror incomes | Final incomes | Wins at (min) | Metal income at 10 min | Army metal at 10 / 20 min |
+|---|---|---|---|---|---|
+| Normal over Easy | 12-0 (0.7 vs 0.5) | 12-5-1 (0.8 vs 0.65) | 22 | 9.2 vs 6.4 | 1047 vs 795 / 2404 vs 718 |
+| Hard over Normal | 12-0 (1.0 vs 0.7) | 14-3-1 (1.0 vs 0.8) | 17 | 13.8 vs 8.9 | 1467 vs 887 / 3653 vs 1577 |
+| Absurd over Hard | 17-1 (2.0 vs 1.0) | 13-3-2 (1.5 vs 1.0) | 18 | 26.7 vs 13.4 | 2427 vs 1026 / 6446 vs 2750 |
+| Easy over RETAIL EASY | | 17-1 | 18 | 6.1 vs 3.5 | 973 vs 91 / 2242 vs 54 |
+| Normal over RETAIL MEDIUM | | 17-1 | 15 | 9.6 vs 4.2 | 1277 vs 121 / 2750 vs 1025 |
+| Hard over RETAIL HARD | | 18-0 | 18 | 15.5 vs 9.4 (medians) | 1456 vs 288 / 4860 vs 524 |
+| Easy over Passive | | 6-0-12 | 22 | 6.3 vs 6.6 | 768 vs 765 / 1297 vs 1696 |
+
+(Retail-mirror figures are 12 games played before the Commander leash below, the
+Absurd one 18 games with it. Hard over RETAIL HARD at equal
+income shows the smart brain alone: retail's army stays a fifth of it. Metal income is
+the census's per-second figure, reclaim included (one RETAIL HARD game read 669 at 10
+minutes, hence medians there). A Passive seat cannot be beaten inside the hour on some
+maps: the draws.) Smart play also keeps the Commander
+home: it builds no site past 1280 px of its base (`TaRetailBrain::kSmartCmdLeash`;
+§3.4 Builders keeps retail's limit for the RETAIL levels). On a low income the
+Commander builds the base for longer and, the near spots taken, walked to mid-map
+extractors where any raid, even a Passive seat's defenders, ended the game (Easy at 0.7
+lost 2 of 12 to a 0.6 Passive that way at 9-10 minutes before the leash; none of 18
+after).
+
 **Campaign versus skirmish.**
 - Campaign (mode 1): the AI never builds `downloadable=1` units (0x40bb7b). Start
   resources come from the schema.
@@ -407,7 +453,8 @@ Pass 1, for each u with a canbuild list:
   - The same hit handler also clears its interruptible orders (0x406fc9).
 - Skip if the current order has flag 0x08.
 - `t = choose(u)`. Then `site = FindSite(p, u.pos, t)`.
-- Commander: reject the site if `|base-site| > ((W-32)+(H-128))/3` px.
+- Commander: reject the site if `|base-site| > ((W-32)+(H-128))/3` px. (Not retail: the
+  engine's levels also reject one past 1280 px, §2 "The engine's levels".)
 - Issue action 14 (MOBILEBUILD) of type t at the site, replacing current orders
   (0x43f0e0 / 0x43adc0).
 

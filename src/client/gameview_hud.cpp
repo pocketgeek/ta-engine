@@ -1236,7 +1236,17 @@
                 SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, 255);
                 SDL_RenderFillRectF(ren_, &emblem);
             }
-            text(name, x + 36 * scale, y, nameW - 42 * scale, false, color);
+            if (playerAi_[t % ta::sim::kMaxPlayers]) {
+                // A computer's row: its name raised, its level (EASY, RETAIL HARD, ...)
+                // small under it, in the room's names (ai::levelName). Not retail.
+                const auto lvl = ta::ai::Difficulty(playerAiLevel_[t % ta::sim::kMaxPlayers]);
+                text(name, x + 36 * scale, y - 6 * scale, nameW - 42 * scale, false, color);
+                const float avail = nameW - 42 * scale, s0 = fontScale * 0.42f, w0 = textWidth(ta::ai::levelName(lvl), s0);
+                const float small = w0 > avail ? s0 * avail / w0 : s0;
+                blockText(ta::ai::levelName(lvl), x + 36 * scale, y + rowH - fontH * small - 2 * scale, small,
+                          player.defeated ? color : SDL_Color{215, 200, 150, 255});
+            } else
+                text(name, x + 36 * scale, y, nameW - 42 * scale, false, color);
             if (showTeams) text(std::to_string(player.team + 1), x + nameW, y, teamW, true, color);
             text(std::to_string(player.kills), numbersX, y, numberW, true, color);
             text(std::to_string(player.losses), numbersX + numberW, y, numberW, true, color);

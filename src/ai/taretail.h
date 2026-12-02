@@ -317,6 +317,9 @@ private:
     //    less (findSite widens no further). A type that found nothing out to there
     //    waits 1, 2, 4, 8, 16 minutes (waterFails_), not a flat one.
     static constexpr float kWaterScanMax = 4096.0f;
+    // Smart: the Commander builds no site farther than this from the base (retail's own
+    // limit, ((W-32)+(H-128))/3, still applies where it is the nearer).
+    static constexpr float kSmartCmdLeash = 1280.0f;
     void blockDryTypes(const ta::sim::World& world);
     void siteFailed(size_t type, bool water, bool searchedOut);   // sets noSiteUntil_
     bool dryBlocked_ = false;

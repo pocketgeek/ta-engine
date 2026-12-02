@@ -32,7 +32,9 @@ struct SkirmishSetup {
     bool fixedStarts = true;         // StartLocation "Fixed|Random"
     bool mapped = false;             // Mapping "Unmapped|Mapped"
     int lineOfSight = 1;             // 0 Permanent, 1 True, 2 Circular
-    int difficulty = 1;              // 0 Easy, 1 Medium, 2 Hard
+    // Difficulty: the computers' level as an index into ai::kLevelCycle (every level,
+    // the engine's and the RETAIL three; GameView::skirmishAiLevel), NORMAL at first.
+    int difficulty = 2;
     std::vector<SkirmishSeat> seats; // NumSkirmishPlayers rows
 };
 
