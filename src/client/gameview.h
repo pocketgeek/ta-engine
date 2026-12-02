@@ -307,9 +307,10 @@ public:
     SDL_FPoint unitCardSize(const UnitR& u, ta::client::hovercard::Detail detail, float k) const;
     void drawUnitCard(const UnitR& u, ta::client::hovercard::Detail detail, const SDL_FRect& box, float k);
     // HOVER CARD (client/hovercard.h): the unit under the pointer that may show a card
-    // this frame and how much of it (nullptr when none: the option off, a menu, chat
-    // input, the full-screen radar, a box drag, build placement, the pointer on the HUD
-    // over the view, or a unit the player may not identify); then the dwell and the draw,
+    // this frame and how much of it (nullptr when none: the option off, a menu, the
+    // pointer off the window, chat input, the full-screen radar, a box drag, build
+    // placement, the pointer on the HUD over the view, or a unit the player may not
+    // identify); then the dwell and the draw,
     // in window coordinates over the HUD and under the menus.
     const UnitR* hoverCardUnit(ta::client::hovercard::Detail& detail);
     void drawHoverCard(int winW, int winH);
@@ -317,6 +318,10 @@ public:
     // projected box, 9 px at least each way from its centre; its dot on a Tactical Dots frame).
     SDL_FRect unitPickBox(const UnitR& u);
     bool hoverCardOn_ = true;                         // Options: HOVER CARD
+    // The pointer is over the window: cleared when it leaves it or the window loses the
+    // focus, set again when it comes back or moves (input). A flag, not SDL_GetMouseFocus,
+    // so a harness driving trackMouse without a focused window still hovers.
+    bool pointerInWindow_ = true;
     ta::client::hovercard::Dwell hoverCardDwell_;
     uint64_t hoverCardClock_ = 0;                     // the last frame's performance counter
     float hoverCardDt_ = -1;                          // tests: seconds per frame instead of the wall clock

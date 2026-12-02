@@ -3783,7 +3783,32 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(hoverCardShownId_<0,"HOVER CARD off: no card");
             hoverCardOn_=true;dragging_=true;for (int i=0;i<4;++i) frame();
             check(hoverCardShownId_<0,"no card during a box drag");
-            dragging_=false;hoverCardDt_=-1;
+            dragging_=false;
+            // A menu up -- the Esc menu's CONTROLS screen, whose dimmed margins show the
+            // view -- no card under it.
+            if (settings_) {
+                openHotkeys();
+                check(hotkeysScreen_!=nullptr,"fixture: CONTROLS is up");
+                for (int i=0;i<4;++i) frame(i==3 ? "controls-open" : nullptr);
+                check(hoverCardShownId_<0,"no card while the CONTROLS screen is up");
+                hotkeysScreen_.reset();
+            }
+            for (int i=0;i<4;++i) frame();
+            check(hoverCardShownId_==com,"fixture: the card is up again");
+            // The pointer leaves the window (or the window loses the focus): its last
+            // place is stale -- no card, until it moves in the window again.
+            SDL_Event ev{};ev.type=SDL_WINDOWEVENT;ev.window.event=SDL_WINDOWEVENT_LEAVE;
+            input(ev,W,H);frame();
+            check(hoverCardShownId_<0,"the card hides when the pointer leaves the window");
+            for (int i=0;i<4;++i) frame();
+            check(hoverCardShownId_<0,"no card while the pointer is off the window");
+            ev.window.event=SDL_WINDOWEVENT_ENTER;input(ev,W,H);
+            ev.window.event=SDL_WINDOWEVENT_FOCUS_LOST;input(ev,W,H);frame();
+            check(hoverCardShownId_<0,"no card while the window is in the background");
+            SDL_Event mv{};mv.type=SDL_MOUSEMOTION;mv.motion.x=int(screenMouseX_);mv.motion.y=int(screenMouseY_);
+            input(mv,W,H);for (int i=0;i<4;++i) frame();
+            check(pointerInWindow_ && hoverCardShownId_==com,"a move in the window brings the card back");
+            hoverCardDt_=-1;
             if (settings_) settings_->hardwareCursor=hwCursorWas;
             std::fprintf(stderr,"PASS: hover card\n");
             return;

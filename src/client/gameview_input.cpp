@@ -21,6 +21,14 @@
         ClickScope click(*this);   // one click: a Legion net game sends it as explicit orders
         winW_ = winW;
         winH_ = winH;
+        // Where the pointer is: off the window (or the window in the background) its last
+        // tracked place is stale, and the HOVER CARD must not come up for it.
+        if (e.type == SDL_WINDOWEVENT) {
+            if (e.window.event == SDL_WINDOWEVENT_LEAVE || e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                pointerInWindow_ = false;
+            else if (e.window.event == SDL_WINDOWEVENT_ENTER)
+                pointerInWindow_ = true;
+        } else if (e.type == SDL_MOUSEMOTION) pointerInWindow_ = true;
         // Placement mode and the selected builder are separate. Only disarm an
         // icon after actual queued placement, and wait for the final Shift key.
         // Handle this ahead of overlays so they cannot swallow the release.

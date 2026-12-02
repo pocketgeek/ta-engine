@@ -493,8 +493,8 @@ std::string upperStr(std::string s) {
         using ta::client::PointerArea;
         detail = hc::Detail::None;
         if (!hoverCardOn_ || posterFrame_ || inLobbyPhase()) return nullptr;
-        if (exitMenu_ || giveUnitsMenu_ || options_ || benchmarkMode_) return nullptr;
-        if (chatTyping_ || fsRadar_) return nullptr;
+        if (exitMenu_ || giveUnitsMenu_ || options_ || hotkeysScreen_ || benchmarkMode_) return nullptr;
+        if (!pointerInWindow_ || chatTyping_ || fsRadar_) return nullptr;   // the pointer off the window: its last place is stale
         if (placing_ || dragging_ || rightDrag_ || draggingMinimap_ || replayDragging_) return nullptr;
         const PointerArea area = pointerArea();
         if (area != PointerArea::World && area != PointerArea::Minimap) return nullptr;
