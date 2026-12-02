@@ -5,6 +5,11 @@
 // ruins) fitted to the window, instead of the small radar picture. GameView draws it
 // over the lobby, which keeps running underneath, so a room still starts while a
 // player is looking at the map. Display only: nothing here touches the game.
+//
+// The features are the ones the game has once the map has loaded: the TNT's, then the
+// [features] of the .ota schema the game plays for the seats (sim::readMapSchemaFeatures,
+// the pick setupMatch makes), through the same install (sim::installedMapFeaturePlane):
+// a feature a later one removed, or one the install refuses, is not drawn.
 
 #include <SDL.h>
 
@@ -23,8 +28,12 @@ public:
     // `vfs` is what the map is read through: a view over the game's data that holds a
     // downloaded or verified map's files. It is kept for this view's life (MapView and
     // the feature art borrow it). `world` (the planet: green, archipelago, ...) picks the feature files.
+    // `players`: the seats the game plays the map for (the highest seated slot + 1,
+    // sim::otaPlayerCount), -1 when not known (the schema with the most starts, as the
+    // CHANGE MAP panel's starts).
     BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, const std::string& tntPath,
-               const std::string& world);
+               const std::string& world, int players = -1);
+    // A map built in memory (a generated one): no .ota, so the TNT's features only.
     BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, ta::tnt::Map map,
                const std::string& world);
     ~BigMapView();
@@ -37,16 +46,23 @@ public:
     // The map's size in world pixels (16 per cell).
     float worldW() const;
     float worldH() const;
+    // The features of the schema `players` seats play (a seat taken or left in the
+    // room): placed again over the same terrain. Nothing for a generated map.
+    void setPlayers(int players);
+    int players() const { return players_; }
 
 private:
-    void loadFeatures(const std::string& world);
+    struct Sprite { SDL_Texture* tex = nullptr; int w = 0, h = 0, xoff = 0, yoff = 0; };
+    void placeFeatures();
+    const Sprite* spriteFor(const std::string& name);
 
     SDL_Renderer* ren_;
     std::unique_ptr<ta::hpi::Vfs> vfs_;   // declared before view_: MapView borrows it
     std::unique_ptr<MapView> view_;
+    std::string mapPath_;                 // the .tnt whose .ota names the schemas; empty: generated
+    int players_ = -1;
     cart::FeatureLibrary features_;
-    struct Sprite { SDL_Texture* tex = nullptr; int w = 0, h = 0, xoff = 0, yoff = 0; };
-    std::map<uint16_t, Sprite> sprites_;   // by the map's feature-name index
+    std::map<std::string, Sprite> sprites_;   // by lowercased feature name; tex null: no art
     struct Placed { float x, y; const Sprite* sprite; };
-    std::vector<Placed> placed_;           // every drawn feature, at its cell's corner
+    std::vector<Placed> placed_;           // every drawn feature, at its anchor cell's corner
 };

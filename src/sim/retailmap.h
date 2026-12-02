@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ta::sim {
@@ -98,20 +99,66 @@ std::vector<uint16_t> retailSurvivingMapFeatures(int width,int height,
     return out;
 }
 
-// Pass 2 of the map loader (50f7ff..50f898) on a scratch plane: the same
-// survivors World::installedMapFeatures() holds, for callers with no World
-// (lobby previews, map tools). raw is width*height TNT feature indices.
+// Pass 2 of the map loader (50f7ff..50f898) and the .ota schema's [features]
+// (TotalA.exe 0x423160, right after the TNT's, before the boundary pass): the
+// roads are marked, every TNT feature goes down in cell order, then each schema
+// record in file order through the same install (0x423c50), which removes the
+// removable features under it and is refused by an indestructible one, a road
+// or the map edge. Returns the surviving plane (retailSurvivingMapFeatures,
+// schema features recorded at their anchors). CellAt reads cells that start
+// empty (feature 0xffff); `placed` counts the schema records that went down,
+// `refused` gets {record, why} for the others (0 past the map edge, 1 on an
+// indestructible feature, 2 on a road or marker). World::setMapPlacementFeatures
+// and retailInstalledMapFeatures both run this one walk.
+template<class CellAt>
+std::vector<uint16_t> retailInstallMapPlane(int width,int height,const std::vector<uint16_t>& raw,
+        const std::vector<RetailMapFeatureType>& types,const std::vector<RetailSchemaFeature>& schema,
+        CellAt cellAt,int* placed=nullptr,std::vector<std::pair<size_t,int>>* refused=nullptr) {
+    // 50f789: roads set the separate terrain flag, not the feature index.
+    for (int z=0;z<height;++z) for (int x=0;x<width;++x)
+        if (raw[size_t(z)*width+x]==0xfffc) cellAt(x,z).feature=0xfffc;
+    for (int z=0;z<height;++z) for (int x=0;x<width;++x) {
+        const uint16_t index=raw[size_t(z)*width+x];
+        if (index<types.size()) retailMapInstall(width,height,x,z,index,types,cellAt,[](int,int,uint16_t){});
+    }
+    std::vector<uint16_t> plane=raw;
+    int down=0;
+    for (size_t k=0;k<schema.size();++k) {
+        const auto& f=schema[k];
+        if (f.index>=types.size()) continue;
+        if (retailMapInstall(width,height,f.x,f.z,f.index,types,cellAt,[](int,int,uint16_t){})) {
+            plane[size_t(f.z)*width+f.x]=f.index;
+            ++down;
+        } else if (refused) {
+            const auto& type=types[f.index];
+            int why=0;
+            if (f.x>=0 && f.z>=0 && f.x+type.footX<=width && f.z+type.footZ<=height) {
+                why=2;
+                for (int dz=0;dz<type.footZ && why==2;++dz) for (int dx=0;dx<type.footX;++dx) {
+                    const auto& c=cellAt(f.x+dx,f.z+dz);
+                    const auto anchor=c.feature==0xfffe?cellAt(f.x+dx-c.backX,f.z+dz-c.backZ).feature:c.feature;
+                    if (anchor<types.size()) { why=1;break; }
+                }
+            }
+            refused->push_back({k,why});
+        }
+    }
+    if (placed) *placed=down;
+    // 495360/496380: a feature a later overlap removed (or that was refused)
+    // has no state anywhere once the map has loaded.
+    return retailSurvivingMapFeatures(width,height,plane,cellAt);
+}
+
+// The same walk on a scratch plane: the survivors World::installedMapFeatures()
+// holds, for callers with no World (the lobby's map view, map tools). raw is
+// width*height TNT feature indices; schema the played schema's records.
 inline std::vector<uint16_t> retailInstalledMapFeatures(int width,int height,
-        const std::vector<uint16_t>& raw,const std::vector<RetailMapFeatureType>& types) {
+        const std::vector<uint16_t>& raw,const std::vector<RetailMapFeatureType>& types,
+        const std::vector<RetailSchemaFeature>& schema={}) {
     if (width<=0 || height<=0 || raw.size()!=size_t(width)*height) return raw;
     std::vector<RetailMapFeatureCell> cells(raw.size());
     auto cell=[&](int x,int z)->RetailMapFeatureCell& { return cells[size_t(z)*width+x]; };
-    for (size_t i=0;i<raw.size();++i) if (raw[i]==0xfffc) cells[i].feature=0xfffc;
-    for (int z=0;z<height;++z) for (int x=0;x<width;++x) {
-        const uint16_t index=raw[size_t(z)*width+x];
-        if (index<types.size()) retailMapInstall(width,height,x,z,index,types,cell,[](int,int,uint16_t){});
-    }
-    return retailSurvivingMapFeatures(width,height,raw,cell);
+    return retailInstallMapPlane(width,height,raw,types,schema,cell);
 }
 
 // 50eef0: mark the projected map boundary after feature installation. Named

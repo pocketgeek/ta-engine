@@ -750,16 +750,22 @@ struct FeatTypeInterner {
 // itself (0x42320d). A name no feature file defines is a fatal error in retail
 // (0x4224fd -> 0x4b6290 "Record ... missing from feature files"); here it is
 // skipped. Every one of the 275 shipped maps names known features only.
-static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map,
-                            const std::vector<SchemaFeature>& schemaFeatures,
-                            const std::unordered_map<std::string, FeatDef>& defs,
-                            FeatTypeInterner& types,
-                            std::vector<std::pair<float, float>>& rawDeposits) {
-    SchemaFeatureCount count;
-    count.records = int(schemaFeatures.size());
-    std::vector<std::string> names = map.featureNames;
+// What scanFeaturePlane hands the install: the feature names (the TNT's, then
+// each schema name the TNT does not use), each known schema record's anchor and
+// number, which record that is, and the install's view of every name.
+struct PlacementPlan {
+    std::vector<std::string> names;
     std::vector<RetailSchemaFeature> schema;
     std::vector<size_t> record;   // schema[i] is schemaFeatures[record[i]]
+    std::vector<RetailMapFeatureType> types;
+    int known = 0;
+};
+
+static PlacementPlan planPlacement(const ta::tnt::Map& map, const std::vector<SchemaFeature>& schemaFeatures,
+                                   const std::unordered_map<std::string, FeatDef>& defs) {
+    PlacementPlan plan;
+    std::vector<std::string>& names = plan.names;
+    names = map.featureNames;
     {
         std::unordered_map<std::string, uint16_t> number;   // lowercased name -> feature number
         for (size_t i = 0; i < names.size(); ++i) {
@@ -773,7 +779,7 @@ static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map
             std::transform(key.begin(), key.end(), key.begin(), ::tolower);
             const auto def = defs.find(key);
             if (def == defs.end()) continue;
-            ++count.known;
+            ++plan.known;
             auto it = number.find(key);
             if (it == number.end()) {
                 if (names.size() >= 0xfffa) continue;   // no feature number left below the markers
@@ -785,11 +791,10 @@ static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map
                 placed.x -= def->second.fx / 2;
                 placed.z -= def->second.fz / 2;
             }
-            schema.push_back(placed);
-            record.push_back(size_t(&f - schemaFeatures.data()));
+            plan.schema.push_back(placed);
+            plan.record.push_back(size_t(&f - schemaFeatures.data()));
         }
     }
-    std::vector<RetailMapFeatureType> placementTypes;
     for (auto name:names) {
         std::transform(name.begin(),name.end(),name.begin(),::tolower);
         RetailMapFeatureType type;
@@ -814,10 +819,25 @@ static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map
                 if (!def.burnt.empty()) pending.push_back(def.burnt);
             }
         }
-        placementTypes.push_back(std::move(type));
+        plan.types.push_back(std::move(type));
     }
+    return plan;
+}
+
+static SchemaFeatureCount scanFeaturePlane(World& world, const ta::tnt::Map& map,
+                            const std::vector<SchemaFeature>& schemaFeatures,
+                            const std::unordered_map<std::string, FeatDef>& defs,
+                            FeatTypeInterner& types,
+                            std::vector<std::pair<float, float>>& rawDeposits) {
+    SchemaFeatureCount count;
+    count.records = int(schemaFeatures.size());
+    PlacementPlan plan = planPlacement(map, schemaFeatures, defs);
+    count.known = plan.known;
+    const std::vector<std::string>& names = plan.names;
+    const std::vector<RetailSchemaFeature>& schema = plan.schema;
+    const std::vector<size_t>& record = plan.record;
     std::vector<std::pair<size_t, int>> refused;
-    count.placed = world.setMapPlacementFeatures(map.features,std::move(placementTypes),names,schema,&refused);
+    count.placed = world.setMapPlacementFeatures(map.features,std::move(plan.types),names,schema,&refused);
     for (const auto& [k, why] : refused) {
         static const char* const reason[3] = {"past the map edge", "on an indestructible feature",
                                               "on a road or marker"};
@@ -919,6 +939,29 @@ std::vector<SchemaFeature> readSchemaFeatures(const tdf::Node* schema) {
         if (f.x < 0 || f.z < 0) f.name.clear();   // 0x437256..0x43725e
         out.push_back(std::move(f));
     }
+    return out;
+}
+
+std::vector<SchemaFeature> readMapSchemaFeatures(const hpi::Vfs& vfs, const std::string& mapPath,
+                                                 int players, int missionSchema) {
+    const std::string otaPath = ta::vpath::replaceExtension(mapPath, ".ota");
+    if (!vfs.has(otaPath)) return {};
+    try {
+        const auto b = vfs.read(otaPath);
+        const auto root = tdf::parseText(std::string(b.begin(), b.end()), otaPath);
+        return readSchemaFeatures(pickOtaSchema(root.child("globalheader"), players, missionSchema));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+MapFeaturePlane installedMapFeaturePlane(const ta::tnt::Map& map, const hpi::Vfs& vfs,
+                                         const std::vector<SchemaFeature>& schema) {
+    const auto defs = loadFeatureDefs(vfs);
+    PlacementPlan plan = planPlacement(map, schema, defs);
+    MapFeaturePlane out;
+    out.cells = retailInstalledMapFeatures(map.width, map.height, map.features, plan.types, plan.schema);
+    out.names = std::move(plan.names);
     return out;
 }
 

@@ -326,6 +326,17 @@ Engine: `readSchemaFeatures` and `scanFeaturePlane` (sim/matchsetup.cpp), instal
 after the TNT's names. Unknown names are skipped instead of exiting. Test:
 `extractor_deposits` (King of the Hill) and `schema_features` (every shipped map).
 
+Before a game, the lobby's full-window map (client/bigmapview.cpp) draws the same plane:
+`readMapSchemaFeatures` takes the schema the room's seats play (the highest seated slot + 1,
+as `setupMatch` picks it; the CHANGE MAP panel's candidate the most starts, as its start
+markers) and `installedMapFeaturePlane` runs the one install (`retailInstallMapPlane`,
+sim/retailmap.h, which `World::setMapPlacementFeatures` also runs) on a scratch plane, so
+removed and refused features are not drawn either. A seat taken or left places the new
+schema's features over the same terrain. The small preview is the TNT's own minimap
+picture, which retail's SELECT MAP shows too: it carries no schema feature. Test:
+`extractor_deposits` (the view's plane and names equal the game's for King of the Hill at
+2 and 3 seats, Lava Run at 4, Painted Desert at 2).
+
 ### 2.5 UseOnly unit whitelist (0x431740, from game start 0x4974de) [C]
 
 - If slot 6 loads as a TDF:

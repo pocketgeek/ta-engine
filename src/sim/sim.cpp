@@ -1329,46 +1329,15 @@ int World::setMapPlacementFeatures(const std::vector<uint16_t>& raw,
         c.low=std::min({c.height,heights_[size_t(z)*hW_+std::min(x+1,hW_-1)],
             heights_[size_t(std::min(z+1,hH_-1))*hW_+x],
             heights_[size_t(std::min(z+1,hH_-1))*hW_+std::min(x+1,hW_-1)]});
-        // 50f789: roads set the separate terrain flag, not the feature index.
-        if (raw[size_t(z)*hW_+x]==0xfffc) c.feature=0xfffc;
-    }
-    for (int z=0;z<hH_;++z) for (int x=0;x<hW_;++x) {
-        const uint16_t index=raw[size_t(z)*hW_+x];
-        if (index>=mapPlacementTypes_.size()) continue;
-        retailMapInstall(hW_,hH_,x,z,index,mapPlacementTypes_,cell,[](int,int,uint16_t){});
     }
     // TotalA.exe 0x423160: the schema's features go down after the whole TNT, in
-    // file order, through the same install (0x423c50): each removes the removable
-    // features under its footprint, earlier schema ones included, and is refused
-    // by an indestructible one, a road or the map edge. One that went down is
-    // recorded at its anchor, so the survivor scan sees it like a TNT feature.
-    std::vector<uint16_t> plane=raw;
-    int placed=0;
-    for (size_t k=0;k<schema.size();++k) {
-        const auto& f=schema[k];
-        if (f.index>=mapPlacementTypes_.size()) continue;
-        if (retailMapInstall(hW_,hH_,f.x,f.z,f.index,mapPlacementTypes_,cell,[](int,int,uint16_t){})) {
-            plane[size_t(f.z)*hW_+f.x]=f.index;
-            ++placed;
-        } else if (refused) {
-            const auto& type=mapPlacementTypes_[f.index];
-            int why=0;
-            if (f.x>=0 && f.z>=0 && f.x+type.footX<=hW_ && f.z+type.footZ<=hH_) {
-                why=2;
-                for (int dz=0;dz<type.footZ && why==2;++dz) for (int dx=0;dx<type.footX;++dx) {
-                    const auto& c=cell(f.x+dx,f.z+dz);
-                    const auto anchor=c.feature==0xfffe?cell(f.x+dx-c.backX,f.z+dz-c.backZ).feature:c.feature;
-                    if (anchor<mapPlacementTypes_.size()) { why=1;break; }
-                }
-            }
-            refused->push_back({k,why});
-        }
-    }
+    // file order, through the same install (0x423c50); retailInstallMapPlane.
     // 495360/496380: a feature a later overlap removed (or that was refused)
     // has no state anywhere once the map has loaded. Snapshot the survivors
     // before the boundary pass (which marks only empty cells and tails), so
     // matchsetup and a late-loading viewer register exactly these.
-    installedMapFeatures_=retailSurvivingMapFeatures(hW_,hH_,plane,cell);
+    int placed=0;
+    installedMapFeatures_=retailInstallMapPlane(hW_,hH_,raw,mapPlacementTypes_,schema,cell,&placed,refused);
     // TotalA.exe 0x4833b0; on a lava world its last pass (0x48359a) blocks the sea.
     if (hW_>=2 && hH_>=16)
         retailMapBoundary(hW_,hH_,hH_*16,seaLevel_,lavaWorld_,cell);

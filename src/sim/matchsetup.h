@@ -203,6 +203,23 @@ struct SchemaFeature {
 };
 // The [features] records of `schema` in file order; none for a null schema.
 std::vector<SchemaFeature> readSchemaFeatures(const tdf::Node* schema);
+// The [features] of the schema a game on `mapPath` plays (pickOtaSchema of its
+// .ota for `players` / `missionSchema`, as parseStartPositions picks): what
+// setupMatch places. None without an .ota.
+std::vector<SchemaFeature> readMapSchemaFeatures(const hpi::Vfs& vfs, const std::string& mapPath,
+                                                 int players = -1, int missionSchema = -1);
+
+// The map's feature plane as it stands once the map has loaded, for a view with
+// no World (the lobby's full-window map): the TNT's features, then `schema`'s,
+// through the install setupMatch runs (same names, numbering, 3D-object
+// centring, removals and refusals; World::installedMapFeatures and
+// mapFeatureNames). cells is width*height feature numbers into names.
+struct MapFeaturePlane {
+    std::vector<uint16_t> cells;
+    std::vector<std::string> names;
+};
+MapFeaturePlane installedMapFeaturePlane(const ta::tnt::Map& map, const hpi::Vfs& vfs,
+                                         const std::vector<SchemaFeature>& schema);
 
 // What became of a schema's [features] at map load: records read, records with
 // a name a feature file defines, ones the install put down, and ones still

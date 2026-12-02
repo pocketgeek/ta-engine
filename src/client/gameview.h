@@ -3199,9 +3199,13 @@ private:
     // The previewed map's start positions (world px, in StartPosN order) and its world
     // size, read along with the preview so the numbered start markers never reparse.
     std::vector<std::pair<float, float>> mapPreviewStarts_;
+    // The seats the preview's starts are for (buildMapPreview's `seats`: the room's
+    // highest seated slot + 1, -1 on the CHANGE MAP panel): the big view's schema too.
+    int mapPreviewSeats_ = -1;
     // The full-window map view a click on a preview opens (the room or its panel), and
     // the preview it was opened from (mapPreviewFor_): when that changes -- another map,
-    // another screen -- the view closes. Drawn over the lobby, which keeps running
+    // another screen -- the view closes; a seat taken or left in the room only places
+    // the features of the schema the new seats play. Drawn over the lobby, which keeps running
     // underneath; BACK or Esc closes it, and so does the game starting (before the data
     // set its workers read is remounted).
     std::unique_ptr<BigMapView> bigMap_;

@@ -174,6 +174,16 @@ static bool sameName(std::string a, std::string b) {
     return a == b;
 }
 
+// The lobby's full-window map (client/bigmapview.cpp) draws the plane
+// installedMapFeaturePlane builds from readMapSchemaFeatures for the seats: it is
+// the plane, and the names, the game installs (World::installedMapFeatures).
+static void previewMatchesGame(const hpi::Vfs& vfs, const sim::World& world, const std::string& path, int seats) {
+    const tnt::Map map = tnt::Map::load(vfs.read(path), path);
+    const auto plane = sim::installedMapFeaturePlane(map, vfs, sim::readMapSchemaFeatures(vfs, path, seats));
+    check(plane.cells == world.installedMapFeatures() && plane.names == world.mapFeatureNames(),
+          "the lobby's map view shows the features the game places");
+}
+
 using Cells = std::vector<std::pair<int, int>>;
 
 static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, int seats, const Cells& cells,
@@ -187,6 +197,7 @@ static void schemaDeposits(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, in
     for (int i = 0; i < seats; ++i) config.slots.push_back({true, i % 2, i, 1.0f, false, false});
     sim::setupMatch(world, reg, config);
     world.setStartResources(0, 1e6f, 1e6f);
+    previewMatchesGame(vfs, world, config.mapPath, seats);
     const auto& installed = world.installedMapFeatures();
     const auto& names = world.mapFeatureNames();
     for (const auto& [x, z] : absent) {
@@ -414,6 +425,7 @@ static void schemaLayout(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, cons
     bool opens = spots.size() == size_t(seats) && want.size() >= size_t(seats);
     for (size_t k = 0; opens && k < spots.size(); ++k) opens = spots[k] == want[k];
     check(opens, "each seat opens at the schema's StartPos of its number");
+    previewMatchesGame(vfs, world, path, seats);
     const auto records = sim::readSchemaFeatures(played);
     check(records.size() == features, "it has " + std::to_string(features) + " feature records");
     int stand = 0;

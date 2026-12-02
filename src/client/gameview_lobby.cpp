@@ -111,7 +111,8 @@ std::string defaultGameName(const std::string& player) {
             lobbyModal_ = false;
             if (picker_.open) drawMapPicker(winW, winH);   // the CHANGE MAP panel, over the room
             if (lanLeavePrompt_) drawLanLeavePrompt(winW, winH);
-            if (!roomShotPath_.empty()) roomShotCapture();   // TA_ROOM_SCRIPT shot:, as drawn
+            // TA_ROOM_SCRIPT shot:, as drawn (with the full-window map over it: once that is).
+            if (!roomShotPath_.empty() && !bigMap_) roomShotCapture();
         }
         // A room-first session has no game list: its room is on its way, or could not open.
         else if (singlePlayer_ || lanHost_) drawRoomOpening(winW, winH);
@@ -723,6 +724,7 @@ std::string defaultGameName(const std::string& player) {
             mapPreviewWorldW_ = mapPreviewWorldH_ = 0;
         }
         mapPreviewIsGen_ = gen;
+        mapPreviewSeats_ = seats;
         if (tntPath.empty()) return;
         genPreviewError_.clear();
         if (gen) {
@@ -1413,7 +1415,9 @@ std::string defaultGameName(const std::string& player) {
                 if (auto o = view->tryRead(ta::vpath::replaceExtension(path, ".ota"))) ota.assign(o->begin(), o->end());
                 std::string world = otaField(ota, "planet");   // FeatureCatalog::scan takes the planet name
                 std::transform(world.begin(), world.end(), world.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), path, world);
+                // The features of the schema the preview's seats play: the room's, so a
+                // game started from it places these (sim::readMapSchemaFeatures).
+                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), path, world, mapPreviewSeats_);
             }
             bigMapFor_ = mapPreviewFor_;
             lbField_ = 0; SDL_StopTextInput();
@@ -1423,8 +1427,16 @@ std::string defaultGameName(const std::string& player) {
     }
 
     void GameView::drawBigMap(int winW, int winH) {
-        // Another map or another screen than the one it was opened from: close.
-        if (bigMapFor_ != mapPreviewFor_) { bigMap_.reset(); return; }
+        // Another map or another screen than the one it was opened from: close. The room's
+        // map with other seats (its key's last field, syncRoomPreview): the same terrain,
+        // the features of the schema those seats play.
+        if (bigMapFor_ != mapPreviewFor_) {
+            const auto base = [](const std::string& key) { return key.substr(0, key.rfind('#')); };
+            const bool room = bigMapFor_.rfind("room:", 0) == 0 && mapPreviewFor_.rfind("room:", 0) == 0;
+            if (!room || base(bigMapFor_) != base(mapPreviewFor_)) { bigMap_.reset(); return; }
+            bigMap_->setPlayers(mapPreviewSeats_);
+            bigMapFor_ = mapPreviewFor_;
+        }
         // Only BACK is live (the lobby drew its own buttons underneath).
         lobbyHots_.clear();
         std::fill(std::begin(genSliderRect_), std::end(genSliderRect_), SDL_FRect{}); mapThumbRect_ = {};
@@ -1443,7 +1455,9 @@ std::string defaultGameName(const std::string& player) {
         const SDL_FRect area{kCreateMargin * s, kCreateMargin * s, (lw - 2 * kCreateMargin) * s,
                              (lh - kCreateMargin - 50 - recipeH) * s};
         const SDL_FRect r = bigMap_->draw(area);
-        if (r.w > 0 && mapPreviewWorldW_ > 0) {
+        // Debug: TA_BIGMAP_NOSTARTS=1 leaves the markers off, to see what lies under them
+        // (a schema's deposits are a few cells from its starts).
+        if (r.w > 0 && mapPreviewWorldW_ > 0 && !ta::devEnv("TA_BIGMAP_NOSTARTS")) {
             // The starts as the preview shows them, in the room's colours there.
             const SDL_FRect img{r.x, r.y, mapPreviewWorldW_ * r.w / bigMap_->worldW(),
                                 mapPreviewWorldH_ * r.h / bigMap_->worldH()};

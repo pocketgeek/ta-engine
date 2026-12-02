@@ -119,6 +119,11 @@
             SDL_RenderSetViewport(ren_, nullptr);
             SDL_RenderSetScale(ren_, 1.0f, 1.0f);
             if (bigMap_) drawBigMap(winW, winH);   // over the lobby, which still runs
+            if (bigMap_ && !roomShotPath_.empty()) {   // TA_ROOM_SCRIPT shot: the room under the big map
+                roomShotCapture();
+                SDL_RenderSetViewport(ren_, nullptr);
+                SDL_RenderSetScale(ren_, 1.0f, 1.0f);
+            }
             drawVoiceIndicator(winW, winH);   // voice works in the room too
             lobbyScreenShown();   // what a press is aimed at from here (lobbyPressStale)
             return;

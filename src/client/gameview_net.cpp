@@ -2193,6 +2193,19 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
                     if (roomActError_.empty() && scenarioArmUntil_ > SDL_GetTicks64()) roomScenarioClick();
                 });
             done = (room.opts.mapScenario != 0) == on;
+        } else if (step.verb == "bigmap") {
+            // bigmap[:<ms>]: the room's map preview clicked -- the full-window map over the
+            // room (openBigMap) -- done <ms> later, so its terrain is drawn for a shot. Open
+            // already (a seat changed since): kept as it is, <ms> more.
+            if (!roomScriptActed_)
+                refused = act([&] {
+                    if (picker_.open) { roomActError_ = "the CHANGE MAP panel is open"; return; }
+                    if (bigMap_) return;
+                    syncRoomPreview();
+                    openBigMap();
+                    if (!bigMap_) roomActError_ = "the full-window map did not open";
+                });
+            done = bigMap_ && now - roomScriptDueMs_ >= uint64_t(std::max(0, std::atoi(step.arg.c_str())));
         } else if (step.verb == "watch") {
             if (!roomScriptActed_) refused = act([&] { roomWatch(); });
             done = mp_->isSpectator();
