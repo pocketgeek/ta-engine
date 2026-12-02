@@ -12,7 +12,9 @@
 //  - a target carried out of reach stops the work, which starts over (stage
 //    0 after 15 ticks) and follows it;
 //  - a flyer takes off, flies over the target and reclaims it from within
-//    builddistance.
+//    builddistance;
+//  - reclaiming an own or an allied unit raises no under-attack alert
+//    (World::recordHurt) and no battle music (combatEvents); an enemy's does.
 
 #include "net/protocol.h"
 #include "server/commands.h"
@@ -244,6 +246,40 @@ static void flyingReclaim(const Types& t) {
     check(s.w->unit(victim)->deathType == sim::Unit::kDeathReclaim, "the target dies of the reclaim");
 }
 
+// The under-attack alert and the battle music: an enemy reclaimer's records
+// raise them, a friendly one's (an extractor taken down for a Moho) never.
+static void friendlyReclaim(const Types& t) {
+    std::printf("the under-attack alert and the battle music:\n");
+    struct Run { int hurt = 0, dead = -1; uint32_t events0 = 0, events1 = 0; };
+    const auto run = [&](int victimPlayer, bool ally) {
+        Scene s;
+        if (ally) s.w->setTeam(1, 0);
+        const int con = s.w->spawn(&t.con, 200, 300, 0, 0);
+        const int victim = s.w->spawn(&t.victim, 400, 300, 0, victimPlayer);
+        s.command(net::Cmd::ReclaimUnit, con, victim);
+        Run r;
+        for (int i = 0; i < 2000 && r.dead < 0; ++i) {
+            s.tick();
+            const auto& h = s.w->recordHurt();
+            r.hurt += int(std::count(h.begin(), h.end(), victim));
+            const sim::Unit* v = s.w->unit(victim);
+            if (!v || !v->alive() || v->hp <= Fixed()) r.dead = i;
+        }
+        r.events0 = s.w->player(0).combatEvents; r.events1 = s.w->player(1).combatEvents;
+        return r;
+    };
+    char detail[160];
+    const Run own = run(0, false), ally = run(1, true), enemy = run(1, false);
+    std::snprintf(detail, sizeof detail, "alerts %d, events %u/%u, dead at %d", own.hurt, own.events0, own.events1, own.dead);
+    check(own.dead > 0 && own.hurt == 0 && own.events0 == 0, "our own unit reclaimed: no alert, no battle music", detail);
+    std::snprintf(detail, sizeof detail, "alerts %d, events %u/%u, dead at %d", ally.hurt, ally.events0, ally.events1, ally.dead);
+    check(ally.dead > 0 && ally.hurt == 0 && ally.events0 == 0 && ally.events1 == 0,
+          "an ally's unit reclaimed: the same", detail);
+    std::snprintf(detail, sizeof detail, "alerts %d, events %u/%u, dead at %d", enemy.hurt, enemy.events0, enemy.events1, enemy.dead);
+    check(enemy.dead > 0 && enemy.hurt > 0 && enemy.events0 == 20 && enemy.events1 == 20,
+          "an enemy's unit reclaimed: its owner is alerted, 20 records of combat to both", detail);
+}
+
 int main() {
     const Types t;
     arithmetic();
@@ -252,6 +288,7 @@ int main() {
     refused(t);
     outOfReach(t);
     flyingReclaim(t);
+    friendlyReclaim(t);
     if (g_fail) { std::printf("reclaim_unit_test: %d FAILED\n", g_fail); return 1; }
     std::printf("reclaim_unit_test: all passed\n");
     return 0;

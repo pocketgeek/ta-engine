@@ -8869,11 +8869,25 @@ void World::taDamageRecord(Unit* attacker,Unit& victim,int32_t amount,uint8_t ki
     // the previous ones (0x4071ba..0x4071d1).
     const int previousHitPlayer=victim.lastHitPlayer;
     const uint8_t previousHitKind=victim.lastHitKind;
+    // Ours, by request: a reclaim by the victim's own player or an ally is no
+    // attack. Retail's 0x4071ba..0x4071d1 asks for the alert on the first
+    // such record (+0xf4 is still another player's), and 0x489de6 counts
+    // every record with a hitter toward the battle music; here neither
+    // follows a friendly reclaim (an extractor taken down for a Moho). An
+    // enemy reclaimer's records keep both. Presentation only: recordHurt_
+    // and combatEvents are not hashed.
+    const bool friendlyReclaim=kind==tadeath::kReclaim && attacker && allied(victim.player,attacker->player);
     if (kind!=tadeath::kWater) {
         taHitResponse(victim,attacker);
-        if (dealt>0 && !retailTaAttackMission(victim) &&
+        if (dealt>0 && !friendlyReclaim && !retailTaAttackMission(victim) &&
             (previousHitPlayer!=victim.player || previousHitKind==tadeath::kWeapon))
             recordHurt_.push_back(victim.id);
+    }
+    // 0x489dc6..0x489de6: an enemy reclaim record is combat to both sides,
+    // as a weapon hit with a hitter is (hurt() in applyHit).
+    if (kind==tadeath::kReclaim && attacker && !friendlyReclaim) {
+        if (validUnitOwner(victim.player)) ++players_[size_t(victim.player)].combatEvents;
+        if (validUnitOwner(attacker->player)) ++players_[size_t(attacker->player)].combatEvents;
     }
     victim.lastHitKind=kind;
     if (attacker) { victim.lastHitBy=attacker->id;victim.lastHitPlayer=attacker->player; }

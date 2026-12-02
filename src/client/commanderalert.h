@@ -8,7 +8,8 @@ namespace ta {
 // cooldown 20 s). Every damage record runs the hit response 0x406f80, which ends by
 // asking for it for the unit hit (0x4071d8 -> 0x47f850) unless its current mission
 // is a ground attack or the previous hit was its own player's non-weapon damage
-// (World::applyHit decides that; only the hits it lists reach here). 0x47f850 passes
+// (World::applyHit decides that; only the hits it lists reach here -- and, ours, never a
+// reclaim by the unit's own player or an ally, World::taDamageRecord). 0x47f850 passes
 // only a unit of the local player (+0xff == game +0x2a43) that is NOT in the list of
 // units on screen (0x48bcb0, game +0x1435f), and the speech queue 0x47fad0 drops it
 // while the game tick is below the event's next-allowed tick (0x47faf0) or one is
