@@ -1190,6 +1190,7 @@
         s.studyTint = renderStudyTint_.empty() ? 0 : renderStudyTint(u.id);
 #endif
         s.deadFor = u.deadFor < 0 ? -1.0f : float(u.deadFor) / 30.0f;   // ticks -> seconds
+        s.carrierId = u.underConstruction && u.buildPiece >= 0 ? u.productionOwner : 0;
         s.inTransport = u.inTransport; s.padPiece = u.padPiece; s.squad = u.squad; s.stance = u.stance; s.outputStance = u.outputStance;
         s.standingOrder = u.standingOrder; s.moveState = u.moveState; s.fireState = u.fireState;
         for(size_t w=0;w<s.weaponReloads.size();++w)

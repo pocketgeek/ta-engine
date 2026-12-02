@@ -1821,7 +1821,12 @@ private:
     // paints over it. Not retail (retail draws every shot and effect after all the
     // ground units and features); the owner asked for it (2026-11). Neither u nor f
     // is set on such an item: it is never a hidden-units cover and never covered.
-    struct PaintItem { float z; const UnitR* u; const FeatureInst* f; int layer = 0; int32_t fx = -1; };
+    // `attached`: a unit drawn with its carrier (its factory, while it is built on the
+    // pad): z and layer are the carrier's, and it sorts right after the carrier
+    // (hiddenunits.h, Attached units).
+    struct PaintItem { float z; const UnitR* u; const FeatureInst* f; int layer = 0; int32_t fx = -1;
+                       bool attached = false;
+                       ta::hiddenunits::PaintKey key() const { return {layer, z, attached}; } };
     std::vector<PaintItem> paintItems_;   // per-frame painter list (capacity reused)
     // World effects in the painter list (collectWorldFx). One entry per drawable:
     // a projectile, a beam, a ring sprite, an explosion, a

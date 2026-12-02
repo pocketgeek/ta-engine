@@ -61,6 +61,34 @@ inline constexpr int featureLayer(int tdfHeight) {
     return lowFeature(tdfHeight) ? kLayerLowFeature : kLayerGround;
 }
 
+// ---- Attached units ----------------------------------------------------------
+// A factory's output under construction is attached to the factory's
+// QueryBuildInfo piece (TotalA.exe BUILD 0x402948: 0x48aac0(output, factory,
+// piece, 1)). The attach takes it out of the map cells the world pass walks
+// (0x48ac5e -> 0x47cb00) and into the factory's list of attached units (unit
+// +0x8a / +0x8e). The world pass draws only units attached to nothing (0x45ac20
+// returns at once for unit +0x86 != 0), and the factory's own draw (0x459200)
+// puts its attached units into its bitmap after its own pieces (their pieces
+// 0x459415..0x459489, a nanoframe 0x459646..0x4596e3). So the output paints at
+// its factory's place in the depth order, right after the factory: on the pad,
+// never under it, though its point on the pad lies north of the factory's.
+struct PaintKey {
+    int layer = kLayerGround;
+    float z = 0;            // the depth: the unit's own z, or its carrier's
+    bool attached = false;  // drawn with its carrier, just after it
+};
+// The painter order: layer, then depth, then a carrier before what it carries.
+// Equal keys keep their insertion order (a stable sort).
+inline constexpr bool paintsBefore(const PaintKey& a, const PaintKey& b) {
+    if (a.layer != b.layer) return a.layer < b.layer;   // low features, ground, then air
+    if (a.z != b.z) return a.z < b.z;
+    return !a.attached && b.attached;
+}
+// An attached unit's key: its carrier's, marked attached.
+inline constexpr PaintKey attachedKey(const PaintKey& carrier) {
+    return {carrier.layer, carrier.z, true};
+}
+
 // ---- Screen rectangles -------------------------------------------------------
 struct Rect {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;

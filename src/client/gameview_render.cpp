@@ -258,6 +258,17 @@
         // queries the band of anchors it can accept.
         namespace unitpass = ta::render::unitpass;
         const ta::render::AnchorView anchorView{mapView_.offX(), mapView_.offY(), zm0, mvw, winH};
+        // Airborne units go in the late layer (see PaintItem). A flyer that has
+        // LANDED is on the ground and sorts normally -- which is retail's gate
+        // too, since its occupancy flips when it puts down.
+        const auto unitLayer = [&](const UnitR& r) {
+            if (r.type && r.type->canFly) {
+                auto ait = anims_.find(r.id);
+                bool aloft = ait == anims_.end() || ait->second.altitude > 1.0f;
+                if (aloft) return 1;
+            }
+            return 0;
+        };
         const auto unitCandidate = [&](const UnitR& r) {
             if ((r.deadFor >= float(r.corpseAnimationTicks)/30.0f && !r.corpsePhase) || r.embarked()) return;
             if (r.corpsePhase && r.corpseFeat >= 0) {
@@ -282,16 +293,15 @@
             // (where the unit is actually drawn), else a unit lifted onto the screen
             // from just below the edge on high ground vanishes.
             if (!unitpass::painterInView(unitpass::painter(r.x, r.z, uLiftX(r), uLiftY(r), anchorView), anchorView)) return;
-            // Airborne units go in the late layer (see PaintItem). A flyer that has
-            // LANDED is on the ground and sorts normally -- which is retail's gate
-            // too, since its occupancy flips when it puts down.
-            int layer = 0;
-            if (r.type && r.type->canFly) {
-                auto ait = anims_.find(r.id);
-                bool aloft = ait == anims_.end() || ait->second.altitude > 1.0f;
-                if (aloft) layer = 1;
+            // A factory's output on its pad is drawn with the factory, just after it
+            // (hiddenunits.h, Attached units): the factory's place in the order.
+            if (const UnitR* carrier = r.carrierId ? frameUnitP(r.carrierId) : nullptr;
+                carrier && carrier->type && carrier->alive()) {
+                const auto key = ta::hiddenunits::attachedKey({unitLayer(*carrier), carrier->z});
+                items.push_back({key.z, &r, nullptr, key.layer, -1, key.attached});
+                return;
             }
-            items.push_back({r.z, &r, nullptr, layer});
+            items.push_back({r.z, &r, nullptr, unitLayer(r)});
         };
         // Tactical Dots replace every unit model (corpses and dying units included,
         // which the minimap does not show either), so no unit enters the painter
@@ -319,7 +329,8 @@
                 for (size_t k = 0; same && k < n; ++k) {
                     const Item& a = items[indexed + k];
                     const Item& b = items[mark + k];
-                    same = a.u == b.u && a.layer == b.layer && std::bit_cast<uint32_t>(a.z) == std::bit_cast<uint32_t>(b.z);
+                    same = a.u == b.u && a.layer == b.layer && a.attached == b.attached &&
+                           std::bit_cast<uint32_t>(a.z) == std::bit_cast<uint32_t>(b.z);
                 }
                 if (!same) throw std::runtime_error("unit index verify: painter candidates differ from a full scan");
                 for (const UnitR* up : live)
@@ -341,10 +352,10 @@
         }
         {
         ta::render::ScopedPhase sortPhase(renderStats_, RP::PainterSort);
+        // Low features, ground, then air; by depth; a factory before the output on
+        // its pad. (Equal keys keep insertion order: features, then units, then effects.)
         std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
-            if (a.layer != b.layer) return a.layer < b.layer;   // low features, ground, then air
-            // (Equal keys keep insertion order: features, then units, then effects.)
-            return a.z < b.z;
+            return ta::hiddenunits::paintsBefore(a.key(), b.key());
         });
         }
         renderStats_.add(RS::PainterItems, items.size());

@@ -3,9 +3,9 @@
 // The option's persisted names, the painter layer that puts flat features (TDF height
 // below 10) under every unit, the pieces the DOTS test is built from (the sprite
 // opacity mask with the sway shear, the model triangle test, the screen bins the frame
-// walks backwards) and FADE's cover tests and fades. The draw itself (cover order,
-// fog, faded pixels) is checked through the real renderer by the hidden_units harness
-// test (TA_HIDDEN_UNITS_TEST).
+// walks backwards), FADE's cover tests and fades, and the painter order of a unit
+// attached to its factory. The draw itself (cover order, fog, faded pixels) is checked
+// through the real renderer by the hidden_units harness test (TA_HIDDEN_UNITS_TEST).
 
 #include "client/hiddenunits.h"
 
@@ -260,6 +260,31 @@ int main() {
         check("marks: covered by an already-found cover", unit({0, 1}, {1}) && fades == 2);
         check("marks: found covers that miss: not covered", !unit({0, 1}, {}) && fades == 2);
         check("marks: a new cover still fades", unit({0, 2}, {0, 2}) && fades == 3 && m.found(2));
+    }
+
+    // ---- attached units: a factory's output on its pad paints after the factory ----
+    {
+        // armvp at z 1616 builds on its pad piece, whose point is 10 px north (z 1606):
+        // by its own z the output would paint first and the pad over it.
+        const hu::PaintKey factory{hu::kLayerGround, 1616.0f};
+        const hu::PaintKey output = hu::attachedKey(factory);
+        const hu::PaintKey ownDepth{hu::kLayerGround, 1606.0f};
+        check("attached: own depth would paint under the factory", hu::paintsBefore(ownDepth, factory));
+        check("attached: carrier's depth and layer", output.z == factory.z && output.layer == factory.layer);
+        check("attached: factory paints first", hu::paintsBefore(factory, output) && !hu::paintsBefore(output, factory));
+        // Also when the output's slot comes first in the live list (a stable sort
+        // keeps insertion order for equal keys only).
+        std::vector<std::pair<hu::PaintKey, int>> items{{output, 2}, {{hu::kLayerGround, 1600.0f}, 1},
+                                                       {factory, 3}, {{hu::kLayerGround, 1616.0f}, 4},
+                                                       {{hu::kLayerGround, 1630.0f}, 5}, {{hu::kLayerAir, 0.0f}, 6}};
+        std::stable_sort(items.begin(), items.end(),
+                         [](const auto& a, const auto& b) { return hu::paintsBefore(a.first, b.first); });
+        std::vector<int> order;
+        for (const auto& item : items) order.push_back(item.second);
+        // A unit at the factory's very depth keeps its place beside the factory;
+        // the output follows both, and a unit further south still paints over it.
+        check("attached: sorted after the factory, before what lies south",
+              order == std::vector<int>{1, 3, 4, 2, 5, 6});
     }
 
     std::printf(g_fail ? "hidden_units_test: %d FAILURE(S)\n" : "hidden_units_test: all passed\n", g_fail);

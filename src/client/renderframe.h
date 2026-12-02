@@ -86,6 +86,10 @@ struct UnitR {
     // The pad piece a flyer sits on (sim Unit::padPiece): one on a repair
     // pad is on show and can be picked, unlike a transport's passenger.
     int8_t padPiece = -1;
+    // The factory this unit is attached to while the factory builds it on its
+    // QueryBuildInfo piece (sim Unit::productionOwner while buildPiece >= 0; 0 =
+    // none): the painter draws it with that factory, just after it (hiddenunits.h).
+    int carrierId = 0;
     int8_t squad = 0;
     int stance = 1;
     int8_t outputStance = -1;   // a producer's stance for its output (-1: none chosen)
