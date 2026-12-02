@@ -2578,7 +2578,7 @@ void World::tickFlightPatrol(Unit& u) {
                 // dispatcher's sleep is taken here, before the insert
                 // invalidates m (4: the dispatcher touches m no more):
                 // 30 + rand(15) (TotalA.exe 0x43b890).
-                if (const int found=w.retailHostScan(u);found && w.retailIssueAutoAttackAllowed(u,found,true)) {
+                if (const int found=w.retailHostScan(u);found && w.retailIssueAutoAttackAllowed(u,found)) {
                     m.waitMask=0;
                     m.sleep(w.tickCounter_,random(15)+30);
                     w.retailMissionAttack(u,found,MissionAttack::VtolPatrol);
@@ -4286,12 +4286,13 @@ void World::tickGroundMission(Unit& u,bool attackWalk) {
                             loop|=u.orders[i].goal && u.orders[i].patrol && !u.orders[i].patrolOpen;
                         if (!loop) {patrolReturn=std::pair{u.x,u.z};patrolReturnIdentity=goal.identity();}
                     },resetGoal,[&] {
-                        // 40395e: 4d8370, then 4d7de0(unit, found, 0, &pos,
-                        // 1, 1): a forced leash and return move, Hold
-                        // Position included. Put in once the patrol's own
-                        // state is done with (below).
+                        // TotalA.exe 0x4033e7..0x4033eb: the scan, then
+                        // 0x43b1f0(unit, found, 0) -- the stance decides
+                        // (Hold Position none, Maneuver leashed with a
+                        // return Move, Roam plain). Put in once the
+                        // patrol's own state is done with (below).
                         const int found=w.retailHostScan(u);
-                        if (!found || !w.retailIssueAutoAttackAllowed(u,found,true)) return 0;
+                        if (!found || !w.retailIssueAutoAttackAllowed(u,found)) return 0;
                         patrolAttack=found;
                         return 3;
                     });
@@ -6364,7 +6365,7 @@ void World::tickScriptedOrder(Unit& u) {
         if (!pick) { done(); return; }
         // The attack goes in front (4d7750), and 4d7640 sets the mission it
         // displaces back to stage 0: after each kill it sleeps and looks again.
-        if (retailIssueAutoAttack(u, pick, false, true) && u.orders.size() > 1) u.orders[1].mission.stage = 0;
+        if (retailIssueAutoAttack(u, pick, true) && u.orders.size() > 1) u.orders[1].mission.stage = 0;
         else done();
         return;
     }
@@ -8346,16 +8347,18 @@ bool World::retailMissionAttack(Unit& u,int targetId,MissionAttack how,const std
     // origin, and every caller that passes one passes the unit's own
     // position (40784e, 403972, 409e4b: lea [unit+0x68]), which is what the
     // gate falls back to without one; so the five kinds differ only in
-    // explicit and forceLeash, and in the flight return the VTOL calls get.
+    // force, and in the flight return the VTOL calls get.
     const bool idleFlyer=u.orders.empty() && u.type->canFly && !u.type->isStructure();
     bool issued=false;
     switch (how) {
+        // Patrol (TotalA.exe 0x4033e7..0x4033eb) and VTOL_Patrol
+        // (0x411076..0x411079) pass force 0 to 0x43b1f0, as Standby and the
+        // VTOL standby do: the stance decides (retailIssueAutoAttack).
         case MissionAttack::Standby: case MissionAttack::Vtol:
-            issued=retailIssueAutoAttack(u,targetId,false); break;
         case MissionAttack::Patrol: case MissionAttack::VtolPatrol:
-            issued=retailIssueAutoAttack(u,targetId,true); break;
+            issued=retailIssueAutoAttack(u,targetId); break;
         case MissionAttack::Forced:
-            issued=retailIssueAutoAttack(u,targetId,false,true); break;
+            issued=retailIssueAutoAttack(u,targetId,true); break;
     }
     // An idle flyer's attack goes in ahead of its default mission (VTOL_Standby).
     if (issued && idleFlyer && (how==MissionAttack::Vtol || how==MissionAttack::VtolPatrol))
@@ -8400,11 +8403,13 @@ int World::retailHostScan(Unit& u) {
     return retailMissionScan(u);
 }
 
-bool World::retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forceReturn,bool forced) const {
+bool World::retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forced) const {
     if (targetId==u.id) return false;
     // 4d7de0's 4de530 kind 3: a type stripped of canattack gets none (4de62d).
     if (attackStrippedAtLoad(*u.type)) return false;
-    if (u.moveState==0 && !forceReturn && !forced) return false;
+    // TotalA.exe 0x43b211..0x43b221: Hold Position (+0x110 & 0xc0000 == 0)
+    // without force, no attack -- a patroller's included (0x4033e7).
+    if (u.moveState==0 && !forced) return false;
     if (u.fireState==0 && !forced) return false;
     const Unit* t=unit(targetId);
     // 0x43b1f0 returns 0 on the resolver's empty mission name (0x43b24d):
@@ -8687,15 +8692,18 @@ void World::guardSlotRetarget(Unit& u,const Unit& attacker) {
     }
 }
 
-bool World::retailIssueAutoAttack(Unit& u,int targetId,bool forceReturn,bool forced) {
+bool World::retailIssueAutoAttack(Unit& u,int targetId,bool forced) {
     // Hold Position without force: part (b) only; Hold Fire without
     // explicit; 4de530 kind 3 (no attack mission for this pair) -> the
     // closest host test.
-    if (!retailIssueAutoAttackAllowed(u,targetId,forceReturn,forced)) return false;
+    if (!retailIssueAutoAttackAllowed(u,targetId,forced)) return false;
     const RetailGroundPoint pos{int16_t(u.x.floorInt()),int16_t(u.z.floorInt())};
     Order attack{Fixed(),Fixed(),targetId};
     attack.autoTarget=!forced;attack.goal=true;attack.issuedTick=tickCounter_;
-    if (u.type->canMove && (forceReturn || (u.moveState==1 && !forced))) {
+    // Only Maneuver without force gets the return Move and the leash
+    // (TotalA.exe 0x43b25d..0x43b33c); Roam or force a plain attack with
+    // leash 0 (0x43b37b..0x43b399).
+    if (u.type->canMove && u.moveState==1 && !forced) {
         // [Attack(leash, origin), return Move to the hit position (response
         // mode 1), the previous head].
         Order back{Fixed::fromInt(pos.x),Fixed::fromInt(pos.z),0};
@@ -13526,7 +13534,7 @@ bool World::guardDefend(Unit& u, const Unit& g) {
     // VTOL_Follow returns 3 (0x40fdab): the dispatcher's 30 + rand(15)
     // sleep (TotalA.exe 0x43b890).
     if (u.type->canFly) guard.mission.deadline=tickCounter_+30+pathRand(15);
-    return retailIssueAutoAttack(u,a->id,false,true);
+    return retailIssueAutoAttack(u,a->id,true);
 }
 
 // Puts the guard's job ahead of its guard order, which stays queued under it.
@@ -14818,7 +14826,7 @@ void World::tickAirStrike(Unit& u,const Unit* target) {
             // 0), retailIssueAutoAttack's gates, as AirToGround's.
             const int found=w.retailHostScan(u);
             if (!found || (target && found==target->id)) return false;
-            if (!w.retailIssueAutoAttackAllowed(u,found,false)) return false;
+            if (!w.retailIssueAutoAttackAllowed(u,found)) return false;
             retargetTo=found;
             return true;
         }
@@ -14862,7 +14870,7 @@ void World::tickAirStrike(Unit& u,const Unit* target) {
     const bool aheadOfDefault=u.orders.front().aheadOfDefault;
     const Fixed pointX=u.orders.front().attackPointX,pointZ=u.orders.front().attackPointZ;
     retailDispatchMissions(tickCounter_,u.missionEvents,host);
-    if (host.retargetTo && retailIssueAutoAttack(u,host.retargetTo,false,false))
+    if (host.retargetTo && retailIssueAutoAttack(u,host.retargetTo))
         u.orders.front().aheadOfDefault=aheadOfDefault;
     if (host.padTo) { pushAirPadLanding(u,host.padTo); flyAirPadGoal(u,u.orders.front()); return; }
     if (host.seekTo) { seekLostPoint(u,pointX,pointZ);return; }
@@ -15182,7 +15190,7 @@ void World::tickSeekAttack(Unit& u,bool carriesTarget) {
             // Will); then 0x43b1f0(unit, found, 0), retailIssueAutoAttack's gates.
             const int found=w.retailHostScan(u);
             if (!found) return false;
-            if (!w.retailIssueAutoAttackAllowed(u,found,false)) return false;
+            if (!w.retailIssueAutoAttackAllowed(u,found)) return false;
             retargetTo=found;
             return true;
         }
@@ -15213,7 +15221,7 @@ void World::tickSeekAttack(Unit& u,bool carriesTarget) {
         }
     } host{{*this,u},carriesTarget};
     retailDispatchMissions(tickCounter_,u.missionEvents,host);
-    if (host.retargetTo) retailIssueAutoAttack(u,host.retargetTo,false,false);
+    if (host.retargetTo) retailIssueAutoAttack(u,host.retargetTo);
     if (host.padTo) { pushAirPadLanding(u,host.padTo); flyAirPadGoal(u,u.orders.front()); return; }
     if (!u.orders.empty() && u.orders.front().seekAttack) { flyMissionGoal(u,u.orders.front()); return; }
     tickFlightBody(u);notifyFlightOccupancy(u);

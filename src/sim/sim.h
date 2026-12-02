@@ -4415,12 +4415,12 @@ private:
     bool tickSelfDestruct(Unit& u);
     bool runSecondList(Unit& u);
 
-    // 4d7de0 with explicit=0, auto=1: insert an auto attack, leashed with a
-    // return move on the Maneuver/patrol path. Whether orders were inserted.
-    // forced (explicit=1, auto=0, the guards' call): neither the Hold
-    // Position nor the Hold Fire gate, no leash or return move, and the
-    // attack is not an auto target.
-    bool retailIssueAutoAttack(Unit& u,int targetId,bool forceReturn,bool forced=false);
+    // TotalA.exe 0x43b1f0 with force 0: insert an auto attack, leashed with
+    // a return move on Maneuver, plain on Roam, none on Hold Position or Hold
+    // Fire. Whether orders were inserted. forced (force 1, the guards'
+    // call): neither the Hold Position nor the Hold Fire gate, no leash or
+    // return move, and the attack is not an auto target.
+    bool retailIssueAutoAttack(Unit& u,int targetId,bool forced=false);
     std::vector<std::vector<int>> sweepIds_;   // per-player id-ordered scratch; not state
     std::vector<int> pickCandidates_;          // retailSelectTarget's candidate list; scratch, not state
 public:
@@ -4438,15 +4438,15 @@ public:
     // max(sightdistance, range); anything else gets 0. Whether the unit's
     // current mission is one that scans stays the host's test.
     int retailMissionScan(Unit& u);
-    // How a mission turns its scan's hit into an attack: the arguments its
-    // call site passes to 4d7de0 (unit, target, explicit, point, auto,
-    // forceLeash).
+    // How a mission turns its scan's hit into an attack: who calls TotalA.exe
+    // 0x43b1f0(unit, target, force). All but Forced pass force 0 (the stance
+    // decides); the kinds differ in the flight return the VTOL calls get.
     enum class MissionAttack : uint8_t {
-        Standby,     // (0, &pos, 1, 0): Standby 40784e (the hit response 409e4b too)
-        Patrol,      // (0, &pos, 1, 1): Patrol 403972: a forced leash and return move
-        Vtol,        // (0, 0, 1, 0): VTOL_Standby 4176cc and the air missions' retargets
-        VtolPatrol,  // (0, 0, 1, 1): VTOL_Patrol 41a25e
-        Forced,      // (1, ., 0, 0): an explicit attack, the guards' answer
+        Standby,     // force 0: Standby (the hit response too)
+        Patrol,      // force 0: Patrol 0x4033e7..0x4033eb
+        Vtol,        // force 0: VTOL_Standby and the air missions' retargets
+        VtolPatrol,  // force 0: VTOL_Patrol 0x411076..0x411079
+        Forced,      // force 1: an explicit attack, the guards' answer
     };
     // A reject applied to the single pick before the gate (Standby_Wander's
     // post, a Move's goal, a formation point, a melee origin): a target at or
@@ -4463,8 +4463,8 @@ public:
     // work are in another mission in retail), then 4d8370.
     int retailHostScan(Unit& u);
     // 4d7de0's refusals, without inserting anything: whether
-    // retailIssueAutoAttack(u, target, forceReturn, forced) would issue.
-    bool retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forceReturn,bool forced=false) const;
+    // retailIssueAutoAttack(u, target, forced) would issue.
+    bool retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forced=false) const;
     // The stored-attacker answer shared by the hit response (409ba8..409e4b)
     // and the response of Move_Ground (402f..403) and VTOL_Move (4181c1..
     // 4184a5): the attacker passes the scanning slot's category masks, is in

@@ -20,7 +20,7 @@ namespace ta::sim { struct RetailReplayProbe {
                    struck ? w.unit(struck) : nullptr,point);
     }
     static bool autoAllowed(World& w,int id,int target,bool forced) {
-        return w.retailIssueAutoAttackAllowed(*w.unit(id),target,false,forced);
+        return w.retailIssueAutoAttackAllowed(*w.unit(id),target,forced);
     }
     static uint32_t moveRate(World& w,int id) {
         const auto* script=w.unitScript(id);
@@ -807,6 +807,35 @@ int main(int argc,char** argv) {
                         name,int(ordered),int(autoOk),bombs,int(ground));
             check(!ordered && !autoOk && bombs==0,"a bomber gets no attack mission on an enemy that can fly");
             check(ground,"...and still takes an AirStrike on a ground enemy");
+        }
+        // Patrol (TotalA.exe 0x4033a0, 0x4033e7..0x4033eb) and VTOL_Patrol
+        // (0x410e70, 0x411076..0x411079) put their scan's find in through
+        // 0x43b1f0(unit, found, 0): Hold Position gives no attack
+        // (0x43b211..0x43b221), Maneuver a return Move and an attack leashed
+        // at maneuverleashlength (0x43b25d..0x43b33c), Roam a plain attack
+        // with leash 0 (0x43b37b..0x43b399). World forced the leash and the
+        // return Move on every stance, Hold Position included.
+        for (const char* name:{"armstump","armbrawl"}) for (int stance=0;stance<3;++stance) {
+            auto victim=*registry.find("corak");victim.maxHp=30000;victim.healTime=0;victim.maxVel={};
+            victim.weapon.damage=0;victim.weapons.clear();
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(256*256,100),256,256,20);w.buildNavClasses(registry);
+            w.setStartResources(0,100000,100000);
+            const int me=w.spawn(registry.find(name),1000,1000,0,0),them=w.spawn(&victim,1300,1120,0,1);
+            w.unit(me)->moveState=stance;w.unit(me)->fireState=2;
+            w.patrol(me,1600,1000);
+            bool engaged=false,leashed=false,returning=false;
+            for (int tick=0;tick<900 && !engaged;++tick) {
+                w.tick(1.f/30.f);
+                const auto& o=w.unit(me)->orders;
+                if (o.empty() || o.front().targetId!=them) continue;
+                engaged=true;leashed=o.front().chaseLeashed;
+                returning=o.size()>1 && o[1].targetId==0 && !o[1].patrol;
+            }
+            std::printf("patrol %s stance=%d engaged=%d leashed=%d return=%d\n",name,stance,int(engaged),int(leashed),int(returning));
+            if (stance==0) check(!engaged,"a Hold Position patroller puts no attack in");
+            else if (stance==1) check(engaged && leashed && returning,"a Maneuver patroller's attack is leashed with a return Move");
+            else check(engaged && !leashed && !returning,"a Roam patroller's attack has no leash and no return Move");
         }
         // Preserve the intentional off switch for units that actually support it.
         auto turret=*registry.find("armstump");turret.onOffable=true;
