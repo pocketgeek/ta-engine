@@ -57,6 +57,17 @@ void cart::newMapMetadata(ta::tnt::Scenario& metadata, const std::string& world,
     const uint8_t type = generatorWorldOf(world);
     metadata.surfaceMetal = ta::mapgen::surfaceMetal(type);
     metadata.lavaWorld = ta::mapgen::lavaWorld(type) ? 1 : 0;
+    // A harvested world's weather, as its shipped maps (and its random maps) have it.
+    const auto weather = ta::mapgen::climate(type);
+    if (weather.tidal >= 0) {
+        metadata.tidalStrength = weather.tidal;
+        metadata.minWindSpeed = weather.windMin;
+        metadata.maxWindSpeed = weather.windMax;
+    }
+    if (weather.waterDamage > 0) {
+        metadata.headerExtra["waterdoesdamage"] = "1";
+        metadata.headerExtra["waterdamage"] = std::to_string(weather.waterDamage);
+    }
 }
 
 cart::FreshMap cart::buildFreshMap(const ta::hpi::Vfs& vfs, cart::SectionLibrary& sections, const std::string& world,
@@ -408,7 +419,9 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
 
 cart::Editor::Editor(int argc,char** argv,const FrameHook& frameHook,const EditorHooks& hooks)
     : Session(argc,argv,frameHook,hooks) {
-    for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)generatorWorlds.push_back(ta::mapgen::worldKey(i));
+    // The section worlds, and the harvested ones this data has shipped maps of.
+    for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)
+        if(i<ta::mapgen::kSectionWorlds || ta::mapgen::worldAvailable(i,vfs))generatorWorlds.push_back(ta::mapgen::worldKey(i));
     if(showWelcome) {
         openMessage("WELCOME TO CARTOGRAPHER",
             "Start with File > Open (Ctrl+O), or New (Ctrl+N). Pick a tool and search the left browser (Ctrl+F).\n"

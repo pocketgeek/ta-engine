@@ -1,4 +1,4 @@
-// tagen <install-dir> <world 0-5> <out.png|-> [seed] [cells] [key=value ...]
+// tagen <install-dir> <world 0-14> <out.png|-> [seed] [cells] [key=value ...]
 // tagen <install-dir> --id <map id> [out.png]
 //
 // Build a TA random map (tnt/mapgen_ta.cpp); render it through the terrain compositor
@@ -7,7 +7,7 @@
 // change: the sea (its share, how much of the map edge it holds, the separate land
 // masses), the relief and the features by name.
 // key=value sets a recipe field: players, w, h (cells), hills, water, shoreline, islands,
-// metal, trees, rocks, ver (the recipe version: 12, or 11 or 10 for the map an older build made).
+// metal, trees, rocks, ver (the recipe version: 13, or 12, 11 or 10 for the map an older build made).
 #include "hpi/hpi.h"
 #include "terrain/terrain.h"
 #include "tnt/mapgen.h"
@@ -127,7 +127,7 @@ void stats(const ta::mapgen::Result& r) {
 int main(int argc, char** argv) {
     const bool byId = argc >= 4 && !std::strcmp(argv[2], "--id");
     if (argc < 4) {
-        std::fprintf(stderr, "usage: tagen <install-dir> <world 0-5> <out.png|-> [seed] [cells] [key=value ...]\n"
+        std::fprintf(stderr, "usage: tagen <install-dir> <world 0-14> <out.png|-> [seed] [cells] [key=value ...]\n"
                              "       tagen <install-dir> --id <map id> [out.png]\n");
         return 2;
     }

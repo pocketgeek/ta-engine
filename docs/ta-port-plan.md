@@ -1390,6 +1390,49 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (random maps of the nine section-less worlds, 2026-12-02)
+
+`src/tnt/mapgen_harvest.{h,cpp}`, recipe version 13, `kNetVersion` 412 -> 413.
+
+- **Worlds.** Acid, Crystal, Desert, Ice, Lush, Slate, Urban, Water World and Wet
+  Desert (`mapgen::MapType` 6..14) are built from terrain pieces cut at generation time
+  from the install's own shipped maps of the world: every `maps/*.ota` + `.tnt` pair in
+  the base mounts (no Maps/ archive, downloaded map or pack), the world by its `.ota`
+  planet (a blank-planet map joins the world owning 60% of its features; a map whose
+  own features are under half, Trout Farm, is left out). Nothing of them is stored in
+  the repo. Pieces are 32 x 32 cell windows on a 16-cell grid, refused on a void cell,
+  another world's feature, a start position or cliffs, mapped onto the world's sea and
+  land levels, classed by corner pattern like the section worlds' coasts, and their
+  land edges feathered to the plain. `mapgen_harvest.cpp` caches them per process.
+- **Joins.** Each coarse cell's piece is the best of up to 48 candidates by how its
+  edges meet the neighbours laid (heights, edge-tile and whole-piece brightness, an
+  open-ground edge where nothing is laid yet); every land cell gets a whole land piece;
+  sea seams are smoothed over three cells; tiles go in through a content interner,
+  from at most four donor maps (plus any piece kind they lack) within 16384 tiles.
+- **Rules.** Slate is a lava world (its 18 maps say lavaworld=1). Water World is all
+  sea (ISLANDS lays its reef pieces; no WATER or SHORELINE). Acid has no islet coasts:
+  its ISLANDS digs a lake and lays an island piece in it. Per-world features (gas
+  plants, ruins, spires, ice chunks, corals, Urban's cars and trucks, Green's trees in
+  Urban), one geothermal vent per start and per 65536 cells, the worlds' wind and tide
+  (`mapgen::climate`, also in a saved copy's .ota and the Cartographer's new maps). A
+  harvested map without a sea is checked for a vehicle route between the starts as Lava
+  is (built again without hills, then without trees, rocks and sea).
+- **Hash.** `gameplayHash` folds `mapgen::harvestManifest` (each candidate's .tnt path
+  and size and its .ota bytes). Version-10..12 ids build their maps unchanged and a
+  version-13 id of a section world its version-12 map (`mapgen_test` pins 15 hashes).
+
+Left as they are:
+
+- Acid water damage: the engine applies water damage in campaign missions only; a
+  random Acid map's saved .ota carries waterdoesdamage=1 / waterdamage=10 as the
+  shipped ones do. Whether TotalA.exe applies it in skirmish (0x48aedf / 0x48aee9) is
+  unchecked.
+- The six section worlds' random maps keep tide 0.5 (shipped maps hold about 20).
+- The Loaded report does not fold the generated map's own digest: an archive edit
+  that keeps every candidate's size and .ota would desync rather than fail at load.
+- The Cartographer's non-random New Map of a harvested world has no sections to fill
+  from.
+
 ## Resolved (random map generator, 2026-11-30)
 
 `src/tnt/mapgen*`, the CHANGE MAP panel's RANDOM MAP tab, the room's recipe lines and

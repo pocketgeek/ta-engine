@@ -1149,6 +1149,14 @@ std::vector<std::pair<float, float>> setupMatch(World& world, const TypeRegistry
     // .ota writer gives a map (tnt::Scenario: killmul 50, timemul 0), retail's usual
     // header, so its scoreboard counts kills. A map's own .ota decides below.
     if (generated) world.setScoreWeights(float(ta::tnt::Scenario{}.killMul), 0.0f);
+    if (generated) {
+        // A harvested world's weather, as its shipped maps hold it (mapgen::climate);
+        // a section world's random map keeps the defaults it always had.
+        const auto weather = ta::mapgen::climate(ta::mapgen::parseMapId(cfg.mapPath).mapType);
+        windMin = weather.windMin;
+        windMax = weather.windMax;
+        if (weather.tidal >= 0) world.setTidalStrength(float(weather.tidal));
+    }
     if (!generated) {
         auto ota = ta::vpath::replaceExtension(cfg.mapPath,".ota");
         if (vfs.has(ota)) {

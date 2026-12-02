@@ -383,14 +383,22 @@ std::filesystem::path saveGenerated(const std::filesystem::path& root, const hpi
     sc.missionDescription = mapgen::friendlyLabel(params) + " Seed " + std::to_string(params.seed);
     sc.planet = mapgen::taPlanetFor(params.mapType);
     sc.sizeW = g.map.width / 32; sc.sizeH = g.map.height / 32;
-    sc.minWindSpeed = 100; sc.maxWindSpeed = 2000; sc.gravity = 112;
     // The copy plays as the id does (sim/matchsetup.cpp, a "~gen1~" mapPath): the
-    // world's SurfaceMetal, the tide of a map that names none, and a lava world's sea.
-    // The .ota's own defaults (SurfaceMetal 3, tide 0) starved both AIs of a saved Metal
-    // world, whose ground is its metal.
+    // world's SurfaceMetal and weather (mapgen::climate: a harvested world's wind and
+    // tide; a section world's tide that of a map that names none), and a lava world's
+    // sea. The .ota's own defaults (SurfaceMetal 3, tide 0) starved both AIs of a saved
+    // Metal world, whose ground is its metal.
+    const auto weather = mapgen::climate(params.mapType);
+    sc.minWindSpeed = weather.windMin; sc.maxWindSpeed = weather.windMax; sc.gravity = 112;
     sc.surfaceMetal = mapgen::surfaceMetal(params.mapType);
-    sc.tidalStrength = sim::econ::kTidalDefault;
+    sc.tidalStrength = weather.tidal >= 0 ? double(weather.tidal) : double(sim::econ::kTidalDefault);
     sc.lavaWorld = mapgen::lavaWorld(params.mapType) ? 1 : 0;
+    // Acid's shipped maps say its sea does damage (waterdoesdamage=1, waterdamage=10);
+    // the copy says the same (the engine reads it for campaign missions only).
+    if (weather.waterDamage > 0) {
+        sc.headerExtra["waterdoesdamage"] = "1";
+        sc.headerExtra["waterdamage"] = std::to_string(weather.waterDamage);
+    }
     for (size_t i = 0; i < g.starts.size(); ++i)
         sc.starts.push_back({int(i) + 1, g.starts[i].first, g.starts[i].second});
     std::string ota = sc.write();

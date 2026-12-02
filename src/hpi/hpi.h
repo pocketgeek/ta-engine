@@ -260,7 +260,14 @@ public:
     // archives stay hidden from a view with map files, as in any other read.
     std::optional<std::vector<uint8_t>> tryRead(const std::string& path, bool skipMapResources = false,
                                                 bool skipPackageFiles = false) const;
-    std::vector<std::string> list(const std::string& prefix, bool skipMapResources = false) const;    // union, deduped
+    // union, deduped; skipPackageFiles leaves the room's own files out, as tryRead's.
+    std::vector<std::string> list(const std::string& prefix, bool skipMapResources = false,
+                                  bool skipPackageFiles = false) const;
+    // How many bytes tryRead(path, skipMapResources, skipPackageFiles) would return,
+    // without reading them (MountSet::sizeOf of the layer that resolves it); empty
+    // when absent.
+    std::optional<uint64_t> sizeOf(const std::string& path, bool skipMapResources = false,
+                                   bool skipPackageFiles = false) const;
     // The map `mapPath`'s own copy of `path`: the entry in the single-map archive under
     // Maps/ that holds the map (or in this view's map files), even where another
     // installed map's archive wins that path in the mount (they all share Maps/, and

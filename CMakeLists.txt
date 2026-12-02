@@ -145,6 +145,7 @@ add_library(ta-formats
   src/tnt/ota.cpp
   src/tnt/mapgen.cpp
   src/tnt/mapgen_ta.cpp
+  src/tnt/mapgen_harvest.cpp
   src/tdo/tdo.cpp
   src/tdf/tdf.cpp
   src/cob/cob.cpp
@@ -1665,7 +1666,7 @@ if(TA_TEST_DATA)
     set_tests_properties(legion_movement_orders_trolls legion_movement_orders_trolls_maze PROPERTIES TIMEOUT 900)
     add_test(NAME map_transfer_data COMMAND map_transfer_test "${TA_TEST_DATA}")
     add_test(NAME mapgen_data COMMAND mapgen_test "${TA_TEST_DATA}")
-    set_tests_properties(mapgen_data PROPERTIES TIMEOUT 300)
+    set_tests_properties(mapgen_data PROPERTIES TIMEOUT 600)
     add_test(NAME issue_selection_test_data COMMAND issue_selection_test "${TA_TEST_DATA}")
     add_test(NAME campaign_roster COMMAND campaign_test "${TA_TEST_DATA}")
     add_test(NAME structure_combat COMMAND structure_combat_test "${TA_TEST_DATA}")
@@ -4053,7 +4054,7 @@ if(TARGET SDL2::SDL2-static OR TARGET SDL2::SDL2)
     set_tests_properties(cli_tools_guitool PROPERTIES TIMEOUT 60 LABELS quick)   # defined after the labelling above
   endif()
 endif()
-# tagen <install> <world> <out.png>: a TA random map rendered (tnt/mapgen_ta.cpp)
+# tagen <install> <world> <out.png>: a TA random map rendered (tnt/mapgen_ta.cpp, mapgen_harvest.cpp)
 add_executable(tagen tools/tagen.cpp)
 target_link_libraries(tagen PRIVATE ta-formats)
 # reclaim_test: feature reclaim timing per TotalA.exe 0x404bba (docs/retail-economy.md section 7)

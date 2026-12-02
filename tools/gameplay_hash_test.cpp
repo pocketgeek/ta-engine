@@ -131,6 +131,20 @@ int main() {
                                                   "objects3d/readme.txt", "notes"))) == want,
               "cosmetic files do not change the hash");
 
+        // The random maps of the harvested worlds are cut from the install's own maps
+        // of those worlds (mapgen::harvestManifest): such a map changes the hash, a map
+        // of a section world does not.
+        {
+            const std::string ice = "[GLOBALHEADER]\n{\nplanet=Ice;\n}\n", green = "[GLOBALHEADER]\n{\nplanet=Green planet;\n}\n";
+            check(hashOf(install("icemap", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-a"))) != want,
+                  "an Ice map in the install changes the hash");
+            check(hashOf(install("icemap2", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-ab"))) !=
+                      hashOf(install("icemap3", with(with(base, "maps/floe.ota", ice), "maps/floe.tnt", "tnt-a"))),
+                  "an Ice map's size is in the hash");
+            check(hashOf(install("greenmap", with(with(base, "maps/lawn.ota", green), "maps/lawn.tnt", "tnt-a"))) == want,
+                  "a Green map leaves the hash alone");
+        }
+
         // Mod packs: a cosmetic pack cannot carry scripts or models (and its other files
         // are cosmetic), so it never changes the hash; a game pack's script or model does.
         {

@@ -208,8 +208,9 @@ int seatedHumans(const ta::net::RoomView& room) {
         lbField(px, py, kBtnW, "MAP NAME (OPTIONAL)", genParams_.name, 5); py += 44;
         lbCycle(px, py, kBtnW, kRowH, std::string("TYPE:  ") + ta::mapgen::worldTitle(genParams_.mapType),
               true, [this](int direction) {
-                  // The new world's own sea (Archipelago's is mostly water) unless the player set one.
-                  ta::mapgen::changeWorld(genParams_, uint8_t((genParams_.mapType + direction + ta::mapgen::kMapTypes) % ta::mapgen::kMapTypes));
+                  // The new world's own sea (Archipelago's is mostly water) unless the player
+                  // set one; a world this data cannot build (no shipped maps of it) is skipped.
+                  ta::mapgen::changeWorld(genParams_, ta::mapgen::nextAvailableWorld(genParams_.mapType, direction, vfs_));
                   applyGenParams(); }); py += kRowH + kGap;
         char pl[32]; std::snprintf(pl, sizeof pl, "PLAYERS:  %d", int(genParams_.players));
         lbCycle(px, py, kBtnW, kRowH, pl, true, [this](int direction) {

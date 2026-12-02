@@ -992,11 +992,38 @@ bool Vfs::has(const std::string& path, bool skipMapResources) const {
     return base_ && base_->has(path, skipMapResources || bool(mapFiles_));
 }
 
-std::vector<std::string> Vfs::list(const std::string& prefix, bool skipMapResources) const {
+std::optional<uint64_t> Vfs::sizeOf(const std::string& path, bool skipMapResources, bool skipPackageFiles) const {
+    // tryRead's resolution order, sizing instead of reading.
+    std::string kp = MountSet::key(path);
+    skipMapResources = skipMapResources || skipMaps_;
+    if (mapFiles_ && !skipMapResources && !skipPackageFiles) {
+        auto found = mapFiles_->find(kp);
+        if (found != mapFiles_->end()) return found->second.size();
+    }
+    if (modFiles_ && !skipPackageFiles) { auto found = modFiles_->find(kp); if (found != modFiles_->end()) return found->second.size(); }
+    for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
+        if ((skipMapResources || mapFiles_) && it->mapResources) continue;
+        if (!it->prefix.empty() && kp.compare(0, it->prefix.size(), it->prefix) != 0) continue;
+        std::string sub = path.substr(it->prefix.size());
+        if (it->ms.has(sub)) return it->ms.sizeOf(sub);
+    }
+    if (!skipMapResources) {
+        auto it = cachedMaps_.find(ta::vpath::replaceExtension(kp, ".tnt"));
+        if (it != cachedMaps_.end() && (kp.ends_with(".tnt") || kp.ends_with(".ota"))) {
+            const auto source = ta::vpath::replaceExtension(it->second.path, ta::vpath::extension(kp));
+            if (auto entry = it->second.archive->find(source)) return entry->decompressedSize;
+        }
+    }
+    return base_ ? base_->sizeOf(path, skipMapResources || bool(mapFiles_), skipPackageFiles) : std::nullopt;
+}
+
+std::vector<std::string> Vfs::list(const std::string& prefix, bool skipMapResources, bool skipPackageFiles) const {
     skipMapResources = skipMapResources || skipMaps_;
     std::string kp = MountSet::key(prefix);
     std::unordered_map<std::string, std::string> out;   // key -> winning original path
-    if (base_) for (const auto& p : base_->list(prefix, skipMapResources || bool(mapFiles_))) out[MountSet::key(p)] = p;
+    if (base_)
+        for (const auto& p : base_->list(prefix, skipMapResources || bool(mapFiles_), skipPackageFiles))
+            out[MountSet::key(p)] = p;
     // Lowest precedence first, so higher layers overwrite the reported source.
     for (const auto& L : layers_) {
         if ((skipMapResources || mapFiles_) && L.mapResources) continue;
@@ -1027,9 +1054,9 @@ std::vector<std::string> Vfs::list(const std::string& prefix, bool skipMapResour
             if (archive.archive->find(ta::vpath::replaceExtension(archive.path,".ota"))) out[ota] = ota;
         }
     }
-    if (modFiles_) for (const auto& [p, bytes] : *modFiles_)
+    if (modFiles_ && !skipPackageFiles) for (const auto& [p, bytes] : *modFiles_)
         if (kp.empty() || p == kp || p.starts_with(kp.back() == '/' ? kp : kp + '/')) out[p] = p;
-    if (mapFiles_ && !skipMapResources) for (const auto& [p, bytes] : *mapFiles_)
+    if (mapFiles_ && !skipMapResources && !skipPackageFiles) for (const auto& [p, bytes] : *mapFiles_)
         if (kp.empty() || p == kp || p.starts_with(kp.back() == '/' ? kp : kp + '/')) out[p] = p;
     std::vector<std::string> paths;
     paths.reserve(out.size());
@@ -1116,6 +1143,15 @@ uint64_t gameplayHash(const Vfs& input) {
         mix(reinterpret_cast<const uint8_t*>(k.data()), k.size());
         uint8_t z = 0; mix(&z, 1);
         try { auto b = vfs.read(byKey[k]); mix(b.data(), b.size()); } catch (const std::exception&) {}
+    }
+    // The harvested worlds cut their terrain from the shipped maps in the base
+    // archives (mapgen_harvest.cpp): two installs whose maps of those worlds differ
+    // would build different maps from one recipe.
+    {
+        const uint64_t manifest = mapgen::harvestManifest(vfs);
+        uint8_t b[8];
+        for (int i = 0; i < 8; ++i) b[i] = uint8_t(manifest >> (8 * i));
+        mix(b, 8);
     }
     // Feature TDFs: hash only the keys the deterministic sim consumes (the
     // exact set matchsetup's FeatDef loader reads), in canonical sorted order.

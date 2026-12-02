@@ -202,7 +202,11 @@ void cart::Editor::applyNewMap(bool random) {
     std::transform(wld.begin(),wld.end(),wld.begin(),[](unsigned char c){return char(std::tolower(c));});
     if(random) {
         auto params=generatorParams;params.widthCells=uint16_t(wu*32);params.heightCells=uint16_t(hu*32);
-        for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)if(wld==ta::mapgen::worldKey(i))params.mapType=i;
+        // A harvested world exists from recipe version 13 on (mapgen::changeWorld).
+        for(uint8_t i=0;i<ta::mapgen::kMapTypes;++i)if(wld==ta::mapgen::worldKey(i)) {
+            params.mapType=i;
+            if(i>=ta::mapgen::kSectionWorlds && params.formatVer<13)params.formatVer=13;
+        }
         params=ta::mapgen::sanitize(params);
         cart::settleGeneratorVersion(params,regeneratingCurrent?scenario.generatorRecipe:std::string());
         wld=ta::mapgen::worldKey(params.mapType);

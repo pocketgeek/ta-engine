@@ -1,8 +1,9 @@
 // mapgen_test [<install-dir>]: the random-map generator (tnt/mapgen.cpp, mapgen_ta.cpp).
 //
-// Asset-free: the "~gen1~" recipe round-trips every field in version 12 (SHORELINE and
-// ISLANDS included); version-11 and version-10 ids still parse, as their versions, and
-// encode back to themselves; sanitize clamps; a malformed or other-version id is refused by parseMapId
+// Asset-free: the "~gen1~" recipe round-trips every field in version 13 (SHORELINE and
+// ISLANDS included, and every world); version-12, -11 and -10 ids still parse, as their
+// versions, and encode back to themselves (one naming a world past Lava is Green);
+// sanitize clamps; a malformed or other-version id is refused by parseMapId
 // (decodeMapId gives defaults); the worlds' slider table (which sliders a world has,
 // their names and level words, the sea a world starts with); friendlyLabel reads
 // "Random WxH NP <World>"; and generate refuses data without TA terrain sections.
@@ -11,11 +12,15 @@
 // maps and different seeds different ones; every slider a world shows changes its map
 // the way its name says (and one it does not show changes nothing); a version-10
 // recipe ignores SHORELINE and ISLANDS; ISLANDS is graded on the default 8 x 8 map for
-// four; a Lava map's starts are joined over the ground; and version-11 ids build the
-// maps that build made (pinned hashes).
+// four; a Lava or Slate map's starts are joined over the ground; version-10, -11 and -12
+// ids build the maps those builds made (pinned hashes), and a version-13 id of a section
+// world its version-12 map; and the harvested worlds (pieces cut from the install's own
+// maps) give every start ground it can reach, metal and building room, within the tile
+// budget, the same map again after their cache is dropped.
 #include "tnt/mapgen.h"
 #include "hpi/hpi.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -59,11 +64,33 @@ void recipes() {
     check(q.seed == p.seed && q.name == p.name && q.mapType == p.mapType && q.widthCells == p.widthCells &&
           q.heightCells == p.heightCells && q.players == p.players && q.treeDensity == 1 && q.rockDensity == 2 &&
           q.metalDensity == 3 && q.waterDensity == 4 && q.reliefDensity == 6 && q.shoreline == 7 && q.islands == 8 &&
-          q.formatVer == 12,
+          q.formatVer == 13,
           "encode/decode round-trips every recipe field");
     check(encodeMapId(q) == id, "a decoded recipe re-encodes to the same id");
-    check(id.rfind("~gen1~0c00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
-          "this build writes version 12: 23 fixed bytes and the name");
+    check(id.rfind("~gen1~0d00", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
+          "this build writes version 13: 23 fixed bytes and the name");
+    // Every world round-trips in version 13, the harvested ones included.
+    for (uint8_t world = 0; world < kMapTypes; ++world) {
+        Params w; w.mapType = world; w.seed = 77 + world;
+        const Params back = parseMapId(encodeMapId(w));
+        check(back.mapType == world && back.formatVer == 13 && encodeMapId(back) == encodeMapId(w),
+              std::string("a version-13 recipe of ") + worldTitle(world) + " round-trips");
+    }
+    // Version 12 had no world past Lava: a hand-made version-12 (or -11) id naming one
+    // is Green, as those builds made it.
+    for (const char* past : {"~gen1~0c000100000000000000078001000102806080c8808000",
+                             "~gen1~0b000100000000000000078001000102806080c8808000"}) {
+        try { check(parseMapId(past).mapType == Green, std::string("an older id naming world 7 is Green: ") + past); }
+        catch (const std::exception&) { check(false, std::string("an older id naming world 7 parses: ") + past); }
+    }
+    // A version-12 id still parses as version 12, and encodes back.
+    {
+        const std::string v12 = "~gen1~0c000100000000000000038001000102806080c8808000";
+        try {
+            const Params o = parseMapId(v12);
+            check(o.formatVer == 12 && o.mapType == Metal && encodeMapId(o) == v12, "a version-12 id decodes as version 12 and encodes back");
+        } catch (const std::exception&) { check(false, "a version-12 id parses"); }
+    }
     // Version-11 ids (the build before this one) parse as version 11, and encode back.
     for (const std::string old : {"~gen1~0b000300000000000000050001000104806080c88000ff",
                                   "~gen1~0b00090000000000000000000200020480608080808080"}) {
@@ -97,7 +124,13 @@ void recipes() {
     check(parseMapId("~gen1~0b00010000000000000003000800080200ffff00398000").formatVer == 11,
           "a version-11 id of exactly its 23 fixed bytes parses");
     Params stale; stale.formatVer = 9;
-    check(sanitize(stale).formatVer == 12, "sanitize makes an unknown recipe version this build's");
+    check(sanitize(stale).formatVer == 13, "sanitize makes an unknown recipe version this build's");
+    stale.formatVer = 12;
+    check(sanitize(stale).formatVer == 12, "sanitize keeps version 12");
+    stale.mapType = Ice;
+    check(sanitize(stale).mapType == Green, "a version-12 recipe has no Ice: it is Green");
+    changeWorld(stale, Ice);
+    check(stale.formatVer == 13 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it version 13");
     stale.formatVer = 10;
     check(sanitize(stale).formatVer == 10, "sanitize keeps version 10");
     stale.formatVer = 11;
@@ -131,6 +164,17 @@ void recipes() {
     check(friendlyLabel(label) == "Named", "a named recipe is labelled by its name");
     check(std::string(worldTitle(Archipelago)) == "ARCHIPELAGO" && std::string(worldKey(Metal)) == "metal",
           "world titles and keys are TA's");
+    label.name.clear(); label.mapType = WaterWorld;
+    check(friendlyLabel(label) == "Random 16x8 2P Water World", "friendlyLabel names a harvested world: " + friendlyLabel(label));
+    label.mapType = WetDesert;
+    check(friendlyLabel(label) == "Random 16x8 2P Wet Desert", "friendlyLabel: " + friendlyLabel(label));
+    check(std::string(worldTitle(WaterWorld)) == "WATER WORLD" && std::string(worldTitle(Acid)) == "ACID" &&
+          std::string(worldKey(WetDesert)) == "wetdesert" && std::string(worldKey(WaterWorld)) == "water",
+          "the harvested worlds' titles and keys (keys as tnt::taSectionFolder names them)");
+    check(lavaWorld(Slate) && !lavaWorld(Acid), "Slate is a lava world (its shipped maps say lavaworld=1), Acid is not");
+    check(climate(Green).tidal < 0 && climate(Green).windMin == 100 && climate(Green).windMax == 2000 &&
+          climate(Acid).waterDamage == 10 && climate(Slate).windMin == 2500 && climate(Desert).tidal == 0,
+          "the worlds' weather");
 
     // The worlds' sliders: what each world has, under its own names.
     const auto has = [](uint8_t world) {
@@ -145,6 +189,19 @@ void recipes() {
     check(has(Metal) == "WATER SHORELINE ISLANDS SCRAP", "Metal's sliders: " + has(Metal));
     check(has(Moon) == "HILLS METAL ROCKS", "the Moon's sliders: " + has(Moon));
     check(has(Lava) == "HILLS LAVA SHORELINE METAL ROCKS", "Lava's sliders: " + has(Lava));
+    check(has(Acid) == "HILLS ACID SHORELINE ISLANDS METAL PLANTS", "Acid's sliders: " + has(Acid));
+    check(has(Crystal) == "HILLS WATER SHORELINE ISLANDS METAL SPIRES", "Crystal's sliders: " + has(Crystal));
+    check(has(Desert) == "HILLS METAL RUINS ROCKS", "Desert's sliders: " + has(Desert));
+    check(has(Ice) == "HILLS WATER SHORELINE ISLANDS METAL ICE", "Ice's sliders: " + has(Ice));
+    check(has(Lush) == "HILLS WATER SHORELINE ISLANDS METAL TREES ROCKS", "Lush's sliders: " + has(Lush));
+    check(has(Slate) == "HILLS CHASMS SHORELINE METAL ROCKS", "Slate's sliders: " + has(Slate));
+    check(has(Urban) == "CITY SCRAP TREES", "Urban's sliders: " + has(Urban));
+    check(has(WaterWorld) == "ISLANDS METAL CORAL", "Water World's sliders: " + has(WaterWorld));
+    check(has(WetDesert) == "HILLS WATER SHORELINE ISLANDS METAL ROCKS", "Wet Desert's sliders: " + has(WetDesert));
+    check(!worldHas(Ice, Slider::Water, 12), "a version-12 recipe has no harvested world's sliders");
+    Params sea; sea.mapType = WaterWorld; sea.waterDensity = 0;
+    check(sliderActive(sea, Slider::Islands) && !sliderActive(sea, Slider::Water) && !sliderActive(sea, Slider::Shoreline),
+          "Water World's ISLANDS is live without a WATER slider (all its map is sea)");
     check(worldHas(Lava, Slider::Islands, 11) && !worldHas(Lava, Slider::Islands, 12),
           "Lava had ISLANDS until version 12 (its sea is blocked: an island there is unreachable)");
     Params oldLava; oldLava.mapType = Lava; oldLava.waterDensity = 100; oldLava.formatVer = 11;
@@ -281,10 +338,18 @@ void sliders(const ta::hpi::Vfs& vfs) {
             if (!differ || !worldHas(world, sl)) continue;
             const Measure x = measure(a), y = measure(b);
             switch (sl) {
-                case Slider::Hills: check(y.stray > x.stray, tag + "more relief at the top"); break;
+                // Urban's CITY lays city blocks, not relief, and Desert's hilly pieces are
+                // dunes a few steps high (its mesas stand on cliffs no window keeps): each
+                // changes the map (above).
+                case Slider::Hills: check(world == Urban || world == Desert || y.stray > x.stray, tag + "more relief at the top"); break;
                 case Slider::Water: check(x.sea == 0 && y.sea > 0, tag + "none is dry, the top has a sea"); break;
                 case Slider::Shoreline: check(y.edgeSea > x.edgeSea, tag + "more of the map edge is sea at COAST than at LAKES"); break;
-                case Slider::Islands: check(y.masses > x.masses, tag + "more separate land masses at the top"); break;
+                // Water World's islands are reefs, under a section's worth of land each:
+                // its ISLANDS takes sea.
+                case Slider::Islands:
+                    if (world == WaterWorld) check(y.sea < x.sea, tag + "less sea at the top");
+                    else check(y.masses > x.masses, tag + "more separate land masses at the top");
+                    break;
                 default: check(y.features > x.features, tag + "more features at the top"); break;
             }
             std::printf("%ssea %zu -> %zu, edge sea %zu -> %zu, land masses %zu -> %zu, relief %llu -> %llu, features %zu -> %zu\n",
@@ -308,9 +373,12 @@ void islandsGraded(const ta::hpi::Vfs& vfs) {
             mid.islands = 128; top.islands = 255;
             try {
                 const Result a = generate(p, vfs), b = generate(mid, vfs), c = generate(top, vfs);
-                check(hash(a) != hash(b) && hash(b) != hash(c), tag + "NONE, MED and HIGH are three maps");
+                // Acid makes its islands as lakes with an island in them (it has no corner
+                // coasts for an islet): an 8 x 8 map for four may have room for one only.
+                check(hash(a) != hash(b) && (hash(b) != hash(c) || world == Acid), tag + "NONE, MED and HIGH are three maps");
                 const Measure x = measure(a), z = measure(c);
-                check(z.masses > x.masses, tag + "more separate land masses at HIGH");
+                if (world == WaterWorld) check(z.sea < x.sea, tag + "less sea (more reefs) at HIGH");
+                else check(z.masses > x.masses, tag + "more separate land masses at HIGH");
                 std::printf("%sland masses %zu -> %zu -> %zu\n", tag.c_str(), x.masses, measure(b).masses, z.masses);
             } catch (const std::exception& e) { check(false, tag + "generate threw: " + e.what()); }
         }
@@ -319,16 +387,18 @@ void islandsGraded(const ta::hpi::Vfs& vfs) {
 
 // Lava's sea is blocked (TotalA.exe 0x48359a, docs/retail-pathfinding.md 1.7), so a
 // version-12 Lava map keeps every start on the first start's ground: within three cells
-// of each start is a cell over the lava that the first start's land reaches.
+// of each start is a cell over the lava that the first start's land reaches. Slate's
+// chasms are the same (all its shipped maps say lavaworld=1).
 void lavaJoined(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
+    for (const uint8_t world : {uint8_t(Lava), uint8_t(Slate)})
     for (const int size : {8, 16})
         for (const int water : {128, 255})
             for (const int shore : {0, 255})
                 for (const uint64_t seed : {3ULL, 9ULL}) {
-                    Params p; p.mapType = Lava; p.seed = seed; p.waterDensity = uint8_t(water); p.shoreline = uint8_t(shore);
+                    Params p; p.mapType = world; p.seed = seed; p.waterDensity = uint8_t(water); p.shoreline = uint8_t(shore);
                     p.reliefDensity = 200; p.widthCells = p.heightCells = uint16_t(size * 32);
-                    const std::string tag = "Lava " + std::to_string(size) + "x" + std::to_string(size) + " LAVA " +
+                    const std::string tag = std::string(worldTitle(world)) + " " + std::to_string(size) + "x" + std::to_string(size) + " LAVA " +
                                             std::to_string(water) + " SHORELINE " + std::to_string(shore) + " seed " +
                                             std::to_string(seed) + ": ";
                     Result r;
@@ -364,16 +434,138 @@ void lavaJoined(const ta::hpi::Vfs& vfs) {
                 }
 }
 
-// Version-11 ids build the maps the version-11 build made (hashes taken from it).
-void version11(const ta::hpi::Vfs& vfs) {
+// Older ids build the maps their builds made (hashes taken from those builds): a
+// version-10 Metal map, two version-11 maps, and version-12 maps of every section world
+// (12 x 8 sections, WATER 200; the second of each with four players, ISLANDS, TREES,
+// ROCKS, HILLS and a SHORELINE set). A version-13 id of the same recipe builds the same
+// map: version 13 only adds the harvested worlds.
+void versionPins(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
     const struct { const char* id; uint64_t hash; } pins[] = {
+        {"~gen1~0a00010000000000000003000800080200ffff00390000603040", 0x4b27c6580b2d3719ULL},   // Metal 64x64, version 10
         {"~gen1~0b000300000000000000050001000104806080c88000ff", 0xa7110d6b716f86fcULL},   // Lava, LAVA 200, ISLANDS 255
         {"~gen1~0b00090000000000000000000200020480608080808080", 0x80609263dddd826dULL},   // Green 16x16, WATER 128, ISLANDS 128
+        {"~gen1~0c000100000000000000008001000102806080c8808000", 0xeca27977f3a6d6bcULL},
+        {"~gen1~0c000200000000000000008001000104c8c880c8dc1ec8", 0x71b1481cd8723edfULL},
+        {"~gen1~0c000100000000000000018001000102806080c8808000", 0xd36f7103809e038bULL},
+        {"~gen1~0c000200000000000000018001000104c8c880c8dc1ec8", 0x38f136270fd62ae0ULL},
+        {"~gen1~0c000100000000000000028001000102806080c8808000", 0xe9955dd8240cac20ULL},
+        {"~gen1~0c000200000000000000028001000104c8c880c8dc1ec8", 0x1be973131211c116ULL},
+        {"~gen1~0c000100000000000000038001000102806080c8808000", 0xb1a5a02883395932ULL},
+        {"~gen1~0c000200000000000000038001000104c8c880c8dc1ec8", 0x07202ae4d9aa0ec1ULL},
+        {"~gen1~0c000100000000000000048001000102806080c8808000", 0xfefb3d663215e22bULL},
+        {"~gen1~0c000200000000000000048001000104c8c880c8dc1ec8", 0x4e73823739223a20ULL},
+        {"~gen1~0c000100000000000000058001000102806080c8808000", 0x09d98de617f3fa4eULL},
+        {"~gen1~0c000200000000000000058001000104c8c880c8dc1ec8", 0xdb19eefbedd97395ULL},
     };
     for (const auto& pin : pins) {
-        try { check(hash(generate(parseMapId(pin.id), vfs)) == pin.hash, std::string("a version-11 id builds its map: ") + pin.id); }
-        catch (const std::exception& e) { check(false, std::string("version-11 id threw: ") + e.what()); }
+        try {
+            const Params old = parseMapId(pin.id);
+            check(hash(generate(old, vfs)) == pin.hash, std::string("an older id builds its map: ") + pin.id);
+            if (old.formatVer != 12) continue;
+            Params now = old; now.formatVer = 13;
+            check(hash(generate(parseMapId(encodeMapId(now)), vfs)) == pin.hash,
+                  std::string("the same recipe in version 13 builds the version-12 map: ") + pin.id);
+        } catch (const std::exception& e) { check(false, std::string("older id threw: ") + e.what()); }
+    }
+}
+
+// The harvested worlds, at two seeds, two sizes and two seat counts: every start can
+// reach the first (a dry map: for a 3 x 3 vehicle over cells whose corners are within
+// 15 and no feature; Slate: over its land; Water World: through its sea), has metal
+// within 24 cells (deposits, or Urban's scrap) and building room within 20 (40% of the
+// land there takes a 4 x 4 building: corners within 10, no feature), and the map keeps
+// to the tile budget. A map is the same after the piece cache is dropped.
+void harvestedWorlds(const ta::hpi::Vfs& vfs) {
+    using namespace ta::mapgen;
+    for (uint8_t world = kSectionWorlds; world < kMapTypes; ++world) {
+        if (!worldAvailable(world, vfs)) { check(false, std::string(worldTitle(world)) + ": no shipped maps of it"); continue; }
+        for (const uint64_t seed : {3ULL, 9ULL})
+            for (const auto& [w, h] : {std::pair{8, 8}, std::pair{16, 12}})
+                for (const int players : {2, 4}) {
+                    Params p; p.mapType = world; p.seed = seed; p.players = uint8_t(players);
+                    p.widthCells = uint16_t(w * 32); p.heightCells = uint16_t(h * 32);
+                    changeWorld(p, world);   // the world's own sea
+                    const std::string tag = std::string(worldTitle(world)) + " " + std::to_string(w) + "x" + std::to_string(h) +
+                                            " " + std::to_string(players) + "P seed " + std::to_string(seed) + ": ";
+                    Result r;
+                    try { r = generate(p, vfs); } catch (const std::exception& e) { check(false, tag + e.what()); continue; }
+                    const auto& m = r.map;
+                    const int W = m.width, H = m.height;
+                    const auto at = [&](int x, int z) { return int(m.heights[size_t(std::clamp(z, 0, H - 1)) * W + std::clamp(x, 0, W - 1)]); };
+                    const auto feat = [&](int x, int z) { return m.features[size_t(z) * W + x] != 0xFFFF; };
+                    const auto sea = [&](int x, int z) { return m.seaLevel > 0 && at(x, z) <= m.seaLevel; };
+                    check(m.tileCount <= 16384, tag + "within the tile budget");
+                    bool anySea = false;
+                    for (int z = 0; z < H && !anySea; ++z) for (int x = 0; x < W && !anySea; ++x) anySea = sea(x, z);
+                    // Reach: a flood from the first start over the open cells.
+                    std::vector<uint8_t> open(size_t(W) * H, 0), seen(open.size(), 0);
+                    for (int z = 0; z + 1 < H; ++z)
+                        for (int x = 0; x + 1 < W; ++x) {
+                            if (world == WaterWorld) { open[size_t(z) * W + x] = sea(x, z); continue; }
+                            if (lavaWorld(world)) { open[size_t(z) * W + x] = !sea(x, z); continue; }
+                            const int a = at(x, z), b = at(x + 1, z), c = at(x, z + 1), d = at(x + 1, z + 1);
+                            const int lo = std::min(std::min(a, b), std::min(c, d)), hi = std::max(std::max(a, b), std::max(c, d));
+                            open[size_t(z) * W + x] = hi - lo <= 15 && !feat(x, z) && !sea(x, z);
+                        }
+                    const auto near = [&](std::pair<int, int> s, bool any) {
+                        for (int z = std::max(0, s.second - 3); z <= std::min(H - 1, s.second + 3); ++z)
+                            for (int x = std::max(0, s.first - 3); x <= std::min(W - 1, s.first + 3); ++x)
+                                if (open[size_t(z) * W + x] && (any || seen[size_t(z) * W + x])) return z * W + x;
+                        return -1;
+                    };
+                    if (world == WaterWorld || lavaWorld(world) || !anySea) {
+                        const int first = near(r.starts[0], true);
+                        check(first >= 0, tag + "the first start has open ground");
+                        if (first >= 0) {
+                            std::vector<int> stack{first};
+                            seen[size_t(first)] = 1;
+                            while (!stack.empty()) {
+                                const int c = stack.back(); stack.pop_back();
+                                const int cx = c % W, cz = c / W;
+                                const int nb[4][2] = {{cx - 1, cz}, {cx + 1, cz}, {cx, cz - 1}, {cx, cz + 1}};
+                                for (const auto& q : nb)
+                                    if (q[0] >= 0 && q[1] >= 0 && q[0] < W && q[1] < H && open[size_t(q[1]) * W + q[0]] &&
+                                        !seen[size_t(q[1]) * W + q[0]]) { seen[size_t(q[1]) * W + q[0]] = 1; stack.push_back(q[1] * W + q[0]); }
+                            }
+                            bool joined = true;
+                            for (const auto& s : r.starts) joined = joined && near(s, false) >= 0;
+                            check(joined, tag + "every start reaches the first");
+                        }
+                    }
+                    for (const auto& [sx, sz] : r.starts) {
+                        int metal = 0, land = 0, room = 0;
+                        for (int z = std::max(0, sz - 24); z <= std::min(H - 1, sz + 24); ++z)
+                            for (int x = std::max(0, sx - 24); x <= std::min(W - 1, sx + 24); ++x) {
+                                const uint16_t f = m.features[size_t(z) * W + x];
+                                if (f < m.featureNames.size()) {
+                                    std::string n = m.featureNames[f];
+                                    for (char& c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
+                                    metal += n.find("metal") != std::string::npos || n.find("ore") != std::string::npos ||
+                                             n.find("car") == 0 || n.find("truck") == 0;
+                                }
+                                if (std::abs(x - sx) > 20 || std::abs(z - sz) > 20 || sea(x, z) || x + 4 >= W || z + 4 >= H) continue;
+                                ++land;
+                                int lo = 255, hi = 0;
+                                bool clear = true;
+                                for (int dz = 0; dz <= 4; ++dz)
+                                    for (int dx = 0; dx <= 4; ++dx) {
+                                        lo = std::min(lo, at(x + dx, z + dz)); hi = std::max(hi, at(x + dx, z + dz));
+                                        if (dx < 4 && dz < 4 && feat(x + dx, z + dz)) clear = false;
+                                    }
+                                room += clear && hi - lo <= 10;
+                            }
+                        check(metal >= 2, tag + "metal near every start (" + std::to_string(metal) + ")");
+                        if (world != WaterWorld)
+                            check(room * 100 >= land * 40, tag + "building room near every start (" + std::to_string(room) + " of " +
+                                                           std::to_string(land) + ")");
+                    }
+                    if (seed == 3 && w == 8 && players == 2) {
+                        const uint64_t first = hash(r);
+                        clearHarvestCache();
+                        check(hash(generate(p, vfs)) == first, tag + "the same map after the piece cache is dropped");
+                    }
+                }
     }
 }
 
@@ -385,7 +577,7 @@ void generated(const char* install) {
     for (uint8_t world = 0; world < kMapTypes; ++world) {
         const std::string tag = std::string(worldTitle(world)) + ": ";
         Params p;
-        p.mapType = world; p.seed = 1000 + world; p.players = uint8_t(2 + world);
+        p.mapType = world; p.seed = 1000 + world; p.players = uint8_t(2 + world % 8);
         p.widthCells = 12 * 32; p.heightCells = 8 * 32;
         Result r;
         try { r = generate(p, vfs); }
@@ -419,7 +611,9 @@ void generated(const char* install) {
         check(first == hash(generate(parseMapId(encodeMapId(p)), vfs)), tag + "the encoded id builds the same map");
         Params other = p; other.seed += 1;
         check(first != hash(generate(other, vfs)), tag + "another seed builds another map");
-        // The same recipe as an older build's version 10 is its own map, also through its id.
+        // The same recipe as an older build's version 10 is its own map, also through its
+        // id (version 10 had no harvested world).
+        if (world >= kSectionWorlds) continue;
         Params v10 = p; v10.formatVer = 10; v10.waterDensity = 200;
         const uint64_t old = hash(generate(v10, vfs));
         check(old == hash(generate(parseMapId(encodeMapId(v10)), vfs)), tag + "a version-10 id builds the version-10 map");
@@ -429,7 +623,8 @@ void generated(const char* install) {
     sliders(vfs);
     islandsGraded(vfs);
     lavaJoined(vfs);
-    version11(vfs);
+    versionPins(vfs);
+    harvestedWorlds(vfs);
     // The largest size and most players still build.
     Params big; big.widthCells = big.heightCells = 64 * 32; big.players = 8; big.mapType = Green;
     try {
