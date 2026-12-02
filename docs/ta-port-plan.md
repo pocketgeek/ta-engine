@@ -152,8 +152,21 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
     column). Retail hit-tests only the top GUI, so its sidebar gadgets are inert
     under the dialog; what its world mouse does with the dialog up (0x41ce90 and
     nearby) was not traced. Presses on the dialog, Enter and Esc are its own.
-  - F1 over a dialog stacks another, on the static reading that nothing sets game
-    +0x37ebe bit 11 (no write of that bit found; never seen in a running game).
+  - F1 with a dialog up closes it, wherever the pointer is, and opens no other
+    (the owner's choice, 2026-12-02). Retail stacks another, on the static reading
+    that nothing sets game +0x37ebe bit 11 (no write of that bit found).
+  - The background is a plain dark panel inside a 5-px stone bevel, in the retail
+    dialogs' own colours (bitmaps\drestart.pcx's frame and fill; unitinfo.h
+    kPanelRings / kPanelFill), not commongui BackTile tiled over the 325x190
+    container, which read as a grid of bars through the text (owner's choice).
+  - Build Time is game time at normal speed, not the FBI `buildtime` number (owner's
+    choice): the ticks the sim takes with one builder (floor(WorkerTime / 30) of
+    BuildTime a tick, World::econBuildFraction) at 30 a second, shown "8.3 s" under
+    ten seconds, else "45 s", "1 min 30 s", "2 min", "1 h 5 min". The builder is the
+    first of the player's own selected units whose build menu lists the type; else
+    a factory that lists it, else a mobile constructor, the highest WorkerTime of
+    those (ties in name order); a type nothing builds (the Commanders) shows "N/A".
+    Assist is not counted.
   - The engine's own type pictures (the selection's portraits, the IDLE BUILDERS
     icons) count as build pictures; its resource bar, selection panel and order
     page as other gadgets (nothing opens over them).

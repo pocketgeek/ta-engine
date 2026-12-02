@@ -24,22 +24,17 @@ namespace ui = ta::client::unitinfo;
 // or seen (not cloaked, not under the sea unless a sonar contact). The engine's own
 // type pictures (the selection's portraits, the IDLE BUILDERS icons) count as build
 // pictures; its other HUD pieces (the resource bar, the selection panel) as gadgets.
-// With a dialog up, the top GUI is that dialog: the pictures beneath are not its.
+// Asked only with no dialog up (F1 with one up closes it, toggleUnitInfo).
 const ta::sim::UnitType* GameView::unitInfoSubject() {
     using ta::client::PointerArea;
     const float sx = screenMouseX_, sy = screenMouseY_;
     if (sx < 0 || sy < 0) return nullptr;
-    if (overRect(unitInfoRect(winW_, winH_), sx, sy)) return nullptr;   // the dialog's own gadgets
-    // ctx+0x68 is a gadget of the top GUI only: with a dialog up the sidebar's build
-    // pictures are under it, never hovered, and only a world or minimap unit opens another.
-    if (unitInfo_.empty()) {
-        for (const auto& [r, type] : iconRects_)
-            if (type && overRect(r, sx, sy)) return type;
-        for (const auto& [r, id] : selPortraitRects_)
-            if (!id.empty() && overRect(r, sx, sy)) return registry_.find(id);
-        for (const auto& icon : idleRects_)
-            if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return icon.type;   // view coordinates
-    }
+    for (const auto& [r, type] : iconRects_)
+        if (type && overRect(r, sx, sy)) return type;
+    for (const auto& [r, id] : selPortraitRects_)
+        if (!id.empty() && overRect(r, sx, sy)) return registry_.find(id);
+    for (const auto& icon : idleRects_)
+        if (icon.type && overRect(icon.r, mouseX_, mouseY_)) return icon.type;   // view coordinates
     if (overBuildMenu(sx, sy) || overRect(taSelPanelRect_, sx, sy) || overRect(taOrdersRect_, sx, sy) ||
         (overRect(taResourceRect_, sx, sy) && !overRect(taGapRect_, sx, sy)))
         return nullptr;
@@ -53,12 +48,21 @@ const ta::sim::UnitType* GameView::unitInfoSubject() {
     return u->type;
 }
 
+void GameView::toggleUnitInfo() {
+    if (unitInfo_) closeUnitInfo();
+    else openUnitInfo(unitInfoSubject());
+}
+
 void GameView::openUnitInfo(const ta::sim::UnitType* type) {
     if (!type) return;
     UnitInfoDialog d;
     d.type = type;
     try {
-        d.view = std::make_unique<ta::TaGuiView>(ren_, vfs_, ta::tagui::load(vfs_, ui::kGui), false);   // palette.pal
+        ta::tagui::Screen screen = ta::tagui::load(vfs_, ui::kGui);
+        // panel=NULL would tile commongui BackTile (retail): drawUnitInfo puts the
+        // plain panel (ui::kPanel*) under the GUI instead.
+        if (!screen.gadgets.empty()) screen.gadgets.front().panel.clear();
+        d.view = std::make_unique<ta::TaGuiView>(ren_, vfs_, std::move(screen), false);   // palette.pal
     } catch (const std::exception& e) {
         std::fprintf(stderr, "unit info: %s: %s\n", ui::kGui, e.what());
         return;
@@ -81,7 +85,12 @@ void GameView::openUnitInfo(const ta::sim::UnitType* type) {
         gadgets.push_back(std::move(g));
     };
     for (const auto& l : ui::kLabels) addText(l.text, l.x, l.y);
-    const auto values = ui::values(*type);
+    // Build Time is for one of the player's own selected builders that can build it,
+    // else the type's usual builder (ui::builderFor).
+    std::vector<const ta::sim::UnitType*> selected;
+    for (int id : selection_)
+        if (const UnitR* u = frameUnitP(id); u && u->type && u->player == localPlayer_) selected.push_back(u->type);
+    const auto values = ui::values(*type, ui::builderFor(registry_, *type, selected));
     for (size_t i = 0; i < values.size(); ++i)
         addText(values[i], ui::kValueX, ui::kValueY + ui::kValueStep * int(i));
     d.view->setText("NAME", ui::name(*type));
@@ -110,14 +119,14 @@ void GameView::openUnitInfo(const ta::sim::UnitType* type) {
             SDL_RenderCopyF(ren_, pic, &src, &dst);
         };
     }
-    unitInfo_.push_back(std::move(d));
+    unitInfo_ = std::move(d);
 }
 
 void GameView::closeUnitInfo() {
-    if (unitInfo_.empty()) return;
+    if (!unitInfo_) return;
     // DONE (0x49fd60): smlbutton through 0x47f1a0, then the manager pops the GUI.
     playGuiSound(ta::guisound::kSmlButton, "unitinfo", "DONE");
-    unitInfo_.pop_back();
+    unitInfo_.reset();
 }
 
 ta::GuiLayout GameView::unitInfoLayout(const UnitInfoDialog& d, int winW, int winH) const {
@@ -135,18 +144,19 @@ ta::GuiLayout GameView::unitInfoLayout(const UnitInfoDialog& d, int winW, int wi
 }
 
 SDL_FRect GameView::unitInfoRect(int winW, int winH) const {
-    if (unitInfo_.empty()) return {0, 0, 0, 0};
-    const auto& d = unitInfo_.back();
+    if (!unitInfo_) return {0, 0, 0, 0};
+    const auto& d = *unitInfo_;
     const auto& c = d.view->screen().container();
     const ta::GuiLayout L = unitInfoLayout(d, winW, winH);
     return L.rect(float(d.view->originX()), float(d.view->originY()), float(c.w), float(c.h));
 }
 
-// The top dialog's input. The GUI manager hit-tests only the top GUI (0x4aa15f): a
+// The dialog's input. The GUI manager hit-tests only the top GUI (0x4aa15f): a
 // press on it is its own; Enter and Esc go to its crdefault / escdefault, DONE
-// (0x4a9c80 / 0x4a9c09). F1..F10 are left for the game's key handler (0x4aa019), so F1
-// over the world stacks another dialog. Ours lets a press off the dialog through to
-// the game (docs/ta-port-plan.md: retail's world mouse with a popup up is unread), so
+// (0x4a9c80 / 0x4a9c09). F1..F10 are left for the game's key handler (0x4aa019): F1
+// closes the dialog there (toggleUnitInfo; retail stacks another). Ours lets a press
+// off the dialog through to the game (docs/ta-port-plan.md: retail's world mouse with
+// a popup up is unread), so
 // a release is the dialog's only when its press was: a world drag (a right-click
 // order, 0x5281ad, a box, a build line) that ends over the dialog still ends.
 bool GameView::unitInfoInput(const SDL_Event& e) {
@@ -154,14 +164,14 @@ bool GameView::unitInfoInput(const SDL_Event& e) {
     const uint32_t bit = button ? uint32_t(SDL_BUTTON(e.button.button)) : 0;
     if (e.type == SDL_MOUSEBUTTONUP && (unitInfoPressed_ & bit)) {
         unitInfoPressed_ &= ~bit;
-        if (unitInfo_.empty()) return true;   // closed under the press (Esc): the release is still not the game's
-    } else if (unitInfo_.empty()) {
+        if (!unitInfo_) return true;   // closed under the press (Esc, F1): the release is still not the game's
+    } else if (!unitInfo_) {
         if (e.type == SDL_MOUSEBUTTONDOWN) unitInfoPressed_ &= ~bit;
         return false;
     } else if (e.type == SDL_MOUSEBUTTONUP) {
         return false;   // its press went to the game
     }
-    UnitInfoDialog& top = unitInfo_.back();
+    UnitInfoDialog& top = *unitInfo_;
     bool mine = e.type == SDL_MOUSEBUTTONUP;
     if (e.type == SDL_MOUSEBUTTONDOWN) {
         mine = overRect(unitInfoRect(winW_, winH_), float(e.button.x), float(e.button.y));
@@ -179,17 +189,26 @@ bool GameView::unitInfoInput(const SDL_Event& e) {
 }
 
 void GameView::drawUnitInfo(int winW, int winH) {
-    if (unitInfo_.empty()) return;
+    if (!unitInfo_) return;
+    UnitInfoDialog& d = *unitInfo_;
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-    for (auto& d : unitInfo_) {
-        const ta::GuiLayout L = unitInfoLayout(d, winW, winH);
-        const auto& c = d.view->screen().container();
-        // Each GUI draws on its own surface the container's size: BackTile's last row
-        // and column are cut there.
-        const SDL_FRect r = L.rect(float(d.view->originX()), float(d.view->originY()), float(c.w), float(c.h));
-        const SDL_Rect clip{int(std::floor(r.x)), int(std::floor(r.y)), int(std::ceil(r.w)), int(std::ceil(r.h))};
-        SDL_RenderSetClipRect(ren_, &clip);
-        d.view->draw(L);
-        SDL_RenderSetClipRect(ren_, nullptr);
+    const ta::GuiLayout L = unitInfoLayout(d, winW, winH);
+    const auto& c = d.view->screen().container();
+    const SDL_FRect r = L.rect(float(d.view->originX()), float(d.view->originY()), float(c.w), float(c.h));
+    // The panel (a deviation from retail's tiled BackTile, client/unitinfo.h): the
+    // stone rings, each a UI SCALE pixel wide, then the plain dark fill.
+    const float px = std::max(1.0f, std::round(L.scale));
+    SDL_FRect ring{std::round(r.x), std::round(r.y), std::round(r.w), std::round(r.h)};
+    for (const auto& col : ui::kPanelRings) {
+        SDL_SetRenderDrawColor(ren_, col.r, col.g, col.b, 255);
+        SDL_RenderFillRectF(ren_, &ring);
+        ring = {ring.x + px, ring.y + px, ring.w - 2 * px, ring.h - 2 * px};
     }
+    SDL_SetRenderDrawColor(ren_, ui::kPanelFill.r, ui::kPanelFill.g, ui::kPanelFill.b, 255);
+    SDL_RenderFillRectF(ren_, &ring);
+    // Each GUI draws on its own surface the container's size: nothing spills past it.
+    const SDL_Rect clip{int(std::floor(r.x)), int(std::floor(r.y)), int(std::ceil(r.w)), int(std::ceil(r.h))};
+    SDL_RenderSetClipRect(ren_, &clip);
+    d.view->draw(L);
+    SDL_RenderSetClipRect(ren_, nullptr);
 }

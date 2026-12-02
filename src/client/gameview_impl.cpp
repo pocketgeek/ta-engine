@@ -4263,7 +4263,7 @@
                 }
                 return true;
             case ta::Act::ToggleCounts: showCounts_ = !showCounts_; return true;
-            case ta::Act::UnitInfo: openUnitInfo(unitInfoSubject()); return true;   // F1 (0x4942e0)
+            case ta::Act::UnitInfo: toggleUnitInfo(); return true;   // F1 (0x4942e0; closes one that is up)
             case ta::Act::MakePoster: if (powerCodesOn()) startPoster(); return true;   // +MakePoster
             case ta::Act::RetailZoom: retailZoom(winW_, winH_, true); return true;
             case ta::Act::FullScreenRadar:

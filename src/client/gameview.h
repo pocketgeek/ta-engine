@@ -334,8 +334,8 @@ public:
     bool overRect(const SDL_FRect& r, float x, float y) const { return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }   // the gap between the top bar's metal and energy halves: the selection panel
     float taGapWidth() const { return 294.0f * statsScaleEff(); }   // the single-unit panel's width
     // TA's F1 unit-information dialog, UNITINFOx.GUI (client/gameview_unitinfo.cpp,
-    // client/unitinfo.h; TotalA.exe 0x4942e0). Each F1 that finds a unit stacks one
-    // more (retail's guard bit is never set); the last is on top and takes the input.
+    // client/unitinfo.h; TotalA.exe 0x4942e0). One at a time: F1 with it up closes it
+    // (a deviation: retail's guard bit is never set, so it stacks another).
     struct UnitInfoDialog {
         std::unique_ptr<ta::TaGuiView> view;
         const ta::sim::UnitType* type = nullptr;
@@ -351,8 +351,8 @@ public:
         }
         ~UnitInfoDialog() { if (pic) SDL_DestroyTexture(pic); }
     };
-    std::vector<UnitInfoDialog> unitInfo_;
-    // The mouse buttons (bit SDL_BUTTON(b)) whose press the top dialog took: their
+    std::optional<UnitInfoDialog> unitInfo_;
+    // The mouse buttons (bit SDL_BUTTON(b)) whose press the dialog took: their
     // releases are the dialog's too. Any other release goes on to the game, which may
     // be mid-drag from a press off the dialog.
     uint32_t unitInfoPressed_ = 0;
@@ -361,9 +361,12 @@ public:
     // when the pointer is on any other piece of the interface.
     const ta::sim::UnitType* unitInfoSubject();
     void openUnitInfo(const ta::sim::UnitType* type);
-    void closeUnitInfo();   // the top dialog: smlbutton, as its DONE handler (0x494220)
+    void closeUnitInfo();   // smlbutton, as its DONE handler (0x494220)
+    // F1 (Act::UnitInfo): closes the dialog when one is up, else opens one for
+    // unitInfoSubject().
+    void toggleUnitInfo();
     ta::GuiLayout unitInfoLayout(const UnitInfoDialog& d, int winW, int winH) const;
-    SDL_FRect unitInfoRect(int winW, int winH) const;   // the top dialog on screen, 0 wide when none
+    SDL_FRect unitInfoRect(int winW, int winH) const;   // the dialog on screen, 0 wide when none
     bool unitInfoInput(const SDL_Event& e);
     void drawUnitInfo(int winW, int winH);
     void renderTaResourceBar(int winW, int winH);

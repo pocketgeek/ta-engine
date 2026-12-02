@@ -3950,7 +3950,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             }
             // An F1 unit-information dialog up: no card, on the dialog or off it.
             openUnitInfo(frameUnitP(com)->type);
-            check(!unitInfo_.empty(),"fixture: the F1 dialog is up");
+            check(unitInfo_.has_value(),"fixture: the F1 dialog is up");
             for (int i=0;i<4;++i) frame(i==3 ? "f1-open" : nullptr);
             check(hoverCardShownId_<0,"no card while an F1 dialog is up");
             closeUnitInfo();
@@ -4553,8 +4553,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             // input path: an own and an enemy unit under the pointer, a build picture, bare
             // ground and the dialog's own gadgets; the texts against the values the retail
             // parser and 0x489280 give under emulation; Esc / Enter / OK close it with
-            // smlbutton; F1 stacks (over a world unit -- the build pictures beneath a
-            // dialog are inert); a world drag released over the dialog still ends.
+            // smlbutton; F1 with a dialog up closes it, wherever the pointer is (the
+            // owner's deviation: retail stacks another); Build Time in game time for
+            // the selected builder or the usual one; a world drag released over the
+            // dialog still ends.
             // TA_UNIT_INFO_CAPTURE=<prefix> saves each dialog (<prefix>-<unit>.png) at
             // TA_UNIT_INFO_SIZE=WxH (default 1024x768, 640x480 retail's; run with
             // --winsize to match).
@@ -4567,6 +4569,20 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 W=std::max(640,std::atoi(sz));H=std::max(480,std::atoi(std::strchr(sz,'x')+1));
             }
             winW_=W;winH_=H;noFog_=true;edgeScrollOn_=false;uiScale_=1.0f;
+            // The dummy video driver holds the output to 1024x768: a larger size draws
+            // into a target that size (as main's --shot does), so the captures show it all.
+            struct SizedTarget {
+                SDL_Renderer* ren=nullptr;SDL_Texture* tex=nullptr;
+                ~SizedTarget() {if (tex) {SDL_SetRenderTarget(ren,nullptr);SDL_DestroyTexture(tex);}}
+            } sized{ren_,nullptr};
+            {
+                int ow=0,oh=0;
+                SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                if (ow!=W || oh!=H) {
+                    sized.tex=SDL_CreateTexture(ren_,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,W,H);
+                    if (sized.tex && SDL_SetRenderTarget(ren_,sized.tex)!=0) {SDL_DestroyTexture(sized.tex);sized.tex=nullptr;}
+                }
+            }
             const float cx=float(mapView_.map().blocksX)*16.0f,cz=float(mapView_.map().blocksY)*16.0f;
             const int me=localPlayer_,foe=me==0 ? 1 : 0;
             const int com=spawn("armcom",cx,cz,0,me);
@@ -4642,43 +4658,46 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                     }
                 return best;
             };
-            // The top dialog's NAME and its sixteen TEXT labels, in order.
+            // The dialog's NAME and its sixteen TEXT labels, in order.
             const auto texts=[&] {
                 std::vector<std::string> out;
-                if (unitInfo_.empty()) return out;
-                for (const auto& g:unitInfo_.back().view->screen().gadgets)
+                if (!unitInfo_) return out;
+                for (const auto& g:unitInfo_->view->screen().gadgets)
                     if (g.name=="NAME" || g.name=="TEXT") out.push_back(g.text);
                 return out;
             };
             // `name` and `values` are the retail parser's name and 0x489280's strings
-            // under emulation (docs/retail-gui.md 3.2), as literals.
+            // under emulation (docs/retail-gui.md 3.2), as literals -- but Build Time,
+            // worked by hand from the FBIs: ticks = the steps of floor(WorkerTime/30)
+            // through BuildTime (World::econBuildFraction), at 30 a second.
             const auto expect=[&](const char* what,const ta::sim::UnitType* type,const char* name,
-                                  std::vector<std::string> values) {
+                                  std::vector<std::string> values,const char* tag=nullptr) {
                 std::vector<std::string> want{name};
                 for (const auto& l:ta::client::unitinfo::kLabels) want.emplace_back(l.text);
                 for (auto& v:values) want.push_back(std::move(v));
                 const auto got=texts();
                 std::string shown;
                 for (const auto& s:got) shown+="["+s+"]";
-                check(!unitInfo_.empty() && unitInfo_.back().type==type && got==want,
+                check(unitInfo_ && unitInfo_->type==type && got==want,
                       std::string(what)+" fills the dialog: "+shown);
                 if (const char* cap=ta::devEnv("TA_UNIT_INFO_CAPTURE")) {
                     captureFrame();beginFrame();cosmeticStep(0);prepare(W,H);draw(W,H);
                     std::vector<uint8_t> px(size_t(W)*size_t(H)*4);
                     const SDL_Rect r{0,0,W,H};
                     if (SDL_RenderReadPixels(ren_,&r,SDL_PIXELFORMAT_RGBA32,px.data(),W*4)==0)
-                        ta::png::write(std::string(cap)+"-"+type->id+".png",W,H,px);
+                        ta::png::write(std::string(cap)+"-"+type->id+(tag ? std::string("-")+tag : "")+".png",W,H,px);
                     endFrame();
                 }
             };
             const size_t sent=outbox_.size();
             // An own unit under the pointer: the Commander (the parse's 1.2 / 0.15 / 1043).
+            // Nothing's build menu lists a Commander: no build time.
             const auto pc=over(com);
             check(pc.has_value(),"the Commander is under a view point");
             hover(pc->x,pc->y);
             key(SDLK_F1);
             expect("the own Commander",registry_.find("armcom"),"Commander",
-                   {"","34125","29854","95897","","14.4 m/s ","1.80 m/s/s","172 deg/s"});
+                   {"","34125","29854","N/A","","14.4 m/s ","1.80 m/s/s","172 deg/s"});
             {   // open-flag 0x1000: centred beside the side panel, in integer halves
                 const ta::hud::Frame f=hudFrame(W);
                 const SDL_FRect r=unitInfoRect(W,H);
@@ -4689,7 +4708,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             }
             lastGuiSound_.clear();
             key(SDLK_ESCAPE);
-            check(unitInfo_.empty() && lastGuiSound_=="SMLBUTTON","Esc closes it with smlbutton");
+            check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","Esc closes it with smlbutton");
             check(selection_==std::vector<int>{com},"and the Esc stops there (the selection stays)");
             // An enemy unit.
             const auto pe=over(enemy);
@@ -4697,24 +4716,28 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hover(pe->x,pe->y);
             key(SDLK_F1);
             expect("the enemy Commander",registry_.find("corcom"),"Commander",
-                   {"","35838","23512","97852","","12.8 m/s ","1.92 m/s/s","170 deg/s"});
+                   {"","35838","23512","N/A","","12.8 m/s ","1.92 m/s/s","170 deg/s"});
             lastGuiSound_.clear();
             key(SDLK_RETURN);
-            check(unitInfo_.empty() && lastGuiSound_=="SMLBUTTON","Enter closes it with smlbutton");
-            // An enemy factory and weapon unit, for the pictures.
+            check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","Enter closes it with smlbutton");
+            // An enemy factory and weapon unit, for the pictures. The selected Commander
+            // builds neither. The lab: no factory lists it, the fastest constructor is
+            // the Core Commander, WorkerTime 300: 10 a tick of BuildTime 7000, 700
+            // ticks, 23.3 s. The Thud: the Kbot Lab, WorkerTime 100: 3 a tick of 2171,
+            // 724 ticks, 24.1 s.
             const auto pl=over(lab);
             check(pl.has_value(),"the enemy lab is under a view point");
             hover(pl->x,pl->y);
             key(SDLK_F1);
-            expect("the Core lab",registry_.find("corlab"),"Kbot Lab",{"","1250","680","7000","","N/A","N/A","N/A"});
-            check(unitInfo_.back().pic,"the Core lab has its picture");
+            expect("the Core lab",registry_.find("corlab"),"Kbot Lab",{"","1250","680","23 s","","N/A","N/A","N/A"});
+            check(unitInfo_->pic,"the Core lab has its picture");
             key(SDLK_ESCAPE);
             const auto pt=over(thud);
             check(pt.has_value(),"the enemy Thud is under a view point");
             hover(pt->x,pt->y);
             key(SDLK_F1);
             expect("the Core Thud",registry_.find("corthud"),"Thud",
-                   {"","1161","147","2171","","13.6 m/s ","1.10 m/s/s","165 deg/s"});
+                   {"","1161","147","24 s","","13.6 m/s ","1.10 m/s/s","165 deg/s"});
             key(SDLK_ESCAPE);
             // Bare ground: nothing.
             {
@@ -4724,9 +4747,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(pointerArea()==ta::client::PointerArea::World && !hoveredUnit(ta::client::PointerArea::World),
                       "the point beside the Commander is bare world");
                 key(SDLK_F1);
-                check(unitInfo_.empty(),"F1 over bare ground opens nothing");
+                check(!unitInfo_,"F1 over bare ground opens nothing");
             }
-            // A build picture: named after its unit.
+            // A build picture: named after its unit. Its build time is the selected
+            // Commander's: WorkerTime 300, 10 a tick of BuildTime 2495, 250 ticks, 8.3 s.
             std::optional<SDL_FPoint> solar;
             for (const auto& [r,bt]:iconRects_)
                 if (bt && bt->id=="armsolar") solar=SDL_FPoint{r.x+r.w/2,r.y+r.h/2};
@@ -4734,18 +4758,21 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hover(solar->x,solar->y);
             key(SDLK_F1);
             expect("the solar collector's picture",registry_.find("armsolar"),"Solar Collector",
-                   {"","760","145","2495","","N/A","N/A","N/A"});
+                   {"","760","145","8.3 s","","N/A","N/A","N/A"});
             check(!placing_,"F1 over the picture arms nothing");
-            // With a dialog up the build pictures are beneath the top GUI: no gadget of
-            // it, so F1 there opens nothing (and the sidebar has no world unit).
+            // F1 again closes it (and opens no other), with smlbutton.
+            lastGuiSound_.clear();
             key(SDLK_F1);
-            check(unitInfo_.size()==1,"F1 over a build picture with a dialog up opens nothing");
+            check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","F1 with a dialog up closes it");
+            check(!placing_,"and arms nothing");
+            key(SDLK_F1);
+            check(unitInfo_ && unitInfo_->type==registry_.find("armsolar"),"and F1 again opens it");
             check(outbox_.size()==sent,"nothing was sent");
             // A world drag that ends over the dialog still ends (its press was the game's).
             {
                 float dx=0,dy=0;
-                check(unitInfo_.back().view->gadgetCentre("DONE",dx,dy),"the dialog has DONE");
-                const ta::GuiLayout DL=unitInfoLayout(unitInfo_.back(),W,H);
+                check(unitInfo_->view->gadgetCentre("DONE",dx,dy),"the dialog has DONE");
+                const ta::GuiLayout DL=unitInfoLayout(*unitInfo_,W,H);
                 // Bare ground off the dialog, in the view and clear of the HUD.
                 const auto b=bare();
                 check(b.has_value(),"bare ground off the dialog");
@@ -4758,39 +4785,64 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 mouse(SDL_MOUSEBUTTONDOWN,SDL_BUTTON_LEFT,bx,by);
                 check(dragging_,"a left press off the dialog starts the game's box");
                 mouse(SDL_MOUSEBUTTONUP,SDL_BUTTON_LEFT,DL.px(dx),DL.py(dy));
-                check(!dragging_ && unitInfo_.size()==1,"its release over the dialog ends the box, not on OK");
+                check(!dragging_ && unitInfo_,"its release over the dialog ends the box, not on OK");
                 selection_=sel;
                 check(world_.unit(com)->orders.empty(),"the Commander is idle");
                 mouse(SDL_MOUSEBUTTONDOWN,SDL_BUTTON_RIGHT,bx,by);
                 check(rightDrag_,"a right press off the dialog holds the game's order");
                 mouse(SDL_MOUSEBUTTONUP,SDL_BUTTON_RIGHT,DL.px(dx),DL.py(dy));
-                check(!rightDrag_ && !world_.unit(com)->orders.empty() && unitInfo_.size()==1,
+                check(!rightDrag_ && !world_.unit(com)->orders.empty() && unitInfo_,
                       "its release over the dialog gives the order (0x5281ad)");
                 frame();
             }
-            // F1 over a world unit stacks another (retail's guard bit is never set).
+            // F1 over a world unit with a dialog up closes the dialog and opens nothing
+            // there (retail stacks another: its guard bit is never set).
+            const size_t sentF1=outbox_.size();
             {
                 std::optional<SDL_FPoint> pw;
-                const ta::sim::UnitType* want=nullptr;
                 for (int id:{com,enemy,lab,thud})
-                    if (!pw) if ((pw=over(id))) want=frameUnitP(id)->type;
+                    if (!pw) pw=over(id);
                 check(pw.has_value(),"a fixture unit is in view beside the dialog");
                 hover(pw->x,pw->y);
                 key(SDLK_F1);
-                check(unitInfo_.size()==2 && unitInfo_.back().type==want,"F1 over it stacks a second dialog");
+                check(!unitInfo_,"F1 over a unit with a dialog up closes it, no second one");
+                key(SDLK_F1);
+                check(unitInfo_.has_value(),"F1 there again opens one");
             }
-            // Over the dialog: its gadgets are no unit, nothing opens.
+            // Over the dialog: F1 closes it too.
             float ox=0,oy=0;
-            check(unitInfo_.back().view->gadgetCentre("DONE",ox,oy),"the dialog has DONE");
-            const ta::GuiLayout L=unitInfoLayout(unitInfo_.back(),W,H);
+            check(unitInfo_->view->gadgetCentre("DONE",ox,oy),"the dialog has DONE");
+            const ta::GuiLayout L=unitInfoLayout(*unitInfo_,W,H);
             hover(L.px(ox),L.py(oy));
             key(SDLK_F1);
-            check(unitInfo_.size()==2,"F1 over the dialog opens nothing");
+            check(!unitInfo_,"F1 over the dialog closes it");
+            check(outbox_.size()==sentF1,"F1 sent nothing");
+            // OK.
+            hover(solar->x,solar->y);
+            key(SDLK_F1);
+            check(unitInfo_.has_value(),"fixture: a dialog up for OK");
             lastGuiSound_.clear();
             click(L.px(ox),L.py(oy));
-            check(unitInfo_.size()==1 && lastGuiSound_=="SMLBUTTON","OK closes the top one with smlbutton");
-            click(L.px(ox),L.py(oy));
-            check(unitInfo_.empty(),"and OK again the other");
+            check(!unitInfo_ && lastGuiSound_=="SMLBUTTON","OK closes it with smlbutton");
+            // A selected builder's own time: an own Construction Kbot (WorkerTime 80, 2 a
+            // tick) builds the solar collector's 2495 in 1248 ticks, 41.6 s.
+            {
+                const int ck=spawn("armck",cx-170,cz+150,0,me);
+                check(ck>=0,"fixture: a Construction Kbot");
+                for (int i=0;i<2;++i) writableWorld().tick(1.f/30);
+                selection_={ck};
+                frame();frame();
+                std::optional<SDL_FPoint> ckSolar;
+                for (const auto& [r,bt]:iconRects_)
+                    if (bt && bt->id=="armsolar") ckSolar=SDL_FPoint{r.x+r.w/2,r.y+r.h/2};
+                check(ckSolar.has_value(),"the Construction Kbot's build row has the solar collector");
+                hover(ckSolar->x,ckSolar->y);
+                key(SDLK_F1);
+                expect("the solar collector for the Construction Kbot",registry_.find("armsolar"),"Solar Collector",
+                       {"","760","145","42 s","","N/A","N/A","N/A"},"armck");
+                key(SDLK_ESCAPE);
+                check(!unitInfo_,"Esc closes it");
+            }
             std::fprintf(stderr,"PASS: unit info dialog\n");
             return;
         }

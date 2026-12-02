@@ -814,8 +814,11 @@ BUILDERS icons count as build pictures; the resource bar, the selection panel an
 page as other gadgets; the view's pick (`hoveredUnit`) and the minimap's dot as `+0x2cba`, with
 `canPickUnit` (our sight sharing) and no cloaked unit of a player we do not share sight with.
 The dialog is placed by the 0x1000 rule in the world view beside the side column (either side)
-at UI SCALE, and drawn by the .GUI runtime. Test: `unit_info_dialog`. Differences:
-docs/ta-port-plan.md.
+at UI SCALE, and drawn by the .GUI runtime. It does not follow retail in three ways the
+owner chose (docs/ta-port-plan.md "Known deviations"): F1 with the dialog up closes it
+instead of stacking another, the container is a plain dark panel with a stone bevel instead
+of BackTile tiled, and Build Time is the game time one builder takes, not the FBI number.
+Test: `unit_info_dialog`. Other differences: docs/ta-port-plan.md.
 
 ### 3.x Chat commands (`+NAME args`) [S]
 
