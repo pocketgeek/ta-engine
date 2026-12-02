@@ -2188,6 +2188,13 @@ int main(int argc, char** argv) {
         if (!shot.empty()) {
             int w=0,h=0;
             SDL_GetRendererOutputSize(ren,&w,&h);
+            // The dummy video driver holds the window to its 1024x768 display: an
+            // explicit --winsize the output cannot take is drawn into a target that size.
+            SDL_Texture* sizedTarget = nullptr;
+            if (winSizeExplicit && (w != winW || h != winH)) {
+                sizedTarget = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, winW, winH);
+                if (sizedTarget && SDL_SetRenderTarget(ren, sizedTarget) == 0) { w = winW; h = winH; }
+            }
             gameView->prepare(w,h);
             gameView->finishTerrain();
             gameView->beginFrame();
@@ -2203,10 +2210,64 @@ int main(int argc, char** argv) {
             // TA_SHOT_SHIFT=1: Shift held for this capture too (the range rings,
             // the order overlay), as in the interactive loop's shots.
             if (ta::devFlag("TA_SHOT_SHIFT")) SDL_SetModState(KMOD_LSHIFT);
+            // TA_SHOT_CLICKS ("x,y" clicks, "Mx,y" pointer moves, ';'-separated) and
+            // TA_SHOT_PRESS (a key, "shift+f1" style), as in the interactive loop's
+            // shots: fed to the view after a first draw has laid out the HUD they
+            // land on (the build row's pictures), then the frame is drawn again.
+            if (ta::devEnv("TA_SHOT_CLICKS") || ta::devEnv("TA_SHOT_PRESS")) {
+                gameView->draw(w,h);
+                gameView->endFrame();
+                std::string clicks = ta::devEnv("TA_SHOT_CLICKS") ? ta::devEnv("TA_SHOT_CLICKS") : "";
+                for (size_t p0 = 0; p0 < clicks.size();) {
+                    size_t sep = clicks.find(';', p0);
+                    std::string one = clicks.substr(p0, sep == std::string::npos ? std::string::npos : sep - p0);
+                    p0 = sep == std::string::npos ? clicks.size() : sep + 1;
+                    const bool moveOnly = !one.empty() && (one[0] == 'M' || one[0] == 'm');
+                    if (moveOnly) one.erase(0, 1);
+                    const size_t c = one.find(',');
+                    if (c == std::string::npos) continue;
+                    SDL_Event ev{};
+                    ev.type = SDL_MOUSEMOTION;
+                    ev.motion.x = std::atoi(one.c_str()); ev.motion.y = std::atoi(one.c_str() + c + 1);
+                    gameView->input(ev, w, h);
+                    if (moveOnly) continue;
+                    for (Uint32 kind : {Uint32(SDL_MOUSEBUTTONDOWN), Uint32(SDL_MOUSEBUTTONUP)}) {
+                        SDL_Event b{};
+                        b.type = kind; b.button.button = SDL_BUTTON_LEFT;
+                        b.button.x = ev.motion.x; b.button.y = ev.motion.y;
+                        gameView->input(b, w, h);
+                    }
+                }
+                if (const char* kn = ta::devEnv("TA_SHOT_PRESS")) {
+                    std::string spec(kn);
+                    uint16_t mod = 0;
+                    for (size_t plus; (plus = spec.find('+')) != std::string::npos;) {
+                        std::string m = spec.substr(0, plus);
+                        std::transform(m.begin(), m.end(), m.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+                        if (m == "ctrl") mod |= KMOD_LCTRL;
+                        else if (m == "shift") mod |= KMOD_LSHIFT;
+                        else if (m == "alt") mod |= KMOD_LALT;
+                        else break;
+                        spec.erase(0, plus + 1);
+                    }
+                    if (SDL_Keycode kc = SDL_GetKeyFromName(spec.c_str()); kc != SDLK_UNKNOWN) {
+                        const SDL_Keymod held = SDL_GetModState();
+                        SDL_SetModState(SDL_Keymod(mod));
+                        SDL_Event ev{};
+                        ev.type = SDL_KEYDOWN; ev.key.keysym.sym = kc; ev.key.keysym.mod = mod;
+                        gameView->input(ev, w, h);
+                        SDL_SetModState(held);
+                    }
+                }
+                gameView->prepare(w,h);
+                gameView->beginFrame();
+                gameView->cosmeticStep(0);
+            }
 #endif
             gameView->draw(w,h);
             screenshot(ren,w,h,shot);
             gameView->endFrame();
+            if (sizedTarget) { SDL_SetRenderTarget(ren, nullptr); SDL_DestroyTexture(sizedTarget); }
         }
         mp->disconnect();
         return gameView->netError().empty() ? 0 : 1;
