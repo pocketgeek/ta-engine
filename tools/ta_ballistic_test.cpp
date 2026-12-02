@@ -33,6 +33,18 @@
 
 using namespace ta;
 
+namespace ta::sim {
+struct RetailReplayProbe {
+    // The pcs of a unit's live COB threads (no debt is owed right after spawn).
+    static std::vector<uint32_t> threadPcs(const World& w, int id) {
+        std::vector<uint32_t> pcs;
+        for (const auto& t : w.unitScripts_.at(id).peek().vm.threads)
+            if (t.words[0]) pcs.push_back(t.words[1]);
+        return pcs;
+    }
+};
+}  // namespace ta::sim
+
 namespace {
 int failures = 0;
 void check(bool ok, const std::string& what, const std::string& detail = "") {
@@ -270,6 +282,42 @@ int main(int argc, char** argv) {
                           barrel / 65536.0);
             check(barrel >= 0 && barrel < F(64), std::string(name) + "'s barrel word is its own turret's muzzle", detail);
         }
+    }
+
+    // 0x485e90 calls 0x485a40 before Create (0x485efe): an unfinished unit has
+    // remaining work 1.0 and HP 0 (0x485b27..0x485b37) when Create runs at once.
+    // armamb's Create starts SmokeUnit before its first call-script, so SmokeUnit
+    // runs in that same pass: its first words, `while (get BUILD_PERCENT_LEFT)
+    // sleep 400`, must hold it for the build. A site that read 0 there dropped
+    // into the HEALTH loop and smoked and drew RAND every 400 ms of the build.
+    std::printf("[a new site's SmokeUnit waits for the build]\n");
+    if (const sim::UnitType* t = reg.find("armamb"); t && t->script()) {
+        const cob::File& file = *t->script();
+        const int smoke = file.scriptIndex("SmokeUnit");
+        check(smoke >= 0, "armamb has SmokeUnit");
+        if (smoke >= 0) {
+            const uint32_t smokeAt = file.scripts[size_t(smoke)].entry;
+            for (const bool finished : {false, true}) {
+                Pair p;
+                setup(p, reg, vfs, map);
+                const int id = p.a.spawn(t, 1000, 1000, 0.0f, 0, finished);
+                const auto words = p.a.scriptGetWords(id);
+                const auto pcs = sim::RetailReplayProbe::threadPcs(p.a, id);
+                // The first loop's resume point; the HEALTH loop lies far past it.
+                const bool waiting = std::any_of(pcs.begin(), pcs.end(),
+                                                 [&](uint32_t pc) { return pc >= smokeAt && pc < smokeAt + 16; });
+                std::snprintf(detail, sizeof detail, "left %.2f hp %d threads %zu", double(words.remaining), words.hp,
+                              pcs.size());
+                if (!finished) {
+                    check(words.remaining == 1.0f && words.hp == 0, "a new site reads 100% left and 0 HP", detail);
+                    check(waiting, "its SmokeUnit waits on BUILD_PERCENT_LEFT", detail);
+                } else {
+                    check(!waiting, "a finished armamb's SmokeUnit does not wait", detail);
+                }
+            }
+        }
+    } else {
+        check(false, "armamb exists");
     }
 
     std::printf("[cor_bats at its arc limit]\n");

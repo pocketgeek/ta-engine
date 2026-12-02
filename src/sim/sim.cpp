@@ -945,6 +945,17 @@ int World::spawn(const UnitType* type, float x, float z, std::optional<float> he
         u.flightNavigation={{u.x.v,u.flightY.v,u.z.v},{},portHeadingToRetail(u.heading)};
     }
     u.hp = Fixed::fromFloat(type ? type->maxHp : 100.0f);
+    if (!finished) {
+        // TotalA.exe 0x485e90 calls 0x485a40 before Create (0x485efe), and
+        // 0x485a40 gives an unfinished unit its remaining work (+0x104) 1.0
+        // and its HP word (+0x108) 0 (0x485b27..0x485b37): a site's Create
+        // and the SmokeUnit it starts read BUILD_PERCENT_LEFT 100 and wait.
+        // The build step's HP gains, int(rem * max) - int(c * max) (0x41ba60),
+        // add up to the full HP exactly as the work runs out. The smallest
+        // positive value, not 0, which this sim reads as dead; it is 0 whole HP.
+        u.underConstruction = true;
+        u.hp = Fixed::raw(1);
+    }
     // The HP samples +0x110/+0x111 the death severity reads start at 0 (511b40).
     u.hpPct1s = 0; u.hpPctCur = 0;
     // 511990 clears the activation byte +0x114; only activateBuilt sets it.
@@ -11775,16 +11786,8 @@ int World::startBuild(int builderId, const UnitType* type, float x, float z,
     // Preserve retail birth orientation. Factory scripts query this heading to
     // counter-rotate their build pads into the fixed yard where appropriate.
     int id = spawn(type, x, z, std::nullopt, b->player, false);
-    Unit* site = unit(id);
-    site->underConstruction = true;
+    Unit* site = unit(id);   // spawn made it unfinished at 0 HP (0x485b27)
     site->buildBegun=false;
-    // TotalA.exe 0x485b27: an unfinished unit is born with its remaining work
-    // (+0x104) 1.0 and its HP word (+0x108) 0, and the build step's HP gains,
-    // int(rem * max) - int(c * max) (0x41ba60), add up to the full HP exactly as
-    // the work runs out: HP is full when the unit is done. (Ours started sites at
-    // 5% and so reached full HP that much early.) The smallest positive value,
-    // not 0, which this sim reads as dead; it is 0 whole HP.
-    site->hp = Fixed::raw(1);
     // Key off maxVel, NOT the FBI canmove flag: verwall and tarwall both declare
     // canmove=1 with no velocity, so a canMove gate left Veruna and Taros walls
     // blocking neither pathing nor line of sight while Aramon's and Creon's did.
@@ -19612,12 +19615,11 @@ void World::tickProduction(Unit& u, float dt) {
         site->x=site->homeX=spawnX; site->z=site->homeZ=spawnZ; site->flightY=spawnY; updateBodyIndex(*site);
         groundMove(*site);
         site->flightSectorX=spawnX.v>>23;site->flightSectorZ=spawnZ.v>>23;
-        site->underConstruction=site->buildBegun=true;
+        site->buildBegun=true;   // spawn made it unfinished at 0 HP (0x485b27)
         site->productionOwner=producerId;
         // 0x402948: 0x48aac0(output, factory, QueryBuildInfo piece, 1) attaches
         // the output to the build piece (followBuildPiece places it each tick).
         site->buildPiece=int8_t(std::clamp(buildPiece,-1,127));
-        site->hp=Fixed::raw(1);   // 0 whole HP, as retail's 0x485b27 (see buildSite)
         unit(producerId)->productionSiteId=siteId;
         if (auto it=unitScripts_.find(producerId);it!=unitScripts_.end()) {
             const auto& file=*unit(producerId)->type->script();

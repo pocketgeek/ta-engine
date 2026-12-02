@@ -652,9 +652,12 @@ Checked against the binary [S]:
   **SetMaxReloadTime** (0x49e14b..0x49e186): `max(reloadtime word +0xe4)·1000/30`, one
   argument, not immediate. 0x4b0940's immediate path (0x4b09c0..0x4b09e8) runs the threads
   at once, so Create's first slice has run before 0x49e070 measures the barrel words
-  (QueryX reads statics Create sets: armbats' `next_barrel2`). Engine: same order and value
-  (`maxWeaponReloadMs`); Create runs at once (`notifyUnitScript`), then the barrel measure
-  (`initTaWeaponSlots`), then SetMaxReloadTime is started.
+  (QueryX reads statics Create sets: armbats' `next_barrel2`). Before Create, 0x485e90 calls
+  0x485a40, which gives an unfinished unit remaining work 1.0 and HP 0 (0x485b27..0x485b37),
+  so a new site's Create (and the SmokeUnit it starts) reads BUILD_PERCENT_LEFT 100 and waits.
+  Engine: same order and value (`maxWeaponReloadMs`); `World::spawn` marks an unfinished unit
+  under construction at 0 HP, then Create runs at once (`notifyUnitScript`), then the barrel
+  measure (`initTaWeaponSlots`), then SetMaxReloadTime is started.
 - **StartMoving / StopMoving / MoveRate1..3** (0x43da70, from the mover tail 0x43dd5d):
   tier 0 when the mover's +0x2e bit 2 is set, the unit is attached (+0x86) or speed and
   turn are both 0; else 1 at speed ≤ type+0x1ae, 2, or 3 above type+0x1b2. Tier 0 →
