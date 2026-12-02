@@ -62,9 +62,9 @@ struct Settings {
     // which floats over the top of the map at 0=left, 1=center, 2=right.
     float minimapScale = 1.0f;     // 0.5..4.0
     // SIDE PANEL: the column (minimap, stats, order buttons) against the window's left
-    // edge, as TotalA.exe's side panel (0, the default; a file without the key gets
-    // it), or its right edge (1). Persisted as hudSide.
-    int   hudSide = 0;
+    // edge, as TotalA.exe's side panel (0), or its right edge (1, the default -- the
+    // player's choice; a file without the key gets it). Persisted as hudSide.
+    int   hudSide = 1;
     float statsScale = 1.0f;       // 0.5..4.0
     float ordersScale = 1.0f;      // 0.5..4.0
     int   resourceBarAlign = 1;

@@ -2396,15 +2396,15 @@ if(TA_BUILD_CLIENT)
       # per unit on release, right-drag and armed boxes, armed clicks gated by their
       # cursor, the minimap's orders and placement, the picker and select rules.
       add_test(NAME click_input COMMAND ${CMAKE_COMMAND} -E env
-          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TA_CLICK_TEST=1
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TA_CLICK_TEST=1 TA_CLICK_SIDE=left
           XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/click-input-profile
           XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/click-input-profile
           $<TARGET_FILE:taclient> game "Ashap Plateau" --data "${TA_TEST_DATA}"
           --testbuild --winsize 1000 700 --shot "${CMAKE_CURRENT_BINARY_DIR}/click-input.png")
       set_tests_properties(click_input PROPERTIES TIMEOUT 90
           PASS_REGULAR_EXPRESSION "PASS: clicks all")
-      # The same clicks with the side panel on the right (Options SIDE PANEL; the profile's
-      # default is the left).
+      # The same clicks with the side panel on the right (Options SIDE PANEL, the default;
+      # click_input above pins the left).
       add_test(NAME click_input_right COMMAND ${CMAKE_COMMAND} -E env
           SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TA_CLICK_TEST=1 TA_CLICK_SIDE=right
           XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/click-input-right-profile

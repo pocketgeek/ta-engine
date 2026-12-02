@@ -702,8 +702,8 @@ int main() {
         std::error_code ec;
         std::filesystem::remove(path, ec);
     }
-    // SIDE PANEL: Left (0) by default, for a fresh profile and for a settings file written
-    // before the key existed; Right (1) round-trips; anything else is clamped.
+    // SIDE PANEL: Right (1) by default, for a fresh profile and for a settings file written
+    // before the key existed; Left (0) round-trips; anything else is clamped.
     {
         auto check = [&](const char* what, bool ok) {
             std::printf("  %-22s %s\n", what, ok ? "ok" : "FAIL");
@@ -716,11 +716,11 @@ int main() {
             { std::ofstream(path) << body; }
             return ta::loadSettings().hudSide;
         };
-        check("side: default left", ta::Settings{}.hudSide == 0);
-        check("side: old file left", sideFrom("uiScale = 1.25\nminimapScale = 1.5\n") == 0);
+        check("side: default right", ta::Settings{}.hudSide == 1);
+        check("side: old file right", sideFrom("uiScale = 1.25\nminimapScale = 1.5\n") == 1);
         Settings saved;
-        saved.hudSide = 1;
-        check("side: save right", ta::saveSettings(saved) && ta::loadSettings().hudSide == 1);
+        saved.hudSide = 0;
+        check("side: save left", ta::saveSettings(saved) && ta::loadSettings().hudSide == 0);
         check("side: 7 -> right", sideFrom("hudSide = 7\n") == 1);
         check("side: -3 -> left", sideFrom("hudSide = -3\n") == 0);
         std::error_code ec;
