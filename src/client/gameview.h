@@ -3213,7 +3213,8 @@ private:
     // size, read along with the preview so the numbered start markers never reparse.
     std::vector<std::pair<float, float>> mapPreviewStarts_;
     // The seats the preview's starts are for (buildMapPreview's `seats`: the room's
-    // highest seated slot + 1, -1 on the CHANGE MAP panel): the big view's schema too.
+    // highest seated slot + 1, for the room's map and the CHANGE MAP panel's candidate
+    // alike; -1 for a generated map): the big view's schema too.
     int mapPreviewSeats_ = -1;
     // The full-window map view a click on a preview opens (the room or its panel), and
     // the preview it was opened from (mapPreviewFor_): when that changes -- another map,
@@ -4737,6 +4738,8 @@ private:
     void drawStartMarkers(const SDL_FRect& img, const std::vector<int>& colorOfStart = {}, float maxRadius = 11.0f);
     // The room's map preview, (re)built when the room's map changes.
     void syncRoomPreview();
+    // The CHANGE MAP panel's preview of its candidate `path`, for the room's seats.
+    void syncPickPreview(const std::string& path);
     // The box the room's preview takes at (x, y): as wide as the right column and as
     // tall as the map's shape makes it, up to maxH (then narrower); square while the
     // shape is not known yet.

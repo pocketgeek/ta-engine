@@ -2167,13 +2167,15 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
         } else if (step.verb == "panel") {
             // panel:<id>: the CHANGE MAP panel opened on that map and left open, nothing
             // picked (for a picture): a recipe on RANDOM MAP with its sliders, done once
-            // its preview is rolled.
+            // its preview is rolled. Done once the panel has read its map list (its first
+            // draw), which stops the preview readers: a later bigmap is not closed by it.
             if (!roomScriptActed_)
                 refused = act([&] {
                     openMapPicker();
                     if (roomActError_.empty()) pickerSelect(step.arg);
                 });
-            done = picker_.open && (!picker_.random || (mapPreviewFor_ == picker_.gen.path && !genPreviewPending_ && mapPreviewTex_));
+            done = picker_.open && mapListScanned_ &&
+                   (!picker_.random || (mapPreviewFor_ == picker_.gen.path && !genPreviewPending_ && mapPreviewTex_));
         } else if (step.verb == "opt") {
             const size_t eq = step.arg.find('=');
             const std::string name = step.arg.substr(0, eq);
@@ -2195,17 +2197,23 @@ int roomRuleValue(const ta::net::GameOptions& o, ta::RoomField field) {
             done = (room.opts.mapScenario != 0) == on;
         } else if (step.verb == "bigmap") {
             // bigmap[:<ms>]: the room's map preview clicked -- the full-window map over the
-            // room (openBigMap) -- done <ms> later, so its terrain is drawn for a shot. Open
-            // already (a seat changed since): kept as it is, <ms> more.
+            // room (openBigMap) -- done <ms> later, so its terrain is drawn for a shot; with
+            // the CHANGE MAP panel open, its candidate's preview clicked. Open already (a seat
+            // changed since): kept as it is, <ms> more.
             if (!roomScriptActed_)
                 refused = act([&] {
-                    if (picker_.open) { roomActError_ = "the CHANGE MAP panel is open"; return; }
                     if (bigMap_) return;
-                    syncRoomPreview();
+                    if (picker_.open) syncPickPreview((picker_.random ? picker_.gen : picker_.file).path);
+                    else syncRoomPreview();
                     openBigMap();
                     if (!bigMap_) roomActError_ = "the full-window map did not open";
                 });
             done = bigMap_ && now - roomScriptDueMs_ >= uint64_t(std::max(0, std::atoi(step.arg.c_str())));
+            if (done) {   // what it draws then: the seats it is for, its features
+                const auto n = bigMap_->counts();
+                std::printf("room script: bigmap: %d seats, %d features drawn (%d from a 3D model, %d as a "
+                            "footprint)\n", bigMap_->players(), n.placed, n.models, n.footprints);
+            }
         } else if (step.verb == "watch") {
             if (!roomScriptActed_) refused = act([&] { roomWatch(); });
             done = mp_->isSpectator();

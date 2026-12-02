@@ -47,6 +47,7 @@
 // FIREBASE's 2x2 DragonsTeeth and EXP1AC02's 3x3 Corfhlt_dead / 4x4 cormls_dead
 // wrecks stand at their shifted anchors. Prints the count per map and schema.
 
+#include "client/featureart.h"
 #include "client/metalspots.h"
 #include "hpi/hpi.h"
 #include "net/lockstep.h"
@@ -182,6 +183,51 @@ static void previewMatchesGame(const hpi::Vfs& vfs, const sim::World& world, con
     const auto plane = sim::installedMapFeaturePlane(map, vfs, sim::readMapSchemaFeatures(vfs, path, seats));
     check(plane.cells == world.installedMapFeatures() && plane.names == world.mapFeatureNames(),
           "the lobby's map view shows the features the game places");
+}
+
+// The lobby's full-window map draws every feature of that plane: a 3D-object one
+// (a wreck, dragon's teeth: `object=`, no GAF art) from its model
+// (client/featureart.h), found in every feature folder the game reads. Aqua
+// Verdigris' one schema puts down 345 DragonsTeeth (features/all worlds, object
+// armdrag); before, the view looked art up in the planet's folder only and kept
+// GAF features, so it drew none of them.
+static void previewDrawsModels(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, const std::string& name,
+                               int seats, int expectModels) {
+    std::printf("%s, %d seats: the lobby's map view draws the schema's 3D features\n", name.c_str(), seats);
+    const std::string path = hpi::findMap(vfs, name);
+    if (path.empty()) { check(false, "the map is in the install"); return; }
+    sim::World world;
+    sim::MatchConfig config;
+    config.vfs = &vfs;
+    config.mapPath = path;
+    for (int i = 0; i < seats; ++i) config.slots.push_back({true, i % 2, i, 1.0f, false, false});
+    sim::setupMatch(world, reg, config);
+    previewMatchesGame(vfs, world, path, seats);
+    const tnt::Map map = tnt::Map::load(vfs.read(path), path);
+    const auto plane = sim::installedMapFeaturePlane(map, vfs, sim::readMapSchemaFeatures(vfs, path, seats));
+    const auto defs = featureart::loadDefs(vfs);
+    featureart::Painter painter(vfs);
+    std::map<std::string, featureart::Image::Kind> kind;
+    int objects = 0, models = 0, undrawn = 0;
+    for (const uint16_t v : plane.cells) {
+        if (v >= plane.names.size()) continue;
+        std::string key = plane.names[v];
+        std::transform(key.begin(), key.end(), key.begin(), ::tolower);
+        const auto def = defs.find(key);
+        if (def == defs.end()) { ++undrawn; continue; }
+        auto it = kind.find(key);
+        if (it == kind.end()) it = kind.emplace(key, painter.image(def->second).kind).first;
+        const bool gafArt = !def->second.filename.empty() && !def->second.seqname.empty();
+        if (!gafArt && !def->second.object.empty()) ++objects;
+        if (it->second == featureart::Image::Kind::Model) ++models;
+        if (it->second == featureart::Image::Kind::None) ++undrawn;
+    }
+    std::printf("    %d 3D-object features stand, %d drawn from their model, %d not drawn\n", objects, models,
+                undrawn);
+    check(models == objects && objects == expectModels,
+          "every 3D-object feature standing is drawn from its model (" + std::to_string(models) + " of " +
+              std::to_string(objects) + ", expected " + std::to_string(expectModels) + ")");
+    check(undrawn == 0, "every feature standing has a picture");
 }
 
 using Cells = std::vector<std::pair<int, int>>;
@@ -594,6 +640,7 @@ int main(int argc, char** argv) {
     schemaLayout(vfs, reg, "Lava Run", 4, 1, 12);
     schemaLayout(vfs, reg, "Painted Desert", 2, 1, 0);
     geothermal(vfs, reg);
+    previewDrawsModels(vfs, reg, "Aqua Verdigris", 2, 345);
     runMap(vfs, reg, "King of the Hill", 93);
     runMap(vfs, reg, "Ashap Plateau", 4);
     std::printf("%s\n", g_fail ? "FAIL" : "PASS");

@@ -7,24 +7,21 @@
 #include <cctype>
 #include <cmath>
 
-BigMapView::BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, const std::string& tntPath,
-                       const std::string& world, int players)
-    : ren_(ren), vfs_(std::move(vfs)), mapPath_(tntPath), players_(players) {
+BigMapView::BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, const std::string& tntPath, int players)
+    : ren_(ren), vfs_(std::move(vfs)), mapPath_(tntPath), players_(players), painter_(*vfs_) {
     view_ = std::make_unique<MapView>(ren_, *vfs_, tntPath);
-    features_.scan(*vfs_, world.empty() ? "green" : world);   // a TA planet folder
+    defs_ = ta::featureart::loadDefs(*vfs_);
     placeFeatures();
 }
 
-BigMapView::BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, ta::tnt::Map map,
-                       const std::string& world)
-    : ren_(ren), vfs_(std::move(vfs)) {
+BigMapView::BigMapView(SDL_Renderer* ren, std::unique_ptr<ta::hpi::Vfs> vfs, ta::tnt::Map map)
+    : ren_(ren), vfs_(std::move(vfs)), painter_(*vfs_) {
     view_ = std::make_unique<MapView>(ren_, *vfs_, std::move(map));
-    features_.scan(*vfs_, world.empty() ? "green" : world);
+    defs_ = ta::featureart::loadDefs(*vfs_);
     placeFeatures();
 }
 
 BigMapView::~BigMapView() {
-    features_.quiesce();
     for (auto& [name, sprite] : sprites_)
         if (sprite.tex) SDL_DestroyTexture(sprite.tex);
 }
@@ -38,30 +35,34 @@ void BigMapView::setPlayers(int players) {
     if (!mapPath_.empty()) placeFeatures();
 }
 
-// A feature's art, decoded once (frame 0, as Cartographer draws it). A name no feature
-// file of this world defines has no art: null.
+// A feature's picture, made once (client/featureart.h: its GAF art, else its 3D model,
+// else its footprint). A name no feature file defines has none: null.
 const BigMapView::Sprite* BigMapView::spriteFor(const std::string& name) {
     std::string key = name;
     std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (const auto it = sprites_.find(key); it != sprites_.end()) return it->second.tex ? &it->second : nullptr;
     Sprite& s = sprites_[key];
-    const cart::FeatureRef* ref = features_.byName(name);
-    const cart::FeatSprite* sp = ref ? features_.sprite(*vfs_, *ref) : nullptr;
-    if (!sp || sp->w <= 0 || sp->h <= 0) return nullptr;
-    SDL_Texture* t = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, sp->w, sp->h);
+    const auto def = defs_.find(key);
+    if (def == defs_.end()) return nullptr;
+    const ta::featureart::Image img = painter_.image(def->second);
+    if (img.empty()) return nullptr;
+    SDL_Texture* t = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, img.w, img.h);
     if (!t) return nullptr;
-    SDL_UpdateTexture(t, nullptr, sp->rgba.data(), sp->w * 4);
+    SDL_UpdateTexture(t, nullptr, img.rgba.data(), img.w * 4);
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
-    s = {t, sp->w, sp->h, sp->xoff, sp->yoff};
+    s = {t, img.w, img.h, img.xoff, img.yoff, img.kind};
     return &s;
 }
 
 // Every feature standing once the map has loaded, as the game installs it: the TNT's,
 // then the played schema's [features] (TotalA.exe 0x423160; sim::installedMapFeaturePlane,
-// one install with setupMatch's), each drawn from its anchor cell as in the game.
+// one install with setupMatch's), each drawn from its anchor cell: a GAF feature by its
+// own offsets from the cell's corner, a 3D one with its model's origin at the
+// footprint centre, as the game stands it.
 void BigMapView::placeFeatures() {
     placed_.clear();
+    counts_ = {};
     const auto& m = view_->map();
     if (m.features.size() != size_t(m.width) * size_t(m.height)) return;
     std::vector<ta::sim::SchemaFeature> schema;
@@ -74,7 +75,11 @@ void BigMapView::placeFeatures() {
             const uint16_t v = plane.cells[size_t(cz) * m.width + cx];
             if (v >= plane.names.size()) continue;
             if (!looked[v]) { looked[v] = 1; art[v] = spriteFor(plane.names[v]); }
-            if (art[v]) placed_.push_back({cx * 16.0f, cz * 16.0f, art[v]});
+            if (!art[v]) continue;
+            placed_.push_back({cx * 16.0f, cz * 16.0f, art[v]});
+            ++counts_.placed;
+            counts_.models += art[v]->kind == ta::featureart::Image::Kind::Model;
+            counts_.footprints += art[v]->kind == ta::featureart::Image::Kind::Footprint;
         }
 }
 

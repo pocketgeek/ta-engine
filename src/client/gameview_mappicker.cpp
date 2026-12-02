@@ -1,6 +1,7 @@
 #include "client/gameview.h"
 #include "client/mapfilter.h"
 #include "net/roomseats.h"
+#include "net/matchconfig.h"
 #include <cmath>
 
 // Out-of-line GameView method definitions (the game room's CHANGE MAP panel): a panel over
@@ -273,6 +274,25 @@ int seatedHumans(const ta::net::RoomView& room) {
         });
     }
 
+    void GameView::syncPickPreview(const std::string& path) {
+        // A file map previews the schema the room's seats would play on it (the highest
+        // seated slot + 1, as syncRoomPreview and setupMatch take it): its starts, and the
+        // features of the full-window map. A seat taken or left rebuilds it (the key's
+        // last field). A generated map keys by its id.
+        std::string key = path;
+        int seats = -1;
+        if (!ta::mapgen::isGeneratedMapId(path)) {
+            const auto& room = mpRoom();
+            const int seated = ta::sim::otaPlayerCount(ta::net::matchConfigFor(room.opts, room.slots, 0).slots);
+            seats = seated > 0 ? seated : -1;
+            key = "pick:" + path + "#" + std::to_string(seats);
+        }
+        if (mapPreviewFor_ != key) {
+            buildMapPreview(path, nullptr, seats);
+            mapPreviewFor_ = key;
+        }
+    }
+
     void GameView::drawPickPreview(const SDL_FRect& box, const std::string& id, const std::string& path, bool withScenario) {
         // A real map shows its embedded minimap; a generated map shows a live thumbnail
         // rolled from its seed (both go through buildMapPreview -> mapPreviewTex_). The
@@ -281,7 +301,7 @@ int seatedHumans(const ta::net::RoomView& room) {
         const float pvx = box.x, pvy = box.y, pvW = box.w, pvH = box.h;
         const SDL_FRect pbox = box;
         SDL_SetRenderDrawColor(ren_, 18, 20, 28, 255); SDL_RenderFillRectF(ren_, &pbox);
-        if (mapPreviewFor_ != path) buildMapPreview(path);
+        syncPickPreview(path);
         if (mapPreviewTex_ && mapPreviewW_ > 0) {
             float sc = std::min(pvW / float(mapPreviewW_), pvH / float(mapPreviewH_));
             float iw = mapPreviewW_ * sc, ih = mapPreviewH_ * sc;

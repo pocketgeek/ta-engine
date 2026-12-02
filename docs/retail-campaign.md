@@ -328,14 +328,26 @@ after the TNT's names. Unknown names are skipped instead of exiting. Test:
 
 Before a game, the lobby's full-window map (client/bigmapview.cpp) draws the same plane:
 `readMapSchemaFeatures` takes the schema the room's seats play (the highest seated slot + 1,
-as `setupMatch` picks it; the CHANGE MAP panel's candidate the most starts, as its start
-markers) and `installedMapFeaturePlane` runs the one install (`retailInstallMapPlane`,
-sim/retailmap.h, which `World::setMapPlacementFeatures` also runs) on a scratch plane, so
-removed and refused features are not drawn either. A seat taken or left places the new
-schema's features over the same terrain. The small preview is the TNT's own minimap
-picture, which retail's SELECT MAP shows too: it carries no schema feature. Test:
-`extractor_deposits` (the view's plane and names equal the game's for King of the Hill at
-2 and 3 seats, Lava Run at 4, Painted Desert at 2).
+as `setupMatch` picks it), for the room's own map and for the CHANGE MAP panel's candidate
+alike (the panel opens only over a room; its start markers are that schema's too), and
+`installedMapFeaturePlane` runs the one install (`retailInstallMapPlane`, sim/retailmap.h,
+which `World::setMapPlacementFeatures` also runs) on a scratch plane, so removed and
+refused features are not drawn either. A seat taken or left places the new schema's
+features over the same terrain. Each feature's picture comes from client/featureart.h,
+which reads every feature folder as `loadFeatureDefs` does: its GAF art (frame 0), else
+its 3D model (`object=`: wrecks, heaps, dragon's teeth) drawn with no script in the
+game's projection (x, z - y/2), its origin at the footprint centre, each polygon its
+texture's mean colour shaded by how far it faces up; a model that draws nothing fills its
+footprint. Aqua Verdigris' 345 DragonsTeeth (armdrag) are drawn so. The small preview is
+the TNT's own minimap picture, which retail's SELECT MAP shows too: it carries no schema
+feature. Test: `extractor_deposits` (the view's plane and names equal the game's for King
+of the Hill at 2 and 3 seats, Lava Run at 4, Painted Desert at 2, Aqua Verdigris at 2; on
+Aqua Verdigris every 3D-object feature standing, 345, gets its model's picture).
+
+Gap: the game view (GameView::addFeature) draws a map feature from its GAF art only, so
+a 3D-object feature the install put down (Aqua Verdigris' dragon's teeth, the campaign
+maps' wrecks) blocks and is reclaimed in a match but is not drawn there
+(`TA_FEATLOG=1`: "feature dragonsteeth: no art").
 
 ### 2.5 UseOnly unit whitelist (0x431740, from game start 0x4974de) [C]
 

@@ -1401,8 +1401,7 @@ std::string defaultGameName(const std::string& player) {
                 // The preview's roll when it is this map (it always is once the preview shows).
                 auto map = genPreviewMap_ && genPreviewMapId_ == path ? *genPreviewMap_
                                                                       : ta::mapgen::generate(params, *view).map;
-                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), std::move(map),
-                                                       ta::mapgen::worldKey(params.mapType));
+                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), std::move(map));
             } else {
                 auto view = std::make_unique<ta::hpi::Vfs>(&vfs_);
                 const auto pkg = room ? mp_->mapPackage() : nullptr;
@@ -1411,13 +1410,10 @@ std::string defaultGameName(const std::string& player) {
                     if (room) path = ta::hpi::findMap(vfs_, path);
                     if (const auto cached = vfs_.cachedMap(path)) { path = cached->first; view->setMapFiles(cached->second); }
                 }
-                std::string ota;
-                if (auto o = view->tryRead(ta::vpath::replaceExtension(path, ".ota"))) ota.assign(o->begin(), o->end());
-                std::string world = otaField(ota, "planet");   // FeatureCatalog::scan takes the planet name
-                std::transform(world.begin(), world.end(), world.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                // The features of the schema the preview's seats play: the room's, so a
-                // game started from it places these (sim::readMapSchemaFeatures).
-                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), path, world, mapPreviewSeats_);
+                // The features of the schema the preview's seats play: the room's (the
+                // CHANGE MAP panel's candidate is previewed for them too), so a game
+                // started from it places these (sim::readMapSchemaFeatures).
+                bigMap_ = std::make_unique<BigMapView>(ren_, std::move(view), path, mapPreviewSeats_);
             }
             bigMapFor_ = mapPreviewFor_;
             lbField_ = 0; SDL_StopTextInput();
@@ -1428,12 +1424,13 @@ std::string defaultGameName(const std::string& player) {
 
     void GameView::drawBigMap(int winW, int winH) {
         // Another map or another screen than the one it was opened from: close. The room's
-        // map with other seats (its key's last field, syncRoomPreview): the same terrain,
-        // the features of the schema those seats play.
+        // map, or the CHANGE MAP panel's candidate, with other seats (its key's last
+        // field, syncRoomPreview / drawPickPreview): the same terrain, the features of
+        // the schema those seats play.
         if (bigMapFor_ != mapPreviewFor_) {
             const auto base = [](const std::string& key) { return key.substr(0, key.rfind('#')); };
-            const bool room = bigMapFor_.rfind("room:", 0) == 0 && mapPreviewFor_.rfind("room:", 0) == 0;
-            if (!room || base(bigMapFor_) != base(mapPreviewFor_)) { bigMap_.reset(); return; }
+            const auto seated = [](const std::string& key) { return key.rfind("room:", 0) == 0 || key.rfind("pick:", 0) == 0; };
+            if (!seated(bigMapFor_) || base(bigMapFor_) != base(mapPreviewFor_)) { bigMap_.reset(); return; }
             bigMap_->setPlayers(mapPreviewSeats_);
             bigMapFor_ = mapPreviewFor_;
         }

@@ -312,10 +312,11 @@ join!:Friday:acorn: refused: CANNOT JOIN: wrong password`), leaving the window o
 only open and fill in that window, for a picture. In the room: `ai:<slot>`, `map:<id>`
 (CHANGE MAP and PICK; `map!:<id>` expects a refusal), `opt:<rule>=<value>`,
 `scenario:<0|1>`, `watch`, `sit:<slot>`, `wait:humans=<n>` or `wait:ready=<n>`,
-`ready`, `leave`, `start` and `bigmap[:<ms>]` (the room's map preview clicked: the
-full-window map, done `<ms>` later so its terrain is drawn; a later `shot` takes it,
-and `TA_BIGMAP_NOSTARTS=1` leaves its start markers off to show the features under
-them). In either: `showpass:<0|1>` (the SHOW / HIDE beside the
+`ready`, `leave`, `start` and `bigmap[:<ms>]` (the room's map preview clicked, or with
+`panel:<id>` open the panel's candidate's: the full-window map, done `<ms>` later so its
+terrain is drawn; it prints the seats it is for and how many features it draws, and how
+many of them from a 3D model; a later `shot` takes it, and
+`TA_BIGMAP_NOSTARTS=1` leaves its start markers off to show the features under them). In either: `showpass:<0|1>` (the SHOW / HIDE beside the
 room's password, or beside the password field of an open window; the room prints
 `room: password shown` or `room: password hidden` when it changes, never the
 password), `shot:<png>` and `browser:<ms>` (the game list, and nothing else, for that
