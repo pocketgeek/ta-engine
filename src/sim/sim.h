@@ -1714,6 +1714,15 @@ struct alignas(64) Unit {
     // a period of min(this, 1800) when paralyzedFor runs out (0x402d10).
     // Hashed when set.
     int32_t paralyzePending = 0;
+    // On a ground builder's guard (an engine rule, user request 2026-12-02; see
+    // World::tickGuardHelp): the HelpBuild its guard put ahead of itself that
+    // failed its approach ("I can't get there"), the guarded unit it was for and
+    // where that unit stood then (whole px). The guard does not take the same
+    // help again -- so does not say it again -- until the guarded unit moves
+    // kGuardStallMove px or more or its work gives another job (or none). 0
+    // when none. Cleared by a fresh guard order. Hashed with a tag when set.
+    int guardStallSite = 0, guardStallWard = 0;
+    int32_t guardStallX = 0, guardStallZ = 0;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a

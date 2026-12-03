@@ -386,6 +386,12 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   every 30 ticks (0x4066ac..0x4066e9), where ours keeps Kingdoms' ring and
   15 + rand(15) look; RepairUnit's ground handler is TotalA.exe 0x405300
   (ours cites Kingdoms' 0x407190: unverified).
+  Engine rule (user request 2026-12-02, guard_unreachable_test): a guard whose
+  HelpBuild fails ("I can't get there", 0x404069..0x40408b, mission result 8)
+  remembers that help (Unit::guardStallSite, hashed) and does not take it again
+  until its ward moves 64 px or its work gives another job or none; retail's
+  Follow_Ground puts the same help back at its next look and says it again (a
+  boxed-in ARMCV in the user's replay asked 1327 times in 50 s).
 
 ## Ported details (formerly listed as Open)
 

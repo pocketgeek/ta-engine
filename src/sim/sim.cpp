@@ -6493,6 +6493,7 @@ void World::guard(int unitId, int targetId, bool queue) {
         u->guardHelpTick = 0;   // a fresh guard looks for work at once
         u->guardHeard = t->attackedTick;   // nor hears an alarm older than itself
         u->doorYieldFactory = 0;u->doorYieldSerial = 0;   // nor owes a door a past step aside
+        u->guardStallSite = 0;u->guardStallWard = 0;   // nor remembers a help it could not reach
     }
     Order o;
     o.targetId = targetId;
@@ -10045,6 +10046,7 @@ bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
     u.buildHoverTarget = 0; u.buildHoverGoal.reset();
     u.guardHelpTick = 0; u.guardHeard = 0; u.attackedTick = 0;
     u.doorYieldFactory = 0; u.doorYieldSerial = 0;
+    u.guardStallSite = 0; u.guardStallWard = 0;
     u.blockedTarget = 0; u.blockedShots = 0; u.repositions = 0; u.searchFailed = 0;
     u.standbyState = {}; u.guardNoMoveState = {}; u.guardNoMoveActive = false;
     // An unfinished site's GetBuilt is one of the old object's missions. The
@@ -13574,6 +13576,9 @@ void World::creditReclaimDeath(const Unit& dead) {
 // flyer's own unfinished or damaged body is.
 //
 // A flyer's guard is VTOL_Follow (TotalA.exe 0x40fbe0): tickFlyingGuard.
+// How far (px) a guarded unit must move from where it stood when its guard
+// could not reach the help it gave before the guard tries that help again.
+static constexpr int32_t kGuardStallMove=64;
 void World::tickGuardHelp(Unit& u) {
     if (u.orders.empty() || !u.type || u.type->isStructure() ||
         u.underConstruction || u.embarked() || u.incapacitated() || u.repeatType ||
@@ -13597,6 +13602,23 @@ void World::tickGuardHelp(Unit& u) {
     if (!u.type->isBuilder) return;
     int help=0,mend=0;
     guardHelpPick(u,*g,help,mend);
+    // Engine rule (user request 2026-12-02): a help this guard could not reach
+    // (tickGroundHelp's "I can't get there") is not taken again while its ward
+    // stands where it stood and gives the same job. Retail has no such memory:
+    // HelpBuild says it and ends (TotalA.exe 0x404069..0x40408b, event 7, mission
+    // result 8) and Follow_Ground's next look puts the same help ahead of the
+    // guard again, so a guard that cannot get there says it at every look for
+    // as long as the ward works (ours, every tick: a boxed-in guard's route
+    // comes back empty at once). Once the ward moves kGuardStallMove px or
+    // more, or its work gives another job or none, the guard tries again; it
+    // says it again only for that new situation.
+    if (u.guardStallSite) {
+        const int64_t dx=int64_t(g->x.floorInt())-u.guardStallX,dz=int64_t(g->z.floorInt())-u.guardStallZ;
+        if (u.guardStallWard!=g->id || mend || help!=u.guardStallSite ||
+            dx*dx+dz*dz>=int64_t(kGuardStallMove)*kGuardStallMove) {
+            u.guardStallSite=0;u.guardStallWard=0;
+        } else help=0;
+    }
     if (!help && !mend) { u.guardHelpTick=tickCounter_+15+pathRand(15); return; }
     u.guardHelpTick=tickCounter_+1;
     guardInsertJob(u,help,mend);
@@ -15534,6 +15556,7 @@ void World::tickSeekGuard(Unit& u) {
         g.x=ward->x;g.z=ward->z;g.issuedTick=tickCounter_;
         u.orders.insert(u.orders.begin(),g);
         u.guardHelpTick=0;u.guardHeard=ward->attackedTick;   // as World::guard's fresh guard
+        u.guardStallSite=0;u.guardStallWard=0;
         noteOrders(u.id);
         tickFlyingGuard(u);
     }
@@ -15808,6 +15831,17 @@ void World::tickGroundHelp(Unit& b, Unit& site, size_t index) {
         if (events&0x200) {
             // 0x404069: the approach failed.
             unitSpeech_.push_back({b.id,7,"I can't get there"});
+            // A help a guard put ahead of itself: the guard waits for its ward
+            // to do something else before it tries (and says) it again
+            // (tickGuardHelp, an engine rule).
+            for (size_t i=index+1;i<b.orders.size();++i) {
+                if (!b.orders[i].guard) continue;
+                if (const Unit* ward=unit(b.orders[i].targetId)) {
+                    b.guardStallSite=site.id;b.guardStallWard=ward->id;
+                    b.guardStallX=ward->x.floorInt();b.guardStallZ=ward->z.floorInt();
+                }
+                break;
+            }
             endHelp(*this,b,site.id);
             b.buildSiteId=0;
             return;
@@ -20567,6 +20601,16 @@ void World::tick(float dt) {
     scriptSounds_.clear();
     hits_.clear();   // per-tick weapon impacts (drained by the viewer for sounds/fx)
     recordHurt_.clear();
+    // TA_SPEECHLOG (dev builds): every speech request of the last tick, to count
+    // a repeated notice in a replay (the client hears only the ticks it frames).
+    static const bool kSpeechLog = ta::devEnv("TA_SPEECHLOG") != nullptr;
+    if (kSpeechLog)
+        for (const auto& sp : unitSpeech_) {
+            const Unit* su = unit(sp.unitId);
+            std::fprintf(stderr, "speech tick=%u unit=%d type=%s player=%d event=%d text=%s\n", tickCounter_,
+                         sp.unitId, su && su->type ? su->type->id.c_str() : "?", su ? su->player : -1,
+                         sp.event, sp.text ? sp.text : "");
+        }
     unitSpeech_.clear();
     const size_t unitsAtEconomy = units_.size();
     // One walk (WE D4) clears beingBuilt for every unfinished site (factory and
@@ -22585,6 +22629,10 @@ uint64_t World::stateHash() const {
         if (u.cloakBlockedUntil) { mix(0x434c4f4bu); mix(u.cloakBlockedUntil); }
         if (u.guardHelpTick) { mix(0x47554152u); mix(u.guardHelpTick); }
         if (u.guardHeard) { mix(0x47484541u); mix(u.guardHeard); }
+        if (u.guardStallSite) {
+            mix(0x4753544cu); mix(uint32_t(u.guardStallSite)); mix(uint32_t(u.guardStallWard));
+            mix(uint32_t(u.guardStallX)); mix(uint32_t(u.guardStallZ));
+        }
         if (u.doorYieldFactory) { mix(0x444f4f52u); mix(uint32_t(u.doorYieldFactory)); mix(u.doorYieldSerial); }
         if (u.doorSerial) { mix(0x44534552u); mix(u.doorSerial); }
         if (u.padKnown) { mix(0x50414444u); mix(uint32_t(u.padDx)); mix(uint32_t(u.padDz)); }
