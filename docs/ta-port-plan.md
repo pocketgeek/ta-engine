@@ -204,6 +204,18 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
 - Auto-share switches start off: TotalA.exe's thresholds start at 0
   (0x4647b3); the initial value of the player info +0x97 bits the console's
   ShareMetal / ShareEnergy toggle is not traced.
+- Footprint boxes while placing (user request, 2026-12-02; client/footprintboxes.h,
+  test footprint_boxes). Retail's main view draws one box while a placement is armed
+  (mode 0xE): the footprint under the cursor, cell-snapped by 0x4197d0 (G+0x2c92..
+  0x2ca6), two rectangles the second 1 px inside (0x469e13..0x469f1e), UI colour
+  entry 10 when the building test 0x47d2e0 passes and 4 when it fails (G+0x2cc6 bit
+  0x40, 0x4198d1). The engine draws that box (green / red) round its model ghost,
+  which now stands on the snapped site the order stores (footprintSnap, as
+  World::canPlaceOrder), and round each ghost of a build line or an extractor box.
+  Ours: while the placement is armed, every building the main view shows (own,
+  allied, an enemy's in sight; nanoframes and placed sites), every queued build ghost
+  of the viewed player (a paler green) and every blocking feature no builder can
+  clear (olive) gets the same box. Retail draws no box but the placement's own.
 
 ## Out of scope (by decision)
 

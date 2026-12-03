@@ -12,6 +12,8 @@
 #include "client/cliprect.h"
 #include "client/cursortiming.h"
 #include "client/buildghost.h"
+#include "client/footprintboxes.h"
+#include "sim/footprint.h"
 #include "client/reclaimpick.h"
 #include "client/orderoverlay.h"
 #include "client/rangerings.h"
@@ -2445,9 +2447,10 @@
                     const auto& o = u.orders[i];
                     any = true;
                     if (draw) renderStats_.add(RS::GhostsQueued);
-                    if (draw) drawGhostAt(o.buildType,
-                        o.buildRectangle ? o.buildX.toFloat() : o.x.toFloat(),
-                        o.buildRectangle ? o.buildZ.toFloat() : o.z.toFloat() - float(o.buildType->footZ) * 8 - 24);
+                    if (draw) {
+                        const auto [gx, gz] = queuedBuildSpot(o);
+                        drawGhostAt(o.buildType, gx, gz);
+                    }
                 }
             return any;
         };
@@ -2748,6 +2751,11 @@
                 return true;
             });
 
+        // The footprint boxes round everything already standing or queued while a
+        // placement is armed (client/footprintboxes.h), under the off-map fill so a
+        // box past the map edge is cut there like the building.
+        drawPlacementBoxes(mvw, mvh);
+
         // Past the playable area (overscroll): the side column's backing over whatever
         // the world drew there, under the HUD.
         if (!posterFrame_) drawOffMap(mvw, mvh);
@@ -2764,8 +2772,12 @@
             // Red only where the site cannot be built: one blocked just by features the
             // builder can reclaim is queued with the clearing ahead of it (queueBuild),
             // as a single placement is (drawGhost).
-            for (auto& [x, z] : buildLinePositions(bdX0_, bdZ0_, mx, mz))
-                drawGhostAt(placing_, x, z, !canPlacePreview(placing_, x, z) && !placePreviewClearable(placing_, x, z));
+            for (auto& [x, z] : buildLinePositions(bdX0_, bdZ0_, mx, mz)) {
+                const bool ok = canPlacePreview(placing_, x, z) || placePreviewClearable(placing_, x, z);
+                drawGhostAt(placing_, x, z, !ok);
+                pushGhostBox(placing_, x, z, ok);
+            }
+            drawGhostBoxes();
             // The spacing, beside the cursor: for a moment after the wheel changes it,
             // and for the whole drag while it is not the tight default.
             if (buildLineGap_ > 0 || buildLineGapShown_ > 0) {
@@ -2785,8 +2797,11 @@
             float mx, mz;
             pickWorld(mouseX_, mouseY_, mx, mz);
             SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
-            for (const auto& sp : metalBoxSpots(mdX0_, mdZ0_, mx, mz))
+            for (const auto& sp : metalBoxSpots(mdX0_, mdZ0_, mx, mz)) {
                 drawGhostAt(placing_, sp.x, sp.z, false);
+                pushGhostBox(placing_, sp.x, sp.z, true);
+            }
+            drawGhostBoxes();
             const auto a = dragStartOnScreen(mdAnchor_);
             const SDL_FRect box{std::min(a.x, mouseX_), std::min(a.y, mouseY_), std::fabs(mouseX_ - a.x), std::fabs(mouseY_ - a.y)};
             SDL_SetRenderDrawColor(ren_, 255, 220, 90, 40);
@@ -6901,6 +6916,8 @@
         // (client/metalspots.h); with none in reach it can go nowhere. No deposit is
         // outlined (owner decision): the ghost itself shows where it will go.
         const bool onDeposit = snapToMetal(placing_, wx, wz);
+        // Drawn on the site the order will store (the deposit spots are already on it).
+        snapPlacement(placing_, wx, wz);
         bool ok = onDeposit && canPlacePreview(placing_, wx, wz);
         // A site blocked only by clearable doodads isn't a refusal any more -- the
         // click sends the builder to clear it first -- so don't red-wash it. The
@@ -6908,6 +6925,8 @@
         if (!ok && onDeposit && placePreviewClearable(placing_, wx, wz))
             ok = true;
         drawGhostAt(placing_, wx, wz, !ok);
+        pushGhostBox(placing_, wx, wz, ok);
+        drawGhostBoxes();
         // Small name tag above the ghost so the player still sees what's queued.
         float cxp = (wx - mapView_.offX()) * zm - terrainLiftX(wx, wz) * zm;
         float czp = (wz - mapView_.offY()) * zm - terrainLift(wx, wz) * zm;
@@ -8222,6 +8241,113 @@
         }
     }
 
+    // ---- footprint boxes while placing (client/footprintboxes.h) ------------------
+    std::pair<float, float> GameView::queuedBuildSpot(const RenderOrder& o) {
+        // Every queued build is an order; the order sits at the builder's working
+        // position, so step back to where the site actually goes.
+        return {o.buildRectangle ? o.buildX.toFloat() : o.x.toFloat(),
+                o.buildRectangle ? o.buildZ.toFloat() : o.z.toFloat() - float(o.buildType->footZ) * 8 - 24};
+    }
+
+    void GameView::snapPlacement(const ta::sim::UnitType* type, float& x, float& z) {
+        if (!type) return;
+        x = ta::sim::footprintSnap(ta::sim::Fixed::fromFloat(x), type->footX).toFloat();
+        z = ta::sim::footprintSnap(ta::sim::Fixed::fromFloat(z), type->footZ).toFloat();
+    }
+
+    void GameView::pushGhostBox(const ta::sim::UnitType* type, float x, float z, bool ok) {
+        namespace fb = ta::client::footbox;
+        if (!type) return;
+        // On the site the order stores (a build line's and a deposit's spots already are).
+        snapPlacement(type, x, z);
+        const float zm = mapView_.zoom();
+        const float sx = (x - mapView_.offX()) * zm - terrainLiftX(x, z) * zm;
+        const float sy = (z - mapView_.offY()) * zm - terrainLift(x, z) * zm;
+        const fb::Box b = fb::boxAt(sx, sy, type->footX, type->footZ, zm);
+        SDL_Rect view{};
+        SDL_RenderGetViewport(ren_, &view);
+        if (!fb::onScreen(b, float(view.w), float(view.h))) return;
+        const fb::Kind k = ok ? fb::Kind::PlaceOk : fb::Kind::PlaceBlocked;
+        fb::push(footBoxBatch_, b, fb::lineWidth(zm), fb::color(k));
+        ++debugFootBoxes_[size_t(k)];
+    }
+
+    void GameView::drawGhostBoxes() {
+        if (footBoxBatch_.empty()) return;
+        SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+        SDL_RenderGeometry(ren_, nullptr, footBoxBatch_.data(), int(footBoxBatch_.size()), nullptr, 0);
+        footBoxBatch_.clear();
+    }
+
+    void GameView::drawPlacementBoxes(int mvw, int winH) {
+        namespace fb = ta::client::footbox;
+        debugFootBoxes_.fill(0);
+        footBoxBatch_.clear();
+        // Only while a placement is armed, and never on a MakePoster tile (no cursor).
+        if (!placing_ || posterFrame_) return;
+        const float zm = mapView_.zoom(), t = fb::lineWidth(zm);
+        const float w = float(mvw), h = float(winH);
+        const auto box = [&](float sx, float sy, int fx, int fz, fb::Kind k) {
+            const fb::Box b = fb::boxAt(sx, sy, fx, fz, zm);
+            if (!fb::onScreen(b, w, h)) return;
+            fb::push(footBoxBatch_, b, t, fb::color(k));
+            ++debugFootBoxes_[size_t(k)];
+        };
+        // Blocking scenery no builder can clear (the clearable kind is taken down for
+        // the placement, queueBuild), where the main view draws it.
+        if (featurePickDirty_) {   // pickFeatureOrBody's index of features_ (world x, z)
+            int maxFoot = 0;
+            featurePickIndex_.rebuild(features_.size(), [&](size_t i) {
+                const auto& f = features_[i];
+                maxFoot = std::max({maxFoot, f.fx, f.fz});
+                return std::pair{f.x, f.z};
+            });
+            featurePickMaxFoot_ = maxFoot;
+            featurePickDirty_ = false;
+        }
+        {
+            // The view's world rectangle, grown by the widest footprint, and below the
+            // bottom edge by the most the relief lifts a point (half the 255 height).
+            const float m = float(featurePickMaxFoot_) * 8.0f + 16.0f;
+            const float x0 = mapView_.offX() - m, z0 = mapView_.offY() - m;
+            const float x1 = mapView_.offX() + w / zm + m, z1 = mapView_.offY() + h / zm + m + 128.0f;
+            for (size_t i : featurePickIndex_.query(x0, z0, x1, z1)) {
+                const FeatureInst& f = features_[i];
+                if (!f.hasSim || !f.blocking || f.reclaimable || !featureDrawnR(f)) continue;
+                const float sx = (f.x - mapView_.offX()) * zm - terrainLiftX(f.x, f.z) * zm;
+                const float sy = (f.z - mapView_.offY()) * zm - terrainLift(f.x, f.z) * zm;
+                box(sx, sy, f.fx, f.fz, fb::Kind::Feature);
+            }
+        }
+        // Every building the main view shows: own, allied, an enemy's in sight (LosOn,
+        // unitShownR); nanoframes and placed sites too.
+        const Frame& frame = front();
+        const float band = std::max(160.0f, 16.0f * 8.0f * zm);
+        for (uint32_t i : unitCandidates({-band, -band, w + band, h + band})) {
+            const UnitR& u = *frame.live[i];
+            if (!u.alive() || u.embarked() || !u.type || !u.type->isStructure() || !unitShownR(u)) continue;
+            const float sx = (u.x - mapView_.offX()) * zm - uLiftX(u) * zm;
+            const float sy = (u.z - mapView_.offY()) * zm - uLiftY(u) * zm;
+            box(sx, sy, u.type->footX, u.type->footZ, fb::Kind::Structure);
+        }
+        // The viewed player's queued build ghosts (drawn by the build-ghost pass).
+        const int hudOwner = hudPlayer();
+        for (uint32_t i : frame.buildGhostUnits) {
+            const UnitR& u = *frame.live[i];
+            if (!u.alive() || u.player != hudOwner) continue;
+            const UnitR* site = u.buildSiteId ? frameUnitP(u.buildSiteId) : nullptr;
+            for (size_t k = 0; k < u.orders.size(); ++k) {
+                if (!ta::render::buildGhostDrawn(u, k, site)) continue;
+                const auto& o = u.orders[k];
+                const auto [gx, gz] = queuedBuildSpot(o);
+                const float sx = (gx - mapView_.offX()) * zm - terrainLiftX(gx, gz) * zm;
+                const float sy = (gz - mapView_.offY()) * zm - terrainLift(gx, gz) * zm;
+                box(sx, sy, o.buildType->footX, o.buildType->footZ, fb::Kind::Queued);
+            }
+        }
+        drawGhostBoxes();
+    }
+
     // ---- Shift range rings (client/rangerings.h; ours, not retail) ----------------
     // While units are selected and Shift is held, each selected unit is ringed with
     // its sight, radar, sonar, jammer and weapon ranges (and its anti-missile
@@ -8255,6 +8381,7 @@
         } else if (!overOffMap(mouseX_, mouseY_)) {
             pickWorld(mouseX_, mouseY_, mx, mz);
             snapToMetal(placing_, mx, mz);   // drawGhost's spot: the deposit it snaps to
+            snapPlacement(placing_, mx, mz);   // and the site the order stores
             out.push_back({mx, mz});
         }
     }
@@ -8605,7 +8732,7 @@
             v.position.x = v.position.x * zm + ax;
             v.position.y = v.position.y * zm + ay;
             if (invalid) {
-                // Can't build here: wash the ghost red instead of the box.
+                // Can't build here: wash the ghost red (its footprint box, pushGhostBox, too).
                 v.color.a = 150;
                 v.color.r = Uint8(std::min(255, int(v.color.r * 0.6f) + 110));
                 v.color.g = Uint8(v.color.g * 0.30f);

@@ -20,6 +20,7 @@
 #include "client/retaildeathsfx.h"
 #include "client/runtimesettings.h"
 #include "client/buildline.h"
+#include "client/footprintboxes.h"
 #include "client/cursortiming.h"
 #include "client/vfsreadgate.h"
 #include "client/taguiview.h"
@@ -4019,6 +4020,152 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             check(!blipped(army[0]),"+Radar off: the jammed army has no blip again");
             if (capture && settings_) settings_->hardwareCursor=hwCursorWas;
             std::fprintf(stderr,"PASS: radar blips\n");
+            return;
+        }
+        if (ta::devFlag("TA_FOOTPRINT_TEST")) {
+            // Footprint boxes while placing (client/footprintboxes.h) through the real
+            // draw(): with a placement armed, every building the view shows (own and an
+            // enemy's in sight) and every queued build ghost of the player is boxed, the
+            // placement ghost gets its own box (green placeable, red refused); nothing
+            // under fog, nothing without a placement. TA_FOOTPRINT_CAPTURE=<prefix>
+            // saves the frames.
+            namespace fb=ta::client::footbox;
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("footprint boxes: "+what);
+                std::fprintf(stderr,"PASS: footprint boxes: %s\n",what.c_str());
+            };
+            int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
+            noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;
+            writableWorld().setPlayerCount(2);
+            const int me=localPlayer_,foeSide=(me+1)%2;
+            check(!world_.allied(me,foeSide),"fixture enemy is not allied");
+            const ta::sim::UnitType* solar=registry_.find("armsolar");
+            check(solar!=nullptr,"armsolar is in the registry");
+            // The base on the flattest open ground: the centre whose surroundings take
+            // the most solar sites.
+            const float mapW=float(mapView_.map().blocksX)*32.0f,mapH=float(mapView_.map().blocksY)*32.0f;
+            float x0=mapW*0.5f,z0=mapH*0.5f;
+            {
+                int best=-1;
+                for (float cz=520;cz<mapH-520;cz+=128)
+                    for (float cx=520;cx<mapW-520;cx+=128) {
+                        int n=0;
+                        for (float dz=-256;dz<=256;dz+=64)
+                            for (float dx=-320;dx<=320;dx+=64) n+=world_.canPlace(solar,cx+dx,cz+dz,me) ? 1 : 0;
+                        if (n>best) {best=n;x0=cx;z0=cz;}
+                    }
+            }
+            const float farX=x0+1300<mapW-100 ? x0+1300 : x0-1300;
+            const int com=spawn("armcom",x0,z0,0,me);
+            const std::vector<int> own{spawn("armsolar",x0-200,z0-60,0,me),spawn("armsolar",x0-200,z0+40,0,me),
+                                       spawn("armllt",x0-90,z0-150,0,me),spawn("armrad",x0+150,z0-140,0,me),
+                                       spawn("armmstor",x0-60,z0+150,0,me)};
+            const int foeSeen=spawn("corsolar",x0+230,z0+110,0,foeSide);
+            const int foeFar=spawn("corsolar",farX,z0-200,0,foeSide);
+            check(com>=0 && foeSeen>=0 && foeFar>=0 &&
+                  std::all_of(own.begin(),own.end(),[](int id) {return id>=0;}),"fixture spawned");
+            // Everything explored, a 450 px disc round the base in sight: the far enemy
+            // building is out of sight.
+            debugFogDisc(x0,z0,450.0f);
+            for (int i=0;i<3;++i) writableWorld().tick(1.f/30);
+            // Two Shift-queued builds for the Commander, well away from the base.
+            selection_={com};
+            std::vector<std::pair<float,float>> queued;   // open sites north of the base, apart
+            for (float qz=z0-190;qz>z0-320 && queued.size()<2;qz-=16)
+                for (float qx=x0-20;qx<x0+260 && queued.size()<2;qx+=16) {
+                    if (!canPlaceLocked(solar,qx,qz)) continue;
+                    if (!queued.empty() && std::abs(qx-queued[0].first)<100) continue;
+                    queued.push_back({qx,qz});
+                }
+            check(queued.size()==2,"fixture: two open sites for the queued builds");
+            for (const auto& [qx,qz]:queued) {
+                ta::net::Command c;c.kind=ta::net::Cmd::Build;c.unitId=com;c.x=qx;c.z=qz;
+                c.queue=ta::net::kQueueAppend;c.player=uint8_t(me);
+                std::snprintf(c.type,sizeof c.type,"%s",solar->id.c_str());
+                ta::sim::applyCommand(writableWorld(),registry_,c);
+            }
+            writableWorld().tick(1.f/30);
+            {
+                const auto* u=world_.unit(com);
+                size_t builds=0;
+                for (const auto& o:u->orders) builds+=o.buildType ? 1 : 0;
+                check(builds==2,"the Commander holds two queued builds (got "+std::to_string(builds)+" of "+std::to_string(u->orders.size())+" orders)");
+            }
+            selection_={com};
+            const char* capture=ta::devEnv("TA_FOOTPRINT_CAPTURE");
+            const bool hwCursorWas=settings_ && settings_->hardwareCursor;
+            if (capture && settings_) settings_->hardwareCursor=false;
+            // A little north of the base, so the queued sites clear the top bar.
+            float camX=x0-float(mapViewW(W))*0.5f,camZ=z0-110-float(mapViewH(H))*0.5f;
+            const auto frame=[&](const char* name=nullptr) {
+                captureFrame();beginFrame();cosmeticStep(0);
+                mapView_.setZoom(1.0f);mapView_.setOffset(camX,camZ);
+                prepare(W,H);draw(W,H);
+                if (capture && name) {
+                    drawCursorOverlay(false);
+                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                    std::vector<uint8_t> px(size_t(ow)*size_t(oh)*4);
+                    SDL_RenderSetViewport(ren_,nullptr);
+                    if (SDL_RenderReadPixels(ren_,nullptr,SDL_PIXELFORMAT_RGBA32,px.data(),ow*4)==0)
+                        ta::png::write(std::string(capture)+name+".png",ow,oh,px);
+                }
+                endFrame();
+            };
+            const auto boxes=[&](fb::Kind k) {return debugFootBoxes_[size_t(k)];};
+            const auto none=[&] {
+                return std::all_of(debugFootBoxes_.begin(),debugFootBoxes_.end(),[](int n) {return n==0;});
+            };
+            // The pointer at a view point, and whether the placement there is accepted.
+            const auto pointer=[&](float vx,float vy) {
+                trackMouse(float(viewX0())+vx,float(viewY0())+vy);
+                float wx=0,wz=0;pickWorld(mouseX_,mouseY_,wx,wz);
+                return canPlaceLocked(placing_,wx,wz);
+            };
+            const float vw=float(mapViewW(W)),vh=float(mapViewH(H));
+            placing_=nullptr;
+            trackMouse(float(viewX0())+vw*0.5f+20,float(viewY0())+vh*0.5f+200);
+            frame("no-placement");
+            check(none(),"no placement armed: no boxes");
+            placing_=solar;
+            // Open ground south-east of the base for the ghost.
+            bool sited=false;
+            for (float dy=150;dy<260 && !sited;dy+=12)
+                for (float dx=60;dx<260;dx+=12)
+                    if (pointer(vw*0.5f+dx,vh*0.5f+dy)) {sited=true;break;}
+            check(sited,"fixture: an open site for the ghost");
+            frame("placing-solar");
+            check(boxes(fb::Kind::Structure)==int(own.size())+1,
+                  "every own building and the enemy one in sight are boxed (got "+
+                  std::to_string(boxes(fb::Kind::Structure))+")");
+            check(boxes(fb::Kind::Queued)==2,"both queued solar ghosts are boxed");
+            check(boxes(fb::Kind::PlaceOk)==1 && boxes(fb::Kind::PlaceBlocked)==0,"the ghost has its green box");
+            std::fprintf(stderr,"footprint boxes: %d feature boxes in view\n",boxes(fb::Kind::Feature));
+            // Over an own building: the ghost's box turns red.
+            {
+                const UnitR* llt=frameUnitP(own[2]);
+                check(llt!=nullptr,"the tower is in the frame");
+                const SDL_FPoint p{(llt->x-camX),(llt->z-camZ)-uLiftY(*llt)};
+                check(!pointer(p.x,p.y),"fixture: the tower's site is refused");
+                frame("placing-blocked");
+                check(boxes(fb::Kind::PlaceBlocked)==1 && boxes(fb::Kind::PlaceOk)==0,"over a building the ghost's box is red");
+            }
+            // The far enemy building, out of sight: no box there.
+            {
+                const float keepX=camX,keepZ=camZ;
+                camX=farX-vw*0.5f;camZ=z0-200-vh*0.5f;
+                trackMouse(float(viewX0())+vw*0.5f+120,float(viewY0())+vh*0.5f+120);
+                frame("fogged-enemy");
+                const UnitR* far=frameUnitP(foeFar);
+                check(!far || !unitShownR(*far),"fixture: the far enemy building is out of sight");
+                check(boxes(fb::Kind::Structure)==0,"a building under fog gets no box");
+                camX=keepX;camZ=keepZ;
+            }
+            // Cancelled: the boxes go.
+            placing_=nullptr;
+            frame(nullptr);
+            check(none(),"placement cancelled: no boxes");
+            if (capture && settings_) settings_->hardwareCursor=hwCursorWas;
+            std::fprintf(stderr,"PASS: footprint boxes\n");
             return;
         }
         if (ta::devFlag("TA_HOVER_CARD_TEST")) {

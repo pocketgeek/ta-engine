@@ -1806,6 +1806,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_RANGE_RINGS_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: range rings\n"
             TIMEOUT 120)
+        # Footprint boxes while placing (client/footprintboxes.h): every building in
+        # sight and every queued build ghost boxed, the ghost's own box green / red.
+        add_test(NAME footprint_boxes COMMAND taclient game "Ashap Plateau"
+            --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/footprint-boxes-test.png")
+        set_tests_properties(footprint_boxes PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_FOOTPRINT_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: footprint boxes\n"
+            TIMEOUT 120)
         add_test(NAME selection_bar COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0
             --shot "${CMAKE_CURRENT_BINARY_DIR}/selection-bar-test.png")

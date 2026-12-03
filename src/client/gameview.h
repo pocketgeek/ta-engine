@@ -650,6 +650,24 @@ public:
     // or an extractor box), which drawRangeCircles rings with the placed type's ranges.
     void ghostRingSpots(std::vector<std::pair<float, float>>& out);
     std::vector<std::pair<float, float>> ghostRingSpots_;   // reused
+    // Footprint boxes while a placement is armed (client/footprintboxes.h): the
+    // placement's own box (retail's, 0x469e13) round each placement ghost, and ours
+    // round every building shown, every queued build ghost of the viewed player and
+    // every blocking feature no builder can clear. drawPlacementBoxes draws the
+    // others (under the cursor's overlays); pushGhostBox queues a placement ghost's
+    // box into footBoxBatch_ and drawGhostBoxes draws them over the ghosts.
+    void drawPlacementBoxes(int mvw, int winH);
+    void pushGhostBox(const ta::sim::UnitType* type, float x, float z, bool ok);
+    void drawGhostBoxes();
+    // Where a queued build order's ghost stands (drawn there, and boxed there).
+    static std::pair<float, float> queuedBuildSpot(const RenderOrder& o);
+    // The site a build order stores for a click at (x, z) (footprintSnap, as
+    // World::canPlaceOrder tests it): the single placement ghost is drawn and boxed there.
+    static void snapPlacement(const ta::sim::UnitType* type, float& x, float& z);
+    std::vector<SDL_Vertex> footBoxBatch_;                  // reused
+    // Boxes drawn this frame per footbox::Kind (PlaceOk, PlaceBlocked, Structure,
+    // Queued, Feature). Read by TA_FOOTPRINT_TEST.
+    std::array<int, 5> debugFootBoxes_{};
     // Destination markers (ours, not retail): the footprint outline of each own unit's
     // OWN spot (UnitR::hasSpot: its Legion slot, else its group order's own point,
     // sim/groupspots.h), in both pathfinding modes, flashed for kSpotFlashMs after a move-like order
