@@ -8268,7 +8268,7 @@
         SDL_RenderGetViewport(ren_, &view);
         if (!fb::onScreen(b, float(view.w), float(view.h))) return;
         const fb::Kind k = ok ? fb::Kind::PlaceOk : fb::Kind::PlaceBlocked;
-        fb::push(footBoxBatch_, b, fb::lineWidth(zm), fb::color(k));
+        fb::push(footBoxBatch_, b, fb::lineWidth(zm), k);
         ++debugFootBoxes_[size_t(k)];
     }
 
@@ -8290,7 +8290,7 @@
         const auto box = [&](float sx, float sy, int fx, int fz, fb::Kind k) {
             const fb::Box b = fb::boxAt(sx, sy, fx, fz, zm);
             if (!fb::onScreen(b, w, h)) return;
-            fb::push(footBoxBatch_, b, t, fb::color(k));
+            fb::push(footBoxBatch_, b, t, k);
             ++debugFootBoxes_[size_t(k)];
         };
         // Blocking scenery no builder can clear (the clearable kind is taken down for

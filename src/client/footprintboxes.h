@@ -16,8 +16,9 @@
 // (own, allied, an enemy's in sight; nanoframes and placed sites included), every
 // queued build ghost of the viewed player (Shift placements, any builder's), and every
 // blocking scenery feature no builder can clear gets the same double box round its
-// footprint, so buildings can be spaced by eye. Retail draws no box but the
-// placement's own (the only world rectangles 0x469xxx draws are it and the drag box).
+// footprint, so buildings can be spaced by eye (its inner rectangle a shade darker,
+// also ours). Retail draws no box but the placement's own (the only world rectangles
+// 0x469xxx draws are it and the drag box).
 //
 // Screen space only, culled to the view: the callers project the footprint centre
 // with the same lift as the body (terrainLift), so the box sits on the tile art
@@ -85,13 +86,21 @@ inline void frame(std::vector<SDL_Vertex>& b, float x0, float y0, float x1, floa
 }
 }  // namespace detail
 
-// Retail's double rectangle (0x469ec5, then 0x469f1e 1 px inside): two outlines, the
-// inner one a shade darker so neighbouring boxes stay apart. 48 vertices per box.
+// Retail's double rectangle: the outer one at 0x469ec5, the second 1 px inside at
+// 0x469f1e (0x469eda..0x469edd), both in the one colour byte loaded at 0x469e94 (ebx,
+// pushed at 0x469eb6 and again at 0x469f02) -- a solid 2 px outline. Only retail's
+// drag-select box takes another colour (entry 0) for its inner rectangle (0x469f0b).
+// The placement's own box (PlaceOk / PlaceBlocked) is drawn so. Ours, not retail: the
+// boxes round other buildings, queued ghosts and features draw the inner rectangle a
+// shade darker, so the boxes of buildings standing side by side stay apart.
+// 48 vertices per box.
 inline constexpr size_t kVertsPerBox = 48;
-inline void push(std::vector<SDL_Vertex>& batch, const Box& b, float t, SDL_Color c) {
+inline bool darkerInner(Kind k) { return k != Kind::PlaceOk && k != Kind::PlaceBlocked; }
+inline void push(std::vector<SDL_Vertex>& batch, const Box& b, float t, Kind k) {
+    const SDL_Color c = color(k);
     detail::frame(batch, b.x0, b.y0, b.x1, b.y1, t, c);
     SDL_Color in = c;
-    in.r = Uint8(c.r * 3 / 4); in.g = Uint8(c.g * 3 / 4); in.b = Uint8(c.b * 3 / 4);
+    if (darkerInner(k)) { in.r = Uint8(c.r * 3 / 4); in.g = Uint8(c.g * 3 / 4); in.b = Uint8(c.b * 3 / 4); }
     detail::frame(batch, b.x0 + t, b.y0 + t, b.x1 - t, b.y1 - t, t, in);
 }
 

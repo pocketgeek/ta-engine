@@ -4034,6 +4034,19 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 if (!ok) throw std::runtime_error("footprint boxes: "+what);
                 std::fprintf(stderr,"PASS: footprint boxes: %s\n",what.c_str());
             };
+            {   // Retail's placement box is one colour, both rectangles (0x469e94 ebx,
+                // pushed at 0x469eb6 and 0x469f02); ours round other buildings darkens
+                // the inner one.
+                const auto sameInner=[](fb::Kind k) {
+                    std::vector<SDL_Vertex> v;
+                    fb::push(v,fb::boxAt(100,100,2,2,1.0f),1.0f,k);
+                    const SDL_Color o=v.front().color,i=v.back().color;
+                    return v.size()==fb::kVertsPerBox && o.r==i.r && o.g==i.g && o.b==i.b && o.a==i.a;
+                };
+                check(sameInner(fb::Kind::PlaceOk) && sameInner(fb::Kind::PlaceBlocked),
+                      "the placement box draws both rectangles in one colour (retail 0x469e94)");
+                check(!sameInner(fb::Kind::Structure),"other buildings' boxes darken the inner rectangle");
+            }
             int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
             noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;
             writableWorld().setPlayerCount(2);
