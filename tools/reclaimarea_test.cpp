@@ -423,10 +423,17 @@ int main(int argc,char** argv) {
             if (!legion) {
                 sim::World w;std::vector<Placed> placed;ring(placed);fixture(w,placed,mode);
                 const int b=w.spawn(&worker,650,800,0,0);w.updateNavigationExploration();
-                const float metal=w.books(0).own[1].prod,energy=w.books(0).own[0].prod;   // no reclaim income
+                // A feature reclaim pays into the reclaimer's own production
+                // (TotalA.exe 0x4237d0, unit +0xbc / +0xd4), which a settle
+                // moves on into storage: none of it may move.
+                const auto income=[&](int r) {
+                    const auto& a=w.unit(b)->books.r[r];
+                    return double(a.prod)+double(a.lastProd)+double(w.books(0).stored[r]);
+                };
+                const double metal=income(1),energy=income(0);   // no reclaim income
                 w.reclaim(b,walled,false);
                 int children=0;const int t=drive(w,b,1500,children);
-                check(w.unit(b)->orders.empty() && w.feature(walled)->alive && w.books(0).own[1].prod<=metal && w.books(0).own[0].prod<=energy,
+                check(w.unit(b)->orders.empty() && w.feature(walled)->alive && income(1)==metal && income(0)==energy,
                       "an unreachable single reclaim ends on its failed approach");
                 std::printf("     (dropped at t=%d)\n",t);
             }
