@@ -15,7 +15,10 @@
 //              circle: a circle would leave out the corners it still defends
 //   jammers    radardistancejam / sonardistancejam
 //
-// Nothing shows without Shift, and nothing without a selection. Retail instead
+// A build placement ghost is ringed with its type's ranges while it is up, Shift
+// or not (GameView::drawRangeCircles, user request 2026-12-02).
+//
+// Otherwise nothing shows without Shift, and nothing without a selection. Retail instead
 // rings a selected unit's radar/sonar/jammers on the minimap at all times
 // (0x4671a0) -- the always-on green ring round a selected Commander (radar and
 // sonar 400) -- and that is what this replaces. The radar, sonar and jammer rings

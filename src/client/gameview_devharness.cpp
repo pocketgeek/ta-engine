@@ -3784,6 +3784,70 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             shift(false);frame("group-noshift");
             check(debugRangeRings_==0 && debugMiniRangeRings_==0 && selection_==before,
                   "Shift released: the rings go, the selection stays");
+            // A build placement ghost carries its type's rings, Shift or not, until it is
+            // placed or the placement is cancelled (user request 2026-12-02).
+            {
+                const auto mouse=[&](Uint32 type,float x,float y,Uint8 button) {
+                    SDL_Event e{};e.type=type;
+                    if (type==SDL_MOUSEMOTION) {e.motion.x=int(x);e.motion.y=int(y);}
+                    else {e.button.button=button;e.button.x=int(x);e.button.y=int(y);e.button.clicks=1;}
+                    inputFromView(e,W,H);   // a point in the world view
+                };
+                const auto typeRings=[&](const char* id) {
+                    std::vector<ta::client::RangeRing> rings;
+                    if (const auto* t=registry_.find(id))
+                        ta::client::appendRangeRings(rings,ta::client::rangeRingStats(worldTables(),*t,0,true));
+                    return int(rings.size());
+                };
+                selection_={com};
+                const auto ghost=[&](const char* id,const char* shot,float zoom,float mx,float my) {
+                    placing_=registry_.find(id);
+                    // The view as frame() sets it, then the pointer onto it.
+                    frame(nullptr,zoom);
+                    mouse(SDL_MOUSEMOTION,mx,my,0);
+                    frame(shot,zoom);
+                };
+                const float vw=float(mapViewW(W)),vh=float(mapViewH(H));
+                shift(false);
+                ghost("armllt","ghost-llt",1.0f,vw*0.5f+150,vh*0.5f-60);
+                check(placing_ && debugGhostRangeRings_==typeRings("armllt") && debugGhostRangeRings_==2 &&
+                      debugRangeRings_==debugGhostRangeRings_ && debugRangeRingSegs_>0,
+                      "placing a Light Laser Tower, no Shift: its sight and weapon round the ghost");
+                ghost("armrad","ghost-radar",0.3f,vw*0.5f+60,vh*0.5f-40);
+                check(debugGhostRangeRings_==typeRings("armrad") && debugGhostRangeRings_==2,
+                      "placing a radar tower: its sight and radar");
+                ghost("armsolar",nullptr,1.0f,vw*0.5f+150,vh*0.5f-60);
+                check(debugGhostRangeRings_==1,"placing a solar collector: its sight only");
+                ghost("armamd","ghost-antinuke",0.1f,vw*0.5f+20,vh*0.5f-20);
+                check(debugGhostRangeRings_==typeRings("armamd") && debugGhostRangeRings_>=2,
+                      "placing an anti-nuke: its coverage square and sight");
+                // Shift: the selection's rings too, and a Shift-queued placement keeps the
+                // ghost armed and ringed.
+                shift(true);
+                ghost("armllt",nullptr,1.0f,vw*0.5f+150,vh*0.5f-60);
+                check(debugGhostRangeRings_==2 && debugRangeRings_==2+expect({com}),
+                      "placing with Shift: the ghost's rings and the selection's");
+                mouse(SDL_MOUSEBUTTONDOWN,vw*0.5f+150,vh*0.5f-60,SDL_BUTTON_LEFT);
+                mouse(SDL_MOUSEBUTTONUP,vw*0.5f+150,vh*0.5f-60,SDL_BUTTON_LEFT);
+                mouse(SDL_MOUSEMOTION,vw*0.5f+150,vh*0.5f+80,0);
+                frame("ghost-llt-shift-queued");
+                check(placing_ && debugGhostRangeRings_==2,"a Shift-queued placement keeps the ghost and its rings");
+                // Cancelled: the rings go with the ghost.
+                placing_=nullptr;
+                frame(nullptr);
+                check(debugGhostRangeRings_==0,"placement cancelled: no ghost rings");
+                // Placed without Shift: the placement ends, and its rings with it.
+                shift(false);
+                placing_=registry_.find("armllt");
+                frame(nullptr);
+                mouse(SDL_MOUSEMOTION,vw*0.5f+150,vh*0.5f+140,0);
+                frame(nullptr);
+                check(debugGhostRangeRings_==2,"the ghost is ringed before the click");
+                mouse(SDL_MOUSEBUTTONDOWN,vw*0.5f+150,vh*0.5f+140,SDL_BUTTON_LEFT);
+                mouse(SDL_MOUSEBUTTONUP,vw*0.5f+150,vh*0.5f+140,SDL_BUTTON_LEFT);
+                frame(nullptr);
+                check(!placing_ && debugGhostRangeRings_==0 && debugRangeRings_==0,"placed: no ghost, no rings");
+            }
             SDL_SetModState(savedMod);
             std::fprintf(stderr,"PASS: range rings\n");
             return;

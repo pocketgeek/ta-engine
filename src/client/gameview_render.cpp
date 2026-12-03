@@ -8121,13 +8121,43 @@
     // them: retail's segment count, each point on the higher of the unit (its lift
     // and altitude) and the ground under the point. Retail's ring round the hovered
     // unit is not drawn, as nothing rings without a selection.
+    //
+    // A build placement ghost (and each ghost of a build line or an extractor box)
+    // is ringed the same way, with or without Shift, from the moment the ghost is
+    // up until the building is placed or the placement cancelled (user request
+    // 2026-12-02: "it should draw its circles around the ghost until I place
+    // it"): its type's rings at the ghost's snapped spot, the radar's reach from
+    // the height a building stands at there (client/terrainlift.h bodyHeight), as
+    // the finished building will have them. Shift-queued placements keep the ghost
+    // up, so they keep its rings; with Shift the selection's rings show as well.
+    void GameView::ghostRingSpots(std::vector<std::pair<float, float>>& out) {
+        out.clear();
+        // As the cursor's own overlays (draw): no ghost on a MakePoster tile or past the map edge.
+        if (!placing_ || posterFrame_) return;
+        float mx, mz;
+        if (buildDrag_) {
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            for (auto& [x, z] : buildLinePositions(bdX0_, bdZ0_, mx, mz)) out.push_back({x, z});
+        } else if (mexDrag_ && areaBoxAt(mdAnchor_, mouseX_, mouseY_)) {
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            for (const auto& sp : metalBoxSpots(mdX0_, mdZ0_, mx, mz)) out.push_back({sp.x, sp.z});
+        } else if (!overOffMap(mouseX_, mouseY_)) {
+            pickWorld(mouseX_, mouseY_, mx, mz);
+            snapToMetal(placing_, mx, mz);   // drawGhost's spot: the deposit it snaps to
+            out.push_back({mx, mz});
+        }
+    }
+
     static_assert(ta::client::kRangeRingInterceptorBit == uint32_t(ta::sim::kWInterceptor),
                   "rangerings.h's interceptor bit is sim/taweapons.h's kWInterceptor");
     void GameView::drawRangeCircles(int mvw, int winH) {
         debugRangeRings_ = 0;
         debugRangeRingSegs_ = 0;
+        debugGhostRangeRings_ = 0;
         const bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0 && !chatTyping_;
-        if (!ta::client::showRangeRings(shiftHeld, !selection_.empty())) return;
+        const bool selectionRings = ta::client::showRangeRings(shiftHeld, !selection_.empty());
+        ghostRingSpots(ghostRingSpots_);
+        if (!selectionRings && ghostRingSpots_.empty()) return;
         const float zm = mapView_.zoom();
         const uint32_t tick = front().gameTick;
         const float th = std::clamp(zm, 1.0f, 2.0f);
@@ -8140,39 +8170,8 @@
         overlayBatch_.clear();
         ringShadowBatch_.clear();
         auto& draws = rangeDraws_;
-        for (int id : selection_) {
-            if (points >= kPointBudget) break;
-            const UnitR* up = frameUnitP(id);
-            if (!up || !up->alive() || !up->type || up->embarked()) continue;
-            const UnitR& u = *up;
-            const auto& t = *u.type;
-            draws.clear();
-            ringScratch_.clear();
-            const bool live = !u.underConstruction && !(t.onOffable && !u.active);
-            ta::client::appendRangeRings(ringScratch_,
-                ta::client::rangeRingStats(worldTables(), t, int(u.worldPosition[1] >> 16), live));
-            for (const auto& ring : ringScratch_) {
-                const auto c = ta::client::rangeRingColour(ring);
-                draws.push_back({ring.radius, SDL_Color{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 235)}, false,
-                                 ta::client::rangeRingIsSquare(ring)});
-            }
-            // Retail's own Shift circles, off the mission gate retail puts on them.
-            const auto& orders = u.orders;
-            if (u.player == hudPlayer() && ta::client::missionsShowRangeCircles(orders.size(), [&](size_t i) {
-                    return orders[i].load || orders[i].unload || orders[i].reclaimArea; })) {
-                ta::client::RangeCircleInput in;
-                in.minCloakDistance = t.minCloakDist; in.cloaked = u.cloaked;
-                in.kamikaze = t.kamikaze; in.hasExplodeAs = t.hasExplodeAs; in.explodeAoe = t.explodeAs.aoe;
-                in.kamikazeDistance = t.kamikazeDist; in.sightDistance = t.sight;
-                in.mobile = !isStructure(&t);
-                for (const auto& c : ta::client::retailRangeCircles(in, tick))
-                    draws.push_back({c.radius, SDL_Color{Uint8(c.argb >> 16), Uint8(c.argb >> 8), Uint8(c.argb),
-                                                         Uint8(c.argb >> 24)}, true, false});
-            }
-            if (draws.empty()) continue;
-            float cx, cz, ch; interpPose(u, cx, cz, ch);
-            // Ours on the ground; retail's on max(unit lift, ground lift), as 0x4d6530.
-            const float unitLift = uLiftY(u) + altLift(u);
+        // Draws `draws` round (cx, cz); `unitLift` is where retail's circles sit.
+        const auto drawRings = [&](float cx, float cz, float unitLift) {
             const auto screen = [&](float wx, float wz, bool retail) {
                 const float ground = terrainLift(wx, wz);
                 const float lift = retail ? std::max(unitLift, ground) : ground;
@@ -8232,6 +8231,61 @@
                     prev = next;
                 }
             }
+        };
+        const auto addRings = [&]() {
+            for (const auto& ring : ringScratch_) {
+                const auto c = ta::client::rangeRingColour(ring);
+                draws.push_back({ring.radius, SDL_Color{c.r, c.g, c.b, Uint8(ring.faded ? 110 : 235)}, false,
+                                 ta::client::rangeRingIsSquare(ring)});
+            }
+        };
+        // The placement ghosts' rings (see above): the type's, as the finished building has them.
+        if (!ghostRingSpots_.empty()) {
+            const auto& m = mapView_.map();
+            for (const auto& [gx, gz] : ghostRingSpots_) {
+                if (points >= kPointBudget) break;
+                const float body = m.heights.empty() ? 0.0f
+                    : ta::client::lift::bodyHeight(rawHeight(gx, gz), m.seaLevel, placing_->waterline,
+                                                   placing_->canHover, placing_->floater);
+                draws.clear();
+                ringScratch_.clear();
+                ta::client::appendRangeRings(ringScratch_,
+                    ta::client::rangeRingStats(worldTables(), *placing_, int(std::floor(body)), true));
+                addRings();
+                const int before = debugRangeRings_;
+                drawRings(gx, gz, 0.0f);
+                debugGhostRangeRings_ += debugRangeRings_ - before;
+            }
+        }
+        for (int id : selection_) {
+            if (!selectionRings || points >= kPointBudget) break;
+            const UnitR* up = frameUnitP(id);
+            if (!up || !up->alive() || !up->type || up->embarked()) continue;
+            const UnitR& u = *up;
+            const auto& t = *u.type;
+            draws.clear();
+            ringScratch_.clear();
+            const bool live = !u.underConstruction && !(t.onOffable && !u.active);
+            ta::client::appendRangeRings(ringScratch_,
+                ta::client::rangeRingStats(worldTables(), t, int(u.worldPosition[1] >> 16), live));
+            addRings();
+            // Retail's own Shift circles, off the mission gate retail puts on them.
+            const auto& orders = u.orders;
+            if (u.player == hudPlayer() && ta::client::missionsShowRangeCircles(orders.size(), [&](size_t i) {
+                    return orders[i].load || orders[i].unload || orders[i].reclaimArea; })) {
+                ta::client::RangeCircleInput in;
+                in.minCloakDistance = t.minCloakDist; in.cloaked = u.cloaked;
+                in.kamikaze = t.kamikaze; in.hasExplodeAs = t.hasExplodeAs; in.explodeAoe = t.explodeAs.aoe;
+                in.kamikazeDistance = t.kamikazeDist; in.sightDistance = t.sight;
+                in.mobile = !isStructure(&t);
+                for (const auto& c : ta::client::retailRangeCircles(in, tick))
+                    draws.push_back({c.radius, SDL_Color{Uint8(c.argb >> 16), Uint8(c.argb >> 8), Uint8(c.argb),
+                                                         Uint8(c.argb >> 24)}, true, false});
+            }
+            if (draws.empty()) continue;
+            float cx, cz, ch; interpPose(u, cx, cz, ch);
+            // Ours on the ground; retail's on max(unit lift, ground lift), as 0x4d6530.
+            drawRings(cx, cz, uLiftY(u) + altLift(u));
         }
         if (overlayBatch_.empty()) return;
         SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);

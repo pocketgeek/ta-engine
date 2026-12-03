@@ -597,8 +597,13 @@ public:
     std::vector<RangeDraw> rangeDraws_;
     std::vector<SDL_Vertex> ringShadowBatch_;          // the rings' dark under-lines (reused)
     // Rings this frame: main view (before the view cull) and its drawn segments,
-    // and the minimap's. Read by TA_RANGE_RINGS_TEST.
-    int debugRangeRings_ = 0, debugRangeRingSegs_ = 0, debugMiniRangeRings_ = 0;
+    // and the minimap's; of the main view's, those round placement ghosts. Read by
+    // TA_RANGE_RINGS_TEST.
+    int debugRangeRings_ = 0, debugRangeRingSegs_ = 0, debugMiniRangeRings_ = 0, debugGhostRangeRings_ = 0;
+    // The build placement ghosts up this frame (world px; each ghost of a build line
+    // or an extractor box), which drawRangeCircles rings with the placed type's ranges.
+    void ghostRingSpots(std::vector<std::pair<float, float>>& out);
+    std::vector<std::pair<float, float>> ghostRingSpots_;   // reused
     // Destination markers (ours, not retail): the footprint outline of each own unit's
     // OWN spot (UnitR::hasSpot: its Legion slot, else its group order's own point,
     // sim/groupspots.h), in both pathfinding modes, flashed for kSpotFlashMs after a move-like order
