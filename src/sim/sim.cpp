@@ -20628,7 +20628,7 @@ void World::tick(float dt) {
     hits_.clear();   // per-tick weapon impacts (drained by the viewer for sounds/fx)
     recordHurt_.clear();
     // TA_SPEECHLOG (dev builds): every speech request of the last tick, to count
-    // a repeated notice in a replay (the client hears only the ticks it frames).
+    // a repeated notice in a replay.
     static const bool kSpeechLog = ta::devEnv("TA_SPEECHLOG") != nullptr;
     if (kSpeechLog)
         for (const auto& sp : unitSpeech_) {

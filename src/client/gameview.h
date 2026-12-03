@@ -1008,6 +1008,7 @@ public:
     // reseeds so we don't zip across the map. Client-only, viewer-only -- never hashed.
     void captureFrame();
     void captureTransportEffects();
+    void collectTickSpeech();   // the sim's speech requests of the tick just run, once
     void captureEffectVisibility();
 
     // Interpolated render pose for a unit: glides x/z (and shortest-path heading) between
@@ -1097,6 +1098,7 @@ public:
     // (0x47faf0; client/unitspeech.h). Row 2's is commanderAlert_'s.
     struct PendingSpeech { uint32_t tick = 0; int unitId = 0; int event = 0; const char* text = nullptr; };
     std::vector<PendingSpeech> pendingSpeech_;
+    uint32_t speechCollectedTick_ = UINT32_MAX;   // world tick whose speech is already queued
     std::array<uint32_t, 16> speechNextTick_{};
     ta::CommanderAlert commanderAlert_;
     ta::SpeechQueue speechQueue_;   // the unit speech queue (client/speechqueue.h)

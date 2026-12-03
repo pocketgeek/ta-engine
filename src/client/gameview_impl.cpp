@@ -629,6 +629,7 @@
         for (const auto& e : bd.events) { noteEvent(e); applyEvent(e); }
         writableWorld().tick(1.0f / 30.0f);
         captureTransportEffects();
+        collectTickSpeech();
         ++replayTick_;
         // COMPARE against what the original game computed at this tick. Recording
         // the checkpoints was only half of it -- playback printed the count and
@@ -1387,6 +1388,20 @@
             [](const RenderOrder& o) { return bool(o.buildType); });   // Frame::buildGhostUnits
     }
 
+    // World::unitSpeech holds only the last tick's requests (sim.cpp clears it each
+    // tick), so it is taken after every tick that runs: a live tick through
+    // captureFrame, a replayed one in replayTickOnce, where several ticks run for one
+    // captureFrame and all but the last one's speech used to be lost.
+    void GameView::collectTickSpeech() {
+        const uint32_t tick = world_.tickCount();
+        if (tick == speechCollectedTick_) return;
+        speechCollectedTick_ = tick;
+        if (world_.unitSpeech().empty()) return;
+        std::lock_guard<std::mutex> hq(hitQueueMutex_);
+        for (const auto& s : world_.unitSpeech())
+            if (pendingSpeech_.size() < 256) pendingSpeech_.push_back({tick, s.unitId, s.event, s.text});
+    }
+
     void GameView::captureFrame() {
         // Pick the oldest free ring slot: never the published one (the render may pin it on
         // its next frame), the one the render is pinned on, or the one the presentation clock
@@ -1497,11 +1512,7 @@
             for (int id : world_.recordHurt())
                 if (pendingHurt_.size() < 256) pendingHurt_.push_back({world_.tickCount(), id});
         }
-        if (!world_.unitSpeech().empty()) {
-            std::lock_guard<std::mutex> hq(hitQueueMutex_);
-            for (const auto& s : world_.unitSpeech())
-                if (pendingSpeech_.size() < 256) pendingSpeech_.push_back({world_.tickCount(), s.unitId, s.event, s.text});
-        }
+        collectTickSpeech();
         if (!fb.hits.empty()) {
             std::lock_guard<std::mutex> hq(hitQueueMutex_);
             for (const auto& h : fb.hits) {
