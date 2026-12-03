@@ -20,6 +20,12 @@
 // one "I can't get there" over 3000 ticks, and the guard keeps its guard order.
 // The ward then moves off and builds a slow Solar Collector on open ground: the
 // guard tries again, helps it (works on that site) and says nothing more.
+//
+// Review (2026-12-02): a hit on the ward is not new work. Mid-stall the ward is
+// damaged three times (the guard walks over and repairs it, or it heals on its
+// own): still the one notice, and the stall holds. A guard order the player
+// gives again, even queued (Shift), forgets the stall: the guard tries the job
+// once more, says it once more (two in all) and waits again.
 #include "sim/matchsetup.h"
 #include "hpi/hpi.h"
 #include <cstdio>
@@ -64,19 +70,41 @@ int main(int argc,char** argv) {
     const bool wardBuilding=site && site->type && site->type->id=="armllt" && site->buildBegun;
     const int cantStalled=cant;
     const bool stalled=g && g->guardStallSite!=0 && !g->orders.empty() && g->orders.front().guard;
+    // Hit and heal, three times over: the same situation, no new notice.
+    bool healed=true;
+    for(int hit=0;hit<3;++hit) {
+        if(Unit* wd=world.unit(ward))wd->hp=Fixed::fromFloat(wd->type->maxHp*0.5f);
+        int until=t+900;
+        for(;t<until;++t) {world.tick(1.f/30);countSpeech(t);}
+        const Unit* wd=world.unit(ward);
+        if(!wd || wd->hp<Fixed::fromFloat(wd->type->maxHp))healed=false;
+    }
+    const int cantHit=cant;
+    g=world.unit(guard);
+    const bool stalledHit=g && g->guardStallSite!=0;
+    // A queued guard on the same ward: the job is tried (and refused) once more.
+    world.guard(guard,ward,true);
+    const bool clearedQueued=g && g->guardStallSite==0;
+    for(int until=t+1500;t<until;++t) {world.tick(1.f/30);countSpeech(t);}
+    const int cantQueued=cant;
+    g=world.unit(guard);
+    const bool stalledQueued=g && g->guardStallSite!=0;
     // The ward moves off and builds on open ground: the guard tries again and helps.
     world.queueBuild(ward,&solar,150*16,140*16,false);
     int helped=-1;
-    for(;t<9000 && helped<0;++t) {
+    for(const int stop=t+6000;t<stop && helped<0;++t) {
         world.tick(1.f/30);countSpeech(t);
         const Unit* gu=world.unit(guard);const Unit* wd=world.unit(ward);
         if(!gu || !wd)break;
         const Unit* s=world.unit(wd->buildSiteId);
         if(s && s->type && s->type->id=="armsolar" && gu->buildSiteId==s->id && gu->workScriptWorking)helped=t;
     }
-    const bool pass=wardBuilding && cantStalled==1 && stalled && helped>=0 && cant==1;
-    std::printf("%s: guard_unreachable wardBuilding=%d cant(3000 ticks)=%d first=%d stalled=%d helped=%d cant(total)=%d "
-                "hash=%016llx\n",pass?"PASS":"FAIL",int(wardBuilding),cantStalled,firstCant,int(stalled),helped,cant,
+    const bool pass=wardBuilding && cantStalled==1 && stalled && healed && cantHit==1 && stalledHit &&
+                    clearedQueued && cantQueued==2 && stalledQueued && helped>=0 && cant==2;
+    std::printf("%s: guard_unreachable wardBuilding=%d cant(3000 ticks)=%d first=%d stalled=%d healed=%d "
+                "cant(hits)=%d stalled(hits)=%d queued(cleared=%d cant=%d stalled=%d) helped=%d cant(total)=%d "
+                "hash=%016llx\n",pass?"PASS":"FAIL",int(wardBuilding),cantStalled,firstCant,int(stalled),int(healed),
+                cantHit,int(stalledHit),int(clearedQueued),cantQueued,int(stalledQueued),helped,cant,
                 (unsigned long long)world.stateHash());
     return pass?0:1;
 }

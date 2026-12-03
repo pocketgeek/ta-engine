@@ -6493,8 +6493,12 @@ void World::guard(int unitId, int targetId, bool queue) {
         u->guardHelpTick = 0;   // a fresh guard looks for work at once
         u->guardHeard = t->attackedTick;   // nor hears an alarm older than itself
         u->doorYieldFactory = 0;u->doorYieldSerial = 0;   // nor owes a door a past step aside
-        u->guardStallSite = 0;u->guardStallWard = 0;   // nor remembers a help it could not reach
     }
+    // A guard order, queued or not, forgets a help an earlier guard could not
+    // reach: the stall (tickGuardHelp) holds for the guard it was met under
+    // only, and a player who orders the guard again (say behind a move out of
+    // the box) wants the ward's job tried.
+    u->guardStallSite = 0;u->guardStallWard = 0;
     Order o;
     o.targetId = targetId;
     o.guard = true;
@@ -13611,13 +13615,17 @@ void World::tickGuardHelp(Unit& u) {
     // as long as the ward works (ours, every tick: a boxed-in guard's route
     // comes back empty at once). Once the ward moves kGuardStallMove px or
     // more, or its work gives another job or none, the guard tries again; it
-    // says it again only for that new situation.
+    // says it again only for that new situation. The ward's job is read apart
+    // from its repair (guardWardJob): a hit on the ward is not new work, so a
+    // repair the guard can reach goes ahead as ever but the stall stays, and
+    // one it cannot reach does not read as "no job" either.
     if (u.guardStallSite) {
         const int64_t dx=int64_t(g->x.floorInt())-u.guardStallX,dz=int64_t(g->z.floorInt())-u.guardStallZ;
-        if (u.guardStallWard!=g->id || mend || help!=u.guardStallSite ||
+        bool working=false;
+        if (u.guardStallWard!=g->id || guardWardJob(u,*g,working)!=u.guardStallSite ||
             dx*dx+dz*dz>=int64_t(kGuardStallMove)*kGuardStallMove) {
             u.guardStallSite=0;u.guardStallWard=0;
-        } else help=0;
+        } else if (help==u.guardStallSite) help=0;
     }
     if (!help && !mend) { u.guardHelpTick=tickCounter_+15+pathRand(15); return; }
     u.guardHelpTick=tickCounter_+1;
@@ -13638,15 +13646,33 @@ void World::guardHelpPick(Unit& u, const Unit& g, int& help, int& mend) {
     auto reachable=[&](const Unit& t) {
         return flying || pathExists(u.type,t.x.toFloat(),t.z.toFloat(),u.x.toFloat(),u.z.toFloat());
     };
-    if (canRepairUnit(u,g)) { if (reachable(g)) mend=g.id; }
-    else if (canHelpBuild(u,g)) help=g.id;
-    else if ((flying || !g.type->canFly) && g.buildSiteId) {
-        if (const Unit* s=unit(g.buildSiteId); s && s->buildBegun && canHelpBuild(u,*s)) help=s->id;
-    } else if ((flying || !g.type->canFly) && g.productionSiteId && !g.buildQueue.empty()) {
-        if (const Unit* s=unit(g.productionSiteId); s && canHelpBuild(u,*s)) help=s->id;
-    } else if ((flying || !g.type->canFly) && g.repairId) {
+    if (canRepairUnit(u,g)) { if (reachable(g)) mend=g.id; return; }
+    bool working=false;
+    help=guardWardJob(u,g,working);
+    if (!working && (flying || !g.type->canFly) && g.repairId) {
         if (const Unit* t=unit(g.repairId); t && canRepairUnit(u,*t) && reachable(*t)) mend=t->id;
     }
+}
+
+// The build the guard's look would help, the ward's own repair aside: its own
+// unfinished body, else its begun MobileBuild / BuildingBuild / HelpBuild
+// site, else its factory output. `working` says one of these branches held
+// (a site not begun yet among them: the look then takes nothing, not the
+// ward's repair target).
+int World::guardWardJob(const Unit& u, const Unit& g, bool& working) const {
+    const bool fromHere=u.type->canFly || !g.type->canFly;
+    working=true;
+    if (canHelpBuild(u,g)) return g.id;
+    if (fromHere && g.buildSiteId) {
+        const Unit* s=unit(g.buildSiteId);
+        return s && s->buildBegun && canHelpBuild(u,*s) ? s->id : 0;
+    }
+    if (fromHere && g.productionSiteId && !g.buildQueue.empty()) {
+        const Unit* s=unit(g.productionSiteId);
+        return s && canHelpBuild(u,*s) ? s->id : 0;
+    }
+    working=false;
+    return 0;
 }
 
 // Follow_Ground's escort ring (0x407f90; emulated reading of stage 0, 0x4087fd,

@@ -3898,6 +3898,7 @@ private:
     void tickGuardHelp(Unit& u);
     void tickFlyingGuard(Unit& u);
     void guardHelpPick(Unit& u, const Unit& g, int& help, int& mend);
+    int guardWardJob(const Unit& u, const Unit& g, bool& working) const;
     void guardInsertJob(Unit& u, int help, int mend);
     RetailRingGoal guardRing(const Unit& u, const Unit& g) const;
     bool guardInDoorLane(const Unit& u, const Unit& g, int64_t x, int64_t z) const;
