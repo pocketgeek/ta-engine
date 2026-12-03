@@ -1486,14 +1486,12 @@ Commander reclaiming a car (car15, 30 metal) or a lamp post (light06, 25) is pai
 `tagen --marks` outlines every feature's whole footprint (as carried, up to 64 cells;
 red blocking) and crosses the starts.
 
-Open (the user's call): Urban's carried buildings and cars are reclaimable for their TDF
-metal, as on its shipped maps (buildings 3000..10400 each). An 8 x 8 Urban map now holds
-325,054 / 229,000 / 339,807 reclaimable metal at seeds 1..3 (buildings 294,963 /
-207,899 / 318,586 of it), where version 16's held none; the deposits METAL lays are
-unchanged, so a builder by a city block can reclaim more than the whole METAL slider
-gives. Kept at the retail values for now. The alternatives: carry the buildings with
-their metal scaled or tied to METAL, or carry the street furniture and cars always and
-the buildings under a slider.
+Decided (owner, 2026-12-02): Urban's carried buildings and cars keep their TDF metal, as
+on its shipped maps (buildings 3000..10400 each). An 8 x 8 Urban map holds 325,054 /
+229,000 / 339,807 reclaimable metal at seeds 1..3 (buildings 294,963 / 207,899 /
+318,586 of it), where version 16's held none; the deposits METAL lays are unchanged, so
+a builder by a city block can reclaim more than the whole METAL slider gives. That is
+how the shipped Urban maps play, and it stays.
 
 ## Resolved (harvested worlds' joins, review of recipe 15, 2026-12-02)
 
