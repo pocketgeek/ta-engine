@@ -1823,7 +1823,8 @@ if(TA_TEST_DATA)
             PASS_REGULAR_EXPRESSION "PASS: hover card\n"
             TIMEOUT 120)
         # HOVER CARD for a feature (client/featurecard.h): a tree, a metal rock, an ore
-        # patch and a wreck get their cards; none on unexplored ground or under a unit.
+        # patch and a wreck get their cards; none on unexplored ground or under a unit; a
+        # radar contact out of sight does not hide one; a hit wreck shows what is left.
         add_test(NAME hover_card_feature COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
             --shot "${CMAKE_CURRENT_BINARY_DIR}/hover-card-feature-test.png")

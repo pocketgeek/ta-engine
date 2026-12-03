@@ -26,13 +26,19 @@
 //     flags below the figures: Reclaimable or not, Blocks movement, Metal deposit (an
 //     indestructible feature with metal: the ore its cells carry, docs/retail-economy.md;
 //     the figure is that per-cell metal, not a reclaim value), Geothermal vent, the hit
-//     points (TDF `damage`) of one that weapons can destroy, Flammable for one fire can
-//     burn down, Indestructible for one that neither can.
+//     points of one that weapons can destroy -- what is left of its TDF `damage` after
+//     the weapon damage it has taken (World's splash pass adds it up: Feature::dmg, a
+//     wreck's corpse footprint), as "left / most" --, Flammable for one fire can burn
+//     down, Indestructible for a TDF `indestructible` one (retail's flag word +0xfe bit
+//     9, the flag that hides the figures), and "Weapons can't destroy it" for any other
+//     that neither weapons nor fire can remove (no `damage`, not flamable: a burnt
+//     tree's last stages, which a builder can still reclaim).
 // Kept free of the renderer so a test can drive it.
 #pragma once
 
 #include "tdf/tdf.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -77,7 +83,8 @@ struct Card {
     std::vector<Row> rows;
 };
 
-inline Card card(const Facts& f) {
+// `taken`: the weapon damage the feature has taken so far (0: none, or not known).
+inline Card card(const Facts& f, int taken = 0) {
     Card c;
     c.title = f.description.empty() ? f.name : f.description;
     if (!f.indestructible) {   // retail's " M:%d" / " E:%d" (0x46b7e7 / 0x46b825)
@@ -88,12 +95,17 @@ inline Card card(const Facts& f) {
     if (f.geothermal) c.rows.push_back({"Geothermal vent", "", Tone::Energy});
     c.rows.push_back({f.reclaimable ? "Reclaimable" : "Not reclaimable", "", Tone::Plain});
     if (f.blocking) c.rows.push_back({"Blocks movement", "", Tone::Plain});
-    // Weapons destroy it at its `damage` (never at 0: the sim's damageFeature); fire burns
-    // a flamable one down whatever its hit points. Neither: indestructible.
+    // Weapons destroy it once the damage it has taken reaches its `damage` (never at 0:
+    // the sim's damageFeature); fire burns a flamable one down whatever its hit points.
+    // Indestructible is the TDF flag alone, the one that hides the figures above.
     const bool hits = !f.indestructible && f.hp > 0, burns = !f.indestructible && f.flamable;
-    if (hits) c.rows.push_back({"Hit points", std::to_string(f.hp), Tone::Plain});
+    if (hits) {
+        const int left = std::max(0, f.hp - std::max(0, taken));
+        c.rows.push_back({"Hit points", std::to_string(left) + " / " + std::to_string(f.hp), Tone::Plain});
+    }
     if (burns) c.rows.push_back({"Flammable", "", Tone::Warn});
-    if (!hits && !burns) c.rows.push_back({"Indestructible", "", Tone::Warn});
+    if (f.indestructible) c.rows.push_back({"Indestructible", "", Tone::Warn});
+    else if (!hits && !burns) c.rows.push_back({"Weapons can't destroy it", "", Tone::Plain});
     return c;
 }
 

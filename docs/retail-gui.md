@@ -503,6 +503,13 @@ H - `baseheight` (`0x46a86f..0x46a87e`). `baseheight` is a `sidedata.tdf` key, d
   nodisplayinfo, 11 nodrawundergray.
 - A unit under the pointer the player does not see: `"R: "` / `"S: "` (radar / sonar, unit
   +0x110 bit 9) and "Unidentified object" (`0x46b6f3..0x46b77a`).
+- The unit under the pointer (game state +0x2cba) is 0x48cd80's pick (stored at `0x491d23`,
+  `0x499283`) [S]. In the main view it tests only the units of the list `0x48bae0` builds
+  (+0x1435f, count +0x14367), which takes another player's unit only when `0x465ac0` sees
+  it (`0x48bc56`): a radar or sonar contact out of sight is never under the pointer there,
+  so the feature under it is read. On the minimap the pick is the nearest dot within 2 px
+  (`0x48cec7..`, d² <= 4) over the minimap's list (+0x14363), radar contacts included: the
+  only way to the "Unidentified object" line.
 - NAME, DESCRIPTION, MISSIONTEXT and RELOAD1-3 are parsed. Their draw path (`0x46b5cf..`)
   is not mapped yet [U].
 
@@ -529,9 +536,13 @@ corner:
   pick finds there gets a card of its own (`client/featurecard.h`): its picture, retail's
   description, metal and energy (none for an indestructible one), then Metal deposit (an
   ore patch's per-cell metal), Geothermal vent, Reclaimable or not, Blocks movement, Hit
-  points, Flammable, or Indestructible. Only a feature the view draws: never one on
-  unexplored ground; one under grey, drawn from memory, keeps its card. Deviations: the
-  full description, and nodisplayinfo features (vents, spires, coral, rails) get a card.
+  points (what is left of `damage` after the weapon damage taken, "left / most"),
+  Flammable, then Indestructible for a TDF `indestructible` one (bit 9) or "Weapons can't
+  destroy it" for another that has no `damage` and is not flamable (a burnt tree's stages).
+  A radar or sonar contact standing on a feature does not hide its card, as the footer's
+  pick does not find one in the main view (above). Only a feature the view draws: never
+  one on unexplored ground; one under grey, drawn from memory, keeps its card. Deviations:
+  the full description, and nodisplayinfo features (vents, spires, coral, rails) get a card.
 
 **Sidebar GUIs [C/D]** (`0x41aa00..0x41b9c0`). Side prefix = sidedata `nameprefix`
 (ARM / COR).

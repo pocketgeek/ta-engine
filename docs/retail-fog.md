@@ -162,8 +162,10 @@ instead of the counts: 0x465ac0 → 0x408090, 0x4658e0, 0x49bf2f.
 - Radar contacts are **not drawn on the main view**. The only readers of bits
   8/9 are the minimap (0x466e6a), the hover text (0x46b6fe), targeting
   (0x40ab45) and the submerged test. Hovering a radar contact gives
-  **"R: Unidentified object"**, or "S: …" for a sonar contact (0x46b6f3) [I:
-  the pick probably comes from the minimap].
+  **"R: Unidentified object"**, or "S: …" for a sonar contact (0x46b6f3). The
+  pick comes from the minimap [S]: the main view's pick (0x48cd80) runs over the
+  list 0x48bae0 builds, which takes another player's unit only through 0x465ac0
+  (0x48bc56); retail-gui.md (the footer).
 
 ### 3.3 Features: 0x4658e0, called from the feature pass 0x46990f / 0x469a9c [S]
 - Only features whose def `+0xff` bit 3 is set — `nodrawundergray`, flags word

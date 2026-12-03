@@ -332,8 +332,13 @@ public:
         const FeatureInst* feat = nullptr;   // a map feature (tree, rock, heap, ore ...), or
         const UnitR* body = nullptr;         // a wreck: a dead unit's body lying as its corpse feature
         std::string name;                    // its feature TDF section, lowercase
+        int taken = 0;                       // the weapon damage it has taken (its card's hit points)
     };
     std::optional<FeatureHover> hoverCardFeature();
+    // The hovered feature's weapon damage, read live (tryLiveWorld) once a frame and kept
+    // for the frames the worker holds the lock: the target's key and the figure.
+    int64_t featureHoverDamageKey_ = ta::client::hovercard::kNone;
+    int32_t featureHoverDamage_ = 0;
     // The feature's card facts from its TDF (featureDefs_), nullopt for an unknown name.
     std::optional<ta::client::featurecard::Facts> featureFacts(const std::string& name);
     SDL_FPoint featureCardSize(const ta::client::featurecard::Card& c, bool pic, float k) const;

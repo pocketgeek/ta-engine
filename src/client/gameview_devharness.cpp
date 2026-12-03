@@ -4055,7 +4055,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
             noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;
             hudSide_=ta::hud::Side::Right;hoverCardOn_=true;hoverCardDt_=0.1f;
-            const int me=localPlayer_;
+            writableWorld().setPlayerCount(2);
+            const int me=localPlayer_,foeSide=(me+1)%2;
+            check(!world_.allied(me,foeSide),"fixture enemy is not allied");
             const float x0=float(mapView_.map().blocksX)*16.0f,z0=float(mapView_.map().blocksY)*16.0f;
             // Local fog: a 450 px disc round the fixture in sight, a ring to 650 px
             // explored, the rest never seen.
@@ -4091,6 +4093,25 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const std::string oreName=findDef([&](const fc::Facts& f,const ta::tdf::Node&) { return f.deposit(); });
             check(!treeName.empty() && !rockName.empty() && !oreName.empty(),
                   "fixture: a tree ("+treeName+"), a metal rock ("+rockName+") and an ore patch ("+oreName+")");
+            {   // A burnt tree's stage: reclaimable, no `damage`, not flamable, not
+                // `indestructible` -- weapons can't destroy it, but it is no ore patch.
+                std::string crisp;
+                for (const auto& [name,node]:featureDefs_) {
+                    const fc::Facts f=fc::factsFrom(node,name);
+                    if (f.reclaimable && !f.indestructible && f.hp==0 && !f.flamable &&
+                        name.find("crisp")!=std::string::npos) { crisp=name;break; }
+                }
+                check(!crisp.empty(),"fixture: a burnt tree stage ("+crisp+")");
+                const fc::Card c=fc::card(fc::factsFrom(featureDefs_.at(crisp),crisp));
+                bool indestructible=false,weaponProof=false,reclaim=false;
+                for (const auto& r:c.rows) {
+                    indestructible|=r.label=="Indestructible";
+                    weaponProof|=r.label=="Weapons can't destroy it";
+                    reclaim|=r.label=="Reclaimable";
+                }
+                check(reclaim && weaponProof && !indestructible,
+                      "a burnt tree stage's card: reclaimable, weapons can't destroy it, not indestructible");
+            }
             // A feature placed at the first free cell from (wx, wz): no other feature's
             // pick reaching it and no unit there. Returns its features_ index.
             const auto place=[&](const std::string& name,float wx,float wz)->size_t {
@@ -4114,9 +4135,13 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const size_t ore=place(oreName,x0+40,z0+190);
             const size_t far=place(treeName,x0+900,z0);        // never seen
             const size_t grey=place(treeName,x0-540,z0);       // explored, out of sight
+            // An enemy on a tree, explored ground out of sight, in our radar tower's reach.
+            const size_t radarTree=place(treeName,x0-500,z0+280);
             const int com=spawn("armcom",x0,z0-180,0,me);
             const int body=spawn("armpw",x0-120,z0-200,0,me);
-            check(com>=0 && body>=0,"fixture spawned");
+            const int rad=spawn("armrad",x0-180,z0+150,0,me);
+            const int blip=spawn("corak",features_[radarTree].x,features_[radarTree].z,0,foeSide);
+            check(com>=0 && body>=0 && rad>=0 && blip>=0,"fixture spawned");
             {   // It dies on a sliver of HP: severity 1, TA's Killed script leaves a wreck.
                 auto* u=writableWorld().unit(body);
                 u->hpPct1s=u->hpPctCur=1;u->hp=ta::sim::Fixed();
@@ -4126,8 +4151,8 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const bool hwCursorWas=settings_ && settings_->hardwareCursor;
             if (capture && settings_) settings_->hardwareCursor=false;
             float camX=x0-float(mapViewW(W))*0.5f,camZ=z0-float(mapViewH(H))*0.5f;
-            const auto frame=[&](const char* name=nullptr) {
-                captureFrame();beginFrame();cosmeticStep(0);
+            const auto frame=[&](const char* name=nullptr,float dt=0) {
+                captureFrame();beginFrame();cosmeticStep(dt);
                 mapView_.setZoom(1.0f);mapView_.setOffset(camX,camZ);
                 prepare(W,H);draw(W,H);
                 if (capture && name) {
@@ -4140,7 +4165,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 }
                 endFrame();
             };
-            frame();frame();
+            // Four seconds of game and effects together: the wreck's death flash and smoke
+            // (spawned on the first frame drawn) play out on the game's clock, so the
+            // captures show the wreck, not an effect frozen over it.
+            for (int i=0;i<120;++i) { writableWorld().tick(1.f/30);frame(nullptr,1.f/30); }
             const UnitR* dead=frameUnitP(body);
             check(dead && !dead->alive() && dead->corpsePhase && bodyDrawnR(*dead),"fixture: the wreck lies on the field");
             const hc::Rect view{float(viewX0()),float(viewY0()),float(mapViewW(W)),float(mapViewH(H))};
@@ -4206,6 +4234,18 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 check(hoverCardShownFeatureCard_.title==facts.description && rowOf("Reclaimable") &&
                       (facts.metal==0 || (rowOf("Metal") && rowOf("Metal")->value==std::to_string(facts.metal))),
                       "a wreck's card: '"+facts.description+"' ("+corpse+"), its metal");
+                // Hit points: what is left of its `damage` after the weapon damage taken.
+                check(facts.hp>0 && rowOf("Hit points") &&
+                      rowOf("Hit points")->value==std::to_string(facts.hp)+" / "+std::to_string(facts.hp),
+                      "a wreck's card: hit points "+std::to_string(facts.hp)+" / "+std::to_string(facts.hp)+" untouched");
+                ta::sim::Weapon chip;chip.name="chip";chip.damage=facts.hp/4;chip.aoe=48;
+                writableWorld().debugApplyHit(chip,body,me);   // the area pass at the body
+                const int32_t taken=world_.corpseDamage(body);
+                check(taken==chip.damage,"fixture: the wreck took "+std::to_string(chip.damage)+" ("+std::to_string(taken)+")");
+                frame();
+                const std::string left=std::to_string(facts.hp-int(taken))+" / "+std::to_string(facts.hp);
+                check(hoverCardShownFeature_==hc::bodyKey(body) && rowOf("Hit points") && rowOf("Hit points")->value==left,
+                      "a wreck's card after a hit: hit points "+left);
             }
             // A unit over a feature wins: a tree under the Commander.
             {
@@ -4239,6 +4279,18 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hoverCardOn_=false;frame();
             check(hoverCardShownFeature_==hc::kNone,"HOVER CARD off: no card");
             hoverCardOn_=true;
+            // An enemy on a tree that the player has only on radar: the main view draws no
+            // blip and its pick finds no unit (retail's list 0x48bae0 takes another
+            // player's unit only through 0x465ac0, 0x48bc56), so the tree keeps its card.
+            camX=features_[radarTree].x-float(mapViewW(W))*0.5f;camZ=features_[radarTree].z-float(mapViewH(H))*0.5f;frame();
+            {
+                const UnitR* b=frameUnitP(blip);
+                check(b && b->alive() && b->mapSeen && !b->losSeen,"fixture: the enemy on the tree is a radar contact out of sight");
+                check(std::hypot(b->x-features_[radarTree].x,b->z-features_[radarTree].z)<16,"fixture: the radar contact stands on the tree");
+                pointAtWorld(b->x,b->z);
+            }
+            check(!hoveredUnit(ta::client::PointerArea::World),"a radar contact is not under the pointer in the main view");
+            cardUp(featAt(radarTree),"a tree under a radar contact","radar-contact");
             hoverCardDt_=-1;
             debugFogOverride_=nullptr;
             if (settings_) settings_->hardwareCursor=hwCursorWas;

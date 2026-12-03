@@ -584,7 +584,7 @@ std::string upperStr(std::string s) {
         if (fh) {
             const auto facts = featureFacts(fh->name);
             if (!facts) return;
-            const ta::client::featurecard::Card card = ta::client::featurecard::card(*facts);
+            const ta::client::featurecard::Card card = ta::client::featurecard::card(*facts, fh->taken);
             float pw = 0, ph = 0;
             SDL_Texture* pic = featureHoverPic(*fh, pw, ph);
             const SDL_FPoint sz = featureCardSize(card, pic != nullptr, k);

@@ -98,7 +98,11 @@
 
     // HOVER CARD's feature: the gate the unit card passes, the main view, no unit under
     // the pointer (retail's footer reads the feature only then, 0x46aee0 -> 0x46b78c),
-    // then the reclaim cursor's pick (reclaimpick.h) over every feature and wreck the
+    // as hoveredUnit picks it: a unit the player sees. A radar or sonar contact out of
+    // sight does not win, in retail either: the main view's pick (0x48cd80) runs over the
+    // list 0x48bae0 builds, which admits another player's unit only when 0x465ac0 sees it
+    // (0x48bc56); its "R: Unidentified object" comes from the minimap's pick (0x48cec7,
+    // a dot within 2 px). The main view draws no blip there either. Then the reclaim cursor's pick (reclaimpick.h) over every feature and wreck the
     // view draws -- reclaimable or not, sim-backed or plain map art (ore patches, vents).
     std::optional<GameView::FeatureHover> GameView::hoverCardFeature() {
         using ta::client::PointerArea;
@@ -125,6 +129,19 @@
             h.name = *bodyName(*p.body);
         } else return std::nullopt;
         if (!featureFacts(h.name)) return std::nullopt;
+        // The weapon damage it has taken (World's splash pass: Feature::dmg, a wreck's
+        // corpse footprint), which no snapshot carries: read live for this one target,
+        // without waiting; while the worker holds the lock, the last figure for it.
+        if (const auto live = tryLiveWorld()) {
+            int32_t taken = 0;
+            if (h.feat) {
+                if (h.feat->hasSim)
+                    if (const auto* sf = (*live)->feature(h.feat->simId)) taken = sf->dmg;
+            } else taken = std::max<int32_t>(0, (*live)->corpseDamage(h.body->id));
+            featureHoverDamageKey_ = h.key;
+            featureHoverDamage_ = taken;
+        }
+        h.taken = featureHoverDamageKey_ == h.key ? int(featureHoverDamage_) : 0;
         return h;
     }
 
