@@ -3416,10 +3416,10 @@ if(TA_BUILD_CLIENT)
     # Cartographer -- the clean-room map editor.
     # Shares the engine's terrain render stack (mapview + ta-formats) so maps
     # look byte-identical to the game.
-    add_executable(cartographer src/client/modelview.cpp src/util/relaunch.cpp src/cartographer/savejob.cpp src/cartographer/playtest.cpp src/cartographer/editorfont.cpp src/cartographer/thumbnails.cpp src/cartographer/recovery.cpp src/cartographer/preferences.cpp src/cartographer/ruleedit.cpp src/cartographer/overlay.cpp src/cartographer/generator.cpp src/cartographer/regions.cpp src/cartographer/validation.cpp src/cartographer/history.cpp src/client/settings.cpp src/cartographer/document.cpp src/cartographer/main.cpp src/cartographer/session.cpp src/cartographer/headless.cpp src/cartographer/palette.cpp src/cartographer/canvas.cpp src/cartographer/chrome.cpp src/cartographer/dialogs.cpp src/cartographer/scripting.cpp src/cartographer/symmetrytools.cpp src/cartographer/symmetry.cpp src/cartographer/sections.cpp src/cartographer/sectiongroups.cpp src/cartographer/newmap.cpp src/cartographer/features.cpp src/cartographer/units.cpp src/cartographer/triggers.cpp src/cartographer/aiprofiles.cpp src/cartographer/aiprofileswindow.cpp src/ai/classicprofile.cpp src/client/mapview.cpp src/client/terrainchunks.cpp)
-    target_link_libraries(cartographer PRIVATE ta-formats ${_ta_sdl2})
-    target_compile_definitions(cartographer PRIVATE SDL_MAIN_HANDLED TA_PRODUCT)   # see taclient
-    get_target_property(_cartographer_sources cartographer SOURCES)
+    add_executable(ta-cartographer src/client/modelview.cpp src/util/relaunch.cpp src/cartographer/savejob.cpp src/cartographer/playtest.cpp src/cartographer/editorfont.cpp src/cartographer/thumbnails.cpp src/cartographer/recovery.cpp src/cartographer/preferences.cpp src/cartographer/ruleedit.cpp src/cartographer/overlay.cpp src/cartographer/generator.cpp src/cartographer/regions.cpp src/cartographer/validation.cpp src/cartographer/history.cpp src/client/settings.cpp src/cartographer/document.cpp src/cartographer/main.cpp src/cartographer/session.cpp src/cartographer/headless.cpp src/cartographer/palette.cpp src/cartographer/canvas.cpp src/cartographer/chrome.cpp src/cartographer/dialogs.cpp src/cartographer/scripting.cpp src/cartographer/symmetrytools.cpp src/cartographer/symmetry.cpp src/cartographer/sections.cpp src/cartographer/sectiongroups.cpp src/cartographer/newmap.cpp src/cartographer/features.cpp src/cartographer/units.cpp src/cartographer/triggers.cpp src/cartographer/aiprofiles.cpp src/cartographer/aiprofileswindow.cpp src/ai/classicprofile.cpp src/client/mapview.cpp src/client/terrainchunks.cpp)
+    target_link_libraries(ta-cartographer PRIVATE ta-formats ${_ta_sdl2})
+    target_compile_definitions(ta-cartographer PRIVATE SDL_MAIN_HANDLED TA_PRODUCT)   # see taclient
+    get_target_property(_cartographer_sources ta-cartographer SOURCES)
     add_executable(cartographer_ui_test tools/cartographer_ui_test.cpp ${_cartographer_sources})
     target_compile_definitions(cartographer_ui_test PRIVATE SDL_MAIN_HANDLED TA_CARTOGRAPHER_TEST)
     target_link_libraries(cartographer_ui_test PRIVATE ta-formats ${_ta_sdl2})
@@ -3490,11 +3490,11 @@ if(TA_BUILD_CLIENT)
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_SHUTDOWN_DBUS_ON_QUIT=1")
     endif()
     if(WIN32)
-      set_target_properties(cartographer PROPERTIES WIN32_EXECUTABLE TRUE)
-      configure_file(packaging/windows/cartographer.rc.in
-                     "${CMAKE_CURRENT_BINARY_DIR}/cartographer.rc" @ONLY)
-      target_sources(cartographer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/cartographer.rc")
-      set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/cartographer.rc" PROPERTIES
+      set_target_properties(ta-cartographer PROPERTIES WIN32_EXECUTABLE TRUE)
+      configure_file(packaging/windows/ta-cartographer.rc.in
+                     "${CMAKE_CURRENT_BINARY_DIR}/ta-cartographer.rc" @ONLY)
+      target_sources(ta-cartographer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ta-cartographer.rc")
+      set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ta-cartographer.rc" PROPERTIES
           OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/icons/cartographer.ico")
     endif()
   else()
@@ -3656,11 +3656,11 @@ if(TA_TEST_DATA)
       # Cartographer --bundle maps carrying a DEFAULT profile: the server plays each
       # map's own (two colliding maps), a ticked pack's file wins, and the stock map's
       # hash is unchanged.
-      if(TARGET cartographer)
+      if(TARGET ta-cartographer)
         add_test(NAME cartographer_ai_profile_e2e COMMAND "${Python3_EXECUTABLE}"
           "${CMAKE_SOURCE_DIR}/tools/cartographer_ai_profile_e2e_test.py"
           --server "$<TARGET_FILE:taserver>" --client "$<TARGET_FILE:taclient>"
-          --cartographer "$<TARGET_FILE:cartographer>" --hpitool "$<TARGET_FILE:hpitool>" --data "${TA_TEST_DATA}")
+          --cartographer "$<TARGET_FILE:ta-cartographer>" --hpitool "$<TARGET_FILE:hpitool>" --data "${TA_TEST_DATA}")
         set_tests_properties(cartographer_ai_profile_e2e PROPERTIES TIMEOUT 600)
       endif()
     endif()
@@ -3847,8 +3847,8 @@ if(Python3_Interpreter_FOUND)
   set(CLI_TOOLS_ARGS --cobtool "$<TARGET_FILE:cobtool>" --modeltool "$<TARGET_FILE:modeltool>"
     --gaftool "$<TARGET_FILE:gaftool>" --tnttool "$<TARGET_FILE:tnttool>" --tdftool "$<TARGET_FILE:tdftool>"
     --hpitool "$<TARGET_FILE:hpitool>" --simperf "$<TARGET_FILE:simperf>" --data "${TA_TEST_DATA}")
-  if(TARGET cartographer)
-    list(APPEND CLI_TOOLS_ARGS --cartographer "$<TARGET_FILE:cartographer>")
+  if(TARGET ta-cartographer)
+    list(APPEND CLI_TOOLS_ARGS --ta-cartographer "$<TARGET_FILE:ta-cartographer>")
   endif()
   add_test(NAME cli_tools COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cli_tools_test.py" ${CLI_TOOLS_ARGS})
   set_tests_properties(cli_tools PROPERTIES TIMEOUT 180)
@@ -3873,8 +3873,8 @@ if(UNIX AND NOT APPLE)
   if(TARGET taclient)
     install(TARGETS taclient RUNTIME DESTINATION bin)
   endif()
-  if(TARGET cartographer)
-    install(TARGETS cartographer RUNTIME DESTINATION bin)
+  if(TARGET ta-cartographer)
+    install(TARGETS ta-cartographer RUNTIME DESTINATION bin)
   endif()
 
   # Desktop integration: the procedurally-drawn app icons (res/icons, generated
@@ -3943,8 +3943,8 @@ elseif(WIN32)
   endif()
 
   set(TA_PACKAGE_CARTOGRAPHER OFF)
-  if(TARGET cartographer)
-    install(TARGETS cartographer RUNTIME DESTINATION .)
+  if(TARGET ta-cartographer)
+    install(TARGETS ta-cartographer RUNTIME DESTINATION .)
     set(TA_PACKAGE_CARTOGRAPHER ON)
   endif()
   include(packaging/windows/installer.cmake)

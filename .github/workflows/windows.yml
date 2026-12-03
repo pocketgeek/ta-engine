@@ -179,7 +179,7 @@ jobs:
         # + the WIN32 -static flag) so the .exe is fully self-contained -- no bundled DLLs.
         run: |
           cmake -B build -G Ninja -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --target acme_test server_address_test server_commands_test room_worker_test state_hash_test mod_packs_test tls_test replay_file_test spectator_client_test filelease_test taclient taserver cartographer cartographer_placement_test datafolder_test detmath_test sim_driver_equiv_test stream_test menu_music_test vfs_names_test audio_device_test nvml_test windowsgpu_test distant_models_test retail_script_test pathsearch_test mapgen_test map_transfer_test unit_gift_test
+          cmake --build build --target acme_test server_address_test server_commands_test room_worker_test state_hash_test mod_packs_test tls_test replay_file_test spectator_client_test filelease_test taclient taserver ta-cartographer cartographer_placement_test datafolder_test detmath_test sim_driver_equiv_test stream_test menu_music_test vfs_names_test audio_device_test nvml_test windowsgpu_test distant_models_test retail_script_test pathsearch_test mapgen_test map_transfer_test unit_gift_test
 
       - name: Server, network and replay checks
         run: |
@@ -223,7 +223,7 @@ jobs:
 
       - name: Verify fully static (only system DLL imports)
         run: |
-          for binary in taclient taserver cartographer; do
+          for binary in taclient taserver ta-cartographer; do
             imports=$("$OBJDUMP" -p "build/$binary.exe" | awk '/DLL Name:/{print tolower($3)}')
             echo "$binary DLL imports: $imports"
             if echo "$imports" | grep -qE 'sdl2|opus|jpeg|zlib|libz|libpng|avcodec|avformat|swscale|swresample|avutil|x264|libssl|libcrypto|libvpl|nvml|sqlite|libstdc|libgcc|winpthread|libc\+\+|libunwind|msys-|cygwin'; then
@@ -233,7 +233,7 @@ jobs:
 
       - name: Verify executable architecture
         run: |
-          for binary in taclient taserver cartographer; do
+          for binary in taclient taserver ta-cartographer; do
             header=$("$OBJDUMP" -f "build/$binary.exe")
             echo "$header"
             [[ "$header" == *"architecture: ${{ matrix.machine }}"* ]]
@@ -248,7 +248,7 @@ jobs:
           SDL_VIDEODRIVER=dummy ./build/distant_models_test.exe
           subsystem=$("$OBJDUMP" -p build/taclient.exe | grep '^Subsystem')
           [[ "$subsystem" == *"(Windows GUI)"* ]]
-          editor_subsystem=$("$OBJDUMP" -p build/cartographer.exe | grep '^Subsystem')
+          editor_subsystem=$("$OBJDUMP" -p build/ta-cartographer.exe | grep '^Subsystem')
           [[ "$editor_subsystem" == *"(Windows GUI)"* ]]
 
       - name: Streaming encode test
@@ -264,7 +264,7 @@ jobs:
       - name: Stage static executables
         run: |
           mkdir -p dist-win
-          cp build/taclient.exe build/taserver.exe build/cartographer.exe dist-win/
+          cp build/taclient.exe build/taserver.exe build/ta-cartographer.exe dist-win/
           cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win/
 
       - name: ZIP unsigned CI build
@@ -301,7 +301,7 @@ jobs:
       - name: Configure + build (debug)
         run: |
           cmake -B build-debug -G Ninja -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build-debug --target taclient taserver cartographer
+          cmake --build build-debug --target taclient taserver ta-cartographer
           ccache --show-stats
 
       # Saved even when a test step failed, so the next push still starts warm.
@@ -314,7 +314,7 @@ jobs:
 
       - name: Verify Debug architecture and static dependencies
         run: |
-          for binary in taclient taserver cartographer; do
+          for binary in taclient taserver ta-cartographer; do
             header=$("$OBJDUMP" -f "build-debug/$binary.exe")
             [[ "$header" == *"architecture: ${{ matrix.machine }}"* ]]
             imports=$("$OBJDUMP" -p "build-debug/$binary.exe" | awk '/DLL Name:/{print tolower($3)}')
@@ -326,7 +326,7 @@ jobs:
       - name: Stage static executables (debug)
         run: |
           mkdir -p dist-win-debug
-          cp build-debug/taclient.exe build-debug/taserver.exe build-debug/cartographer.exe dist-win-debug/
+          cp build-debug/taclient.exe build-debug/taserver.exe build-debug/ta-cartographer.exe dist-win-debug/
           cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-win-debug/
 
       - name: ZIP unsigned CI build (debug)

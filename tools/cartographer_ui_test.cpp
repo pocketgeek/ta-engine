@@ -72,7 +72,7 @@ static int objectsWorkflow(const char* data) {
     std::vector<cart::PlacedUnit> units{{"ARMPW",0,168,168},{"ARMPW",1,808,808}};
     units[0].name="East watch";units[1].name="West watch";std::string error;
     if(!cart::writeDocumentBundle(root/"Objects.kmp",cart::documentFiles(map,metadata,{},units,{},{},"Objects"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     bool failed=false;int lastFrame=0;
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
         lastFrame=frame;const std::string title=SDL_GetWindowTitle(window);const bool dirty=title.ends_with(" *");
@@ -126,7 +126,7 @@ static int modelWorkflow(const char* data) {
     if(!rejected)throw std::runtime_error("cancelled model load completed");
     rejected=false;try {ModelView::loadAsset(vfs,"no-such-model");}catch(const std::exception&){rejected=true;}
     if(!rejected)throw std::runtime_error("missing model accepted");
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     int stage=0,frames=0;bool failed=false;const auto started=std::chrono::steady_clock::now();
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int) {
@@ -218,7 +218,7 @@ static int generationWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-generation-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::vector<uint8_t> originalTerrain;
     auto readTerrain=[&] {ta::hpi::Archive archive(root/"Generated preview.kmp");for(const auto& entry:archive.entries())if(entry.path.ends_with(".tnt"))return archive.read(entry);return std::vector<uint8_t>{};};
@@ -350,7 +350,7 @@ static int overlayWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-overlay-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     int stage=0;bool failed=false;auto began=std::chrono::steady_clock::now();
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int) {
@@ -387,7 +387,7 @@ static int aiProfileWorkflow(const char* data) {
     cart::AiFiles fixture;fixture["ai/n.txt"].assign(unrelated.begin(),unrelated.end());
     std::string error;
     if(!cart::writeDocumentBundle(root/"AiTest.kmp",cart::documentFiles(map,metadata,{},{},{},fixture,"AiTest"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure;int lastFrame=0;
@@ -498,7 +498,7 @@ static int aiModWorkflow(const char* data) {
         return out;
     };
     auto listing=[](const fs::path& dir) {std::set<std::string> out;std::error_code ec;for(const auto& e:fs::directory_iterator(dir,ec))out.insert(e.path().filename().string());return out;};
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure;int lastFrame=0;
@@ -694,7 +694,7 @@ static int aiModNoMapWorkflow(const char* data,const char* self) {
     const auto pack=install/"mods"/"game"/"Harder AI"/"ai";
     auto slurp=[](const fs::path& p) {std::ifstream f(p,std::ios::binary);return std::string(std::istreambuf_iterator<char>(f),{});};
     auto listing=[](const fs::path& dir) {std::set<std::string> out;std::error_code ec;for(const auto& e:fs::directory_iterator(dir,ec))out.insert(e.path().filename().string());return out;};
-    std::vector<std::string> args={"cartographer","--data",install.string(),"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","--data",install.string(),"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     hooks.gameClient=[&] {return fs::absolute(self).string();};
@@ -855,7 +855,7 @@ static int aiPackListWorkflow(const char* data) {
         const auto ai=install/"mods"/"game"/name/"ai";fs::create_directories(ai);
         std::ofstream(ai/"default.txt",std::ios::binary)<<"limit armpw "<<i<<"\n";
     }
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure,last;int lastFrame=0;
@@ -942,7 +942,7 @@ static int aiExtrasWorkflow(const char* data) {
     // A synthetic unit: no retail text but the copyright line, without which
     // TotalA.exe's pre-pass (0x42a8d0) does not load an FBI at all.
     std::ofstream(pack/"units"/"zzpack.fbi",std::ios::binary)<<"[UNITINFO]\n{\n\tCopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\n\tUnitName=zzpack;\n\tName=Pack Test Unit;\n\tSide=ARM;\n\tCategory=ARM LAND;\n\tMaxVelocity=1;\n}\n";
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",install.string(),"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure;int lastFrame=0;
@@ -1129,7 +1129,7 @@ static int resizeSaveWorkflow(const char* data) {
     if(!cart::writeDocumentBundle(root/"Resize.kmp",files,error) || !cart::writeDocumentBundle(root/"Existing.kmp",files,error))throw std::runtime_error(error);
     auto read=[&](const fs::path& file) {std::ifstream in(file,std::ios::binary);return std::vector<uint8_t>(std::istreambuf_iterator<char>(in),{});};
     const auto existing=read(root/"Existing.kmp");
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::string failure;int lastFrame=0;
     auto check=[&](bool value,const char* message) {if(!value && failure.empty())failure=message;};
@@ -1187,7 +1187,7 @@ static int templateWorkflow(const char* data) {
     ta::crt::Scenario scenario;scenario.players.resize(9);scenario.regions.push_back({"Bridge",10,10,20,20});
     std::string error;
     if(!cart::writeDocumentBundle(root/"Templates.kmp",cart::documentFiles(map,metadata,scenario,{}, {},{},"Templates"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     bool failed=false;int lastFrame=0;
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
@@ -1249,7 +1249,7 @@ static int ruleTextWorkflow(const char* data) {
     const auto expected=cart::ruleDetails(group,cart::RuleColumn::Group,0);
     std::string error;
     if(!cart::writeDocumentBundle(root/"Rules.kmp",cart::documentFiles(map,metadata,scenario,{}, {},{},"Rules"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     bool failed=false;int lastFrame=0;std::vector<uint8_t> before;
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
@@ -1310,7 +1310,7 @@ static int regionWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-regions-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     bool failed=false;int lastFrame=0;
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
@@ -1540,7 +1540,7 @@ static int minimapWorkflow(const char* data,const char* mapName="Ashap Plateau")
     const auto palette=cart::loadGamePalette(vfs);
     if(!cart::minimapPreview(original,palette,cancelled).rgba.empty())throw std::runtime_error("cancelled minimap produced pixels");
     const auto originalPreview=cart::minimapPreview(original,palette).rgba;
-    std::vector<std::string> args={"cartographer",mapName,"--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer",mapName,"--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::EditorHooks hooks;int updates=0;std::vector<uint8_t> pixels,paintedPixels;
     hooks.minimapUpdated=[&](const auto& rgba) {++updates;pixels=rgba;};
@@ -1589,7 +1589,7 @@ static int featureWorkflow(const char* data) {
     ta::tnt::Scenario metadata;metadata.planet="red planet";
     std::string error;
     if(!cart::writeDocumentBundle(root/"Features.kmp",cart::documentFiles(map,metadata,{}, {},{},{},"Features"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     bool failed=false;int lastFrame=0;
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int frame) {
@@ -1652,7 +1652,7 @@ static int validationWorkflow(const char* data,const char* mapName="Ashap Platea
     ta::tnt::Scenario metadata;metadata.planet="green planet";metadata.starts={{1,10,10},{2,20,20}};
     std::string error;
     if(!cart::writeDocumentBundle(root/"Validation.kmp",cart::documentFiles(map,metadata,{}, {},{},{},"Validation"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     int stage=0;bool failed=false;auto began=std::chrono::steady_clock::now();
     const int result=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window* window,SDL_Renderer* renderer,int) {
@@ -1690,7 +1690,7 @@ static int recoveryWorkflow(const char* data,const char* folder,const std::strin
     isolateProfile(folder);
     const bool restore=phase=="restore",probe=phase=="probe";
     const auto destination=root/"original-destination";fs::create_directories(destination);
-    std::vector<std::string> args={"cartographer"};if(!restore && !probe)args.push_back("Ashap Plateau");
+    std::vector<std::string> args={"ta-cartographer"};if(!restore && !probe)args.push_back("Ashap Plateau");
     args.insert(args.end(),{"--data",data});
     if(!restore)args.insert(args.end(),{"--out",destination.string()});
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
@@ -1779,7 +1779,7 @@ static int sectionsWorkflow(const char* data) {
         }
         return found;
     };
-    std::vector<std::string> args={"cartographer",mapName,"--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer",mapName,"--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::string failure;auto check=[&](bool value,const char* message){if(!value && failure.empty())failure=message;};
     auto session=[&](std::vector<std::function<void(SDL_Renderer*,bool)>> steps) {
@@ -1862,7 +1862,7 @@ static int headlessWorkflow(const char* data) {
     const auto root=fs::temp_directory_path()/("ta-editor-headless-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
     auto run=[](std::vector<std::string> args) {
-        args.insert(args.begin(),"cartographer");std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
+        args.insert(args.begin(),"ta-cartographer");std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
         return cart::runEditor(int(raw.size()),raw.data());
     };
     auto written=[](const fs::path& path) {return fs::exists(path) && fs::file_size(path)>0;};
@@ -1887,7 +1887,7 @@ static int headlessWorkflow(const char* data) {
             std::vector<uint8_t> rgba(size_t(physical.w)*physical.h*4);
             SDL_RenderReadPixels(renderer,&physical,SDL_PIXELFORMAT_RGBA32,rgba.data(),physical.w*4);return rgba;
         };
-        std::vector<std::string> args{"cartographer","Ashap Plateau","--data",data,"--shot",png.string(),"--shot-tool",shotTool};std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
+        std::vector<std::string> args{"ta-cartographer","Ashap Plateau","--data",data,"--shot",png.string(),"--shot-tool",shotTool};std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
         const int code=cart::runEditor(int(raw.size()),raw.data(),[&](SDL_Window*,SDL_Renderer* renderer,int frame) {
             frames=frame+1;last=read(renderer);if(!frame)first=last;
         });
@@ -1950,7 +1950,7 @@ static int symmetryWorkflow(const char* data) {
         for(int py=0;py<32 && mirror;++py)for(int px=0;px<32 && mirror;++px)mirror=a[py*32+px]==b[py*32+31-px];
         flipped+=mirror;
     }
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::string failure;int lastFrame=0;
     auto fail=[&](const std::string& why){if(failure.empty())failure=why;};
@@ -2029,7 +2029,7 @@ static int terrainClipboardWorkflow(const char* data) {
     if(other.empty()) {std::cerr<<"no green planet map\n";return 1;}
     // A block's art: TA maps carry their own tiles, so another map indexes the same art differently.
     auto block=[&](const ta::tnt::Map& m,int x,int z){const size_t t=m.tileIndex[size_t(z)*m.blocksX+x];return std::string(m.tileGfx.begin()+std::ptrdiff_t(t)*1024,m.tileGfx.begin()+std::ptrdiff_t(t+1)*1024);};
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::string failure;int lastFrame=0;
     auto fail=[&](const std::string& why){if(failure.empty())failure=why;};
@@ -2111,7 +2111,7 @@ static int paletteScrollWorkflow(const char* data) {
     for(int i=0;i<30;++i)metadata.starts.push_back({i+1,72+(i%6)*20,72+(i/6)*25});
     std::string error;
     if(!cart::writeDocumentBundle(root/"Scroll.kmp",cart::documentFiles(map,metadata,{},{},{},{},"Scroll"),error))throw std::runtime_error(error);
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     const char* shots=std::getenv("TA_CARTO_SHOT_DIR");
     cart::EditorHooks hooks;cart::EditorHooks::FrameState state;hooks.frameState=[&](const auto& s) {state=s;};
@@ -2195,7 +2195,7 @@ static int displayWorkflow(const char* data) {
     // across, fits the fullscreen canvas whole).
     const auto vfs=ta::hpi::mountRetailRoot(data);const auto path=ta::hpi::findMap(vfs,"Yerrot Mountains");
     const auto map=ta::tnt::Map::load(vfs.read(path),path);
-    std::vector<std::string> args={"cartographer","Yerrot Mountains","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Yerrot Mountains","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     const char* shots=std::getenv("TA_CARTO_SHOT_DIR");
     cart::EditorHooks hooks;cart::EditorHooks::FrameState state;hooks.frameState=[&](const auto& s) {state=s;};
@@ -2338,7 +2338,7 @@ static int dataFolderWorkflow(const char* data) {
 
     // 1. Saved folder in use: invalid, cancel, then a valid pick and RESTART NOW (clean document).
     picks={bad,"",other};
-    const std::vector<std::string> args={"cartographer","Ashap Plateau","--out",root.string()};
+    const std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--out",root.string()};
     int result=run(args,[&](SDL_Window*,SDL_Renderer* renderer,const Pointer& pointer,Uint64) {
         switch(phase) {
         case 0:check(editor && editor->dataRoot==original,"the saved shared folder is the one mounted");openPreferences(pointer);next();break;
@@ -2400,7 +2400,7 @@ static int dataFolderWorkflow(const char* data) {
 
     // 3. --data overrides the setting: the row is greyed and says so, and never picks.
     picks={bad};picked=0;
-    const std::vector<std::string> cli={"cartographer","Ashap Plateau","--data",original,"--out",root.string()};
+    const std::vector<std::string> cli={"ta-cartographer","Ashap Plateau","--data",original,"--out",root.string()};
     if(failure.empty())result=run(cli,[&](SDL_Window*,SDL_Renderer* renderer,const Pointer& pointer,Uint64) {
         switch(phase) {
         case 0:openPreferences(pointer);next();break;
@@ -2436,7 +2436,7 @@ static int dataFolderWorkflow(const char* data) {
     std::error_code same;
     check(result==0 && relaunches.size()==3 && relaunches.back().size()==3 && relaunches.back()[0]=="--out" &&
           fs::equivalent(ta::u8path(relaunches.back()[2]),saved,same),"SAVE relaunches with the saved file");
-    std::vector<std::string> reopened={"cartographer"};
+    std::vector<std::string> reopened={"ta-cartographer"};
     if(relaunches.size()==3)reopened.insert(reopened.end(),relaunches.back().begin(),relaunches.back().end());
     editor=nullptr;
     if(failure.empty())result=run(reopened,[&](SDL_Window*,SDL_Renderer*,const Pointer&,Uint64) {
@@ -2449,7 +2449,7 @@ static int dataFolderWorkflow(const char* data) {
     });
     check(result==0,"the reopened editor exits cleanly");
     editor=nullptr;
-    if(failure.empty())result=run({"cartographer","No Such Map","--out",root.string()},[&](SDL_Window*,SDL_Renderer* renderer,const Pointer&,Uint64) {
+    if(failure.empty())result=run({"ta-cartographer","No Such Map","--out",root.string()},[&](SDL_Window*,SDL_Renderer* renderer,const Pointer&,Uint64) {
         if(phase!=0)return;
         std::string message;if(editor)for(const auto& line:editor->mMsg)message+=line+" ";
         check(editor && editor->running && editor->modal==cart::Editor::M_MESSAGE && editor->mTitle=="OPEN FAILED" &&
@@ -2461,7 +2461,7 @@ static int dataFolderWorkflow(const char* data) {
     check(result==0,"a missing map is not an exit code");
     const auto notFolder=root/"not-a-folder";{std::ofstream(notFolder)<<"x";}
     picks={original};picked=0;editor=nullptr;
-    if(failure.empty())result=run({"cartographer","Ashap Plateau","--out",text(notFolder)},[&](SDL_Window*,SDL_Renderer*,const Pointer& pointer,Uint64) {
+    if(failure.empty())result=run({"ta-cartographer","Ashap Plateau","--out",text(notFolder)},[&](SDL_Window*,SDL_Renderer*,const Pointer& pointer,Uint64) {
         switch(phase) {
         case 0:edit();openPreferences(pointer);next();break;
         case 1:{const auto c=center(editor->mFolderChange);pointer.click(c.x,c.y);}next();break;
@@ -2495,7 +2495,7 @@ static int blankLaunchWorkflow(const char* data) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-blank-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     uint64_t now=0;hooks.recoveryClock=[&]{return now;};
@@ -2579,7 +2579,7 @@ static int generatorSeaWorkflow(const char* data) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-gensea-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","--data",data,"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","--data",data,"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure;int stage=0;
@@ -2632,7 +2632,7 @@ static int failedOpenWorkflow(const char* data) {
     namespace fs=std::filesystem;
     const auto root=fs::temp_directory_path()/("ta-editor-failopen-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","--data",data,"--out",root.string(),"No Such Map Here"};
+    std::vector<std::string> args={"ta-cartographer","--data",data,"--out",root.string(),"No Such Map Here"};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     cart::Editor* editor=nullptr;cart::EditorHooks hooks;hooks.attached=[&](cart::Editor& e){editor=&e;};
     std::string failure;int stage=0;
@@ -2706,7 +2706,7 @@ int main(int argc,char** argv) {
     const auto root=fs::temp_directory_path()/("ta-editor-ui-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     isolateProfile(root.string().c_str());
-    std::vector<std::string> args={"cartographer","Ashap Plateau","--data",argv[1],"--out",root.string()};
+    std::vector<std::string> args={"ta-cartographer","Ashap Plateau","--data",argv[1],"--out",root.string()};
     std::vector<char*> raw;for(auto& arg:args)raw.push_back(arg.data());
     std::string failure;
     auto check=[&](bool value,const char* message){if(!value && failure.empty())failure=message;};

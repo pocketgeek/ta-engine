@@ -122,7 +122,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_FIND_FRAMEWORK=LAST
-          cmake --build build --target acme_test server_address_test server_commands_test room_worker_test state_hash_test mod_packs_test tls_test replay_file_test spectator_client_test filelease_test taclient taserver cartographer cartographer_placement_test datafolder_test detmath_test sim_driver_equiv_test stream_test stream_network_test menu_music_test nvml_test windowsgpu_test distant_models_test retail_script_test pathsearch_test mapgen_test map_transfer_test unit_gift_test
+          cmake --build build --target acme_test server_address_test server_commands_test room_worker_test state_hash_test mod_packs_test tls_test replay_file_test spectator_client_test filelease_test taclient taserver ta-cartographer cartographer_placement_test datafolder_test detmath_test sim_driver_equiv_test stream_test stream_network_test menu_music_test nvml_test windowsgpu_test distant_models_test retail_script_test pathsearch_test mapgen_test map_transfer_test unit_gift_test
 
       - name: Server, network and replay checks
         run: |
@@ -148,7 +148,7 @@ jobs:
 
       - name: Verify Release architecture and static dependencies
         run: |
-          for binary in taclient taserver cartographer; do
+          for binary in taclient taserver ta-cartographer; do
             [[ "$(lipo -archs "build/$binary")" == "${{ matrix.machine }}" ]]
             otool -L "build/$binary"
             imports=$(otool -L "build/$binary" | tail -n +2 | awk '{print $1}')
@@ -217,7 +217,7 @@ jobs:
           EDITOR_APP="dist-dmg/TA Cartographer.app"
           mkdir -p "$EDITOR_APP/Contents/MacOS" "$EDITOR_APP/Contents/Resources"
           cp EDITOR-FONT-LICENSE.txt "$EDITOR_APP/Contents/Resources/"
-          cp build/cartographer "$EDITOR_APP/Contents/MacOS/"
+          cp build/ta-cartographer "$EDITOR_APP/Contents/MacOS/"
           cp res/icons/cartographer.icns "$EDITOR_APP/Contents/Resources/"
           sed "s/@VERSION@/$VERSION/g" packaging/macos/Cartographer-Info.plist > "$EDITOR_APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $MACOSX_DEPLOYMENT_TARGET" "$EDITOR_APP/Contents/Info.plist"
@@ -243,7 +243,7 @@ jobs:
           ditto --rsrc --extattr "dist-dmg/Total Annihilation.app" \
             "dist-macos/Total Annihilation.app"
           ditto --rsrc --extattr "dist-dmg/TA Cartographer.app" "dist-macos/TA Cartographer.app"
-          cp build/taclient build/taserver build/cartographer dist-macos/
+          cp build/taclient build/taserver build/ta-cartographer dist-macos/
           # Preserve the signed bundle intact in the zip.
           ditto -c -k --sequesterRsrc dist-macos "taclient-$VERSION-macos-${{ matrix.arch }}.zip"
 
@@ -266,7 +266,7 @@ jobs:
         run: |
           cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_FIND_FRAMEWORK=LAST
-          cmake --build build-debug --target taclient taserver cartographer
+          cmake --build build-debug --target taclient taserver ta-cartographer
           ccache --show-stats
 
       # Saved even when a test step failed, so the next push still starts warm.
@@ -289,7 +289,7 @@ jobs:
 
       - name: Verify Debug architecture and static dependencies
         run: |
-          for binary in taclient taserver cartographer; do
+          for binary in taclient taserver ta-cartographer; do
             [[ "$(lipo -archs "build-debug/$binary")" == "${{ matrix.machine }}" ]]
             imports=$(otool -L "build-debug/$binary" | tail -n +2 | awk '{print $1}')
             if echo "$imports" | grep -qvE '^(/usr/lib/|/System/Library/)'; then
@@ -301,7 +301,7 @@ jobs:
         run: |
           mkdir -p dist-macos-debug
           cp STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt dist-macos-debug/
-          cp build-debug/taclient build-debug/taserver build-debug/cartographer dist-macos-debug/
+          cp build-debug/taclient build-debug/taserver build-debug/ta-cartographer dist-macos-debug/
           (cd dist-macos-debug && zip -r ../taclient-macos-${{ matrix.arch }}-debug.zip .)
 
       - name: Upload CI artifact (debug)
@@ -499,7 +499,7 @@ jobs:
           done
           codesign -d --entitlements - "$GAME" 2>/dev/null | grep -q com.apple.security.device.audio-input \
             || { echo "::error::the game bundle lost its microphone entitlement"; exit 1; }
-          for bin in taclient taserver cartographer; do
+          for bin in taclient taserver ta-cartographer; do
             signbin "work/release/$bin"
           done
 
@@ -507,8 +507,8 @@ jobs:
           mkdir -p work/debug
           ditto unsigned/taclient-macos-"$ARCH"-debug work/debug
           # upload-artifact drops Unix modes on a loose directory; restore the execute bit.
-          chmod 755 work/debug/taclient work/debug/taserver work/debug/cartographer
-          for bin in taclient taserver cartographer; do
+          chmod 755 work/debug/taclient work/debug/taserver work/debug/ta-cartographer
+          for bin in taclient taserver ta-cartographer; do
             signbin "work/debug/$bin"
           done
           (cd work/debug && zip -qr "$GITHUB_WORKSPACE/signed/taclient-macos-$ARCH-debug.zip" .)

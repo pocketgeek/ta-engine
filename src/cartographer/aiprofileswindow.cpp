@@ -110,7 +110,7 @@ bool cart::Editor::aiEdit(const std::function<bool(AiDraft&)>& change,const std:
     if(!change(draft))return false;
     std::erase_if(draft.units,[](const auto& unit){return unit.second.empty();});
     std::string bytes,error;
-    if(!cart::saveAiDraft(draft,*aiCatalogue,bytes,error)) {aiNote=error;std::fprintf(stderr,"cartographer: %s\n",error.c_str());return false;}
+    if(!cart::saveAiDraft(draft,*aiCatalogue,bytes,error)) {aiNote=error;std::fprintf(stderr,"ta-cartographer: %s\n",error.c_str());return false;}
     aiSetFile(key,bytes);aiNote.clear();return true;
 }
 
@@ -1235,7 +1235,7 @@ void cart::Editor::startAiModWorkspace(const std::string& pack,bool fresh) {
         aiOpenPack(pack);
         if(!aiMod) {const auto why=aiNote;finishAiModWorkspace();openMessage("OPEN AI MOD FAILED",why);return;}
     }
-    std::fprintf(stderr,"cartographer: AI mod %s (%s), no map open\n",pack.c_str(),fresh?"new":"opened");
+    std::fprintf(stderr,"ta-cartographer: AI mod %s (%s), no map open\n",pack.c_str(),fresh?"new":"opened");
 }
 
 void cart::Editor::finishAiModWorkspace() {

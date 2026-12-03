@@ -20,6 +20,18 @@ strict code-signature verification rejects them. The ZIP is created with `ditto`
 and distributed intact. Native CI validates the ICNS with `iconutil` and verifies
 the bundle signature before packaging.
 
+## The map editor's file name
+
+The map editor ships as `ta-cartographer` (`ta-cartographer.exe` on Windows). On
+macOS the bundle keeps its name, `TA Cartographer.app`, and its identifier
+`us.pgnet.ta-cartographer`; only `Contents/MacOS/ta-cartographer` and
+`CFBundleExecutable` changed. Through 0.0.1 the file was `cartographer`. A deb, rpm,
+Arch or Slackware upgrade removes the old file, since the new package no longer lists
+it; the NSIS installer deletes `cartographer.exe` from the install folder (the
+uninstall-first prompt already does when accepted) and rewrites the "TA Cartographer"
+Start-menu shortcut. Preferences and recovery files stay where they were: the per-user
+folder is named after the product ("Cartographer", `src/util/prefpath.h`), not the file.
+
 ## macOS release signing
 
 The `sign` job in `.github/workflows/macos.yml` signs, notarizes and
@@ -75,7 +87,7 @@ signing profile/account. Only the release signing job receives `id-token: write`
 The environment's tag restriction is required because an environment-based OIDC
 subject identifies the environment, not a specific branch or tag.
 
-All three executables (`taclient`, `taserver`, `cartographer`)
+All three executables (`taclient`, `taserver`, `ta-cartographer`)
 in both Release and Debug, for x64 and ARM64, are signed with SHA-256 and an
 RFC 3161 SHA-256 timestamp. Authenticode and Windows SDK SignTool verify signatures,
 certificate chains and timestamps before ZIP/NSIS packaging. Packaging checks
@@ -101,7 +113,8 @@ and [SignTool verification](https://learn.microsoft.com/en-us/windows/win32/secc
 `packaging/appimage/build.sh <build-dir> <out-dir>` turns a built Release tree into
 `ta-engine-<version>-<arch>.AppImage`. The binaries link only libc/libm, so the AppDir
 is the `cmake --install` tree plus `AppRun` and no libraries are bundled. `AppRun`
-starts the game, or `cartographer` / `taserver` when the first argument names one.
+starts the game, or `ta-cartographer` / `taserver` when the first argument names one
+(`cartographer`, the editor's file name through 0.0.1, still opens the editor).
 appimagetool and the AppImage runtime are pinned by release and SHA-256 in the script;
 to move to newer ones, change the release names and both checksums together. CI builds
 it on the Ubuntu 22.04 legs (glibc 2.35, the oldest of the Ubuntu/Debian legs) for x64

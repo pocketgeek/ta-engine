@@ -13,7 +13,7 @@
     <key>CFBundleIconFile</key>
     <string>cartographer.icns</string>
     <key>CFBundleExecutable</key>
-    <string>cartographer</string>
+    <string>ta-cartographer</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

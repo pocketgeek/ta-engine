@@ -209,7 +209,7 @@ std::map<std::string,std::string> mapsByWorld(const std::string& data) {
 // New map, Ctrl+N, from the empty editor a bare launch opens).
 bool startsCase(const std::string& data,const std::string& label,std::vector<std::string> args,const std::string& dialogWorld) {
     const auto root=tempRoot("starts");isolateProfile(root);
-    args.insert(args.begin(),"cartographer");args.insert(args.end(),{"--data",data,"--out",root});
+    args.insert(args.begin(),"ta-cartographer");args.insert(args.end(),{"--data",data,"--out",root});
     static constexpr Editor::Tool kWalk[]={Editor::FEATURES,Editor::TERRAIN,Editor::UNITS,Editor::TERRAIN,Editor::STARTS,
         Editor::FEATURES,Editor::STARTS,Editor::UNITS,Editor::STARTS};
     int stage=dialogWorld.empty()?1:-1;size_t before=0,walk=0;int placed=-1,cellX=0,cellZ=0;bool ok=true;
@@ -426,7 +426,7 @@ size_t terrainSession(const std::string& data,const std::string& world,size_t fi
     size_t item=first;BrowserPick pick;ta::tnt::Map expected,prior;
     int slot=0,slotsX=0,slots=0,slotBlocks=1;const ta::tnt::Map* prefab=nullptr;
     const std::string label=world+" terrain";
-    drive({"cartographer","--new","16x16","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
+    drive({"ta-cartographer","--new","16x16","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
         const auto& sections=e.sections.list();
         auto fail=[&](const std::string& what) {check(false,label+" '"+sections[item].category+"/"+sections[item].name+"': "+what);};
         for(;;)switch(phase) {
@@ -537,7 +537,7 @@ bool featureSession(const std::string& data,const std::string& world,Tally& tall
     size_t item=0;int cellX=0,cellZ=0;BrowserPick pick;ta::tnt::Map expected,prior;
     std::vector<std::pair<cart::FeatureRef,size_t>> placed;   // browser entry, cell
     const std::string label=world+" features";bool finished=false;
-    drive({"cartographer","--new","8x8","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
+    drive({"ta-cartographer","--new","8x8","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
         const auto& list=e.features.list();const auto& map=e.mapView.map();
         auto fail=[&](const std::string& what) {check(false,label+" '"+list[item].name+"': "+what);};
         auto cellPoint=[&] {return focus(e,cellX*16+8.f,cellZ*16+8.f);};
@@ -644,7 +644,7 @@ bool unitSession(const std::string& data,const std::string& world,Tally& tally) 
     std::vector<SDL_Point> land,sea,shore;size_t usedLand=0,usedSea=0,usedShore=0;
     std::unique_ptr<ta::sim::World> game;int cellX=0,cellZ=0,player=0;
     const std::string label=world+" units";bool finished=false;
-    drive({"cartographer","--new","12x12","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
+    drive({"ta-cartographer","--new","12x12","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
         const auto& types=e.unitTypes;const auto& map=e.mapView.map();
         auto fail=[&](const std::string& what) {check(false,label+" '"+types[item]+"': "+what);};
         auto unitPoint=[&](const cart::PlacedUnit& u) {return focus(e,u.x,u.z);};
@@ -787,7 +787,7 @@ bool slotSession(const std::string& data,const std::string& world,Tally& tally) 
     enum {START,PLACE,PLACED,UNDONE,REDONE,ERASED,RESTORED,NINTH,REGION,REGION_UNDONE,REGION_REDONE,REGION_ERASED,REGION_RESTORED,REOPENED} phase=START;
     int number=0;std::vector<ta::tnt::StartPos> expected;ta::crt::Region region;
     const std::string label=world+" start slots";bool finished=false;
-    drive({"cartographer","--new","8x8","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
+    drive({"ta-cartographer","--new","8x8","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in) {
         const auto& starts=e.scenario.starts;
         auto matches=[&] {
             if(starts.size()!=expected.size())return false;
@@ -903,7 +903,7 @@ int rescanWorkflow(const std::string& data) {
     if(!install) {std::cout<<"SKIP: cannot link the install's archives\n";return 77;}
     int stage=0;size_t listed=0,cell=0;const std::string label="rescan";
     auto expect=[&](bool value,const std::string& what){return check(value,label+": "+what);};
-    drive({"cartographer","--new","8x8","--world","red planet","--data",*install,"--out",root},[&](Editor& e,const Input& in) {
+    drive({"ta-cartographer","--new","8x8","--world","red planet","--data",*install,"--out",root},[&](Editor& e,const Input& in) {
         const auto& map=e.mapView.map();
         switch(stage++) {
         case 0:   // the downloaded map's features are listed; place one
@@ -1393,7 +1393,7 @@ bool featureOpsSession(const std::string& data,const std::string& world) {
         ops.expect(std::none_of(map.features.begin(),map.features.end(),[&](uint16_t v){return v<0xFFFA && v<map.featureNames.size();}),"pasted foreign features delete");
         return true;
     });
-    const bool ran=drive({"cartographer","--new","16x16","--world",world,"--data",data,"--out",ops.root},[&](Editor& e,const Input& in){return s.frame(e,in);},900,ops.label);
+    const bool ran=drive({"ta-cartographer","--new","16x16","--world",world,"--data",data,"--out",ops.root},[&](Editor& e,const Input& in){return s.frame(e,in);},900,ops.label);
     if(s.at<s.steps.size())check(false,ops.label+": script stopped at step "+std::to_string(s.at)+" of "+std::to_string(s.steps.size()));
     std::error_code ec;fs::remove_all(ops.root,ec);
     if(ran)std::cout<<ops.label<<": "<<ops.refs.size()<<" features through "<<s.steps.size()<<" steps\n";
@@ -1464,7 +1464,7 @@ bool manyFeaturesSession(const std::string& data,const std::string& world,int si
     });
     s.then([&](Editor& e,const Input&) {if(reopened(e,label))matches(e,field(0,0),"saved and reopened field");return true;});
     const auto began=std::chrono::steady_clock::now();
-    const bool ran=drive({"cartographer","--new","32x32","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},900,label);
+    const bool ran=drive({"ta-cartographer","--new","32x32","--world",world,"--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},900,label);
     if(s.at<s.steps.size())check(false,label+": script stopped at step "+std::to_string(s.at));
     std::error_code ec;fs::remove_all(root,ec);
     std::cout<<label<<": "<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-began).count()<<" ms\n";
@@ -1511,7 +1511,7 @@ bool generatedFeaturesSession(const std::string& data,const std::string& world) 
         saveAndReopen(e,in,label,root);return true;
     });
     s.then([&](Editor& e,const Input&) {if(reopened(e,label))matches(e,"saved and reopened scatter");return true;});
-    const bool ran=drive({"cartographer","--new","16x16","--world",world,"--random","--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},600,label);
+    const bool ran=drive({"ta-cartographer","--new","16x16","--world",world,"--random","--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},600,label);
     if(s.at<s.steps.size())check(false,label+": script stopped at step "+std::to_string(s.at));
     std::error_code ec;fs::remove_all(root,ec);
     return ran;
@@ -1699,7 +1699,7 @@ int blockedWorkflow(const std::string& data) {
         expect(e.preferences.showBlocked && e.blockedShown(),"View > Show blocked cells shows it");
         return true;
     });
-    const bool ran=drive({"cartographer","--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},300,label);
+    const bool ran=drive({"ta-cartographer","--data",data,"--out",root},[&](Editor& e,const Input& in){return s.frame(e,in);},300,label);
     if(s.at<s.steps.size())check(false,label+": script stopped at step "+std::to_string(s.at)+" of "+std::to_string(s.steps.size()));
     std::error_code ec;fs::remove_all(root,ec);
     if(!ran || !failures.empty())return 1;
@@ -1724,7 +1724,7 @@ bool settle(Editor& e,const Input& in) {
 
 bool smokeSession(const std::string& data,const std::string& label,std::vector<std::string> args) {
     const auto root=tempRoot("smoke");isolateProfile(root);
-    args.insert(args.begin(),"cartographer");args.insert(args.end(),{"--data",data,"--out",root});
+    args.insert(args.begin(),"ta-cartographer");args.insert(args.end(),{"--data",data,"--out",root});
     Script s;int actions=0;
     // One action a frame, then settle; `act` may push any input.
     auto action=[&s,&actions](std::function<void(Editor&,const Input&)> act) {

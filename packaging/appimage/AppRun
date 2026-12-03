@@ -2,14 +2,18 @@
 # The AppImage's entry point. One download, three programs: the game by default, or
 # Cartographer or the server when the first argument names it:
 #   ./ta-engine-<version>-x86_64.AppImage [--data <dir>]
-#   ./ta-engine-<version>-x86_64.AppImage cartographer
+#   ./ta-engine-<version>-x86_64.AppImage ta-cartographer
 #   ./ta-engine-<version>-x86_64.AppImage taserver --port 7677 --data <dir>
+# "cartographer", the editor's file name through 0.0.1, still opens it.
 here="$(dirname "$(readlink -f "$0")")"
 case "${1:-}" in
-    cartographer|taserver)
-        prog=$1
+    ta-cartographer|cartographer)
         shift
-        exec "$here/usr/bin/$prog" "$@"
+        exec "$here/usr/bin/ta-cartographer" "$@"
+        ;;
+    taserver)
+        shift
+        exec "$here/usr/bin/taserver" "$@"
         ;;
 esac
 exec "$here/usr/bin/taclient" "$@"

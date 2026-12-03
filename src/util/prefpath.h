@@ -12,7 +12,7 @@
 // platforms, with SDL's Linux layout (<XDG_DATA_HOME>/TAengine/<app>/). CTest hands
 // every test its own XDG_DATA_HOME (CMakeLists.txt, "Per-user files"), so no test
 // reaches the player's profile on any platform. A shipped Release program (taclient
-// and cartographer define TA_PRODUCT) reads no such variable off Linux and gets SDL's
+// and ta-cartographer define TA_PRODUCT) reads no such variable off Linux and gets SDL's
 // answer, as it always has.
 
 #include <SDL.h>

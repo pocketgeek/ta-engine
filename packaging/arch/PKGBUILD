@@ -1,5 +1,5 @@
 # TA Engine Arch package. The CI (linux.yml, arch matrix leg) compiles the
-# binaries first (cmake --build build --target taclient taserver, with the
+# binaries first (cmake --build build --target taclient taserver ta-cartographer, with the
 # static SDL2/jpeg/zlib + Bink FFmpeg baked in) and stamps @VERSION@; makepkg
 # here only packages the prebuilt binaries -- so every distro leg shares one
 # build recipe. Run from this directory: makepkg -f.
@@ -28,7 +28,7 @@ package() {
   install -Dm644 "$startdir/../systemd/README.md" "$pkgdir/usr/share/doc/$pkgname/systemd/README.md"
   install -Dm755 "$startdir/../../build/taclient" "$pkgdir/usr/bin/taclient"
   install -Dm755 "$startdir/../../build/taserver" "$pkgdir/usr/bin/taserver"
-  install -Dm755 "$startdir/../../build/cartographer" "$pkgdir/usr/bin/cartographer"
+  install -Dm755 "$startdir/../../build/ta-cartographer" "$pkgdir/usr/bin/ta-cartographer"
   install -Dm644 "$startdir/../../res/linux/ta-cartographer.desktop" "$pkgdir/usr/share/applications/ta-cartographer.desktop"
   install -Dm644 "$startdir/../../res/icons/cartographer.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/ta-cartographer.png"
   install -Dm644 "$startdir/../../res/linux/ta-client.desktop" "$pkgdir/usr/share/applications/ta-client.desktop"

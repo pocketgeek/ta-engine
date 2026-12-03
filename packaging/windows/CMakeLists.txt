@@ -9,7 +9,7 @@ set(CMAKE_SIZEOF_VOID_P 8)
 if(NOT IS_DIRECTORY "${TA_SIGNED_PAYLOAD}")
   message(FATAL_ERROR "TA_SIGNED_PAYLOAD must point at the verified x64 release payload")
 endif()
-foreach(name taclient.exe taserver.exe cartographer.exe
+foreach(name taclient.exe taserver.exe ta-cartographer.exe
              STREAMING-LICENSES.txt EDITOR-FONT-LICENSE.txt CHAT-FONT-LICENSE.txt ACME-LICENSES.txt OPUS-LICENSE.txt)
   if(NOT EXISTS "${TA_SIGNED_PAYLOAD}/${name}")
     message(FATAL_ERROR "Missing installer payload: ${name}")

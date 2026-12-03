@@ -37,7 +37,7 @@ def usage(tool, label, *args):
 
 def main():
     ap = argparse.ArgumentParser()
-    for n in ("cobtool", "modeltool", "gaftool", "tnttool", "tdftool", "hpitool", "simperf", "cartographer", "guitool"):
+    for n in ("cobtool", "modeltool", "gaftool", "tnttool", "tdftool", "hpitool", "simperf", "ta-cartographer", "guitool"):
         ap.add_argument("--" + n)
     ap.add_argument("--data")
     a = ap.parse_args()
@@ -95,16 +95,16 @@ def main():
                 check("guitool renders mainmenu", r.returncode == 0 and os.path.getsize(png) > 1000,
                       f"rc={r.returncode} stderr={r.stderr!r}")
 
-    if a.cartographer:
+    if a.ta_cartographer:
         # Neither flag may reach the editor: no window, no data-folder prompt, no profile.
-        r = run([a.cartographer, "--version"])
-        check("cartographer --version", r.returncode == 0 and r.stdout.startswith("cartographer (TA engine) ")
+        r = run([a.ta_cartographer, "--version"])
+        check("ta-cartographer --version", r.returncode == 0 and r.stdout.startswith("ta-cartographer (TA engine) ")
               and " (build " in r.stdout, f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
-        r2 = run([a.cartographer, "-v"])
-        check("cartographer -v matches --version", r2.returncode == 0 and r2.stdout == r.stdout)
-        r = run([a.cartographer, "--help"])
-        check("cartographer --help lists --version", r.returncode == 0 and "--version" in r.stdout
-              and "usage: cartographer" in r.stdout, f"rc={r.returncode} out={r.stdout!r}")
+        r2 = run([a.ta_cartographer, "-v"])
+        check("ta-cartographer -v matches --version", r2.returncode == 0 and r2.stdout == r.stdout)
+        r = run([a.ta_cartographer, "--help"])
+        check("ta-cartographer --help lists --version", r.returncode == 0 and "--version" in r.stdout
+              and "usage: ta-cartographer" in r.stdout, f"rc={r.returncode} out={r.stdout!r}")
 
     if a.simperf:
         # Complete-tick timing: each complete sample is the core tick plus the stateHash due on

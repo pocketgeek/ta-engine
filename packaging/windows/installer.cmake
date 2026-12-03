@@ -19,6 +19,10 @@ set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")        # shortcuts point at the instal
 # Windows shortcut filenames cannot contain a colon.
 set(CPACK_PACKAGE_EXECUTABLES "taclient" "Total Annihilation")
 if(TA_PACKAGE_CARTOGRAPHER)
-  list(APPEND CPACK_PACKAGE_EXECUTABLES "cartographer" "TA Cartographer")
+  list(APPEND CPACK_PACKAGE_EXECUTABLES "ta-cartographer" "TA Cartographer")
+  # Through 0.0.1 the editor was cartographer.exe. An upgrade whose user declines the
+  # uninstall-first prompt installs over the old folder, so drop that file; the
+  # "TA Cartographer" Start-menu shortcut is rewritten to point at the new name.
+  set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "Delete '$INSTDIR\\\\cartographer.exe'")
 endif()
 set(CPACK_NSIS_MUI_FINISHPAGE_RUN "taclient.exe")

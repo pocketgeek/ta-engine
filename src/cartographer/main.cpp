@@ -120,7 +120,7 @@ static std::filesystem::path profileFolder() {
 namespace {
 const char* const kUsage =
             "Cartographer -- Total Annihilation map editor\n"
-            "usage: cartographer \"<map name>\" [--data <retail-install-dir>]\n"
+            "usage: ta-cartographer \"<map name>\" [--data <retail-install-dir>]\n"
             "         (--data is optional when run from inside a game folder)\n"
             "         [--out <dir>]        Ctrl+S / Ctrl+B save destination (default .)\n"
             "         [--new WxH --world <w> [--random]]  start a blank/random map\n"
@@ -369,7 +369,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     MapView& mapView = *mapViewPtr;
     mapView.setBilinear(true);
     std::fprintf(stderr,
-                 "cartographer: editing '%s' (%s), %dx%d blocks; scenario '%s' "
+                 "ta-cartographer: editing '%s' (%s), %dx%d blocks; scenario '%s' "
                  "planet=%s, %zu start positions\n",
                  mapName.c_str(), mapPath.c_str(), mapView.map().blocksX,
                  mapView.map().blocksY, scenario.missionName.c_str(),
@@ -393,7 +393,7 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     world = scenario.planet.empty() ? "green" : scenario.planet;
     sections.scan(vfs, world);
     features.scan(vfs, world);
-    std::fprintf(stderr, "cartographer: %zu placeable features for '%s'\n",
+    std::fprintf(stderr, "ta-cartographer: %zu placeable features for '%s'\n",
                  features.list().size(), world.c_str());
 
     // Unit-type list for the palette (units + scen loaded above, before saveMap).
@@ -409,9 +409,9 @@ cart::Session::Session(int argc,char** argv,const FrameHook& frameHook,const Edi
     // tarnecr2.fbi declares objectname TARNECRO, so the registry has no TARNECR2.
     std::erase_if(unitTypes,[&](const std::string& type){return !unitRegistry.find(lowerText(type));});
     units=cart::toPlaced(scen,&unitRegistry);
-    std::fprintf(stderr, "cartographer: %zu placed units, %zu unit types\n",
+    std::fprintf(stderr, "ta-cartographer: %zu placed units, %zu unit types\n",
                  units.size(), unitTypes.size());
-    std::fprintf(stderr, "cartographer: %zu sections for world '%s'\n",
+    std::fprintf(stderr, "ta-cartographer: %zu sections for world '%s'\n",
                  sections.list().size(), world.c_str());
 
     if(const auto code=runHeadless())throw Exit{*code};
@@ -592,7 +592,7 @@ int main(int argc,char** argv) {
     // Informational flags answer before any editor, window or data-folder prompt exists.
     for(int i=1;i<argc;++i) {
         const std::string a=argv[i];
-        if(a=="--version"||a=="-v") {std::printf("cartographer (TA engine) %s (build %s)\n",ta::kVersion,ta::kBuildId);return 0;}
+        if(a=="--version"||a=="-v") {std::printf("ta-cartographer (TA engine) %s (build %s)\n",ta::kVersion,ta::kBuildId);return 0;}
         if(a=="--help"||a=="-h") {std::fputs(kUsage,stdout);return 0;}
     }
     return cart::runEditor(argc,argv);
