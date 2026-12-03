@@ -8,6 +8,7 @@
 #include "sim/sides.h"
 #include "util/virtualpath.h"
 #include "client/gameview.h"
+#include "client/reclaimpick.h"
 #include "client/tabeamdraw.h"
 #include "client/gamespeed.h"
 #include "client/renderdriver.h"
@@ -4036,6 +4037,212 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hoverCardDt_=-1;
             if (settings_) settings_->hardwareCursor=hwCursorWas;
             std::fprintf(stderr,"PASS: hover card\n");
+            return;
+        }
+        if (ta::devFlag("TA_FEATURE_CARD_TEST")) {
+            // HOVER CARD for a feature (client/featurecard.h) through the real draw(): a
+            // tree, a reclaimable rock with metal, an ore patch and a wreck each get their
+            // card after the dwell, with their description and figures; nothing for a
+            // feature on unexplored ground, the card back on explored ground out of sight
+            // (drawn from memory); a unit over a feature wins; no card during a box drag.
+            // TA_HOVER_CARD_CAPTURE=<prefix> saves the frames.
+            namespace hc=ta::client::hovercard;
+            namespace fc=ta::client::featurecard;
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("feature card: "+what);
+                std::fprintf(stderr,"PASS: feature card: %s\n",what.c_str());
+            };
+            int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
+            noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;
+            hudSide_=ta::hud::Side::Right;hoverCardOn_=true;hoverCardDt_=0.1f;
+            const int me=localPlayer_;
+            const float x0=float(mapView_.map().blocksX)*16.0f,z0=float(mapView_.map().blocksY)*16.0f;
+            // Local fog: a 450 px disc round the fixture in sight, a ring to 650 px
+            // explored, the rest never seen.
+            {
+                const float px=x0,pz=groundProjectedZ(x0,z0);
+                debugFogOverride_=[px,pz](std::vector<uint8_t>& plane,int w,int h) {
+                    for (int cz=0;cz<h;++cz) for (int cx=0;cx<w;++cx) {
+                        const float dx=float(cx)*32+16-px,dz=float(cz)*32+16-pz,d=std::sqrt(dx*dx+dz*dz);
+                        plane[size_t(cz)*size_t(w)+size_t(cx)]=d<450 ? ta::retailfog::kInView
+                            : d<650 ? ta::retailfog::kExplored : ta::retailfog::kUnexplored;
+                    }
+                };
+            }
+            // The definitions to place: the first (by name) of each kind with art.
+            loadFeatureDefs();
+            const auto findDef=[&](auto&& want) {
+                for (const auto& [name,node]:featureDefs_) {
+                    const fc::Facts f=fc::factsFrom(node,name);
+                    if (!want(f,node) || f.description.empty()) continue;
+                    if (featureArtFor(node)) return name;
+                }
+                return std::string();
+            };
+            const auto category=[](const ta::tdf::Node& n) {
+                std::string c=n.valueOr("category","");
+                std::transform(c.begin(),c.end(),c.begin(),::tolower);
+                return c;
+            };
+            const std::string treeName=findDef([&](const fc::Facts& f,const ta::tdf::Node& n) {
+                return category(n)=="trees" && f.reclaimable && !f.indestructible; });
+            const std::string rockName=findDef([&](const fc::Facts& f,const ta::tdf::Node& n) {
+                return category(n)=="rocks" && f.reclaimable && !f.indestructible && f.metal>0; });
+            const std::string oreName=findDef([&](const fc::Facts& f,const ta::tdf::Node&) { return f.deposit(); });
+            check(!treeName.empty() && !rockName.empty() && !oreName.empty(),
+                  "fixture: a tree ("+treeName+"), a metal rock ("+rockName+") and an ore patch ("+oreName+")");
+            // A feature placed at the first free cell from (wx, wz): no other feature's
+            // pick reaching it and no unit there. Returns its features_ index.
+            const auto place=[&](const std::string& name,float wx,float wz)->size_t {
+                const int fxs=std::max(1,int(featureDefs_.at(name).intOr("footprintx",1)));
+                const int fzs=std::max(1,int(featureDefs_.at(name).intOr("footprintz",1)));
+                for (int ring=0;ring<12;++ring)
+                    for (int oz=-ring;oz<=ring;++oz) for (int ox=-ring;ox<=ring;++ox) {
+                        if (std::max(std::abs(ox),std::abs(oz))!=ring) continue;
+                        const int cx=int(wx/16)+ox*2,cz=int(wz/16)+oz*2;
+                        const float fx=float(cx*16+fxs*8),fz=float(cz*16+fzs*8);
+                        bool clear=!featureBySimId(cz*mapView_.map().width+cx);
+                        for (const auto& f:features_)
+                            clear=clear && std::hypot(f.x-fx,f.z-fz)>70;
+                        if (!clear || !addFeature(name,cx,cz)) continue;
+                        return features_.size()-1;
+                    }
+                throw std::runtime_error("feature card: no room for "+name);
+            };
+            const size_t tree=place(treeName,x0+170,z0-40);
+            const size_t rock=place(rockName,x0-170,z0+40);
+            const size_t ore=place(oreName,x0+40,z0+190);
+            const size_t far=place(treeName,x0+900,z0);        // never seen
+            const size_t grey=place(treeName,x0-540,z0);       // explored, out of sight
+            const int com=spawn("armcom",x0,z0-180,0,me);
+            const int body=spawn("armpw",x0-120,z0-200,0,me);
+            check(com>=0 && body>=0,"fixture spawned");
+            {   // It dies on a sliver of HP: severity 1, TA's Killed script leaves a wreck.
+                auto* u=writableWorld().unit(body);
+                u->hpPct1s=u->hpPctCur=1;u->hp=ta::sim::Fixed();
+            }
+            for (int i=0;i<150;++i) writableWorld().tick(1.f/30);
+            const char* capture=ta::devEnv("TA_HOVER_CARD_CAPTURE");
+            const bool hwCursorWas=settings_ && settings_->hardwareCursor;
+            if (capture && settings_) settings_->hardwareCursor=false;
+            float camX=x0-float(mapViewW(W))*0.5f,camZ=z0-float(mapViewH(H))*0.5f;
+            const auto frame=[&](const char* name=nullptr) {
+                captureFrame();beginFrame();cosmeticStep(0);
+                mapView_.setZoom(1.0f);mapView_.setOffset(camX,camZ);
+                prepare(W,H);draw(W,H);
+                if (capture && name) {
+                    drawCursorOverlay(false);
+                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                    std::vector<uint8_t> px(size_t(ow)*size_t(oh)*4);
+                    SDL_RenderSetViewport(ren_,nullptr);
+                    if (SDL_RenderReadPixels(ren_,nullptr,SDL_PIXELFORMAT_RGBA32,px.data(),ow*4)==0)
+                        ta::png::write(std::string(capture)+"feature-"+name+".png",ow,oh,px);
+                }
+                endFrame();
+            };
+            frame();frame();
+            const UnitR* dead=frameUnitP(body);
+            check(dead && !dead->alive() && dead->corpsePhase && bodyDrawnR(*dead),"fixture: the wreck lies on the field");
+            const hc::Rect view{float(viewX0()),float(viewY0()),float(mapViewW(W)),float(mapViewH(H))};
+            // The pointer on a world point where it is drawn (lifted onto the relief).
+            const auto pointAtWorld=[&](float x,float z) {
+                const float zm=mapView_.zoom();
+                trackMouse(view.x+(x-mapView_.offX())*zm-terrainLiftX(x,z)*zm,
+                           view.y+(z-mapView_.offY())*zm-terrainLift(x,z)*zm);
+            };
+            const auto rowOf=[&](const std::string& label)->const fc::Row* {
+                for (const auto& r:hoverCardShownFeatureCard_.rows) if (r.label==label) return &r;
+                return nullptr;
+            };
+            const auto cardUp=[&](int64_t key,const char* what,const char* shot) {
+                for (int i=0;i<4;++i) frame(i==3 ? shot : nullptr);
+                const hc::Rect c{hoverCardRect_.x,hoverCardRect_.y,hoverCardRect_.w,hoverCardRect_.h};
+                const hc::Rect ptr{screenMouseX_-1,screenMouseY_-1,2,2};
+                check(hoverCardShownFeature_==key && hoverCardShownId_<0 && c.w>0,std::string(what)+": the card is up");
+                check(c.inside(view) && !c.overlaps(ptr),std::string(what)+": inside the main view, clear of the pointer");
+            };
+            const auto featAt=[&](size_t i) { return hc::featureKey(features_[i].simId); };
+            // A tree: nothing before the dwell, then its description; reclaimable.
+            pointAtWorld(features_[tree].x,features_[tree].z);frame();frame();
+            check(hoverCardShownFeature_==hc::kNone,"no card before the delay (0.1 s)");
+            cardUp(featAt(tree),"tree","tree");
+            {
+                const auto facts=fc::factsFrom(featureDefs_.at(treeName),treeName);
+                check(hoverCardShownFeatureCard_.title==facts.description && rowOf("Reclaimable"),
+                      "a tree's card: '"+facts.description+"', reclaimable");
+                check(!facts.metal==!rowOf("Metal") && !facts.energy==!rowOf("Energy"),
+                      "a tree's card: its metal and energy only when not 0");
+                check(facts.flamable==!!rowOf("Flammable") && !rowOf("Indestructible"),
+                      "a tree's card: flammable, not indestructible");
+            }
+            // The pointer off it: gone that frame.
+            pointAtWorld(features_[tree].x+120,features_[tree].z+120);frame();
+            check(hoverCardShownFeature_==hc::kNone,"the card hides the frame the pointer leaves the feature");
+            // A rock with metal: its reclaim metal, retail's " M:%d" (0x46b7e7).
+            pointAtWorld(features_[rock].x,features_[rock].z);
+            cardUp(featAt(rock),"metal rock","rock");
+            {
+                const auto facts=fc::factsFrom(featureDefs_.at(rockName),rockName);
+                const fc::Row* m=rowOf("Metal");
+                check(m && m->value==std::to_string(facts.metal) && !rowOf("Indestructible"),
+                      "a rock's card: Metal "+std::to_string(facts.metal));
+            }
+            // An ore patch: indestructible, no reclaim figures (0x46b855), its cells' metal.
+            pointAtWorld(features_[ore].x,features_[ore].z);
+            cardUp(featAt(ore),"ore patch","deposit");
+            {
+                const auto facts=fc::factsFrom(featureDefs_.at(oreName),oreName);
+                const fc::Row* d=rowOf("Metal deposit");
+                check(d && d->value==std::to_string(facts.metal&0xff) && !rowOf("Metal") && rowOf("Indestructible"),
+                      "an ore patch's card: Metal deposit "+std::to_string(facts.metal&0xff)+", indestructible");
+            }
+            // A wreck: a dead unit's body, its corpse feature's card ("Wreckage").
+            pointAtWorld(dead->x,dead->z);
+            cardUp(hc::bodyKey(body),"wreck","wreck");
+            {
+                const auto& types=worldTables().featureTypes();
+                const std::string corpse=types.at(size_t(dead->corpseFeat)).name;
+                const auto facts=fc::factsFrom(featureDefs_.at(corpse),corpse);
+                check(hoverCardShownFeatureCard_.title==facts.description && rowOf("Reclaimable") &&
+                      (facts.metal==0 || (rowOf("Metal") && rowOf("Metal")->value==std::to_string(facts.metal))),
+                      "a wreck's card: '"+facts.description+"' ("+corpse+"), its metal");
+            }
+            // A unit over a feature wins: a tree under the Commander.
+            {
+                const UnitR* c=frameUnitP(com);
+                const size_t under=place(treeName,c->x,c->z);
+                frame();
+                const SDL_FRect b=unitPickBox(*frameUnitP(com));
+                trackMouse(view.x+b.x+b.w/2,view.y+b.y+b.h/2);
+                float wx=0,wz=0;pickWorld(mouseX_,mouseY_,wx,wz);
+                const auto& f=features_[under];
+                const bool reach=std::hypot(f.x-wx,f.z-wz)<ta::client::reclaimPickRadius(f.fx,f.fz);
+                for (int i=0;i<4;++i) frame(i==3 ? "unit-wins" : nullptr);
+                check(hoverCardShownId_==com && hoverCardShownFeature_==hc::kNone,
+                      std::string("a unit over a feature: the unit's card")+(reach ? " (the feature in reach)" : ""));
+            }
+            // Never seen: no card. Explored, out of sight: drawn from memory, so its card.
+            camX=features_[far].x-float(mapViewW(W))*0.5f;camZ=features_[far].z-float(mapViewH(H))*0.5f;frame();
+            check(fogCellR(features_[far].x,features_[far].z)==ta::retailfog::kUnexplored,"fixture: the far tree's ground is unexplored");
+            pointAtWorld(features_[far].x,features_[far].z);
+            for (int i=0;i<5;++i) frame(i==4 ? "unexplored" : nullptr);
+            check(hoverCardShownFeature_==hc::kNone,"a feature on ground never seen: no card");
+            camX=features_[grey].x-float(mapViewW(W))*0.5f;camZ=features_[grey].z-float(mapViewH(H))*0.5f;frame();
+            check(fogCellR(features_[grey].x,features_[grey].z)==ta::retailfog::kExplored,"fixture: the grey tree's ground is explored, out of sight");
+            pointAtWorld(features_[grey].x,features_[grey].z);
+            cardUp(featAt(grey),"explored tree out of sight","explored");
+            // A box drag or the option off: no card.
+            dragging_=true;for (int i=0;i<4;++i) frame();
+            check(hoverCardShownFeature_==hc::kNone,"no card during a box drag");
+            dragging_=false;for (int i=0;i<4;++i) frame();
+            check(hoverCardShownFeature_==featAt(grey),"fixture: the card is up again");
+            hoverCardOn_=false;frame();
+            check(hoverCardShownFeature_==hc::kNone,"HOVER CARD off: no card");
+            hoverCardOn_=true;
+            hoverCardDt_=-1;
+            debugFogOverride_=nullptr;
+            if (settings_) settings_->hardwareCursor=hwCursorWas;
+            std::fprintf(stderr,"PASS: feature card\n");
             return;
         }
         if (ta::devFlag("TA_SELBAR_TEST")) {

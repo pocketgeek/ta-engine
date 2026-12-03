@@ -16,6 +16,7 @@
 #include "client/artscale.h"
 #include "client/guiart.h"
 #include "client/orderpage.h"
+#include "client/reclaimpick.h"
 #include "client/taguiview.h"
 #include "gaf/gaf.h"
 #include "gui/tagui.h"
@@ -492,25 +493,34 @@ std::string upperStr(std::string s) {
     // act on (attack, repair, capture ...). On the main view and the minimap's dots alike;
     // not through the HUD drawn over the view (build row, resource bar, selection
     // panel, idle builders).
-    const UnitR* GameView::hoverCardUnit(ta::client::hovercard::Detail& detail) {
-        namespace hc = ta::client::hovercard;
+    bool GameView::hoverCardGate(ta::client::PointerArea& area) {
         using ta::client::PointerArea;
-        detail = hc::Detail::None;
-        if (!hoverCardOn_ || posterFrame_ || inLobbyPhase()) return nullptr;
-        if (exitMenu_ || giveUnitsMenu_ || options_ || hotkeysScreen_ || benchmarkMode_) return nullptr;
-        if (unitInfo_) return nullptr;   // an F1 dialog up: it is the player's focus
-        if (!pointerInWindow_ || chatTyping_ || fsRadar_) return nullptr;   // the pointer off the window: its last place is stale
-        if (placing_ || dragging_ || rightDrag_ || draggingMinimap_ || replayDragging_) return nullptr;
-        const PointerArea area = pointerArea();
-        if (area != PointerArea::World && area != PointerArea::Minimap) return nullptr;
+        area = PointerArea::Unknown;
+        if (!hoverCardOn_ || posterFrame_ || inLobbyPhase()) return false;
+        if (exitMenu_ || giveUnitsMenu_ || options_ || hotkeysScreen_ || benchmarkMode_) return false;
+        if (unitInfo_) return false;   // an F1 dialog up: it is the player's focus
+        if (!pointerInWindow_ || chatTyping_ || fsRadar_) return false;   // the pointer off the window: its last place is stale
+        if (placing_ || dragging_ || rightDrag_ || draggingMinimap_ || replayDragging_) return false;
+        area = pointerArea();
+        if (area != PointerArea::World && area != PointerArea::Minimap) return false;
         const float sx = screenMouseX_, sy = screenMouseY_;
         if (area == PointerArea::World) {
             if (overBuildMenu(sx, sy) || overRect(taSelPanelRect_, sx, sy) || overRect(stockIconRect_, sx, sy) ||
                 (overRect(taResourceRect_, sx, sy) && !overRect(taGapRect_, sx, sy)))
-                return nullptr;
-            for (const auto& i : idleRects_) if (overRect(i.r, mouseX_, mouseY_)) return nullptr;   // view coordinates
-            for (const auto& pr : selPortraitRects_) if (overRect(pr.first, sx, sy)) return nullptr;
+                return false;
+            for (const auto& i : idleRects_) if (overRect(i.r, mouseX_, mouseY_)) return false;   // view coordinates
+            for (const auto& pr : selPortraitRects_) if (overRect(pr.first, sx, sy)) return false;
         }
+        return true;
+    }
+
+    const UnitR* GameView::hoverCardUnit(ta::client::hovercard::Detail& detail) {
+        namespace hc = ta::client::hovercard;
+        using ta::client::PointerArea;
+        detail = hc::Detail::None;
+        PointerArea area = PointerArea::Unknown;
+        if (!hoverCardGate(area)) return nullptr;
+        const float sx = screenMouseX_, sy = screenMouseY_;
         const UnitR* u = area == PointerArea::Minimap ? hoveredUnitAt(area, sx, sy) : hoveredUnit(area);
         if (!u || !u->alive() || !u->type) return nullptr;
         hc::Facts f;
@@ -546,6 +556,7 @@ std::string upperStr(std::string s) {
         namespace hc = ta::client::hovercard;
         hoverCardShownId_ = -1;
         hoverCardShownDetail_ = hc::Detail::None;
+        hoverCardShownFeature_ = hc::kNone;
         hoverCardRect_ = {};
         const uint64_t now = SDL_GetPerformanceCounter();
         const float dt = hoverCardDt_ >= 0 ? hoverCardDt_
@@ -554,30 +565,152 @@ std::string upperStr(std::string s) {
         hoverCardClock_ = now;
         hc::Detail detail = hc::Detail::None;
         const UnitR* u = hoverCardUnit(detail);
-        if (!hoverCardDwell_.step(u ? u->id : -1, dt) || !u) return;
+        // No unit card: the feature or wreck under the pointer (a unit wins).
+        std::optional<FeatureHover> fh;
+        if (!u) fh = hoverCardFeature();
+        const int64_t target = u ? int64_t(u->id) : fh ? fh->key : hc::kNone;
+        if (!hoverCardDwell_.step(target, dt) || (!u && !fh)) return;
         loadTaFrame();
         if (!taConsole_ || !taTopBar_) return;
         const float k = taGapRect_.w > 0 ? taGapRect_.w / 294.0f : statsScaleEff();
-        const SDL_FPoint sz = unitCardSize(*u, detail, k);
         const float vx = float(viewX0()), vy = float(viewY0());
         const hc::Rect bounds{vx, vy, std::min(float(mapViewW(winW)), float(winW) - vx),
                               std::min(float(mapViewH(winH)), float(winH) - vy)};
         const float sx = screenMouseX_, sy = screenMouseY_;
+        // The cursor's sprite round its hot spot: retail's are 32 px or less, the hot
+        // spot anywhere from the corner (Normal) to the middle (Select, Attack).
+        const float cs = float(std::max(1, settings_ ? settings_->cursorScale : 1));
+        const hc::Rect cursor{sx - 16 * cs, sy - 16 * cs, 48 * cs, 48 * cs};
+        if (fh) {
+            const auto facts = featureFacts(fh->name);
+            if (!facts) return;
+            const ta::client::featurecard::Card card = ta::client::featurecard::card(*facts);
+            float pw = 0, ph = 0;
+            SDL_Texture* pic = featureHoverPic(*fh, pw, ph);
+            const SDL_FPoint sz = featureCardSize(card, pic != nullptr, k);
+            const SDL_FRect b = featureHoverBox(*fh);
+            const hc::Rect featBox{b.x + vx, b.y + vy, b.w, b.h};
+            const hc::Rect r = hc::place(bounds, sx, sy, hc::unite(featBox, cursor), sz.x, sz.y, 4 * uiScale_);
+            const SDL_FRect box{std::round(r.x), std::round(r.y), sz.x, sz.y};
+            drawFeatureCard(card, pic, pw, ph, box, k);
+            hoverCardShownFeature_ = fh->key;
+            hoverCardShownFeatureCard_ = card;
+            hoverCardRect_ = box;
+            return;
+        }
+        const SDL_FPoint sz = unitCardSize(*u, detail, k);
         hc::Rect unitBox{sx - 4, sy - 4, 8, 8};   // a minimap dot
         if (pointerArea() == ta::client::PointerArea::World) {
             const SDL_FRect b = unitPickBox(*u);
             unitBox = {b.x + vx, b.y + vy, b.w, b.h};
         }
-        // The cursor's sprite round its hot spot: retail's are 32 px or less, the hot
-        // spot anywhere from the corner (Normal) to the middle (Select, Attack).
-        const float cs = float(std::max(1, settings_ ? settings_->cursorScale : 1));
-        const hc::Rect cursor{sx - 16 * cs, sy - 16 * cs, 48 * cs, 48 * cs};
         const hc::Rect r = hc::place(bounds, sx, sy, hc::unite(unitBox, cursor), sz.x, sz.y, 4 * uiScale_);
         const SDL_FRect box{std::round(r.x), std::round(r.y), sz.x, sz.y};
         drawUnitCard(*u, detail, box, k);
         hoverCardShownId_ = u->id;
         hoverCardShownDetail_ = detail;
         hoverCardRect_ = box;
+    }
+
+    // The hovered feature's box in view coordinates: its sprite as the painter places it
+    // (featureSprite), with its reclaim pick circle; a wreck's pick circle, lifted onto
+    // the relief as its body is drawn.
+    SDL_FRect GameView::featureHoverBox(const FeatureHover& h) {
+        const float zm = mapView_.zoom();
+        const float x = h.feat ? h.feat->x : h.body->x, z = h.feat ? h.feat->z : h.body->z;
+        const int fx = h.feat ? h.feat->fx : h.body->corpseFootX, fz = h.feat ? h.feat->fz : h.body->corpseFootZ;
+        const float cx = (x - mapView_.offX()) * zm - terrainLiftX(x, z) * zm;
+        const float cy = (z - mapView_.offY()) * zm - terrainLift(x, z) * zm;
+        const float r = ta::client::reclaimPickRadius(fx, fz) * zm;
+        SDL_FRect box{cx - r, cy - r, 2 * r, 2 * r};
+        if (h.feat) {
+            const FeatureSprite sp = featureSprite(*h.feat, zm);
+            if (sp.tex && sp.dst.w > 0 && sp.dst.h > 0) {
+                const float x0 = std::min(box.x, sp.dst.x), y0 = std::min(box.y, sp.dst.y);
+                const float x1 = std::max(box.x + box.w, sp.dst.x + sp.dst.w), y1 = std::max(box.y + box.h, sp.dst.y + sp.dst.h);
+                box = {x0, y0, x1 - x0, y1 - y0};
+            }
+        }
+        return box;
+    }
+
+    // The card's picture: the frame the feature shows now; for a wreck, its corpse
+    // feature's model drawn to a still (modelFeaturePicture). Sized in world pixels.
+    SDL_Texture* GameView::featureHoverPic(const FeatureHover& h, float& w, float& ht) {
+        w = ht = 0;
+        if (h.feat) {
+            const FeatureSprite sp = featureSprite(*h.feat, 1.0f);
+            if (!sp.tex) return nullptr;
+            w = sp.dst.w; ht = sp.dst.h;
+            return sp.tex;
+        }
+        const FeatArt* a = modelFeaturePicture(h.name);
+        if (!a) {
+            const auto it = featureDefs_.find(h.name);
+            a = it != featureDefs_.end() ? featureArtFor(it->second) : nullptr;
+        }
+        if (!a || !a->tex) return nullptr;
+        w = float(a->w); ht = float(a->h);
+        return a->tex;
+    }
+
+    // The feature card's measures, in the unit card's units before the scale k: a 64
+    // unit picture (when there is one), a 210 unit column of the description and one
+    // row per figure or flag, 6 units of margin all round.
+    SDL_FPoint GameView::featureCardSize(const ta::client::featurecard::Card& c, bool pic, float k) const {
+        const float fh = float(std::max(8, taConsole_ ? taConsole_->height() : 8));
+        const float textH = fh + 5 + (fh + 2) * float(c.rows.size());
+        const float innerH = std::max(pic ? 64.0f : 0.0f, textH);
+        return {((pic ? 64 + 8 : 0) + 210 + 12) * k, (innerH + 12) * k};
+    }
+
+    // A feature's card in `box` at scale k, the unit card's panel: its picture, its
+    // description in the name colour (palette 0x53, as retail's footer prints it), then
+    // its reclaim metal and energy and its flags (featurecard::card).
+    void GameView::drawFeatureCard(const ta::client::featurecard::Card& c, SDL_Texture* pic, float picW, float picH,
+                                   const SDL_FRect& box, float k) {
+        namespace fc = ta::client::featurecard;
+        if (!taConsole_ || !taTopBar_) return;
+        SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren_, 14, 12, 10, 215);
+        SDL_RenderFillRectF(ren_, &box);
+        SDL_SetRenderDrawColor(ren_, 96, 84, 60, 255);
+        SDL_RenderDrawRectF(ren_, &box);
+        const float fh = float(std::max(8, taConsole_->height()));
+        const float textH = fh + 5 + (fh + 2) * float(c.rows.size());
+        const float innerH = std::max(pic ? 64.0f : 0.0f, textH);
+        ta::GuiLayout F;
+        F.scale = k;
+        F.ox = box.x + 6 * k;
+        F.oy = box.y + 6 * k;
+        float x0 = 0;
+        if (pic) {
+            if (picW > 0 && picH > 0) {
+                // Fitted into the 64 unit square, centred; a small sprite at most doubled.
+                const float s = std::min({64.0f / picW, 64.0f / picH, 2.0f});
+                const float w = picW * s, h = picH * s;
+                const SDL_FRect d = F.rect((64 - w) / 2, (innerH - h) / 2, w, h);
+                SDL_RenderCopyF(ren_, pic, nullptr, &d);
+            }
+            x0 = 64 + 8;
+        }
+        const float w = 210;
+        const SDL_Color nameC = taTopBar_->paletteColor(0x53);
+        const SDL_Color white{255, 255, 255, 255}, dim{170, 175, 185, 255};
+        const SDL_Color metalC{150, 205, 255, 255}, energyC{255, 225, 90, 255}, warnC{235, 150, 90, 255};
+        float y = (innerH - textH) / 2;
+        taConsole_->draw(ren_, F, x0, y, c.title, nameC);
+        y += fh + 5;
+        for (const fc::Row& r : c.rows) {
+            const SDL_Color tone = r.tone == fc::Tone::Metal ? metalC : r.tone == fc::Tone::Energy ? energyC
+                                 : r.tone == fc::Tone::Warn ? warnC : dim;
+            if (r.value.empty()) taConsole_->draw(ren_, F, x0, y, r.label, tone);
+            else {
+                taConsole_->draw(ren_, F, x0, y, r.label, dim);
+                taConsole_->draw(ren_, F, x0 + w * 0.62f, y, r.value, r.tone == fc::Tone::Plain ? white : tone);
+            }
+            y += fh + 2;
+        }
     }
 
     int GameView::hoverUnitForShot(const char* spec) {
@@ -598,6 +731,68 @@ std::string upperStr(std::string s) {
         hoverCardDwell_.id = pick->id;
         hoverCardDwell_.t = ta::client::hovercard::kDelaySeconds;
         return pick->id;
+    }
+
+    std::string GameView::hoverFeatureForShot(const char* spec) {
+        const std::string want = spec ? spec : "";
+        const auto& types = worldTables().featureTypes();
+        // The harness asks before its first draw has told the view its size: the
+        // target it draws into.
+        if (winW_ <= 0 || winH_ <= 0) {
+            int w = 0, h = 0;
+            if (SDL_Texture* t = SDL_GetRenderTarget(ren_)) SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
+            else SDL_GetRendererOutputSize(ren_, &w, &h);
+            winW_ = w; winH_ = h;
+        }
+        const auto wanted = [&](const std::string& name, bool body) {
+            const auto facts = featureFacts(name);
+            if (!facts) return false;
+            const bool wreck = body || name.find("_dead") != std::string::npos || name.find("_heap") != std::string::npos;
+            if (want == "wreck") return wreck;
+            if (want == "tree") {   // a living one: category trees, not a burnt stage
+                const auto it = featureDefs_.find(name);
+                std::string cat = it != featureDefs_.end() ? it->second.valueOr("category", "") : "";
+                std::transform(cat.begin(), cat.end(), cat.begin(), ::tolower);
+                return cat == "trees" && facts->flamable;
+            }
+            if (want == "metal") return !wreck && !facts->indestructible && facts->reclaimable && facts->metal > 0;
+            if (want == "deposit") return facts->deposit();
+            if (want == "vent") return facts->geothermal;
+            if (want == "car") return facts->description == "Car";
+            return name.find(want) != std::string::npos || facts->description == want;
+        };
+        // Candidates: world point and target, nearest the view's centre first.
+        const float zm = mapView_.zoom();
+        const float cx = mapView_.offX() + float(mapViewW(winW_)) * 0.5f / zm;
+        const float cz = mapView_.offY() + float(mapViewH(winH_)) * 0.5f / zm;
+        struct Cand { float d; float x, z; int64_t key; std::string name; };
+        std::vector<Cand> cands;
+        for (const auto& f : features_)
+            if (featureDrawnR(f) && wanted(f.name, false))
+                cands.push_back({(f.x - cx) * (f.x - cx) + (f.z - cz) * (f.z - cz), f.x, f.z,
+                                 ta::client::hovercard::featureKey(f.simId), f.name});
+        for (const UnitR* up : front().live)
+            if (bodyDrawnR(*up) && size_t(up->corpseFeat) < types.size() && wanted(types[size_t(up->corpseFeat)].name, true))
+                cands.push_back({(up->x - cx) * (up->x - cx) + (up->z - cz) * (up->z - cz), up->x, up->z,
+                                 ta::client::hovercard::bodyKey(up->id), types[size_t(up->corpseFeat)].name});
+        std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
+        std::fprintf(stderr, "hover card shot: %zu feature(s) of %zu drawn are '%s'\n", cands.size(), features_.size(), want.c_str());
+        for (const Cand& c : cands) {
+            // The view centred on it, the pointer on its drawn centre; take it when the
+            // card's own pick finds it there (no unit over it, no nearer feature).
+            initialCamera_.reset();
+            follow_ = false;
+            mapView_.setOffset(c.x - float(mapViewW(winW_)) * 0.5f / zm, c.z - float(mapViewH(winH_)) * 0.4f / zm);
+            const float px = (c.x - mapView_.offX()) * zm - terrainLiftX(c.x, c.z) * zm;
+            const float py = (c.z - mapView_.offY()) * zm - terrainLift(c.x, c.z) * zm;
+            trackMouse(float(viewX0()) + px, float(viewY0()) + py);
+            const auto h = hoverCardFeature();
+            if (!h || h->key != c.key) continue;
+            hoverCardDwell_.id = c.key;
+            hoverCardDwell_.t = ta::client::hovercard::kDelaySeconds;
+            return c.name;
+        }
+        return {};
     }
 
     GameView::TaGroupCard GameView::taGroupCard(float gapW) const {

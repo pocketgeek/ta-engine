@@ -21,6 +21,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 
 namespace ta::client::hovercard {
 
@@ -45,19 +46,25 @@ inline Detail detailFor(const Facts& f) {
 inline bool showsKills(Detail d) { return d == Detail::Allied || d == Detail::Full; }
 inline bool showsEconomy(Detail d) { return d == Detail::Full; }
 
-// The pointer's dwell on one unit. step() takes the unit under the pointer this frame
-// (-1 = none, or the card is suppressed) and the frame's wall-clock seconds, and says
-// whether the card shows.
+// What the pointer rests on, as one key: a unit's id, a feature's (featureKey) or a
+// wreck's (bodyKey) -- a feature card's target is never mistaken for a unit's.
+inline constexpr int64_t kNone = -1;
+inline int64_t featureKey(int simId) { return (int64_t(1) << 40) + simId; }
+inline int64_t bodyKey(int unitId) { return (int64_t(2) << 40) + unitId; }
+
+// The pointer's dwell on one target. step() takes the target under the pointer this
+// frame (kNone = none, or the card is suppressed: a unit's id, featureKey, bodyKey) and
+// the frame's wall-clock seconds, and says whether the card shows.
 struct Dwell {
-    int id = -1;
+    int64_t id = kNone;
     float t = 0;
-    bool step(int unit, float dt) {
-        if (unit != id) { id = unit; t = 0; return false; }
+    bool step(int64_t target, float dt) {
+        if (target != id) { id = target; t = 0; return false; }
         if (id < 0) return false;
         t += std::max(0.0f, dt);
         return t >= kDelaySeconds;
     }
-    void reset() { id = -1; t = 0; }
+    void reset() { id = kNone; t = 0; }
 };
 
 struct Rect {

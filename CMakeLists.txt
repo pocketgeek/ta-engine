@@ -1822,6 +1822,15 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_HOVER_CARD_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: hover card\n"
             TIMEOUT 120)
+        # HOVER CARD for a feature (client/featurecard.h): a tree, a metal rock, an ore
+        # patch and a wreck get their cards; none on unexplored ground or under a unit.
+        add_test(NAME hover_card_feature COMMAND taclient game "Ashap Plateau"
+            --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/hover-card-feature-test.png")
+        set_tests_properties(hover_card_feature PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_FEATURE_CARD_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: feature card\n"
+            TIMEOUT 120)
         add_test(NAME squads COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0
             --shot "${CMAKE_CURRENT_BINARY_DIR}/squads-test.png")

@@ -33,7 +33,9 @@
     // asks every frame, and the two click sites (right-click, armed CLEAR) issue what it
     // returns. No simMutex_ anywhere -- the snapshot can be a frame stale, and the sim
     // validates the target when it applies the Reclaim (a gone feature is dropped).
-    std::optional<int> GameView::reclaimTargetAt(float wx,float wz) const {
+    template<class FeatOk, class BodyOk>
+    GameView::FeaturePick GameView::pickFeatureOrBody(float wx,float wz,FeatOk&& featOk,BodyOk&& bodyOk) const {
+        // Ids offered: a features_ index, or -(index in the snapshot's live list + 1).
         ta::client::ReclaimPick pick{wx,wz};
         // The features whose pick circle can hold the point, in list order (nearest
         // wins, the earlier one a tie): those within the widest circle of the list.
@@ -52,17 +54,78 @@
             featurePickIndex_.query(wx-reach,wz-reach,wx+reach,wz+reach);
         for (size_t index:nearby) {
             const auto& f=features_[index];
-            if (!f.hasSim || !f.aliveVis || !f.reclaimable || !canPickPoint(f.x,f.z)) continue;
-            pick.offer(f.simId,f.x,f.z,f.fx,f.fz);
+            if (!featOk(f)) continue;
+            pick.offer(int(index),f.x,f.z,f.fx,f.fz);
         }
-        // Corpses / statues / rubble (negative id), sized by their FEATURE footprint.
+        // Corpses / statues / rubble, sized by their FEATURE footprint.
         const auto& live=front().live;
         for (uint32_t index:bodyCandidates(wx,wz)) {
             const UnitR* u=live[index];
-            if (u->alive() || !u->corpsePhase || !u->corpseReclaimable || !canPickPoint(u->x,u->z)) continue;
-            pick.offer(-u->id,u->x,u->z,u->corpseFootX,u->corpseFootZ);
+            if (!bodyOk(*u)) continue;
+            pick.offer(-int(index)-1,u->x,u->z,u->corpseFootX,u->corpseFootZ);
         }
-        return pick.id;
+        FeaturePick out;
+        if (pick.id) {
+            if (*pick.id>=0) out.feat=*pick.id;
+            else out.body=live[size_t(-*pick.id-1)];
+        }
+        return out;
+    }
+
+    std::optional<int> GameView::reclaimTargetAt(float wx,float wz) const {
+        const FeaturePick p=pickFeatureOrBody(wx,wz,
+            [&](const FeatureInst& f) { return f.hasSim && f.aliveVis && f.reclaimable && canPickPoint(f.x,f.z); },
+            [&](const UnitR& u) { return !u.alive() && u.corpsePhase && u.corpseReclaimable && canPickPoint(u.x,u.z); });
+        if (p.feat>=0) return features_[size_t(p.feat)].simId;
+        if (p.body) return -p.body->id;
+        return std::nullopt;
+    }
+
+    bool GameView::featureDrawnR(const FeatureInst& f) const {
+        if (!f.tex || !f.aliveVis) return false;
+        if (fogCellR(f.x, f.z) == ta::retailfog::kUnexplored) return false;
+        return !f.noDrawUnderGray ||
+               fogCellR(f.x - float(f.fx) * 8, f.z - float(f.fz) * 8) == ta::retailfog::kInView ||
+               fogCellR(f.x + float(f.fx) * 8 - 1, f.z + float(f.fz) * 8 - 1) == ta::retailfog::kInView;
+    }
+
+    std::optional<ta::client::featurecard::Facts> GameView::featureFacts(const std::string& name) {
+        loadFeatureDefs();
+        const auto it = featureDefs_.find(name);
+        if (it == featureDefs_.end()) return std::nullopt;
+        return ta::client::featurecard::factsFrom(it->second, name);
+    }
+
+    // HOVER CARD's feature: the gate the unit card passes, the main view, no unit under
+    // the pointer (retail's footer reads the feature only then, 0x46aee0 -> 0x46b78c),
+    // then the reclaim cursor's pick (reclaimpick.h) over every feature and wreck the
+    // view draws -- reclaimable or not, sim-backed or plain map art (ore patches, vents).
+    std::optional<GameView::FeatureHover> GameView::hoverCardFeature() {
+        using ta::client::PointerArea;
+        PointerArea area = PointerArea::Unknown;
+        if (!hoverCardGate(area) || area != PointerArea::World) return std::nullopt;
+        if (hoveredUnit(area)) return std::nullopt;   // a unit wins
+        float wx = 0, wz = 0;
+        pickWorld(mouseX_, mouseY_, wx, wz);
+        const auto& types = worldTables().featureTypes();
+        const auto bodyName = [&](const UnitR& u) -> const std::string* {
+            return size_t(u.corpseFeat) < types.size() ? &types[size_t(u.corpseFeat)].name : nullptr;
+        };
+        const FeaturePick p = pickFeatureOrBody(wx, wz,
+            [&](const FeatureInst& f) { return featureDrawnR(f); },
+            [&](const UnitR& u) { return bodyDrawnR(u) && bodyName(u); });
+        FeatureHover h;
+        if (p.feat >= 0) {
+            h.feat = &features_[size_t(p.feat)];
+            h.key = ta::client::hovercard::featureKey(h.feat->simId);
+            h.name = h.feat->name;
+        } else if (p.body) {
+            h.body = p.body;
+            h.key = ta::client::hovercard::bodyKey(p.body->id);
+            h.name = *bodyName(*p.body);
+        } else return std::nullopt;
+        if (!featureFacts(h.name)) return std::nullopt;
+        return h;
     }
 
     // Mirrors World::canHelpBuild (retail HelpBuild, 0x519e60), which the sim

@@ -2209,6 +2209,10 @@ int main(int argc, char** argv) {
             // its HOVER CARD up.
             if (const char* hv = ta::devEnv("TA_SHOT_HOVER_UNIT"))
                 std::fprintf(stderr, "hover card shot: unit %d\n", gameView->hoverUnitForShot(hv));
+            // TA_SHOT_HOVER_FEATURE=tree|metal|wreck|deposit|vent|car|<name part>: the
+            // pointer resting on such a feature, its HOVER CARD up.
+            if (const char* hf = ta::devEnv("TA_SHOT_HOVER_FEATURE"))
+                std::fprintf(stderr, "hover card shot: feature '%s'\n", gameView->hoverFeatureForShot(hf).c_str());
 #ifndef NDEBUG
             // TA_SHOT_OPTIONS=1|interface: the in-game Options overlay over the frame, as
             // the interactive loop's shot opens it.
@@ -3332,6 +3336,16 @@ int main(int argc, char** argv) {
                         if (trailWait > 0) shotArmed = false;
                     }
 #endif
+                    // TA_SHOT_HOVER_FEATURE (as the server harness's shot above): the
+                    // pointer put on the feature, then a few passes for its card to draw.
+                    static int hoverWait = -1;
+                    if (const char* hf = ta::devEnv("TA_SHOT_HOVER_FEATURE"); hf && gameView && hoverWait != 0) {
+                        if (hoverWait < 0) {
+                            std::fprintf(stderr, "hover card shot: feature '%s'\n", gameView->hoverFeatureForShot(hf).c_str());
+                            hoverWait = 4;
+                        } else --hoverWait;
+                        if (hoverWait > 0) shotArmed = false;
+                    }
                     // Replay-return fixtures need their final key after the
                     // click sequence; preserve the original ordering otherwise.
                     if (const char* kn = ta::devEnv("TA_SHOT_PRESS"); kn && !pressSent &&

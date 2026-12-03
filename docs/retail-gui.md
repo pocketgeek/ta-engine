@@ -487,8 +487,24 @@ H - `baseheight` (`0x46a86f..0x46a87e`). `baseheight` is a `sidedata.tdf` key, d
   - UNITENERGYUSE (400,468): `"-%.0f"`.
 - The unit under the pointer: UNITNAME2 (555,452) and DAMAGEBAR2 (510,463)-(600,465)
   (`0x46b492..0x46b55f`).
-- NAME, DESCRIPTION, MISSIONTEXT and RELOAD1-3 are parsed. Their draw paths (`0x46b5cf..`,
-  `0x46b70b` "Unidentified object") are not mapped yet [U].
+- With no unit under the pointer (`0x46aee0`), the feature under it (`0x46b78c..0x46b8e5`
+  [S]): the feature type of the cell the pointer's ground point falls in (`0x498f49` ->
+  `0x421e60`, a footprint cell resolved to its anchor; game state +0x2cbc, 0xffff none)
+  prints at the element at +0x1d2 / +0x1d6 in colour 0x53, as `"%s %s%s"`: its
+  `description` (type +0x80, read at most 19 characters, `0x42258c`), `" M:%d"` when its
+  `metal` (+0xf0) is not 0 and `" E:%d"` when its `energy` (+0xec) is not 0 (each `_ftol`).
+  An `indestructible` feature (flags +0xfe bit 9) prints its description alone (`0x46b855`);
+  a `nodisplayinfo` one (bit 10) prints nothing (`0x46b7ae`). A developer switch (game state
+  +0x3923b bit 1) shows the name instead and lifts nodisplayinfo. There is no fog test: the
+  plane holds only the map's features. Wrecks are features: every corpse file says
+  `description=Wreckage`, so the dead unit is never named. The type flag word +0xfe
+  (`0x422a9c..0x422c31`): bit 1 animating, 2 animtrans, 3 shadtrans, 4 flamable, 5
+  geothermal, 6 blocking, 7 reclaimable, 8 autoreclaimable, 9 indestructible, 10
+  nodisplayinfo, 11 nodrawundergray.
+- A unit under the pointer the player does not see: `"R: "` / `"S: "` (radar / sonar, unit
+  +0x110 bit 9) and "Unidentified object" (`0x46b6f3..0x46b77a`).
+- NAME, DESCRIPTION, MISSIONTEXT and RELOAD1-3 are parsed. Their draw path (`0x46b5cf..`)
+  is not mapped yet [U].
 
 **Minimap [C]** (`0x466780`). The map is fitted into a 126×126 box at the screen's top-left
 corner:
@@ -509,6 +525,13 @@ corner:
   gets the single-selection card beside it after 0.3 s, with what the footer rules above
   allow: own units in full, an ally's without make / use, an enemy in sight only its name,
   emblem, portrait and health (retail's UNITNAME2 / DAMAGEBAR2), a radar-only blip nothing.
+  With no unit under the pointer in the main view, the feature or wreck the reclaim cursor's
+  pick finds there gets a card of its own (`client/featurecard.h`): its picture, retail's
+  description, metal and energy (none for an indestructible one), then Metal deposit (an
+  ore patch's per-cell metal), Geothermal vent, Reclaimable or not, Blocks movement, Hit
+  points, Flammable, or Indestructible. Only a feature the view draws: never one on
+  unexplored ground; one under grey, drawn from memory, keeps its card. Deviations: the
+  full description, and nodisplayinfo features (vents, spires, coral, rails) get a card.
 
 **Sidebar GUIs [C/D]** (`0x41aa00..0x41b9c0`). Side prefix = sidedata `nameprefix`
 (ARM / COR).

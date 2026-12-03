@@ -50,6 +50,7 @@
 #include "client/metalspots.h"
 #include "client/rangerings.h"
 #include "client/hovercard.h"     // the unit card beside the pointer (Options HOVER CARD)
+#include "client/featurecard.h"   // ... and a feature's
 #include "client/retailnano.h"    // the nanolathe spray (0x4720d0 / 0x473d50)
 #include "client/pacelog.h"       // TA_PACELOG (debug builds)
 #include <future>
@@ -315,7 +316,43 @@ public:
     // not identify); then the dwell and the draw, in window coordinates over the HUD and
     // under the F1 dialogs and the menus.
     const UnitR* hoverCardUnit(ta::client::hovercard::Detail& detail);
+    // The suppressions both cards share (all but the last test above): false when no
+    // card may show; `area` says where the pointer is.
+    bool hoverCardGate(ta::client::PointerArea& area);
     void drawHoverCard(int winW, int winH);
+    // HOVER CARD for a feature (client/featurecard.h): with no unit under the pointer
+    // (a unit wins, TotalA.exe 0x46aee0), the map feature or wreck the reclaim cursor's
+    // pick finds there (pickFeatureOrBody), among those the main view draws -- never one
+    // on ground the player has not explored. Main view only: the minimap draws none.
+private:
+    struct FeatureInst;   // defined below (private, as there)
+public:
+    struct FeatureHover {
+        int64_t key = ta::client::hovercard::kNone;   // featureKey / bodyKey
+        const FeatureInst* feat = nullptr;   // a map feature (tree, rock, heap, ore ...), or
+        const UnitR* body = nullptr;         // a wreck: a dead unit's body lying as its corpse feature
+        std::string name;                    // its feature TDF section, lowercase
+    };
+    std::optional<FeatureHover> hoverCardFeature();
+    // The feature's card facts from its TDF (featureDefs_), nullopt for an unknown name.
+    std::optional<ta::client::featurecard::Facts> featureFacts(const std::string& name);
+    SDL_FPoint featureCardSize(const ta::client::featurecard::Card& c, bool pic, float k) const;
+    void drawFeatureCard(const ta::client::featurecard::Card& c, SDL_Texture* pic, float picW, float picH,
+                         const SDL_FRect& box, float k);
+    // The hovered feature's drawn box in view coordinates (its sprite with the pick
+    // circle), and its picture for the card (the sprite's frame; a wreck's art).
+    SDL_FRect featureHoverBox(const FeatureHover& h);
+    SDL_Texture* featureHoverPic(const FeatureHover& h, float& w, float& h2);
+    // Main view feature visibility, as the painter decides it: art, not reclaimed away,
+    // explored ground, and a nodrawundergray feature in view (TotalA.exe 0x4658e0).
+    bool featureDrawnR(const FeatureInst& f) const;
+    // A dead unit's body the main view draws as a wreck.
+    bool bodyDrawnR(const UnitR& u) const {
+        return !u.alive() && u.corpsePhase && !u.corpseFading && u.corpseFeat >= 0 && !u.embarked() && unitShownR(u);
+    }
+    // What the last frame's feature card showed (tests, shots): its target, kNone none.
+    int64_t hoverCardShownFeature_ = ta::client::hovercard::kNone;
+    ta::client::featurecard::Card hoverCardShownFeatureCard_;
     // A unit's pick box in view coordinates, as unitUnderCursor tests it (the model's
     // projected box, 9 px at least each way from its centre; its dot on a Tactical Dots frame).
     SDL_FRect unitPickBox(const UnitR& u);
@@ -423,6 +460,10 @@ public:
     // (TA_SHOT_HOVER_UNIT=own|enemy|<type id>: the first such unit the view shows).
     // Returns its id, -1 when there is none.
     int hoverUnitForShot(const char* spec);
+    // ... or on a feature (TA_SHOT_HOVER_FEATURE=tree|metal|wreck|deposit|vent|car|<name
+    // part>): the drawn one of that kind nearest the view's centre (the view moved onto
+    // it), with no unit over it. Returns its feature name, empty when there is none.
+    std::string hoverFeatureForShot(const char* spec);
     // Debug shots: put the HUD's text overlays up for the captured frame (TA_SHOT_HUDTEXT):
     // a notice, and by flag letter the PAUSED banner (p) and the VICTORY (v) / DEFEAT (d)
     // banner. Display state only; the shot is the last thing the run does.
@@ -1028,6 +1069,12 @@ public:
     // render/HUD reads (the null check keeps working).
     const UnitR* frameUnitP(int id) const;
     std::optional<int> reclaimTargetAt(float wx,float wz) const;   // feature id, or -corpse id
+    // The pick under reclaimTargetAt, for any filter: the nearest feature (features_
+    // index) or body whose reclaim pick circle holds the world point, among those the
+    // filters take. The HOVER CARD's feature pick is the same with other filters.
+    struct FeaturePick { int feat = -1; const UnitR* body = nullptr; };
+    template<class FeatOk, class BodyOk>
+    FeaturePick pickFeatureOrBody(float wx,float wz,FeatOk&& featOk,BodyOk&& bodyOk) const;
     int raiseTargetAt(float wx,float wz) const;   // a body a selected unit can raise, or 0
     // Perf follow-up C: indices into front().live, ascending, of every record whose body
     // pick circle (reclaimPickRadius of its corpse footprint, centred on its snapshot
@@ -4532,6 +4579,9 @@ private:
 
     FeatArt* featureArtFor(const ta::tdf::Node& def, const char* seqKey = "seqname",
                            const char* shadKey = "seqnameshad");
+    // A model feature's (a wreck's) still picture for the HOVER CARD; null for GAF art
+    // or a model that draws nothing.
+    const FeatArt* modelFeaturePicture(const std::string& name);
     void swapFeatureArt(FeatureInst& fi, const std::string& name);
     void syncBurningFeatures();
     SDL_Texture* fadeSilhouette(const FeatArt& art, size_t frame);

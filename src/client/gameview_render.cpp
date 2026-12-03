@@ -7,6 +7,7 @@
 #include <set>
 #include <cstring>
 #include <functional>
+#include "client/featureart.h"
 #include "client/gameview.h"
 #include "client/cliprect.h"
 #include "client/cursortiming.h"
@@ -6201,6 +6202,37 @@
                 }
             } catch (const std::exception&) {}
         }
+        featureArt_[key] = a;
+        return featureArt_[key].tex ? &featureArt_[key] : nullptr;
+    }
+
+    // A model feature's still picture (a wreck: features/corpses, object=): the model
+    // with no script in the game's projection (client/featureart.h), made once per model
+    // and kept with the feature art (featureArt_, so it goes when that does).
+    const GameView::FeatArt* GameView::modelFeaturePicture(const std::string& name) {
+        loadFeatureDefs();
+        const auto di = featureDefs_.find(name);
+        if (di == featureDefs_.end()) return nullptr;
+        ta::featureart::Def def;
+        def.object = di->second.valueOr("object", "");
+        std::transform(def.object.begin(), def.object.end(), def.object.begin(), ::tolower);
+        if (def.object.empty()) return nullptr;
+        def.fx = std::max(1, int(di->second.intOr("footprintx", 1)));
+        def.fz = std::max(1, int(di->second.intOr("footprintz", 1)));
+        const std::array<std::string, 5> key{"~model", def.object, "", "", ""};
+        if (const auto it = featureArt_.find(key); it != featureArt_.end()) return it->second.tex ? &it->second : nullptr;
+        FeatArt a{};
+        try {
+            const ta::featureart::Image img = ta::featureart::Painter(vfs_).image(def);
+            if (img.kind == ta::featureart::Image::Kind::Model && !img.empty()) {
+                if (SDL_Texture* t = gpuvram::create(ren_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, img.w, img.h)) {
+                    premulUpload(t, img.rgba, img.w);
+                    a.frames.push_back(t);
+                    a.tex = t;
+                    a.w = img.w; a.h = img.h;
+                }
+            }
+        } catch (const std::exception&) {}
         featureArt_[key] = a;
         return featureArt_[key].tex ? &featureArt_[key] : nullptr;
     }
