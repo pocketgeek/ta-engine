@@ -202,10 +202,11 @@ std::shared_ptr<const Library> build(uint8_t world, const hpi::Vfs& vfs, const C
     lib->sea = S; lib->land = L;
     const auto lum = paletteLum(vfs);
     const auto owners = featureOwners(vfs);
-    // The features a piece may carry under its tiles (they are not kept: the generator
-    // lays the world's own): its world's, the extra folder's, and the all-worlds
-    // scars -- never a wreck, dragon's teeth, a fortification, another world's or an
-    // unknown one (another world's art is round them).
+    // The features a piece may carry under its tiles (recipes 13 to 16 keep none and
+    // lay the world's own; recipe 17 lays the piece's own where the donor drew them,
+    // mapgen_ta.cpp): its world's, the extra folder's, and the all-worlds scars --
+    // never a wreck, dragon's teeth, a fortification, another world's or an unknown
+    // one (another world's art is round them).
     const auto allowed = [&](const std::string& name, bool own) {
         const auto it = owners.find(lower(name));
         if (it == owners.end()) return false;

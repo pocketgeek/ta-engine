@@ -1,7 +1,7 @@
 // mapgen_test [<install-dir>]: the random-map generator (tnt/mapgen.cpp, mapgen_ta.cpp).
 //
-// Asset-free: the "~gen1~" recipe round-trips every field in version 16 (SHORELINE and
-// ISLANDS included, and every world); version-15, -14, -13, -12, -11 and -10 ids still parse, as
+// Asset-free: the "~gen1~" recipe round-trips every field in version 17 (SHORELINE and
+// ISLANDS included, and every world); version-16, -15, -14, -13, -12, -11 and -10 ids still parse, as
 // their versions, and encode back to themselves (a -12 or older one naming a world past
 // Lava is Green);
 // sanitize clamps; a malformed or other-version id is refused by parseMapId
@@ -13,14 +13,17 @@
 // maps and different seeds different ones; every slider a world shows changes its map
 // the way its name says (and one it does not show changes nothing); a version-10
 // recipe ignores SHORELINE and ISLANDS; ISLANDS is graded on the default 8 x 8 map for
-// four; a Lava or Slate map's starts are joined over the ground; version-10 to -16 ids
-// build the maps those builds made (pinned hashes), a version-13 to -16 id of a
+// four; a Lava or Slate map's starts are joined over the ground; version-10 to -17 ids
+// build the maps those builds made (pinned hashes), a version-13 to -17 id of a
 // section world its version-12 map, a version-14 id of a harvested world but Urban its
 // version-13 map and a version-15 or -16 id of a harvested world a map of its own (its
 // pieces laid to hide their joins); the harvested worlds (pieces cut from the install's own maps) give
 // every start ground it can reach, ore deposits and building room, within the tile
 // budget, the same map again after their cache is dropped; and every harvested world
-// builds at many seeds (Lush's at 120: its donors' tiles once passed 16 bits).
+// builds at many seeds (Lush's at 120: its donors' tiles once passed 16 bits); a
+// version-17 map of a harvested world carries its pieces' own features (Urban's lamp
+// posts, cars and buildings, Lush's foliage, Water World's anemones and corals),
+// footprints apart, TREES and SPIRES still governing theirs.
 #include "tnt/mapgen.h"
 #include "hpi/hpi.h"
 #include "tdf/tdf.h"
@@ -30,6 +33,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -69,19 +73,27 @@ void recipes() {
     check(q.seed == p.seed && q.name == p.name && q.mapType == p.mapType && q.widthCells == p.widthCells &&
           q.heightCells == p.heightCells && q.players == p.players && q.treeDensity == 1 && q.rockDensity == 2 &&
           q.metalDensity == 3 && q.waterDensity == 4 && q.reliefDensity == 6 && q.shoreline == 7 && q.islands == 8 &&
-          q.formatVer == 16,
+          q.formatVer == 17,
           "encode/decode round-trips every recipe field");
     check(encodeMapId(q) == id, "a decoded recipe re-encodes to the same id");
-    check(id.rfind("~gen1~1000", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
-          "this build writes version 16: 23 fixed bytes and the name");
-    // Every world round-trips in version 16, the harvested ones included.
+    check(id.rfind("~gen1~1100", 0) == 0 && id.size() == 6 + 2 * (23 + p.name.size()),
+          "this build writes version 17: 23 fixed bytes and the name");
+    // Every world round-trips in version 17, the harvested ones included.
     for (uint8_t world = 0; world < kMapTypes; ++world) {
         Params w; w.mapType = world; w.seed = 77 + world;
         const Params back = parseMapId(encodeMapId(w));
-        check(back.mapType == world && back.formatVer == 16 && encodeMapId(back) == encodeMapId(w),
-              std::string("a version-16 recipe of ") + worldTitle(world) + " round-trips");
+        check(back.mapType == world && back.formatVer == 17 && encodeMapId(back) == encodeMapId(w),
+              std::string("a version-17 recipe of ") + worldTitle(world) + " round-trips");
     }
-    // A version-15 id (the build before this one) parses as version 15, and encodes back.
+    // A version-16 id (the build before this one) parses as version 16, and encodes back.
+    {
+        const std::string v16 = "~gen1~100003000000000000000c000100010480608000808000";
+        try {
+            const Params o = parseMapId(v16);
+            check(o.formatVer == 16 && o.mapType == Urban && encodeMapId(o) == v16, "a version-16 id decodes as version 16 and encodes back");
+        } catch (const std::exception&) { check(false, "a version-16 id parses"); }
+    }
+    // A version-15 id parses as version 15, and encodes back.
     {
         const std::string v15 = "~gen1~0f0003000000000000000c000100010480608000808000";
         try {
@@ -153,9 +165,11 @@ void recipes() {
     check(parseMapId("~gen1~0b00010000000000000003000800080200ffff00398000").formatVer == 11,
           "a version-11 id of exactly its 23 fixed bytes parses");
     Params stale; stale.formatVer = 9;
-    check(sanitize(stale).formatVer == 16, "sanitize makes an unknown recipe version this build's");
-    stale.formatVer = 17;
-    check(sanitize(stale).formatVer == 16, "sanitize makes a later recipe version this build's");
+    check(sanitize(stale).formatVer == 17, "sanitize makes an unknown recipe version this build's");
+    stale.formatVer = 18;
+    check(sanitize(stale).formatVer == 17, "sanitize makes a later recipe version this build's");
+    stale.formatVer = 16;
+    check(sanitize(stale).formatVer == 16, "sanitize keeps version 16");
     stale.formatVer = 15;
     check(sanitize(stale).formatVer == 15, "sanitize keeps version 15");
     stale.formatVer = 14;
@@ -167,7 +181,7 @@ void recipes() {
     stale.mapType = Ice;
     check(sanitize(stale).mapType == Green, "a version-12 recipe has no Ice: it is Green");
     changeWorld(stale, Ice);
-    check(stale.formatVer == 16 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it this build's");
+    check(stale.formatVer == 17 && stale.mapType == Ice, "moving an older recipe to a harvested world makes it this build's");
     stale.formatVer = 10;
     check(sanitize(stale).formatVer == 10, "sanitize keeps version 10");
     stale.formatVer = 11;
@@ -474,16 +488,18 @@ void lavaJoined(const ta::hpi::Vfs& vfs) {
 // Older ids build the maps their builds made (hashes taken from those builds): a
 // version-10 Metal map, two version-11 maps, and version-12 maps of every section world
 // (12 x 8 sections, WATER 200; the second of each with four players, ISLANDS, TREES,
-// ROCKS, HILLS and a SHORELINE set). A version-13 to -16 id of the same recipe
-// builds the same map: version 13 only adds the harvested worlds. Version-13 to -16
+// ROCKS, HILLS and a SHORELINE set). A version-13 to -17 id of the same recipe
+// builds the same map: version 13 only adds the harvested worlds. Version-13 to -17
 // maps of harvested worlds are pinned too (hashes from those builds, so they hold for
 // the install they were taken on: the GOG Commander Pack); a version-14 id of a
 // harvested world builds its version-13 map but on Urban, whose METAL became ore, and
 // a version-15 or -16 id of a harvested world another map (its pieces laid to hide their
 // joins; version 16 re-picks, re-cuts across the shore and keeps Urban's lawns out).
-// Version 15 and 16 pins: Desert, Lush, Urban (its Lava ore), Water World and Wet Desert
-// at 8 x 8 (Lush at WATER 128, Wet Desert at its sea), and one 16 x 12 Lush and Urban;
-// edition 1 of the dry worlds' library (Desert's and Urban's) is under them.
+// Version 15, 16 and 17 pins: Desert, Lush, Urban (its Lava ore), Water World and Wet
+// Desert at 8 x 8 (Lush at WATER 128, Wet Desert at its sea), and one 16 x 12 Lush and
+// Urban (version 17: the pieces' own features too, and Water World's reef cells take
+// pieces whose windows hold its anemones and corals); edition 1 of the dry worlds'
+// library (Desert's and Urban's) is under them.
 void versionPins(const ta::hpi::Vfs& vfs) {
     using namespace ta::mapgen;
     const struct { const char* id; uint64_t hash; } pins[] = {
@@ -524,17 +540,26 @@ void versionPins(const ta::hpi::Vfs& vfs) {
         {"~gen1~100003000000000000000e0001000104806080c88080a0", 0x022bae0760ed4ce3ULL},   // Wet Desert
         {"~gen1~100002000000000000000a000280010480608080808000", 0x2591c580c3f7d1d5ULL},   // Lush 16x12, WATER 128
         {"~gen1~100001000000000000000c000280010480608000808000", 0x01b38078202221ceULL},   // Urban 16x12
+        {"~gen1~1100030000000000000008000100010480608000808000", 0xc04e7aabfcf666cfULL},   // Desert 8x8 4P, version 17
+        {"~gen1~110003000000000000000a000100010480608080808000", 0x15b810626aa51207ULL},   // Lush, WATER 128
+        {"~gen1~110003000000000000000c000100010480608000808000", 0x94fc9d9ef4eee658ULL},   // Urban
+        {"~gen1~110003000000000000000d000100010480608000808000", 0xbb1e79ddac9909a2ULL},   // Water World
+        {"~gen1~110003000000000000000e0001000104806080c88080a0", 0x33486e9ff8710023ULL},   // Wet Desert
+        {"~gen1~110002000000000000000a000280010480608080808000", 0x20e318892808a096ULL},   // Lush 16x12, WATER 128
+        {"~gen1~110001000000000000000c000280010480608000808000", 0x82491a67cba0f26dULL},   // Urban 16x12
     };
     for (const auto& pin : pins) {
         try {
             const Params old = parseMapId(pin.id);
             check(hash(generate(old, vfs)) == pin.hash, std::string("an older id builds its map: ") + pin.id);
             if (old.formatVer < 12) continue;
-            for (const uint16_t later : {uint16_t(13), uint16_t(14), uint16_t(15), uint16_t(16)}) {
+            for (const uint16_t later : {uint16_t(13), uint16_t(14), uint16_t(15), uint16_t(16), uint16_t(17)}) {
                 if (later <= old.formatVer) continue;
+                const bool harvestedWorld = old.mapType >= kSectionWorlds;
+                // Version 17 adds the pieces' own features to a harvested map: its own pins say which.
+                if (later == 17 && harvestedWorld) continue;
                 Params now = old; now.formatVer = later;
                 const bool same = hash(generate(parseMapId(encodeMapId(now)), vfs)) == pin.hash;
-                const bool harvestedWorld = old.mapType >= kSectionWorlds;
                 if (harvestedWorld && (later >= 15 || old.mapType == Urban))
                     check(!same, "a version-" + std::to_string(later) + " " + worldTitle(old.mapType) +
                                      " map is another map: " + pin.id);
@@ -669,6 +694,106 @@ void harvestedWorlds(const ta::hpi::Vfs& vfs) {
     }
 }
 
+// Version 17: a harvested world's pieces bring their own features with their terrain.
+// Urban's map carries its street furniture -- lamp posts (category machines), cars and
+// buildings -- and Lush's its foliage, which their version-16 maps have none of; Water
+// World's reef cells take windows holding its anemones and corals, so its map is
+// another than version 16's but at TREES 0 (they are TREES'), when it lays none; no two
+// footprints overlap (each the TDF's whole footprint, as the sim installs it), every
+// name is a feature the install defines, and the sliders still govern their own
+// categories: no tree on Lush at TREES 0, no spire on Crystal at SPIRES 0.
+void carriedFeatures(const ta::hpi::Vfs& vfs) {
+    using namespace ta::mapgen;
+    struct Def { int fx = 1, fz = 1; std::string cat; };
+    std::map<std::string, Def> defs;
+    const auto lower = [](std::string n) {
+        for (char& c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return n;
+    };
+    for (const auto& path : vfs.list("features")) {
+        const std::string low = lower(path);
+        if (low.size() < 4 || low.compare(low.size() - 4, 4, ".tdf") != 0) continue;
+        try {
+            const auto b = vfs.read(path);
+            const auto root = ta::tdf::parseText(std::string(b.begin(), b.end()), path);
+            for (const auto& name : root.childOrder)
+                if (const ta::tdf::Node* f = root.child(name))
+                    defs.emplace(lower(name), Def{std::max(1, f->intOr("footprintx", 1)), std::max(1, f->intOr("footprintz", 1)),
+                                                  lower(f->valueOr("category", ""))});
+        } catch (const std::exception&) {}
+    }
+    // The map's features by category; its footprints keep apart and name known features.
+    const auto survey = [&](const Result& r, const std::string& tag, std::map<std::string, int>& cats) {
+        const auto& m = r.map;
+        std::vector<uint8_t> cover(m.features.size(), 0);
+        bool apart = true, known = true;
+        for (int z = 0; z < m.height; ++z)
+            for (int x = 0; x < m.width; ++x) {
+                const uint16_t f = m.features[size_t(z) * m.width + x];
+                if (f >= m.featureNames.size()) continue;
+                const auto it = defs.find(lower(m.featureNames[f]));
+                if (it == defs.end()) { known = false; continue; }
+                ++cats[it->second.cat];
+                for (int v = 0; v < it->second.fz; ++v)
+                    for (int u = 0; u < it->second.fx; ++u) {
+                        if (x + u >= m.width || z + v >= m.height) { apart = false; continue; }
+                        uint8_t& c = cover[size_t(z + v) * m.width + x + u];
+                        apart = apart && !c;
+                        c = 1;
+                    }
+            }
+        check(known, tag + "every feature is one the install defines");
+        check(apart, tag + "no two features' footprints overlap, and none runs off the map");
+    };
+    for (const uint64_t seed : {3ULL, 9ULL}) {
+        for (const uint8_t world :
+             {uint8_t(Urban), uint8_t(Lush), uint8_t(Crystal), uint8_t(Slate), uint8_t(Desert), uint8_t(WaterWorld)}) {
+            if (!worldAvailable(world, vfs)) continue;
+            Params p; p.mapType = world; p.seed = seed; p.players = 2;
+            p.widthCells = p.heightCells = 12 * 32;
+            changeWorld(p, world);
+            const std::string tag = std::string(worldTitle(world)) + " 12x12 seed " + std::to_string(seed) + ": ";
+            try {
+                Params old = p; old.formatVer = 16;
+                std::map<std::string, int> now, before;
+                survey(generate(p, vfs), tag, now);
+                survey(generate(old, vfs), tag + "version 16: ", before);
+                if (world == Urban)
+                    check(now["machines"] > 0 && now["cars"] > 0 && now["buildings"] > 0 && !before["machines"] && !before["cars"],
+                          tag + "lamp posts, cars and buildings come with the streets (" + std::to_string(now["machines"]) + ", " +
+                              std::to_string(now["cars"]) + ", " + std::to_string(now["buildings"]) + ")");
+                if (world == Lush) {
+                    check(now["foliage"] > 0 && !before["foliage"], tag + "foliage comes with the jungle");
+                    Params bare = p; bare.treeDensity = 0;
+                    std::map<std::string, int> none;
+                    survey(generate(bare, vfs), tag + "TREES 0: ", none);
+                    check(!none["trees"] && none["foliage"] > 0, tag + "TREES 0 lays no tree, the foliage stays");
+                }
+                if (world == WaterWorld) {
+                    check(hash(generate(p, vfs)) != hash(generate(old, vfs)), tag + "its reefs bring their anemones and corals");
+                    Params bare = p; bare.treeDensity = 0;
+                    Params bareOld = bare; bareOld.formatVer = 16;
+                    std::map<std::string, int> none;
+                    survey(generate(bare, vfs), tag + "TREES 0: ", none);
+                    check(!none["anemones"] && !none["aquacorals"] && !none["corals"] && !none["kelp"] &&
+                              hash(generate(bare, vfs)) == hash(generate(bareOld, vfs)),
+                          tag + "TREES 0 lays no anemone, coral or kelp: its version-16 map");
+                }
+                if (world == Crystal) {
+                    Params bare = p; bare.rockDensity = 0;
+                    std::map<std::string, int> none;
+                    survey(generate(bare, vfs), tag + "SPIRES 0: ", none);
+                    check(!none["spires"], tag + "SPIRES 0 lays no spire");
+                }
+                int total = 0, was = 0;
+                for (const auto& [c, n] : now) total += n;
+                for (const auto& [c, n] : before) was += n;
+                std::printf("%sfeatures %d (version 16: %d)\n", tag.c_str(), total, was);
+            } catch (const std::exception& e) { check(false, tag + e.what()); }
+        }
+    }
+}
+
 // Every harvested world builds at many seeds; Lush at 120, where 14 seeds once threw
 // "too many source tiles" (its donors' whole tile sets passed 16 bits). A donor choice
 // rests on the seed alone, so a small map shows it.
@@ -749,6 +874,7 @@ void generated(const char* install) {
     lavaJoined(vfs);
     versionPins(vfs);
     harvestedWorlds(vfs);
+    carriedFeatures(vfs);
     manySeeds(vfs);
     // The largest size and most players still build.
     Params big; big.widthCells = big.heightCells = 64 * 32; big.players = 8; big.mapType = Green;

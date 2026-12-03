@@ -109,14 +109,14 @@ struct Library {
 bool hasSourceMaps(uint8_t world, const hpi::Vfs& vfs);
 // The world's pieces: cut once per process and data (keyed by the manifest), shared
 // by every generation; throws std::runtime_error when there are none. Edition 0 is
-// what recipes 13 and 14 build from. Edition 1 (recipes 15 and 16) differs on the two dry
+// what recipes 13 and 14 build from. Edition 1 (recipes 15 to 17) differs on the two dry
 // worlds only: a donor's plain is its commonest land height wherever it stands
 // (Desert's campaign maps stand well above Painted Desert), no window holds a cell at
 // or under the donor's own sea (its river would be a dry pit), and a blank-planet map
 // counts the extra folder's features as the world's (Urban: Eastside Westside and Town
 // & Country, whose parks are Green's trees). On every other world it is edition 0.
 std::shared_ptr<const Library> library(uint8_t world, const hpi::Vfs& vfs, int edition = 0);
-// The edition a world's recipe-15 and -16 maps are cut from (1 on Desert and Urban, else 0).
+// The edition a world's recipe-15 to -17 maps are cut from (1 on Desert and Urban, else 0).
 int editionFor(uint8_t world, uint16_t formatVer);
 // A donor cell's height on the world's levels, as its pieces' heights were mapped
 // before their land edges were feathered.

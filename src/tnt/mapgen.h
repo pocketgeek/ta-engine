@@ -5,8 +5,8 @@
 // server referee build the BYTE-IDENTICAL map from the same seed -- the generated
 // terrain/features feed the hashed lockstep sim, so it must agree on every peer.
 // The parameters ride inside the mapId string ("~gen1~<hex>"), which the lobby
-// threads to every peer. A recipe is version 16 (what this build writes) or version
-// 15, 14, 13, 12, 11 or 10 (ids older builds wrote: saved rooms, settings and .ota recipes
+// threads to every peer. A recipe is version 17 (what this build writes) or version
+// 16, 15, 14, 13, 12, 11 or 10 (ids older builds wrote: saved rooms, settings and .ota recipes
 // hold them), and an older id still builds the map it always did; an id carrying any
 // other version is malformed. The six worlds TA ships editor sections for are
 // assembled from those terrain sections (mapgen_ta.cpp); the nine it ships none for
@@ -67,9 +67,9 @@ constexpr Slider kSliderOrder[kSliders] = {Slider::Hills, Slider::Water, Slider:
 // version). The generator reads seed, mapType, the size, players and the world's
 // sliders (worldHas): a slider the world has no art for is not read.
 struct Params {
-    // The recipe version: 16, or 15, 14, 13, 12, 11 or 10 for an id an older build wrote,
+    // The recipe version: 17, or 16, 15, 14, 13, 12, 11 or 10 for an id an older build wrote,
     // which is generated exactly as that build did (mapgen_ta.cpp). Version 10 has no
-    // SHORELINE or ISLANDS; versions 11 to 15 carry the same fields as 16. Version 13
+    // SHORELINE or ISLANDS; versions 11 to 16 carry the same fields as 17. Version 13
     // adds the harvested worlds and builds the six section worlds exactly as version
     // 12 did; version 14 lays Urban's metal as Green's ore patches (13: its cars and
     // trucks, which no extractor mines) and builds every other map as version 13 did.
@@ -81,8 +81,11 @@ struct Params {
     // re-cut across the shore (each block with its donor heights) and loud ones picked
     // again, no lawn in Urban's city, more coast donors and straighter shores passed
     // over, HILLS and Water World's reefs asked by art; the section worlds' maps are
-    // version 12's still.
-    uint16_t formatVer = 16;
+    // version 12's still. Version 17 builds version 16's terrain and lays on it the
+    // features each piece's donor map drew there (Urban's lamp posts, cars, trucks and
+    // buildings, Lush's foliage, Slate's fog strata...), TREES and ROCKS governing their
+    // own categories among them; the section worlds' maps are version 12's still.
+    uint16_t formatVer = 17;
     uint64_t seed = 1;
     std::string name;               // optional ASCII map title, up to 24 characters
     uint8_t  mapType = Green;
@@ -157,8 +160,8 @@ struct Result {
 bool        isGeneratedMapId(const std::string& id);
 std::string encodeMapId(const Params& p);
 // encodeMapId writes the layout of the recipe's own version, so a decoded id encodes
-// back to itself. An id is well formed only with a known recipe version (16, 15, 14, 13,
-// 12, 11 or 10) and that version's exact payload. decodeMapId gives sane defaults for a malformed id
+// back to itself. An id is well formed only with a known recipe version (17, 16, 15, 14,
+// 13, 12, 11 or 10) and that version's exact payload. decodeMapId gives sane defaults for a malformed id
 // (for labels and menus); parseMapId throws std::runtime_error, for every path that
 // builds the map, so a malformed id is refused rather than built as some other map.
 Params      decodeMapId(const std::string& id);
@@ -196,7 +199,7 @@ constexpr int kMaxPlayers = 10;
 
 // Clamp UI inputs: a known world (Green for a version-10..12 recipe naming one past
 // Lava), section multiples (8..64 per side), 2..kMaxPlayers players, a safe name, a
-// known recipe version (anything but 10 to 16 is 16).
+// known recipe version (anything but 10 to 17 is 17).
 Params sanitize(Params p);
 
 }  // namespace ta::mapgen

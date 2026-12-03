@@ -1396,6 +1396,105 @@ Found on the way, not Kingdoms leftovers:
   delays), so the headless harness cannot start a random map against a debug server.
   A Release server is quick enough.
 
+## Resolved (harvested worlds carry their donors' features, recipe 17, 2026-12-02)
+
+User report: Urban's shipped maps have lamp posts, wrecked cars and the like, the random
+Urban map had none. The nine harvested worlds cut their terrain windows from the shipped
+maps but dropped the windows' feature planes: only METAL, TREES, ROCKS and the vents laid
+features afterwards, so Urban's streets were bare (version 16, 8 x 8, seed 1: 283
+features, all Green's trees, Lava's ore and manholes).
+
+What the donors carry (the shipped maps of each world, base archives, by category; B
+blocking, R reclaimable, I indestructible): Urban 3240 cars (BR, 20..37 metal), 1685
+machines (lamp posts, BR 25 metal), 1062 buildings (BR, up to 12 x 11 cells, up to 11000
+metal), 318 trucks, 250 barriers and 248 rail tracks (B-I), scars, 9805 of Green's trees;
+Lush 39917 trees, 38252 foliage and vines (-R-), 1671 smudges; Crystal 753 spires (B-I);
+Slate 593 fog strata and slate strata (B-I, up to 12 x 11), 400 rocks; Desert 584 rocks, 40
+ruins; Ice 1311 ice chunks (B--); Water World 877 anemones, 216 corals, 92 kelp; Wet Desert
+342 rocks; Acid 2939 gas plants; plus every world's metal deposits and vents. The cut
+windows (library pieces) hold, per piece: Urban 18.2 features, Lush 12.7, Desert 1.4, Acid
+1.1, Slate 0.8, Crystal, Ice and Water World 0.6, Wet Desert 0.3. Most of Water World's are
+its aqua ore, but its open-sea pieces still hold some 1300 decor piece-cells (the windows
+overlap about four times: 300-odd placements; Encounter on the Coral Sea 292 in 262
+pieces, EXP1AC01 533 in 411). Its cut keeps those windows; the first cut of recipe 17
+carried none of them because its seam score passed them over for plain water (their reef
+art stands off the open sea's colour), so its maps matched version 16's (below).
+
+Recipe version 17, `kNetVersion` 419 -> 420. Every branch is under `v17` (a harvested
+world, recipe 17); version 16's terrain is built unchanged and then:
+
+- **Where.** Every map block knows the donor block its tile came from (version 15's
+  provenance, the re-cut's stand-ins included), so each map cell has a donor cell. A
+  donor feature anchored there goes down when every cell of its whole TDF footprint (not
+  the slider lists' 8-cell clamp: Urban's buildings run to 12 x 11) came from the same
+  place in the same donor -- one that straddles a join or a re-cut seam, whose art is cut,
+  stays behind -- on the side of the sea it stood on in its donor, inside the map's
+  feature margin, clear of every feature, deposit and extractor ground laid before it and
+  of the starts' ground (6 cells); a blocking one also keeps 16 cells from every start,
+  and a map rebuilt to join its starts (relax 2) takes no blocking one at all.
+- **Reach.** Every harvested map that carried a blocking feature, with a sea or without,
+  is checked the way a dry one is (a 3 x 3 vehicle, MaxSlope 15, docs/retail-pathfinding.md
+  1.3): if two land starts share a stretch of ground with the other features in place
+  but the carried blockers part them, the map is built again without the carried
+  blockers (the rest of what its pieces carry stays). A start in the sea (Water World's)
+  has no footing and is not asked. A dry map's own `joined` check (relax 1, 2) weighs
+  its ground and the other features alone. Seeds 1..6 of Acid, Crystal, Ice, Lush, Slate
+  and Wet Desert at WATER 64 / 128 / 200 for eight players: no map was cut.
+- **Water World.** Its pieces are picked to carry its decor: each piece counts the
+  world's own features its window holds whole (TREES' anemones, corals and kelp, so none
+  at TREES 0), every cell scores 100 in a piece's favour for each (to 8), and a reef cell
+  also weighs the 48 open-sea pieces richest in them (as version 16's reef art pieces).
+  8 x 8 for four, seeds 1..6: 19, 44, 62, 24, 16, 61 carried (about the donors' average
+  of 20 for the ground a map takes); at TREES 0 the map is version 16's.
+- **What.** Only features of the world's folder and its extra folder (Urban: Green's
+  trees), the ones a window may hold (a wreck, dragon's teeth or another world's art a
+  re-cut block brought stays behind), and never the donor's metal deposits (indestructible
+  with metal: METAL lays the world's ore, Urban's Lava metal included, and the ore totals
+  stay METAL's) or vents (the vents' rule lays those).
+- **Sliders.** A feature of the categories the world's TREES or ROCKS lays (Lush's trees,
+  Acid's gas plants, Desert's ruins and rocks, Crystal's spires, Ice's chunks, Water World's
+  corals, Urban's trees) is that slider's: all of them come from the middle setting (128)
+  up, a per-cell share below it (a seeded draw), none at NONE; each one carried stands in
+  for one of the slider's own draws within its middle setting's count (the woods' trees,
+  the rocks), so the slider fills what the donors leave short and adds above the middle.
+  Everything else -- Urban's lamp posts, cars, trucks, buildings, barriers, rails, scars;
+  Lush's foliage, vines and smudges; Slate's fog strata; scars -- is the terrain's own and
+  comes whatever the sliders say. Lush 256 x 256 seed 1 by TREES 0 / 64 / 128 / 255: 664 /
+  1628 / 2612 / 2852 features; Urban 977 / 1065 / 1171 / 1393; Desert's RUINS 92 / 129 /
+  179 / 257; Crystal's SPIRES 0 / 128 / 255: 52 / 81 / 87.
+
+Features per map, 8 x 8 for four, seeds 1 and 2, versions 16 -> 17: Acid 279 -> 312, 272 ->
+291; Crystal 57 -> 76, 57 -> 66; Desert 158 -> 179, 155 -> 181; Ice 60 -> 73, 58 -> 129; Lush
+307 -> 2612, 286 -> 4409; Slate 74 -> 121, 68 -> 82; Urban 283 -> 1171, 265 -> 781; Water
+World 188 -> 199, 174 -> 191 (its carried corals stand in for TREES' draws); Wet Desert 70
+-> 96, 69 -> 103. In game every one installs
+(`features: N placed` equals the generator's count: no footprint overlaps, every name is a
+feature of the base archives, so every client resolves it; the map digest covers the plane).
+
+Checks: ids of versions 10..16 build their maps unchanged (204 ids over the fifteen worlds,
+versions 10..16, hashed before and after); `mapgen_test` pins seven version-17 maps and
+checks that Urban carries lamp posts, cars and buildings and Lush its foliage where
+version 16 has none, that Water World's map differs from version 16's but at TREES 0
+(no anemone, coral or kelp), that no two footprints overlap or name an unknown feature,
+and that TREES 0 lays no Lush tree and SPIRES 0 no Crystal spire; the harvested worlds'
+reach, ore and building-room checks pass
+with the carried features. No Crystal, Desert, Slate or Urban map at seeds 1..6 needed a
+rebuild to join its starts. A 10-minute all-AI game (four AIs, uncapped speed) on Urban and
+on Crystal: every AI builds extractors, wind or solar plants and a factory and expands; on Urban
+two are beaten by tick 9000, as on the same seed's version-16 map (by tick 12000). A
+Commander reclaiming a car (car15, 30 metal) or a lamp post (light06, 25) is paid its metal.
+`tagen --marks` outlines every feature's whole footprint (as carried, up to 64 cells;
+red blocking) and crosses the starts.
+
+Open (the user's call): Urban's carried buildings and cars are reclaimable for their TDF
+metal, as on its shipped maps (buildings 3000..10400 each). An 8 x 8 Urban map now holds
+325,054 / 229,000 / 339,807 reclaimable metal at seeds 1..3 (buildings 294,963 /
+207,899 / 318,586 of it), where version 16's held none; the deposits METAL lays are
+unchanged, so a builder by a city block can reclaim more than the whole METAL slider
+gives. Kept at the retail values for now. The alternatives: carry the buildings with
+their metal scaled or tied to METAL, or carry the street furniture and cars always and
+the buildings under a slider.
+
 ## Resolved (harvested worlds' joins, review of recipe 15, 2026-12-02)
 
 Recipe version 16, `kNetVersion` 416 -> 417. Every branch is under `v16` (a harvested

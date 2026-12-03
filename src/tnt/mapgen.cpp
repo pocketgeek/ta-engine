@@ -175,7 +175,7 @@ Params sanitize(Params p) {
     while (!name.empty() && name.back() == ' ') name.pop_back();
     const auto first = name.find_first_not_of(' ');
     p.name = first == std::string::npos ? std::string{} : name.substr(first);
-    if (p.formatVer < 10 || p.formatVer > 16) p.formatVer = Params{}.formatVer;
+    if (p.formatVer < 10 || p.formatVer > 17) p.formatVer = Params{}.formatVer;
     // A world past Lava exists from version 13 on: an older id naming one is Green,
     // as those builds made it.
     if (p.mapType >= kMapTypes || (p.formatVer < 13 && p.mapType >= kSectionWorlds)) p.mapType = Green;
@@ -229,7 +229,7 @@ bool isGeneratedMapId(const std::string& id) {
 // The payload, by recipe version (little-endian; the name, 0..24 bytes, follows):
 //   all:  u16 version, u64 seed, u8 world, u16 width, u16 height, u8 players,
 //         u8 trees, u8 rocks, u8 metal, u8 water, u8 hills
-//   v11 to v16: u8 shoreline, u8 islands                 (23 fixed bytes)
+//   v11 to v17: u8 shoreline, u8 islands                 (23 fixed bytes)
 //   v10:  five bytes no TA generator read (Params::v10tail)   (26 fixed bytes)
 std::string encodeMapId(const Params& pin) {
     Params p = sanitize(pin);
@@ -273,7 +273,7 @@ std::optional<Params> tryDecode(const std::string& id) {
     auto u16 = [&](size_t o) { return uint16_t(u8(o) | (u8(o + 1) << 8)); };
     Params p;
     p.formatVer = u16(0);
-    if (p.formatVer < 10 || p.formatVer > 16) return std::nullopt;
+    if (p.formatVer < 10 || p.formatVer > 17) return std::nullopt;
     const size_t fixed = p.formatVer == 10 ? kFixedBytesV10 : kFixedBytesV11;
     if (bytes < fixed || bytes > fixed + 24) return std::nullopt;
     uint64_t s = 0; for (int i = 0; i < 8; ++i) s |= uint64_t(u8(2 + i)) << (8 * i);
@@ -306,7 +306,7 @@ Params decodeMapId(const std::string& id) {
 Params parseMapId(const std::string& id) {
     if (auto p = tryDecode(id)) return *p;
     throw std::runtime_error("unknown random-map recipe (this build makes version " +
-                             std::to_string(Params{}.formatVer) + " and reads 15, 14, 13, 12, 11 and 10); generate a new map");
+                             std::to_string(Params{}.formatVer) + " and reads 16, 15, 14, 13, 12, 11 and 10); generate a new map");
 }
 
 std::string friendlyLabel(const Params& pin) {

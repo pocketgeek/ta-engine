@@ -64,6 +64,21 @@
 // shore runs straight; HILLS weighs relief by a seed-shuffled bonus; Water World's reef
 // cells ask for sea art (TA draws the sea floor from the tiles); ISLANDS prefers the
 // larger island pieces. The coarse land and sea corners are version 15's.
+//
+// Version 17 builds the section worlds as version 12 did still (every branch of its own
+// is under `v17`, a harvested world) and the harvested worlds' terrain as version 16
+// did, then lays on it the features each piece's donor map drew there: every map block
+// knows the donor block its tile came from (provD / provX / provY), so a donor feature
+// whose whole footprint's terrain came from the same place in the same donor goes down
+// where its art is -- Urban's lamp posts, cars, trucks, buildings and barriers on its
+// streets, Lush's foliage and vines, Slate's fog strata, Desert's rocks, Crystal's
+// spires. The donors' metal deposits and vents stay behind (METAL and the vents' rule
+// lay those, as before); TREES' and ROCKS' categories among the rest are those
+// sliders', each carried one standing in for one of the slider's own draws. Water
+// World's pieces are picked for the anemones and corals their windows hold (its seam
+// scores pass over the reef art they sit on), and every map that carried a blocking
+// feature, with a sea or without, is built again without those if they part two land
+// starts its ground joins.
 #include "tnt/mapgen.h"
 
 #include "hpi/hpi.h"
@@ -234,8 +249,13 @@ namespace {
 // every start reaches the first over the ground (always true where it is not asked:
 // other worlds, older versions, a map without lava; a harvested world's map asks it
 // when it has no sea, and is built again the same way, without its trees at 2).
-Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
+// Version 17: `blockers` false builds the map without the blocking features its pieces
+// carry, and `cut` says whether those features part two land starts the ground and
+// every other feature join (asked of every harvested map that carried one, with a sea
+// or without: generateTa builds such a map again without them).
+Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool blockers, bool& joined, bool& cut) {
     joined = true;
+    cut = false;
     const TaWorld& W = kTaWorlds[p.mapType < kMapTypes ? p.mapType : 0];
     const bool v10 = p.formatVer == 10, v11 = p.formatVer == 11, v12 = !v10 && !v11;
     // A harvested world (only versions 13 to 16 have one): every branch of its own is
@@ -249,6 +269,10 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // re-cuts the joins across the shore too, keeps Urban's lawns out, takes more coast
     // donors, and asks HILLS and Water World's reefs by art (below).
     const bool v16 = harvested && p.formatVer >= 16;
+    // Version 17 (under v17, a harvested world) carries each piece's own features with
+    // its terrain: the lamp posts, cars and buildings on Urban's streets, Lush's
+    // foliage, Slate's fog strata (below, carried).
+    const bool v17 = harvested && p.formatVer >= 17;
     // The sliders: a version-11 or -12 recipe reads only its world's (a hidden one is
     // not a way to make another map), by that version's table; version 10 read every
     // byte it had on every world.
@@ -485,6 +509,77 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // A harvested world whose maps gave no land piece (Water World): no corner pattern
     // is settled to land, and no islet is four corners (its middle would be land).
     const bool noLand = harvested && pool.empty();
+    // Version 17: what a piece may bring of its donor's features, by lowercased name --
+    // every feature of the world's folder and its extra folder (the ones a window may
+    // hold: mapgen_harvest.cpp) but metal deposits and vents, which METAL and the vents'
+    // own rule lay. A feature of a category the world's TREES or ROCKS lays is that
+    // slider's (kind 1, 2); the rest (Urban's lamp posts, cars, trucks and buildings,
+    // Lush's foliage, Slate's fog strata, scars) is the terrain's own decor (kind 0).
+    struct Carry { Feat ft; uint8_t kind; };
+    std::map<std::string, Carry> carry;
+    for (int folder = 0; v17 && folder < 2; ++folder) {
+        const char* name = folder == 0 ? HW->folder : HW->extraFolder;
+        if (!name) continue;
+        for (const auto& path : vfs.list(std::string("features/") + name)) {
+            if (ta::vpath::extension(path) != ".tdf") continue;
+            try {
+                auto b = vfs.read(path);
+                auto root = tdf::parseText(std::string(b.begin(), b.end()), path);
+                for (const auto& fname : root.childOrder) {
+                    const tdf::Node* f = root.child(fname);
+                    if (!f) continue;
+                    std::string cat = f->valueOr("category", ""), low = fname;
+                    for (char& c : cat) c = char(std::tolower(static_cast<unsigned char>(c)));
+                    for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+                    const bool metal = f->numberOr("metal", 0) > 0, hard = f->numberOr("indestructible", 0) != 0;
+                    if ((metal && hard) || f->numberOr("geothermal", 0) != 0) continue;
+                    const uint8_t kind = worldHas(p.mapType, Slider::Trees) && inList(HW->treeCats, cat)   ? 1
+                                         : worldHas(p.mapType, Slider::Rocks) && inList(HW->rockCats, cat) ? 2
+                                                                                                            : 0;
+                    // Its whole footprint (the slider lists clamp theirs to 8: Urban's
+                    // buildings run to 12 x 11, Slate's fog strata to 7 x 14), as the
+                    // sim installs it, so no two carried footprints overlap there.
+                    carry.emplace(low, Carry{Feat{fname, std::clamp(f->intOr("footprintx", 1), 1, 64),
+                                                  std::clamp(f->intOr("footprintz", 1), 1, 64), f->numberOr("blocking", 0) != 0},
+                                             kind});
+                }
+            } catch (...) {}
+        }
+    }
+    // Version 17, Water World: how many of the world's own features (its anemones,
+    // corals and kelp: TREES', so none at TREES 0) each piece's window holds whole.
+    // Its donors drew some 300 of them over thousands of open-sea windows, nearly all
+    // on reef art, which the joins' scores pass over for plain water: without a word
+    // for them a map carried none (version 17's first cut). A reef cell weighs the
+    // richest of them too, and every cell counts a piece's decor in its favour
+    // (seamScore15).
+    const bool wantDecor = v17 && p.mapType == WaterWorld;
+    std::vector<int> decor(wantDecor ? all.size() : 0, 0);
+    if (wantDecor) {
+        std::map<size_t, std::vector<Feat>> namesOf;   // library donor -> per feature name: its carried footprint (fx 0: none)
+        for (const auto& [d, dm] : donorOf) {
+            std::vector<Feat>& v = namesOf[d];
+            for (const std::string& n : dm->featureNames) {
+                std::string low = n;
+                for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+                const auto it = carry.find(low);
+                const uint8_t kind = it == carry.end() ? 0 : it->second.kind;
+                const bool on = it != carry.end() && (kind == 1 ? treesV > 0 : kind == 2 ? rocksV > 0 : true);
+                v.push_back(on ? it->second.ft : Feat{n, 0, 0, false});
+            }
+        }
+        for (size_t i = 0; i < all.size(); ++i) {
+            const harvest::Piece& pc = *piece[i];
+            const tnt::Map& dm = *donorOf[pc.donor];
+            const std::vector<Feat>& v = namesOf[pc.donor];
+            for (int z = 0; z < 32; ++z)
+                for (int x = 0; x < 32; ++x) {
+                    const uint16_t fv = dm.features[size_t(pc.z0 + z) * size_t(dm.width) + size_t(pc.x0 + x)];
+                    if (fv >= v.size() || v[fv].fx == 0) continue;
+                    decor[i] += x + v[fv].fx <= 32 && z + v[fv].fz <= 32;
+                }
+        }
+    }
 
     Result r;
     tnt::Map& m = r.map;
@@ -977,6 +1072,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         }
         if (v16 && want == kReef) score -= 40L * long(std::min<size_t>(shoalArt[si], 120));
         else if (want == kReef) score -= 40L * long(shallow[si]);
+        // Version 17, Water World: 100 for each of its own features the window holds (to 8).
+        if (wantDecor) score -= 100L * long(std::min(decor[si], 8));
         if (v16 && piece[si]->cls != harvest::SeaIsle) score += 250L * long(straightShore[si]);
         // An island goes onto open sea, all round it: its shoals cut off at its window's
         // edge would show as a square. Shoal art on its edges counts 24 times.
@@ -1089,6 +1186,15 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
         std::stable_sort(reefy.begin(), reefy.end(), [&](size_t a, size_t b) { return shoalArt[a] > shoalArt[b]; });
         if (reefy.size() > 48) reefy.resize(48);
     }
+    // Version 17, Water World: the open-sea pieces whose windows hold the most of its
+    // own features, up to 48, which every reef cell also weighs (as `reefy`).
+    std::vector<size_t> decorous;
+    if (wantDecor && !reefMask.empty()) {
+        for (size_t si : byPattern[0])
+            if (decor[si] > 0) decorous.push_back(si);
+        std::stable_sort(decorous.begin(), decorous.end(), [&](size_t a, size_t b) { return decor[a] > decor[b]; });
+        if (decorous.size() > 48) decorous.resize(48);
+    }
     // `anyLand`: a land cell away from the starts, which takes a neighbour's continuation
     // flat or hilly (a ridge runs on to its end instead of stopping at the cell's edge).
     // Version 16: pieces a cell may no longer take (cell << 32 | `all` index): a join
@@ -1107,6 +1213,9 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             if (int32_t(piece[list[(start + k) % n]]->donor) == home) { cands.push_back(list[(start + k) % n]); ++more; }
         if (want == kReef)
             for (size_t si : reefy)
+                if (std::find(cands.begin(), cands.end(), si) == cands.end()) cands.push_back(si);
+        if (want == kReef)
+            for (size_t si : decorous)
                 if (std::find(cands.begin(), cands.end(), si) == cands.end()) cands.push_back(si);
         // Every laid neighbour's continuation in its donor, when the list has it.
         const int nb[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
@@ -2220,12 +2329,14 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // keep clear of the starts.
     std::vector<uint8_t> taken(size_t(m.width) * m.height, 0);
     std::vector<uint8_t> wall;   // version 12 Lava: the cells under a blocking feature (for `joined`)
+    std::vector<uint8_t> carriedWall;   // version 17: the cells under a carried blocking feature (for `cut`)
     // A harvested map with no sea is checked the same way (its hills and features
     // were cut from maps nobody drew for this one).
     bool seaCells = false;
     for (size_t i = 0; i < m.heights.size() && m.seaLevel > 0 && !seaCells; ++i) seaCells = m.heights[i] <= m.seaLevel;
     const bool route = (v12 && lavaWorld(p.mapType) && m.seaLevel > 0) || (harvested && !seaCells);
-    if (route) wall.assign(taken.size(), 0);
+    if (route || v17) wall.assign(taken.size(), 0);
+    if (v17) carriedWall.assign(taken.size(), 0);
     for (const auto& [sx, sz] : r.starts)
         for (int z = sz - 6; z <= sz + 6; ++z)
             for (int x = sx - 6; x <= sx + 6; ++x)
@@ -2367,6 +2478,84 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
             for (int tries = 0; tries < 20; ++tries)
                 if (vent(rollIn(vrng, 8, m.width - 12), rollIn(vrng, 8, m.height - 12))) break;
     }
+    // Version 17: each piece brings its donor's own features with its terrain -- Urban's
+    // lamp posts, cars, trucks, buildings and barriers, Lush's foliage and vines, Slate's
+    // fog strata, Water World's anemones and corals, Crystal's spires -- where the donor
+    // drew them (a map cell's block came from a donor block: provD / provX / provY, the
+    // re-cut's stand-ins included). A feature goes down when its whole footprint's terrain
+    // came from the same place in the same donor (one that straddles a join or a re-cut
+    // seam, where its art is cut, is left out), on the side of the sea it stood on there,
+    // inside the map, clear of every feature and deposit laid before it, of the starts'
+    // ground and -- a blocking one -- of 16 cells round each start; and not at all, if
+    // blocking, on a map built again to join its starts (relax 2) or because the carried
+    // blockers parted two of them (`blockers` false: `cut`, below). Only the world's own
+    // and its extra folder's features come (a wreck, dragon's teeth or another world's
+    // art the re-cut brought stays behind: no window holds one, mapgen_harvest.cpp), and
+    // not the donor's metal deposits or vents (METAL and the vents' rule lay those). A
+    // feature of TREES' or ROCKS' categories is that slider's: all of them come from the
+    // middle setting up, a share below it (a per-cell draw), none at NONE; and each one
+    // stands in for one of the slider's own draws within its middle setting's count, so
+    // the slider lays what the donors' leave short of that and adds above it. Everything
+    // else comes whatever the sliders say: it is the terrain's own.
+    long treeCredit = 0, rockCredit = 0;
+    bool carriedBlock = false;
+    if (v17) {
+        const int w = m.width, h = m.height, bw = m.blocksX;
+        const auto source = [&](int x, int z, int32_t& d, int& dx, int& dz) {
+            const size_t b = size_t(z / 2) * size_t(bw) + size_t(x / 2);
+            d = provD[b];
+            dx = provX[b] * 2 + (x & 1);
+            dz = provY[b] * 2 + (z & 1);
+            return d >= 0;
+        };
+        const auto share = [&](int x, int z) {   // the cell's draw, 0..127
+            uint64_t v = (p.seed ^ 0xca7713e5ULL) + (uint64_t(uint32_t(x)) << 32 | uint32_t(z)) * 0x9E3779B97F4A7C15ULL;
+            v ^= v >> 30; v *= 0xBF58476D1CE4E5B9ULL; v ^= v >> 27; v *= 0x94D049BB133111EBULL; v ^= v >> 31;
+            return int(v % 128);
+        };
+        for (int z = 0; z < h; ++z)
+            for (int x = 0; x < w; ++x) {
+                int32_t d; int dx, dz;
+                if (!source(x, z, d, dx, dz)) continue;
+                const tnt::Map& dm = *donorOf[size_t(d)];
+                if (dx >= dm.width || dz >= dm.height) continue;
+                const uint16_t fv = dm.features[size_t(dz) * size_t(dm.width) + size_t(dx)];
+                if (fv >= dm.featureNames.size()) continue;
+                std::string low = dm.featureNames[fv];
+                for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+                const auto it = carry.find(low);
+                if (it == carry.end()) continue;
+                const Feat& ft = it->second.ft;
+                const uint8_t kind = it->second.kind;
+                const int sv = kind == 1 ? treesV : kind == 2 ? rocksV : 255;
+                if (kind && (sv == 0 || (sv < 128 && share(x, z) >= sv))) continue;
+                if (ft.blocks && (relax >= 2 || !blockers)) continue;
+                if (x < 2 || z < 2 || x + ft.fx + 2 >= w || z + ft.fz + 2 >= h) continue;
+                bool ok = true;
+                for (int v = 0; v < ft.fz && ok; ++v)
+                    for (int u = 0; u < ft.fx && ok; ++u) {
+                        int32_t d2; int ex, ez;
+                        ok = source(x + u, z + v, d2, ex, ez) && d2 == d && ex == dx + u && ez == dz + v && ex < dm.width &&
+                             ez < dm.height && taken[size_t(z + v) * size_t(w) + size_t(x + u)] == 0;
+                        if (!ok) break;
+                        const int hd = harvest::rawHeight(*lib, lib->donors[size_t(d)], dm.heights[size_t(ez) * size_t(dm.width) + size_t(ex)]);
+                        ok = (int(m.heights[size_t(z + v) * size_t(w) + size_t(x + u)]) > int(m.seaLevel)) == (hd > lib->sea);
+                    }
+                for (const auto& [sx, sz] : r.starts)
+                    ok = ok && !(ft.blocks && x <= sx + 16 && x + ft.fx > sx - 16 && z <= sz + 16 && z + ft.fz > sz - 16);
+                if (!ok || !place(ft, x, z, false, true)) continue;
+                if (ft.blocks)   // apart from the other features' wall: `cut` weighs it alone
+                    for (int v = 0; v < ft.fz; ++v)
+                        for (int u = 0; u < ft.fx; ++u) {
+                            const size_t c = size_t(z + v) * size_t(w) + size_t(x + u);
+                            wall[c] = 0;
+                            carriedWall[c] = 1;
+                            carriedBlock = true;
+                        }
+                treeCredit += kind == 1;
+                rockCredit += kind == 2;
+            }
+    }
     // TREES: woods, each a clump round a centre. Water World's grow on its sea floor.
     if (v12) rng = stream(0x5452454553ULL);
     const auto underSea = [&](const Feat& f, int cx, int cz) {
@@ -2378,6 +2567,8 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     };
     if (!trees.empty() && treesV) {
         const int woods = v10 ? int(area / 2048.0 * p.treeDensity / 255.0) : int(cells * treesV / (2048 * 255));
+        // Version 17: the woods of the middle setting's count, whose trees the donors' own stand in for.
+        const int credited = v17 ? int(cells * std::min(treesV, 128) / (2048 * 255)) : 0;
         for (int k = 0; k < woods; ++k) {
             const int cx = rollIn(rng, 4, m.width - 6), cz = rollIn(rng, 4, m.height - 6);
             const int n = rollIn(rng, 6, 24), radius = rollIn(rng, 3, 8);
@@ -2387,6 +2578,7 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
                 size_t tree; int dx, dz;
                 if (v10) { dz = rollIn(rng, -radius, radius); dx = rollIn(rng, -radius, radius); tree = size_t(roll(rng, trees.size())); }
                 else { tree = size_t(roll(rng, trees.size())); dx = rollIn(rng, -radius, radius); dz = rollIn(rng, -radius, radius); }
+                if (k < credited && treeCredit > 0) { --treeCredit; continue; }
                 if (harvested && HW->treesInSea) {
                     if (underSea(trees[tree], cx + dx, cz + dz)) place(trees[tree], cx + dx, cz + dz, false, true);
                     continue;
@@ -2401,10 +2593,12 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     if (!rocks.empty() && rocksV) {
         const int64_t per = p.mapType == Crystal ? 4096 : p.mapType == Ice ? 2048 : 1024;
         const int count = v10 ? int(area / 1024.0 * p.rockDensity / 255.0) : int(cells * rocksV / (per * 255));
+        const int credited = v17 ? int(cells * std::min(rocksV, 128) / (per * 255)) : 0;   // as the trees'
         for (int k = 0; k < count; ++k) {
             size_t rock; int x, z;   // as the trees: version 10's order is its builds'
             if (v10) { z = rollIn(rng, 4, m.height - 8); x = rollIn(rng, 4, m.width - 8); rock = size_t(roll(rng, rocks.size())); }
             else { rock = size_t(roll(rng, rocks.size())); x = rollIn(rng, 4, m.width - 8); z = rollIn(rng, 4, m.height - 8); }
+            if (k < credited && rockCredit > 0) { --rockCredit; continue; }
             place(rocks[rock], x, z, false);
         }
     }
@@ -2414,56 +2608,82 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
     // lowest corner is at or under the sea level (the lava block, 1.7), when its four
     // corners differ by more than 15, under a blocking feature, and on the map
     // boundary (the last two columns and the rows that project off the map).
-    if (route) {
+    //
+    // Version 17 asks it of every harvested map that carried a blocking feature, with a
+    // sea or without (Urban's buildings, Crystal's spires, Ice's chunks): a pair of land
+    // starts the ground and the other features join but the carried features part is
+    // `cut` (a start in the sea, Water World's, has no footing and is not asked). A map
+    // asked `joined` (above) is asked it of its ground and other features alone.
+    if (route || (v17 && carriedBlock)) {
         const int w = m.width, h = m.height, sea = m.seaLevel;
         const auto at = [&](int x, int z) { return int(m.heights[size_t(std::min(z, h - 1)) * w + std::min(x, w - 1)]); };
-        std::vector<uint8_t> open(size_t(w) * h, 0);
-        for (int z = 0; z < h; ++z)
-            for (int x = 0; x < w - 2; ++x) {
-                const int a = at(x, z), b = at(x + 1, z), c = at(x, z + 1), d = at(x + 1, z + 1);
-                const int lo = std::min(std::min(a, b), std::min(c, d)), hi = std::max(std::max(a, b), std::max(c, d));
-                open[size_t(z) * w + x] = lo > sea && hi - lo <= 15 && !wall[size_t(z) * w + x] && z * 16 - a / 2 >= 0;
+        // Each place a vehicle stands, by the piece of ground it reaches (-1: none), with
+        // the carried features' cells closed too or not.
+        const auto reach = [&](bool carried) {
+            std::vector<uint8_t> open(size_t(w) * h, 0);
+            for (int z = 0; z < h; ++z)
+                for (int x = 0; x < w - 2; ++x) {
+                    const int a = at(x, z), b = at(x + 1, z), c = at(x, z + 1), d = at(x + 1, z + 1);
+                    const int lo = std::min(std::min(a, b), std::min(c, d)), hi = std::max(std::max(a, b), std::max(c, d));
+                    const size_t k = size_t(z) * w + x;
+                    open[k] = lo > sea && hi - lo <= 15 && !wall[k] && !(carried && carriedWall[k]) && z * 16 - a / 2 >= 0;
+                }
+            for (int x = 0; x < w; ++x)
+                for (int z = h - 1; z > 0 && z * 16 - at(x, z) / 2 > h * 16 - 128; --z) open[size_t(z) * w + x] = open[size_t(z - 1) * w + x] = 0;
+            // A vehicle stands at (x, z) when its nine cells are open.
+            std::vector<uint8_t> stand(open.size(), 0);
+            for (int z = 0; z + 2 < h; ++z)
+                for (int x = 0; x + 2 < w; ++x) {
+                    bool ok = true;
+                    for (int dz = 0; dz < 3 && ok; ++dz)
+                        for (int dx = 0; dx < 3 && ok; ++dx) ok = open[size_t(z + dz) * w + x + dx];
+                    stand[size_t(z) * w + x] = ok;
+                }
+            std::vector<int32_t> part(open.size(), -1);
+            int32_t parts = 0;
+            std::vector<int> stack;
+            for (size_t first = 0; first < stand.size(); ++first) {
+                if (!stand[first] || part[first] >= 0) continue;
+                part[first] = parts;
+                stack.push_back(int(first));
+                while (!stack.empty()) {
+                    const int cell = stack.back(); stack.pop_back();
+                    const int cx = cell % w, cz = cell / w;
+                    const int next[4] = {cx > 0 ? cell - 1 : -1, cx + 1 < w ? cell + 1 : -1, cz > 0 ? cell - w : -1, cz + 1 < h ? cell + w : -1};
+                    for (const int nb : next)
+                        if (nb >= 0 && stand[size_t(nb)] && part[size_t(nb)] < 0) { part[size_t(nb)] = parts; stack.push_back(nb); }
+                }
+                ++parts;
             }
-        for (int x = 0; x < w; ++x)
-            for (int z = h - 1; z > 0 && z * 16 - at(x, z) / 2 > h * 16 - 128; --z) open[size_t(z) * w + x] = open[size_t(z - 1) * w + x] = 0;
-        // A vehicle stands at (x, z) when its nine cells are open.
-        std::vector<uint8_t> stand(open.size(), 0);
-        for (int z = 0; z + 2 < h; ++z)
-            for (int x = 0; x + 2 < w; ++x) {
-                bool ok = true;
-                for (int dz = 0; dz < 3 && ok; ++dz)
-                    for (int dx = 0; dx < 3 && ok; ++dx) ok = open[size_t(z + dz) * w + x + dx];
-                stand[size_t(z) * w + x] = ok;
-            }
-        // The place a start's vehicle stands: the nearest one within three cells.
-        const auto footing = [&](const std::pair<int, int>& start) {
+            return part;
+        };
+        // The ground a start's vehicle stands on: the nearest place within three cells (-1: none).
+        const auto footing = [&](const std::vector<int32_t>& part, const std::pair<int, int>& start) {
             int best = -1, bestD = 1 << 30;
             for (int dz = -4; dz <= 2; ++dz)
                 for (int dx = -4; dx <= 2; ++dx) {
                     const int x = start.first + dx, z = start.second + dz;
-                    if (x < 0 || z < 0 || x >= w || z >= h || !stand[size_t(z) * w + x]) continue;
+                    if (x < 0 || z < 0 || x >= w || z >= h || part[size_t(z) * w + x] < 0) continue;
                     const int dist = (dx + 1) * (dx + 1) + (dz + 1) * (dz + 1);
                     if (dist < bestD) { bestD = dist; best = z * w + x; }
                 }
-            return best;
+            return best < 0 ? -1 : part[size_t(best)];
         };
-        const int first = footing(r.starts[0]);
-        joined = first >= 0;
-        if (joined) {
-            std::vector<int> stack{first};
-            stand[size_t(first)] = 2;
-            while (!stack.empty()) {
-                const int cell = stack.back(); stack.pop_back();
-                const int cx = cell % w, cz = cell / w;
-                const int next[4] = {cx > 0 ? cell - 1 : -1, cx + 1 < w ? cell + 1 : -1, cz > 0 ? cell - w : -1, cz + 1 < h ? cell + w : -1};
-                for (const int nb : next)
-                    if (nb >= 0 && stand[size_t(nb)] == 1) { stand[size_t(nb)] = 2; stack.push_back(nb); }
-            }
-            for (size_t i = 1; i < r.starts.size() && joined; ++i) {
-                const int place = footing(r.starts[i]);
-                // Its footing, or one beside it that the first start's ground reaches.
-                joined = place >= 0 && stand[size_t(place)] == 2;
-            }
+        const std::vector<int32_t> ground = reach(false);
+        std::vector<int32_t> under(r.starts.size());
+        for (size_t i = 0; i < r.starts.size(); ++i) under[i] = footing(ground, r.starts[i]);
+        if (route) {
+            // Every start on the first one's ground.
+            joined = under[0] >= 0;
+            for (size_t i = 1; i < r.starts.size() && joined; ++i) joined = under[i] == under[0];
+        }
+        if (v17 && carriedBlock) {
+            const std::vector<int32_t> carried = reach(true);
+            std::vector<int32_t> now(r.starts.size());
+            for (size_t i = 0; i < r.starts.size(); ++i) now[i] = footing(carried, r.starts[i]);
+            for (size_t i = 0; i < r.starts.size(); ++i)
+                for (size_t j = i + 1; j < r.starts.size(); ++j)
+                    cut = cut || (under[i] >= 0 && under[i] == under[j] && (now[i] < 0 || now[i] != now[j]));
         }
     }
     return r;
@@ -2472,11 +2692,17 @@ Result build(const Params& p, const hpi::Vfs& vfs, int relax, bool& joined) {
 }  // namespace
 
 Result generateTa(const Params& p, const hpi::Vfs& vfs) {
-    bool joined = true;
-    Result r = build(p, vfs, 0, joined);
+    bool joined = true, cut = false;
+    Result r = build(p, vfs, 0, true, joined, cut);
+    // Version 17: a map whose carried blocking features part its land starts is built
+    // again without them (the rest of what its pieces carry stays).
+    if (cut) r = build(p, vfs, 0, false, joined, cut);
     // A Lava map whose starts are cut apart is built again without its hills, and
     // then without its lava: the recipe's sliders give way to a map that can be played.
-    for (int relax = 1; relax <= 2 && !joined; ++relax) r = build(p, vfs, relax, joined);
+    for (int relax = 1; relax <= 2 && !joined; ++relax) {
+        r = build(p, vfs, relax, true, joined, cut);
+        if (cut) r = build(p, vfs, relax, false, joined, cut);
+    }
     return r;
 }
 

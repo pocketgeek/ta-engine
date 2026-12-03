@@ -7,9 +7,13 @@
 // change: the sea (its share, how much of the map edge it holds, the separate land
 // masses), the relief and the features by name.
 // key=value sets a recipe field: players, w, h (cells), hills, water, shoreline, islands,
-// metal, trees, rocks, ver (the recipe version: 16, or 15, 14, 13, 12, 11 or 10 for the map an older build made).
+// metal, trees, rocks, ver (the recipe version: 17, or 16, 15, 14, 13, 12, 11 or 10 for the map an older build made).
+// --marks (anywhere after the install): the picture outlines every feature's footprint
+// (red a blocking one, cyan the rest) and crosses the starts.
 #include "hpi/hpi.h"
+#include "tdf/tdf.h"
 #include "terrain/terrain.h"
+#include "util/virtualpath.h"
 #include "tnt/mapgen.h"
 #include "util/png.h"
 
@@ -35,6 +39,52 @@ uint64_t hash(const ta::mapgen::Result& r) {
     for (const auto& s : m.featureNames) { for (unsigned char c : s) mix(c); mix(0); }
     for (auto [x, z] : r.starts) { mix(uint64_t(x)); mix(uint64_t(z)); }
     return h;
+}
+
+// --marks: every feature's footprint outlined on the picture (16 px a cell), red when
+// it blocks, cyan when not; each start crossed in white.
+void mark(const ta::hpi::Vfs& vfs, const ta::mapgen::Result& r, ta::jpeg::Image& img) {
+    struct Def { int fx = 1, fz = 1; bool blocks = false; };
+    std::map<std::string, Def> defs;
+    const auto lower = [](std::string s) {
+        for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+    for (const auto& path : vfs.list("features")) {
+        if (ta::vpath::extension(path) != ".tdf") continue;
+        try {
+            const auto b = vfs.read(path);
+            const auto root = ta::tdf::parseText(std::string(b.begin(), b.end()), path);
+            for (const auto& name : root.childOrder)
+                if (const ta::tdf::Node* f = root.child(name))
+                    // The whole footprint, as the generator carries it and the sim installs it.
+                    defs.emplace(lower(name), Def{std::clamp(f->intOr("footprintx", 1), 1, 64),
+                                                  std::clamp(f->intOr("footprintz", 1), 1, 64), f->numberOr("blocking", 0) != 0});
+        } catch (const std::exception&) {}
+    }
+    const auto px = [&](int x, int y, uint8_t cr, uint8_t cg, uint8_t cb) {
+        if (x < 0 || y < 0 || x >= img.width || y >= img.height) return;
+        uint8_t* q = img.rgba.data() + (size_t(y) * size_t(img.width) + size_t(x)) * 4;
+        q[0] = cr; q[1] = cg; q[2] = cb; q[3] = 255;
+    };
+    const auto& m = r.map;
+    for (int z = 0; z < m.height; ++z)
+        for (int x = 0; x < m.width; ++x) {
+            const uint16_t f = m.features[size_t(z) * size_t(m.width) + size_t(x)];
+            if (f >= m.featureNames.size()) continue;
+            const auto it = defs.find(lower(m.featureNames[f]));
+            const Def d = it == defs.end() ? Def{} : it->second;
+            const uint8_t cr = d.blocks ? 255 : 0, cg = d.blocks ? 40 : 230, cb = d.blocks ? 40 : 255;
+            const int x0 = x * 16, y0 = z * 16, x1 = (x + d.fx) * 16 - 1, y1 = (z + d.fz) * 16 - 1;
+            for (int i = x0; i <= x1; ++i) { px(i, y0, cr, cg, cb); px(i, y1, cr, cg, cb); }
+            for (int i = y0; i <= y1; ++i) { px(x0, i, cr, cg, cb); px(x1, i, cr, cg, cb); }
+        }
+    for (const auto& [sx, sz] : r.starts)
+        for (int k = -40; k <= 40; ++k)
+            for (int t = -1; t <= 1; ++t) {
+                px(sx * 16 + k, sz * 16 + t, 255, 255, 255);
+                px(sx * 16 + t, sz * 16 + k, 255, 255, 255);
+            }
 }
 
 bool setField(ta::mapgen::Params& p, const std::string& key, long value) {
@@ -315,10 +365,18 @@ void seams(const ta::tnt::Map& m, const std::vector<uint8_t>& pal) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    bool marks = false;
+    for (int i = 2; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--marks")) {
+            marks = true;
+            for (int j = i; j + 1 < argc; ++j) argv[j] = argv[j + 1];
+            --argc;
+            break;
+        }
     const bool byId = argc >= 4 && !std::strcmp(argv[2], "--id");
     if (argc < 4) {
-        std::fprintf(stderr, "usage: tagen <install-dir> <world 0-14> <out.png|-> [seed] [cells] [key=value ...]\n"
-                             "       tagen <install-dir> --id <map id> [out.png]\n");
+        std::fprintf(stderr, "usage: tagen <install-dir> <world 0-14> <out.png|-> [seed] [cells] [key=value ...] [--marks]\n"
+                             "       tagen <install-dir> --id <map id> [out.png] [--marks]\n");
         return 2;
     }
     try {
@@ -354,6 +412,7 @@ int main(int argc, char** argv) {
         if (!out.empty() && out != "-") {
             ta::terrain::Compositor comp(vfs);
             auto img = comp.renderMap(r.map);
+            if (marks) mark(vfs, r, img);
             ta::png::write(out.c_str(), img.width, img.height, img.rgba);
         }
     } catch (const std::exception& e) {
