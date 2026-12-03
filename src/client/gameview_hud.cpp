@@ -99,12 +99,13 @@
     // HOVER CARD's feature: the gate the unit card passes, the main view, no unit under
     // the pointer (retail's footer reads the feature only then, 0x46aee0 -> 0x46b78c),
     // as hoveredUnit picks it: a unit the player sees. A radar or sonar contact out of
-    // sight does not win, in retail either: the main view's pick (0x48cd80) runs over the
-    // list 0x48bae0 builds, which admits another player's unit only when 0x465ac0 sees it
-    // (0x48bc56); its "R: Unidentified object" comes from the minimap's pick (0x48cec7,
-    // a dot within 2 px). Retail's main view draws no blip there; ours does
-    // (drawRadarBlips, by request), but a blip stays out of this pick and out of the
-    // cards: only an order takes it (orderTargetAt). Then the reclaim cursor's pick
+    // sight is no such unit, in retail either: the main view's pick (0x48cd80) runs over
+    // the list 0x48bae0 builds, which admits another player's unit only when 0x465ac0
+    // sees it (0x48bc56); its "R: Unidentified object" comes from the minimap's pick
+    // (0x48cec7, a dot within 2 px). Retail's main view draws no blip there; ours does
+    // (drawRadarBlips, by request) and an order takes it (orderTargetAt), so over a
+    // blip there is no card at all: neither the contact's nor the feature's under it,
+    // which the click would not hit. Then the reclaim cursor's pick
     // (reclaimpick.h) over every feature and wreck the view draws -- reclaimable or
     // not, sim-backed or plain map art (ore patches, vents).
     std::optional<GameView::FeatureHover> GameView::hoverCardFeature() {
@@ -112,6 +113,9 @@
         PointerArea area = PointerArea::Unknown;
         if (!hoverCardGate(area) || area != PointerArea::World) return std::nullopt;
         if (hoveredUnit(area)) return std::nullopt;   // a unit wins
+        // So does a blip (ours): an order there takes the contact (orderTargetAt), so
+        // a card would name the feature under it, not what the click hits.
+        if (blipAt(mouseX_, mouseY_)) return std::nullopt;
         float wx = 0, wz = 0;
         pickWorld(mouseX_, mouseY_, wx, wz);
         const auto& types = worldTables().featureTypes();
@@ -349,7 +353,7 @@
             if (mapW <= 0 || mapH <= 0) return nullptr;
             for (const UnitR* up : front().live) {
                 const UnitR& u = *up;
-                if (radarCode_ ? !u.alive() || u.embarked() || !u.type : !radarVisible(u)) continue;
+                if (!minimapDot(u)) continue;
                 if (!u.alive() || !u.type) continue;
                 // The dot's own point: the projected row, z - (y >> 1) (0x48cee1).
                 const float pz = u.z - float((u.worldPosition[1] >> 16) >> 1);
@@ -770,9 +774,10 @@
         if (!radLogo_[0].have) for (const UnitR* _up : front().live) { const UnitR& u = *_up;
             // A spectator (noFog_) sees every unit on the radar; a player sees allied
             // units, and enemies in view or within its radar (radarVisible). The
-            // +Radar power code shows them all here, on the minimap only (retail's
-            // one reader of the flag is the minimap dot pass, 0x4f9561).
-            if (radarCode_ ? !u.alive() || u.embarked() || !u.type : !radarVisible(u)) continue;
+            // +Radar power code shows them all here (minimapDot; retail's one reader
+            // of the flag is the minimap dot pass, 0x4f9561), and as blips in the
+            // main view (ours: radarBlip).
+            if (!minimapDot(u)) continue;
             // 0x4f95c5: the dot sits at the unit's projected row, z - (y >> 1), on
             // the same tile art the minimap shows.
             SDL_FPoint p = toMini(u.x, u.z - float((u.worldPosition[1] >> 16) >> 1));
@@ -919,7 +924,7 @@
         std::erase_if(miniBlink_, [&](const auto& e) { return e.second <= now; });
         for (const UnitR* up : f.live) {
             const UnitR& u = *up;
-            if (radarCode_ ? !u.alive() || u.embarked() || !u.type : !radarVisible(u)) continue;
+            if (!minimapDot(u)) continue;
             const SDL_FPoint p = toMini(u.x, u.z - float((u.worldPosition[1] >> 16) >> 1));
             if (!blinkOn && miniBlink_.count(u.id)) continue;
             logo(radLogo_[size_t(std::clamp(playerColorSlot(u.player), 0, 9))], p, 4);

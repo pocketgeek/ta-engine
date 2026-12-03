@@ -1814,8 +1814,9 @@ if(TA_TEST_DATA)
             PASS_REGULAR_EXPRESSION "PASS: selection bar\n"
             TIMEOUT 60)
         # Radar blips in the main view (ours, by request): radar and sonar contacts out of
-        # sight are the minimap's dot in the main view too; a jammed army is not; an
-        # order takes a blip, the pick and the card do not.
+        # sight are the minimap's dot in the main view too; a jammed army is not (but is
+        # under +Radar, as on the minimap); an order takes a blip, the pick and the card
+        # do not.
         add_test(NAME radar_blips COMMAND taclient game "Anteer Strait"
             --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
             --shot "${CMAKE_CURRENT_BINARY_DIR}/radar-blips-test.png")
@@ -1833,8 +1834,8 @@ if(TA_TEST_DATA)
             PASS_REGULAR_EXPRESSION "PASS: hover card\n"
             TIMEOUT 120)
         # HOVER CARD for a feature (client/featurecard.h): a tree, a metal rock, an ore
-        # patch and a wreck get their cards; none on unexplored ground or under a unit; a
-        # radar contact out of sight does not hide one; a hit wreck shows what is left.
+        # patch and a wreck get their cards; none on unexplored ground, under a unit or
+        # under a radar blip (the click takes it); a hit wreck shows what is left.
         add_test(NAME hover_card_feature COMMAND taclient game "Ashap Plateau"
             --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
             --shot "${CMAKE_CURRENT_BINARY_DIR}/hover-card-feature-test.png")

@@ -3483,7 +3483,7 @@ private:
     // TA_POWER_SCRIPT="TICK:LINE;..." (debug builds): type these
     // chat lines at those ticks.
     void powerScriptStep();
-    bool radarCode_ = false;   // +Radar: the minimap shows every unit (reset each match)
+    bool radarCode_ = false;   // +Radar: the minimap (and its blips) show every unit (reset each match)
     // +View n (TotalA.exe 0x416b50, game +0x2a43): the player this client sees the
     // game as -- its fog, its effects, its resource bar -- while orders stay its own
     // (+0x2a42). -1: itself. Reset each match.
@@ -3718,6 +3718,12 @@ private:
         if (!u.alive() || u.embarked() || !u.type) return false;
         return noFog_ || u.sightShared || u.mapSeen;
     }
+    // The units the minimap marks and picks: radarVisible, or with the +Radar power
+    // code every unit alive and not embarked (retail's one reader of the flag is the
+    // minimap dot pass, 0x4f9561). A blip in the main view follows it (radarBlip).
+    bool minimapDot(const UnitR& u) const {
+        return radarCode_ ? u.alive() && !u.embarked() && u.type : radarVisible(u);
+    }
     // The main view's rule, which Tactical Dots and the hidden-unit dots follow:
     // radar never draws a unit in the main view (only its blip: drawRadarBlips).
     bool mainViewVisible(const UnitR& u) const {
@@ -3745,7 +3751,7 @@ private:
     // units and fog, under the overlays and the HUD; blinking as the minimap's does
     // and radlogohigh over the one under the pointer. Never a type, never a card: an
     // order may target one (orderTargetAt), as from the minimap.
-    bool radarBlip(const UnitR& u) const { return radarVisible(u) && !unitShownR(u); }
+    bool radarBlip(const UnitR& u) const { return minimapDot(u) && !unitShownR(u); }
     float blipSide() const;   // the blip's on-screen side, px
     void drawRadarBlips(int mvw, int winH);
     // The blip whose square (plus the minimap pick's 2 px) holds view point (mx, my),

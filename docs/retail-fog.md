@@ -183,10 +183,12 @@ instead of the counts: 0x465ac0 → 0x408090, 0x4658e0, 0x49bf2f.
   at 4 × UI scale (16 px, an 8 px round dot), at its drawn origin; after the fog,
   so it shows on unexplored ground as on the minimap; under the overlays and the
   HUD. It blinks while damaged as the minimap's dot does, and `radlogohigh` marks
-  the one under the pointer (on the minimap too). It is no unit pick and gets no
-  hover card (retail's footer names a contact only from the minimap); an order
-  takes it (`orderTargetAt`: the right-click, the armed click and their cursor),
-  as from its minimap dot. Test: `radar_blips` (Anteer Strait).
+  the one under the pointer (on the minimap too). With the +Radar power code the
+  minimap marks every unit (`minimapDot`), so those are blips here too. It is no
+  unit pick and gets no hover card (retail's footer names a contact only from the
+  minimap); an order takes it (`orderTargetAt`: the right-click, the armed click
+  and their cursor), as from its minimap dot, so a feature under it gets no card
+  either. Tests: `radar_blips` (Anteer Strait), `hover_card_feature`.
 
 ### 3.3 Features: 0x4658e0, called from the feature pass 0x46990f / 0x469a9c [S]
 - Only features whose def `+0xff` bit 3 is set — `nodrawundergray`, flags word

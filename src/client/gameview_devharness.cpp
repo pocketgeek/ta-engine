@@ -4009,6 +4009,14 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             frame();frame("radar-jammed");
             for (int id:army) check(!frameUnitP(id)->mapSeen && !blipped(id),"army unit "+std::to_string(id)+": jammed, no blip");
             check(!blipped(jam),"the jammer itself is jammed (no blip)");
+            // +Radar: the minimap marks every unit, so the main view blips them too.
+            radarCode_=true;
+            frame();frame("radar-code");
+            for (int id:army) check(!frameUnitP(id)->mapSeen && blipped(id),"army unit "+std::to_string(id)+": jammed, but +Radar blips it");
+            check(blipped(jam) && !blipped(foe) && !blipped(rad),"+Radar: the jammer blips, a unit in sight and our own do not");
+            radarCode_=false;
+            frame();
+            check(!blipped(army[0]),"+Radar off: the jammed army has no blip again");
             if (capture && settings_) settings_->hardwareCursor=hwCursorWas;
             std::fprintf(stderr,"PASS: radar blips\n");
             return;
@@ -4439,9 +4447,10 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             hoverCardOn_=false;frame();
             check(hoverCardShownFeature_==hc::kNone,"HOVER CARD off: no card");
             hoverCardOn_=true;
-            // An enemy on a tree that the player has only on radar: the main view draws no
-            // blip and its pick finds no unit (retail's list 0x48bae0 takes another
-            // player's unit only through 0x465ac0, 0x48bc56), so the tree keeps its card.
+            // An enemy on a tree that the player has only on radar: its pick finds no unit
+            // (retail's list 0x48bae0 takes another player's unit only through 0x465ac0,
+            // 0x48bc56), but the main view draws its blip (ours) and an order there takes
+            // the contact, so the tree under it gets no card; off the blip it does.
             camX=features_[radarTree].x-float(mapViewW(W))*0.5f;camZ=features_[radarTree].z-float(mapViewH(H))*0.5f;frame();
             {
                 const UnitR* b=frameUnitP(blip);
@@ -4450,7 +4459,25 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 pointAtWorld(b->x,b->z);
             }
             check(!hoveredUnit(ta::client::PointerArea::World),"a radar contact is not under the pointer in the main view");
-            cardUp(featAt(radarTree),"a tree under a radar contact","radar-contact");
+            {
+                const UnitR* b=frameUnitP(blip);
+                check(blipAt(mouseX_,mouseY_)==b && orderTargetAt(mouseX_,mouseY_)==b,"the radar contact's blip is under the pointer, an order's target");
+                for (int i=0;i<4;++i) frame(i==3 ? "radar-contact" : nullptr);
+                check(hoverCardShownFeature_==hc::kNone && hoverCardShownId_<0,"a tree under a blip: no card (the click takes the blip)");
+                // Off the blip, on the tree's crown: the tree's card.
+                const float reach=blipSide()*0.5f+3.0f;
+                bool found=false;
+                for (int dy=-40;dy<=40 && !found;dy+=2) for (int dx=-40;dx<=40 && !found;dx+=2) {
+                    const SDL_FPoint c=dotCentre(*b);
+                    if (std::abs(float(dx))<=reach && std::abs(float(dy))<=reach) continue;
+                    trackMouse(c.x+float(viewX0())+float(dx),c.y+float(viewY0())+float(dy));
+                    if (blipAt(mouseX_,mouseY_)) continue;
+                    const auto h=hoverCardFeature();
+                    found=h && h->feat==&features_[radarTree];
+                }
+                check(found,"fixture: a point on the tree off the blip");
+                cardUp(featAt(radarTree),"a tree beside a blip","radar-contact-beside");
+            }
             hoverCardDt_=-1;
             debugFogOverride_=nullptr;
             if (settings_) settings_->hardwareCursor=hwCursorWas;
