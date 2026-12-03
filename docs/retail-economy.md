@@ -135,10 +135,17 @@ What the settle does with them (`0x401360`, the disassembly above and `tools/re/
   gives 5 and 0, and the store gains 5; armseer (mobile, standing) on 8 / 8, off 8 / 0; an unfinished but
   activated armrad would request 5 and make 0 (ActivateWhenBuilt fires at completion, so a nanoframe
   is normally off; the engine skips an unfinished unit's use outright).
-- **A shortage never switches anything off.** The only deactivations (`0x48b090(1, 0)`) are the
-  Deactivate order (`0x403040`, onoffable types), the computer's metal-maker toggle (`0x408670`,
-  `0x4086d0`, MakesMetal types only), VTOL landing (`0x40f4c7`), a script's `SET ACTIVATION`
-  (`0x480b52`) and the toggles at `0x4555a1`, `0x4887e0` and `0x48b50e` (each flips the current bit). Emulated stall (store 0, armrad on and a 60 E/s maker, no other income):
+- **A shortage never switches anything off.** The only calls that can clear the activation bit
+  (`0x48b090(mask, 0)` with mask bit 0 set; every caller of `0x48b090` checked) are the Deactivate
+  order (`0x403040`, onoffable types), the computer's metal-maker toggle (`0x408670`, `0x4086d0`,
+  MakesMetal types only), VTOL landing (`0x40f4c7`), the flight-mode change to landed
+  (`0x43d260..0x43d265`: `0x43d210(unit, 1)` calls `0x48b090(1, 0)`; any other mode calls
+  `0x48b090(1, 1)` at `0x43d271..0x43d275`), the factory build order: a cancelled build
+  (`0x402706..0x40270c`, `0x48b090(9, 0)` after the refund) and its first state once the order count
+  `+0x3a` is spent (`0x402792..0x402796`, `0x48b090(1, 0)`, types with `+0x110` bit 29), a script's
+  `SET ACTIVATION` (`0x480b52`) and the toggles at `0x4555a1`, `0x4887e0` and `0x48b50e` (each flips
+  the current bit). Only the computer's metal-maker toggle looks at the player's stores, and it touches
+  only MakesMetal types; nothing switches a radar, sonar or jammer off for want of energy. Emulated stall (store 0, armrad on and a 60 E/s maker, no other income):
   every settle credits the radar its 5, requests its 5, the shared fraction is `5/65` and both carry
   debt, and `+0x10e` stays 1. The radar sweep (`0x467440`, docs/retail-fog.md 4.1) tests only the
   activation bit, never debt, so a radar or sonar keeps working through a stall. A debtor is stalled
@@ -151,8 +158,9 @@ What the settle does with them (`0x401360`, the disassembly above and `tools/re/
   The top bar's income is Σproduced and its expense Σrequested (section 4, HUD), so a radar tower adds
   5 to both while on and 5 to income alone while off.
 
-So a radar tower costs nothing to run while it is on (its make cancels its use), it pays 5 a second
-while it is off, and it keeps its radar through a shortage. The engine matches: `World::taSettle`
+So a radar tower costs nothing net while it is on (its EnergyMake 5 cancels its EnergyUse 5), yields
+a net +5 E/s while it is off (EnergyMake is credited to every finished unit, EnergyUse is skipped), and
+keeps its radar through a shortage. The engine matches: `World::taSettle`
 gates EnergyUse on `World::retailActivated` (the same bit the radar sweep reads; before protocol 422 it
 read the unit's on/off word, which a flight mission's activation does not set) and pays EnergyMake
 unconditionally; the unit card prints `Unit::books` last produced / requested and the top bar the

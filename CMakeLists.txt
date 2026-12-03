@@ -1713,6 +1713,8 @@ if(TA_TEST_DATA)
     add_test(NAME factory_target COMMAND factory_target_test "${TA_TEST_DATA}")
     add_test(NAME stockpile COMMAND stockpile_test "${TA_TEST_DATA}")
     add_test(NAME armored COMMAND armored_test "${TA_TEST_DATA}")
+    # A scripted flyer's flight-mission activation gates its EnergyUse (docs/retail-economy.md section 2).
+    add_test(NAME ta_onoff_energy_flyer COMMAND ta_onoff_energy_test "${TA_TEST_DATA}")
     # Deadly water (TotalA.exe 0x48aeb5..0x48af32): cadence, who it spares, the .ota and
     # random Acid maps in skirmish, and the map digest Msg::Loaded compares.
     add_test(NAME water_damage COMMAND water_damage_test "${TA_TEST_DATA}")
