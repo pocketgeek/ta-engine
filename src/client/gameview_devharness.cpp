@@ -4168,8 +4168,8 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                 camX=farX-vw*0.5f;camZ=z0-200-vh*0.5f;
                 trackMouse(float(viewX0())+vw*0.5f+120,float(viewY0())+vh*0.5f+120);
                 frame("fogged-enemy");
-                const UnitR* far=frameUnitP(foeFar);
-                check(!far || !unitShownR(*far),"fixture: the far enemy building is out of sight");
+                const UnitR* farFoe=frameUnitP(foeFar);
+                check(!farFoe || !unitShownR(*farFoe),"fixture: the far enemy building is out of sight");
                 check(boxes(fb::Kind::Structure)==0,"a building under fog gets no box");
                 camX=keepX;camZ=keepZ;
             }
@@ -4461,7 +4461,7 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             const size_t tree=place(treeName,x0+170,z0-40);
             const size_t rock=place(rockName,x0-170,z0+40);
             const size_t ore=place(oreName,x0+40,z0+190);
-            const size_t far=place(treeName,x0+900,z0);        // never seen
+            const size_t farTree=place(treeName,x0+900,z0);        // never seen
             const size_t grey=place(treeName,x0-540,z0);       // explored, out of sight
             // An enemy on a tree, explored ground out of sight, in our radar tower's reach.
             const size_t radarTree=place(treeName,x0-500,z0+280);
@@ -4590,9 +4590,9 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
                       std::string("a unit over a feature: the unit's card")+(reach ? " (the feature in reach)" : ""));
             }
             // Never seen: no card. Explored, out of sight: drawn from memory, so its card.
-            camX=features_[far].x-float(mapViewW(W))*0.5f;camZ=features_[far].z-float(mapViewH(H))*0.5f;frame();
-            check(fogCellR(features_[far].x,features_[far].z)==ta::retailfog::kUnexplored,"fixture: the far tree's ground is unexplored");
-            pointAtWorld(features_[far].x,features_[far].z);
+            camX=features_[farTree].x-float(mapViewW(W))*0.5f;camZ=features_[farTree].z-float(mapViewH(H))*0.5f;frame();
+            check(fogCellR(features_[farTree].x,features_[farTree].z)==ta::retailfog::kUnexplored,"fixture: the far tree's ground is unexplored");
+            pointAtWorld(features_[farTree].x,features_[farTree].z);
             for (int i=0;i<5;++i) frame(i==4 ? "unexplored" : nullptr);
             check(hoverCardShownFeature_==hc::kNone,"a feature on ground never seen: no card");
             camX=features_[grey].x-float(mapViewW(W))*0.5f;camZ=features_[grey].z-float(mapViewH(H))*0.5f;frame();
