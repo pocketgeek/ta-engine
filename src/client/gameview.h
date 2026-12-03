@@ -3719,7 +3719,7 @@ private:
         return noFog_ || u.sightShared || u.mapSeen;
     }
     // The main view's rule, which Tactical Dots and the hidden-unit dots follow:
-    // radar shows a unit on the minimap only, never in the main view.
+    // radar never draws a unit in the main view (only its blip: drawRadarBlips).
     bool mainViewVisible(const UnitR& u) const {
         return u.alive() && !u.embarked() && u.type && unitShownR(u);
     }
@@ -3736,6 +3736,31 @@ private:
     }
     // One batched draw of every radar-visible unit in view; returns dots drawn.
     size_t drawTacticalDots(int mvw, int winH);
+
+    // ---- Radar blips in the main view (ours, by request; not in retail) ------------
+    // TotalA.exe draws its radar and sonar contacts on the minimap only (radlogo,
+    // 0x466dc0; docs/retail-fog.md 3.2). Here a unit the minimap shows and the main
+    // view does not (radarBlip) is also the minimap's dot in the main view: its
+    // owner colour's radlogo frame at its drawn origin, over the terrain, features,
+    // units and fog, under the overlays and the HUD; blinking as the minimap's does
+    // and radlogohigh over the one under the pointer. Never a type, never a card: an
+    // order may target one (orderTargetAt), as from the minimap.
+    bool radarBlip(const UnitR& u) const { return radarVisible(u) && !unitShownR(u); }
+    float blipSide() const;   // the blip's on-screen side, px
+    void drawRadarBlips(int mvw, int winH);
+    // The blip whose square (plus the minimap pick's 2 px) holds view point (mx, my),
+    // the nearest centre winning, a blinking one too; null off every blip.
+    const UnitR* blipAt(float mx, float my);
+    // An order's unit under view point (mx, my): the unit picked there, else a blip.
+    const UnitR* orderTargetAt(float mx, float my) {
+        const UnitR* u = hoveredUnitAt(ta::client::PointerArea::World, mx, my);
+        return u ? u : blipAt(mx, my);
+    }
+#ifndef NDEBUG
+    std::vector<int> debugBlipIds_;   // the blips the last frame drew (harness)
+#endif
+    // The minimap markers' atlas (radlogo, nuclogo, radlogohigh), loaded on first use.
+    void loadMiniLogos();
     // One unit's dot (rim, then body) at c, appended to b: shared by the Tactical
     // Dots pass and the HIDDEN UNITS dots.
     void appendDot(std::vector<SDL_Vertex>& b, const UnitR& u, SDL_FPoint c, const SDL_Color& rim);

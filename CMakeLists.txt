@@ -1813,6 +1813,16 @@ if(TA_TEST_DATA)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_SELBAR_TEST=1"
             PASS_REGULAR_EXPRESSION "PASS: selection bar\n"
             TIMEOUT 60)
+        # Radar blips in the main view (ours, by request): radar and sonar contacts out of
+        # sight are the minimap's dot in the main view too; a jammed army is not; an
+        # order takes a blip, the pick and the card do not.
+        add_test(NAME radar_blips COMMAND taclient game "Anteer Strait"
+            --data "${TA_TEST_DATA}" --testbuild --time 0 --winsize 1024 768
+            --shot "${CMAKE_CURRENT_BINARY_DIR}/radar-blips-test.png")
+        set_tests_properties(radar_blips PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;TA_RADAR_BLIPS_TEST=1"
+            PASS_REGULAR_EXPRESSION "PASS: radar blips\n"
+            TIMEOUT 120)
         # HOVER CARD (client/hovercard.h): the unit card beside the pointer after the
         # dwell, an enemy's without its economy, never a radar blip's.
         add_test(NAME hover_card COMMAND taclient game "Ashap Plateau"

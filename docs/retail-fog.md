@@ -166,6 +166,27 @@ instead of the counts: 0x465ac0 → 0x408090, 0x4658e0, 0x49bf2f.
   pick comes from the minimap [S]: the main view's pick (0x48cd80) runs over the
   list 0x48bae0 builds, which takes another player's unit only through 0x465ac0
   (0x48bc56); retail-gui.md (the footer).
+  Rechecked [S]: the frame routine 0x468cf0 draws its units (0x469b6a → 0x46a530
+  box, 0x45ac20 model) with no read of bits 8/9; the blip art `radlogo` /
+  `radlogohigh` (`G+0x147df` / `G+0x147e3`) is read only by its loader 0x429870 and
+  the minimap 0x466dc0; and a sweep of every `+0x110`/`+0x111` access finds bits
+  8/9 read only by the readers above, the weapon code (0x49bb60, 0x49d0c9,
+  0x49d62a, 0x49d74b, 0x49e2a5) and the unit set-up 0x485a40 (0x485c32 clears
+  them, then sets bit 9 for the viewed player's own unit).
+  So retail has no main-view blip, no radar jitter (the minimap dot is at the
+  unit's own projected point), and no look of its own for a sonar contact (the same
+  radlogo) or a jammed unit (no dot at all).
+- **Ours, by request: radar blips in the main view** (`GameView::drawRadarBlips`).
+  A unit the minimap shows and the main view does not (`radarBlip`: a radar or
+  sonar contact out of sight, never a jammed one, never one in sight) is the
+  minimap's dot in the main view too: its owner colour's `radlogo`, 4 art pixels
+  at 4 × UI scale (16 px, an 8 px round dot), at its drawn origin; after the fog,
+  so it shows on unexplored ground as on the minimap; under the overlays and the
+  HUD. It blinks while damaged as the minimap's dot does, and `radlogohigh` marks
+  the one under the pointer (on the minimap too). It is no unit pick and gets no
+  hover card (retail's footer names a contact only from the minimap); an order
+  takes it (`orderTargetAt`: the right-click, the armed click and their cursor),
+  as from its minimap dot. Test: `radar_blips` (Anteer Strait).
 
 ### 3.3 Features: 0x4658e0, called from the feature pass 0x46990f / 0x469a9c [S]
 - Only features whose def `+0xff` bit 3 is set — `nodrawundergray`, flags word

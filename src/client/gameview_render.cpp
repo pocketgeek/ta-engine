@@ -2542,6 +2542,8 @@
             profFogMs_ += (double(SDL_GetPerformanceCounter()) - _t0) /
                           (double(SDL_GetPerformanceFrequency()) / 1000.0);
         }
+        // Radar and sonar contacts out of sight, over the fog (ours, by request).
+        drawRadarBlips(mvw, winH);
         // Selection membership as a hash set: the old code did frameUnitP(id) (a
         // linear scan) per selected unit and std::find(selection_) per world unit
         // -- both O(n^2) once a big army was selected, which tanked the frame.
@@ -5933,6 +5935,83 @@
         // An unfinished conjure reads as half there, like its ghosted model.
         if (u.underConstruction) col.a = 150;
         pushQuad(b, c.x - half, c.y - half, side, side, col);
+    }
+
+    // Radar blips (ours, by request). TotalA.exe has no main-view blip: its frame
+    // routine (0x468cf0) draws only the units the viewed player sees, the radlogo
+    // frames (G+0x147df / 0x147e3) are read only by their loader (0x429870) and the
+    // minimap (0x466dc0), and nothing in the world pass reads the radar and sonar bits
+    // (+0x110 bits 8/9; docs/retail-fog.md 3.2). So the blip is the minimap's: the
+    // owner colour's radlogo (anims\fx.gaf, 4 x 4), no jitter (the minimap puts it at
+    // the unit's own point), a damaged unit's blinking (0x466eb9, 8-tick phases), and
+    // radlogohigh (6 x 6) over the one under the pointer (0x466f18). Radar and sonar
+    // contacts look alike there, and a jammed unit has no dot at all: here too. Drawn
+    // after the fog, so it shows on unexplored ground as on the minimap.
+    float GameView::blipSide() const {
+        // Retail's art pixels at four times the UI scale: a 16 px cell at UI SCALE
+        // 100%, whose round dot (the art's middle 2 x 2) is 8 px across. At the
+        // minimap's scale it was a 4 px speck beside 25 px units.
+        return 4.0f * std::max(2.0f, std::round(4.0f * std::clamp(uiScale_, 0.5f, 2.0f)));
+    }
+
+    const UnitR* GameView::blipAt(float mx, float my) {
+        const float reach = blipSide() * 0.5f + 2.0f;
+        const UnitR* best = nullptr;
+        float bestD = 1e30f;
+        for (const UnitR* up : front().live) {
+            if (!radarBlip(*up)) continue;
+            const SDL_FPoint c = dotCentre(*up);
+            const float dx = c.x - mx, dy = c.y - my;
+            if (std::abs(dx) > reach || std::abs(dy) > reach) continue;
+            const float d = dx * dx + dy * dy;
+            if (d < bestD) { bestD = d; best = up; }
+        }
+        return best;
+    }
+
+    void GameView::drawRadarBlips(int mvw, int winH) {
+#ifndef NDEBUG
+        debugBlipIds_.clear();
+#endif
+        loadMiniLogos();
+        if (!radLogo_[0].have || !miniLogoAtlas_) return;
+        const Frame& f = front();
+        const float side = blipSide(), px = side / 4.0f;
+        const uint32_t now = f.gameTick;
+        const bool blinkOn = (now >> 3) & 1;
+        const UnitR* pointed = inView(screenMouseX_, screenMouseY_) ? pointerUnit() : nullptr;
+        miniLogoBatch_.clear();
+        auto logo = [&](const MiniLogoCell& c, SDL_FPoint p, float size) {
+            if (!c.have) return;
+            const float w = size * px, x = std::floor(p.x - w / 2), y = std::floor(p.y - w / 2);
+            if (miniLogoCopies_) {
+                const SDL_FRect d{x, y, w, w};
+                SDL_RenderCopyF(ren_, miniLogoAtlas_, &c.src, &d);
+                return;
+            }
+            constexpr SDL_Color kWhite{255, 255, 255, 255};
+            const SDL_Vertex tl{{x, y}, kWhite, {c.u0, c.v0}}, tr{{x + w, y}, kWhite, {c.u1, c.v0}},
+                             br{{x + w, y + w}, kWhite, {c.u1, c.v1}}, bl{{x, y + w}, kWhite, {c.u0, c.v1}};
+            miniLogoBatch_.insert(miniLogoBatch_.end(), {tl, tr, br, tl, br, bl});
+        };
+        for (const UnitR* up : f.live) {
+            const UnitR& u = *up;
+            if (!radarBlip(u)) continue;
+            if (!blinkOn) {
+                const auto it = miniBlink_.find(u.id);
+                if (it != miniBlink_.end() && it->second > now) continue;
+            }
+            const SDL_FPoint c = dotCentre(u);
+            if (c.x + side < 0 || c.x - side > float(mvw) || c.y + side < 0 || c.y - side > float(winH)) continue;
+            logo(radLogo_[size_t(std::clamp(playerColorSlot(u.player), 0, 9))], c, 4);
+            if (&u == pointed) logo(radLogoHigh_, c, 6);
+#ifndef NDEBUG
+            debugBlipIds_.push_back(u.id);
+#endif
+        }
+        if (!miniLogoBatch_.empty())
+            SDL_RenderGeometry(ren_, miniLogoAtlas_, miniLogoBatch_.data(), int(miniLogoBatch_.size()), nullptr, 0);
+        miniLogoBatch_.clear();
     }
 
     void GameView::loadFeatureDefs() {

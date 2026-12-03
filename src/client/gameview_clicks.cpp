@@ -309,7 +309,8 @@ namespace {
     void GameView::rightClickOrder(float wx, float wz, uint8_t queue) {
         ClickScope click(*this);   // one click: a Legion net game sends it as explicit orders
         if (selection_.empty()) return;
-        const UnitR* hovered = hoveredUnitAt(ta::client::PointerArea::World, mouseX_, mouseY_);
+        // A radar blip under the pointer is the order's target, as its minimap dot is.
+        const UnitR* hovered = orderTargetAt(mouseX_, mouseY_);
         const bool alt = (SDL_GetModState() & KMOD_ALT) != 0;
         issueClickPlan(planClick(0, wx, wz, hovered, queue, alt, true), 0, queue);
     }
@@ -326,7 +327,7 @@ namespace {
     void GameView::issueArmedOrder(char cmd, float wx, float wz, uint8_t queue, bool precise) {
         ClickScope click(*this);
         if (selection_.empty()) return;
-        const UnitR* hovered = precise ? hoveredUnitAt(ta::client::PointerArea::World, mouseX_, mouseY_)
+        const UnitR* hovered = precise ? orderTargetAt(mouseX_, mouseY_)
                              : pointerArea() == ta::client::PointerArea::Minimap
                                  ? hoveredUnit(ta::client::PointerArea::Minimap) : nullptr;
         issueClickPlan(planClick(cmd, wx, wz, hovered, queue, false, true), cmd, queue);
@@ -778,8 +779,7 @@ namespace {
         }
         dragging_ = false;
         // A click at the press, over the unit drawn there now.
-        if (armedClickAt(pendingCmd_, apX0_, apZ0_,
-                         hoveredUnitAt(ta::client::PointerArea::World, a.x, a.y), queue, true))
+        if (armedClickAt(pendingCmd_, apX0_, apZ0_, orderTargetAt(a.x, a.y), queue, true))
             armedOrderIssued(shiftHeld());
         return true;
     }

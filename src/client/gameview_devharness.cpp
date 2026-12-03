@@ -3853,6 +3853,166 @@ check(anims_.count(b3) && !anims_.at(b3).dying,"what the future did to a unit's 
             std::fprintf(stderr,"PASS: range rings\n");
             return;
         }
+        if (ta::devFlag("TA_RADAR_BLIPS_TEST")) {
+            // Radar blips in the main view (ours, by request; drawRadarBlips): an enemy
+            // army out of sight in our radar, and a submarine out of sight in our sonar,
+            // show the minimap's dot in the main view; our own units, an enemy in sight
+            // and a jammed army do not. A blip takes an order (orderTargetAt) as its
+            // minimap dot does, but no pick and no card. Needs a map with deep water
+            // and dry land in reach (ctest: Anteer Strait).
+            // TA_RADAR_BLIPS_CAPTURE=<prefix> saves the frames.
+            const auto check=[](bool ok,const std::string& what) {
+                if (!ok) throw std::runtime_error("radar blips: "+what);
+                std::fprintf(stderr,"PASS: radar blips: %s\n",what.c_str());
+            };
+            int W=1024,H=768;SDL_GetRendererOutputSize(ren_,&W,&H);
+            noFog_=false;edgeScrollOn_=false;tacticalDotsOpt_=false;healthBars_=1;
+            hudSide_=ta::hud::Side::Right;hoverCardOn_=true;hoverCardDt_=0.1f;
+            writableWorld().setPlayerCount(2);
+            const int me=localPlayer_,foeSide=(me+1)%2;
+            check(!world_.allied(me,foeSide),"fixture enemy is not allied");
+            const auto& m=mapView_.map();
+            const int sea=world_.mapSea();
+            const auto h16=[&](int x,int z) {
+                return int(m.heights[size_t(std::clamp(z,0,m.height-1))*size_t(m.width)+size_t(std::clamp(x,0,m.width-1))]);
+            };
+            const auto patch=[&](int x,int z,int r,auto&& ok) {
+                if (x-r<4 || z-r<4 || x+r>=m.width-4 || z+r>=m.height-4) return false;
+                for (int dz=-r;dz<=r;++dz) for (int dx=-r;dx<=r;++dx) if (!ok(h16(x+dx,z+dz))) return false;
+                return true;
+            };
+            const auto deep=[&](int x,int z) { return patch(x,z,3,[&](int h){return h<sea-40;}); };
+            const auto dry=[&](int x,int z) { return patch(x,z,2,[&](int h){return h>sea+4;}); };
+            const auto px=[](int c) { return float(c*16+8); };
+            const auto* tower=registry_.find("armrad");
+            check(tower && registry_.find("armsonar") && registry_.find("corsub") && registry_.find("corspec"),
+                  "fixture types (radar tower, sonar station, submarine, radar jammer)");
+            // The sonar station on deep water, the submarine 320 px east of it; the radar
+            // tower on dry land 250..800 px from the station and 450+ px from the sub;
+            // the enemy army on dry land 640..1100 px from the tower, 450+ px from both.
+            int sx=-1,sz=-1,lx=-1,lz=-1,ax=-1,az=-1;
+            const auto dist=[](int x0,int z0,int x1,int z1){return 16.0f*std::hypot(float(x1-x0),float(z1-z0));};
+            for (int z=24;z<m.height-24 && ax<0;z+=4)
+                for (int x=24;x<m.width-44 && ax<0;x+=4) {
+                    if (!deep(x,z) || !deep(x+20,z)) continue;
+                    for (int dz=-50;dz<=50 && ax<0;dz+=4) for (int dx=-50;dx<=50 && ax<0;dx+=4) {
+                        const int tx=x+dx,tz=z+dz;
+                        const float ds=dist(x,z,tx,tz);
+                        if (ds<250 || ds>800 || dist(x+20,z,tx,tz)<450 || !dry(tx,tz) ||
+                            !world_.canPlace(tower,px(tx),px(tz))) continue;
+                        for (int ez=-70;ez<=70 && ax<0;ez+=4) for (int ex=-70;ex<=70 && ax<0;ex+=4) {
+                            const int qx=tx+ex,qz=tz+ez;
+                            const float dt=dist(tx,tz,qx,qz);
+                            if (dt<640 || dt>1100 || dist(x,z,qx,qz)<450 || dist(x+20,z,qx,qz)<450 || !dry(qx,qz)) continue;
+                            sx=x;sz=z;lx=tx;lz=tz;ax=qx;az=qz;
+                        }
+                    }
+                }
+            check(ax>=0,"found deep water and dry land for the fixture");
+            const float stX=px(sx),stZ=px(sz),subX=px(sx+20),subZ=px(sz),
+                        towX=px(lx),towZ=px(lz),armyX=px(ax),armyZ=px(az);
+            std::fprintf(stderr,"radar blips: sonar %.0f,%.0f sub %.0f,%.0f tower %.0f,%.0f army %.0f,%.0f\n",
+                         stX,stZ,subX,subZ,towX,towZ,armyX,armyZ);
+            const int rad=spawn("armrad",towX,towZ,0,me);
+            const int son=spawn("armsonar",stX,stZ,0,me);
+            const int sub=spawn("corsub",subX,subZ,0,foeSide);
+            std::vector<int> army;
+            const char* kinds[]={"corak","corak","corthud","corstorm","corak","corthud"};
+            for (int i=0;i<6;++i)
+                army.push_back(spawn(kinds[i],armyX+float((i%3)-1)*48,armyZ+float(i/3)*48-24,0,foeSide));
+            // In sight: our Peewee and an enemy beside the tower.
+            int pw=-1,foe=-1;
+            for (int k=0;k<16 && (pw<0 || foe<0);++k) {
+                const int d=8+(k/4)*2,qx=lx+((k%4)==0 ? d : (k%4)==1 ? -d : 0),qz=lz+((k%4)==2 ? d : (k%4)==3 ? -d : 0);
+                if (!dry(qx,qz)) continue;
+                if (pw<0) pw=spawn("armpw",px(qx),px(qz),0,me);
+                else foe=spawn("corak",px(qx),px(qz),0,foeSide);
+            }
+            std::fprintf(stderr,"radar blips: ids tower %d sonar %d sub %d peewee %d foe %d\n",rad,son,sub,pw,foe);
+            check(rad>=0 && son>=0 && sub>=0 && pw>=0 && foe>=0 &&
+                  std::all_of(army.begin(),army.end(),[](int id){return id>=0;}),"fixture spawned");
+            // Local fog: everything explored, a 260 px disc round the tower in sight.
+            debugFogDisc(towX,towZ,260.0f);
+            for (int i=0;i<30;++i) writableWorld().tick(1.f/30);
+            const char* capture=ta::devEnv("TA_RADAR_BLIPS_CAPTURE");
+            const bool hwCursorWas=settings_ && settings_->hardwareCursor;
+            if (capture && settings_) settings_->hardwareCursor=false;
+            float camX=0,camZ=0;
+            const auto look=[&](float x,float z) {
+                camX=x-float(mapViewW(W))*0.5f;camZ=z-terrainLift(x,z)-float(mapViewH(H))*0.5f;
+            };
+            const auto frame=[&](const char* name=nullptr) {
+                captureFrame();beginFrame();cosmeticStep(0);
+                mapView_.setZoom(1.0f);mapView_.setOffset(camX,camZ);
+                prepare(W,H);draw(W,H);
+                if (capture && name) {
+                    drawCursorOverlay(false);
+                    int ow=0,oh=0;SDL_GetRendererOutputSize(ren_,&ow,&oh);
+                    std::vector<uint8_t> pix(size_t(ow)*size_t(oh)*4);
+                    SDL_RenderSetViewport(ren_,nullptr);
+                    if (SDL_RenderReadPixels(ren_,nullptr,SDL_PIXELFORMAT_RGBA32,pix.data(),ow*4)==0)
+                        ta::png::write(std::string(capture)+name+".png",ow,oh,pix);
+                }
+                endFrame();
+            };
+            const auto blipped=[&](int id) {
+                return std::find(debugBlipIds_.begin(),debugBlipIds_.end(),id)!=debugBlipIds_.end();
+            };
+            const auto contact=[&](int id) {
+                const UnitR* u=frameUnitP(id);
+                return u && u->mapSeen && !u->losSeen && radarBlip(*u);
+            };
+            // The army and the tower on screen together.
+            trackMouse(-100,-100);
+            look((towX+armyX)*0.5f,(towZ+armyZ)*0.5f);
+            frame();frame("radar-army");
+            for (int id:army) check(contact(id) && blipped(id),"army unit "+std::to_string(id)+": a radar contact out of sight, a blip in the main view");
+            check(!blipped(rad) && !blipped(pw),"our own units are no blips");
+            const UnitR* fs=frameUnitP(foe);
+            check(fs && fs->losSeen && !blipped(foe),"an enemy in sight is drawn, not a blip");
+            // An order takes the blip, as its minimap dot; the pick and the card do not.
+            {
+                const UnitR* t=frameUnitP(army[0]);
+                const SDL_FPoint c=dotCentre(*t);
+                trackMouse(c.x+float(viewX0()),c.y+float(viewY0()));
+                check(!hoveredUnitAt(ta::client::PointerArea::World,mouseX_,mouseY_),"a blip is not picked as a unit");
+                check(orderTargetAt(mouseX_,mouseY_)==t && pointerUnit()==t,"a blip is the order's target and the pointer's unit");
+                selection_={pw};
+                for (int i=0;i<5;++i) frame(i==4 ? "radar-blip-pointer" : nullptr);
+                check(hoverCardShownId_<0,"a blip gets no hover card");
+                bool tint=false;
+                check(desiredCursor(tint)==ta::CursorId::Red,"the hover cursor over a blip is Red, as over an enemy");
+                float wx=0,wz=0;pickWorld(mouseX_,mouseY_,wx,wz);
+                std::vector<ta::net::Command> cmds;
+                {
+                    ClickScope outer(*this);
+                    rightClickOrder(wx,wz,false);
+                    cmds=click_->cmds;
+                }
+                check(std::any_of(cmds.begin(),cmds.end(),[&](const auto& cmd){
+                          return cmd.unitId==pw && cmd.kind==ta::net::Cmd::Attack && cmd.targetId==army[0];}),
+                      "a right-click on a blip orders an attack on it");
+                selection_.clear();
+                trackMouse(-100,-100);
+            }
+            // Sonar: the submarine under the sea, out of sight.
+            look((stX+subX)*0.5f,stZ);
+            frame();frame("sonar-sub");
+            const UnitR* su=frameUnitP(sub);
+            check(su && su->sonarSeen && contact(sub) && blipped(sub),"a sonar contact out of sight is a blip");
+            check(!blipped(son),"our sonar station is no blip");
+            // Jammed: a radar jammer in the middle of the army hides it from our radar.
+            const int jam=spawn("corspec",armyX,armyZ+40,0,foeSide);
+            check(jam>=0,"jammer spawned");
+            for (int i=0;i<10;++i) writableWorld().tick(1.f/30);
+            look((towX+armyX)*0.5f,(towZ+armyZ)*0.5f);
+            frame();frame("radar-jammed");
+            for (int id:army) check(!frameUnitP(id)->mapSeen && !blipped(id),"army unit "+std::to_string(id)+": jammed, no blip");
+            check(!blipped(jam),"the jammer itself is jammed (no blip)");
+            if (capture && settings_) settings_->hardwareCursor=hwCursorWas;
+            std::fprintf(stderr,"PASS: radar blips\n");
+            return;
+        }
         if (ta::devFlag("TA_HOVER_CARD_TEST")) {
             // HOVER CARD (client/hovercard.h) through the real draw(): the card comes up
             // after the dwell on an own unit and on an enemy in sight, hides the frame the

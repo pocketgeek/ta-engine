@@ -102,8 +102,11 @@
     // sight does not win, in retail either: the main view's pick (0x48cd80) runs over the
     // list 0x48bae0 builds, which admits another player's unit only when 0x465ac0 sees it
     // (0x48bc56); its "R: Unidentified object" comes from the minimap's pick (0x48cec7,
-    // a dot within 2 px). The main view draws no blip there either. Then the reclaim cursor's pick (reclaimpick.h) over every feature and wreck the
-    // view draws -- reclaimable or not, sim-backed or plain map art (ore patches, vents).
+    // a dot within 2 px). Retail's main view draws no blip there; ours does
+    // (drawRadarBlips, by request), but a blip stays out of this pick and out of the
+    // cards: only an order takes it (orderTargetAt). Then the reclaim cursor's pick
+    // (reclaimpick.h) over every feature and wreck the view draws -- reclaimable or
+    // not, sim-backed or plain map art (ore patches, vents).
     std::optional<GameView::FeatureHover> GameView::hoverCardFeature() {
         using ta::client::PointerArea;
         PointerArea area = PointerArea::Unknown;
@@ -302,7 +305,8 @@
         float wx = 0, wz = 0;
         if (area == PointerArea::Minimap) minimapToWorld(screenMouseX_, screenMouseY_, winW_, winH_, wx, wz);
         else pickWorld(mouseX_, mouseY_, wx, wz);
-        const UnitR* hovered = hoveredUnit(area);
+        // In the main view a radar blip (ours) counts, as its minimap dot does.
+        const UnitR* hovered = area == PointerArea::World ? orderTargetAt(mouseX_, mouseY_) : hoveredUnit(area);
         if (stage == CursorStage::Hover) return hoverCursor(wx, wz, hovered);
         // Armed: the per-unit decisions the click itself takes (clickrules.h), the
         // lowest cursor slot over the selected units but the hovered one (0x521cd0).
@@ -803,13 +807,16 @@
     //    0xe), a targetable or interceptor weapon's (bits 29-30) a nuclogo in its
     //    owner's colour; a noradar weapon's never shows.
     // Sizes are retail's pixels times the minimap's scale over retail's 128 px box.
+    // In the main view a radar blip (ours, drawRadarBlips) counts too: the minimap
+    // marks it as it marks the dot under the pointer.
     const UnitR* GameView::pointerUnit() {
-        if (inView(screenMouseX_, screenMouseY_)) return hoveredUnit(ta::client::PointerArea::World);
+        if (inView(screenMouseX_, screenMouseY_)) return orderTargetAt(mouseX_, mouseY_);
         return hoveredUnitAt(ta::client::PointerArea::Minimap, screenMouseX_, screenMouseY_);
     }
 
-    void GameView::drawMinimapMarkers(const SDL_FRect& r, float mapW, float mapH) {
-        if (!radLogosLoaded_) {
+    void GameView::loadMiniLogos() {
+        if (radLogosLoaded_) return;
+        {
             radLogosLoaded_ = true;
             // In the game palette (palettes/palette.pal), as the minimap draws them: the
             // GUI palette maps the player-colour entries alike, which made every dot
@@ -875,6 +882,10 @@
                 SDL_SetTextureScaleMode(miniLogoAtlas_, SDL_ScaleModeNearest);
             }
         }
+    }
+
+    void GameView::drawMinimapMarkers(const SDL_FRect& r, float mapW, float mapH) {
+        loadMiniLogos();
         if (!radLogo_[0].have) return;
         const float px = std::max(1.0f, std::round(std::min(r.w, r.h) / 128.0f));
         auto toMini = [&](float wx, float wz) { return SDL_FPoint{r.x + wx / mapW * r.w, r.y + wz / mapH * r.h}; };
