@@ -105,6 +105,59 @@ Names come from `0x40c3cf`; constants are at `0x4fc480` / `0x4fc488`. Emulated: 
 
 Emulated example: stored 0, income 54 E/s, a mex (3 E/s) and a maker (60 E/s), plus an older 5 E debt. The old debt is cleared first, then `fNew = 49/63`. The maker carries 13.33 E of debt; the mex still made its metal that second. A unit that starts the second in debt makes no metal that second.
 
+### Units with both EnergyMake and EnergyUse (radar, sonar, jammers) [E]
+
+Cavedog gave most energy-using units an **EnergyMake equal to their EnergyUse**. Every shipped
+type with both keys nonzero (merged OTA + Core Contingency + Battle Tactics FBIs):
+
+| Kind | Types (EnergyMake / EnergyUse) |
+|---|---|
+| Radar towers, onoffable | armrad 5/5, corrad 6/6, armarad 18/18, corarad 17/17 |
+| Sonar stations, onoffable | armsonar 9/9, corsonar 8/8, armason 22/22, corason 18/18 |
+| Mobile radar / jammers, onoffable | armseer 8/8, corvrad 11/11, armmark 15/15, corvoyr 16/16, armjam 16/16, coreter 14/14, armaser 10/10, corspec 10/10, armsjam 18/18, corsjam 20/20, armscram 0.5/0.5 |
+| Carriers, onoffable | armcarry 370/40, corcarry 380/45 |
+| Radar / sonar aircraft | armawac 23/23, corawac 20/20, armsehak 12/12, corhunt 15/15, armpeep 0.2/0.2, corfink 0.2/0.2 |
+| Construction units | EnergyMake 7..24 with EnergyUse 0.1..1.6 (armca, armck, armcv, armcs, armch, armcsa, armfark, the armac* and corc* / corac* builders) |
+| Torpedo launchers, floating towers | armtl / armatl 0.1/0.1, cortl 0.2/0.2, coratl 0.1/0.1 |
+| Most combat units | equal small values (armbull 0.8/0.8, armah 2.6/2.6, armhawk 20/20, corvamp 15/15, ...); unequal: armbats 50/48, corbats 46/44, corssub 0.5/15, corsent 0.3/0.8, corveng 0.08/0.8, corcom 25/1 |
+
+No shipped stationary radar jammer exists (no armjamt / corjamt in this install). Units that only use
+energy: metal extractors (armmex 3, armmoho 15, ...), metal makers (60 / 625 / 800), targeting
+facilities (armtarg 1250, cortarg 1300) and the teleporters (armgate / corgate 3000, never activated:
+no onoffable, no ActivateWhenBuilt).
+
+What the settle does with them (`0x401360`, the disassembly above and `tools/re/economy_emu.py radar`):
+- **EnergyUse is requested only while the unit is activated** (`unit+0x10e` bit 0, tested at `0x4013c5`
+  for structures and `0x401617` for mobiles, where moving, flags `0x110 & 0xC`, also counts).
+- **EnergyMake is credited to every finished unit, activated or not** (`0x4016c5` tests only
+  build-remaining `+0x104 == 0` before adding type `+0x1c2`).
+- Emulated, stored E 100: armrad on gives the unit last-produced 5 and last-requested 5; armrad off
+  gives 5 and 0, and the store gains 5; armseer (mobile, standing) on 8 / 8, off 8 / 0; an unfinished but
+  activated armrad would request 5 and make 0 (ActivateWhenBuilt fires at completion, so a nanoframe
+  is normally off; the engine skips an unfinished unit's use outright).
+- **A shortage never switches anything off.** The only deactivations (`0x48b090(1, 0)`) are the
+  Deactivate order (`0x403040`, onoffable types), the computer's metal-maker toggle (`0x408670`,
+  `0x4086d0`, MakesMetal types only), VTOL landing (`0x40f4c7`), a script's `SET ACTIVATION`
+  (`0x480b52`) and the toggles at `0x4555a1`, `0x4887e0` and `0x48b50e` (each flips the current bit). Emulated stall (store 0, armrad on and a 60 E/s maker, no other income):
+  every settle credits the radar its 5, requests its 5, the shared fraction is `5/65` and both carry
+  debt, and `+0x10e` stays 1. The radar sweep (`0x467440`, docs/retail-fog.md 4.1) tests only the
+  activation bit, never debt, so a radar or sonar keeps working through a stall. A debtor is stalled
+  only where a branch tests `ok` (extractors, makers) or the builder/repair requests.
+- **What the player sees.** The bottom bar's unit figures (`0x46ac1e..0x46ac49` copy the unit's
+  accumulator, then `0x46b143..0x46b2b3` print them, each clamped at 0): UNITMETALMAKE = last M
+  produced (`unit+0xe4`, `"+%.1f"`), UNITENERGYMAKE = last E produced (`+0xcc`, `"+%.0f"`),
+  UNITMETALUSE = last M requested (`+0xe8`, `"-%.1f"`), UNITENERGYUSE = last E requested (`+0xd0`,
+  `"-%.0f"`). There is no netting: a radar tower that is on reads **+5 and -5**, and off **+5 and -0**.
+  The top bar's income is Σproduced and its expense Σrequested (section 4, HUD), so a radar tower adds
+  5 to both while on and 5 to income alone while off.
+
+So a radar tower costs nothing to run while it is on (its make cancels its use), it pays 5 a second
+while it is off, and it keeps its radar through a shortage. The engine matches: `World::taSettle`
+gates EnergyUse on `World::retailActivated` (the same bit the radar sweep reads; before protocol 422 it
+read the unit's on/off word, which a flight mission's activation does not set) and pays EnergyMake
+unconditionally; the unit card prints `Unit::books` last produced / requested and the top bar the
+player's income / expense (`tools/ta_onoff_energy_test.cpp`).
+
 ## 3. Construction (`0x41ba60(builder, target, amt)`) [E]
 
 The order handlers call this every tick with `amt = (float)(WorkerTime/30)`, where the division is a **signed int** divide (magic `0x88888889`, e.g. `0x4029db`, `0x403e12`, `0x404118`).

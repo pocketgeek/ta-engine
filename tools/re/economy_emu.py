@@ -2,7 +2,7 @@
 
 Runs individual retail routines on synthetic structs and prints observed numbers.
 Nothing from the binary is copied into engine source.
-Usage: economy_emu.py [settle|extract|build|repair|wind|all]
+Usage: economy_emu.py [settle|extract|build|repair|wind|radar|all]
 """
 import sys, struct
 sys.path.insert(0, '/home/pocket_geek/TA/tools/re')
@@ -252,8 +252,32 @@ def wind():
     seq = iter([0]); e.stubs[0x4e4870] = ('crt_rand', 0, lambda a: 0)
     e.call(0x490c40, []); print(f'  speed 6000 -> windf={e.rf(GAME+0x37ede):.4f}')
 
+# ---------------------------------------------------------------- radar-type units (0x401360)
+def radar():
+    """EnergyMake == EnergyUse onoffable units (armrad 5/5, armsonar 9/9, armseer 8/8):
+    what the settle credits and requests switched on, switched off, and in a stall."""
+    print('== 0x401360 radar-type units (EnergyMake == EnergyUse)')
+    e = Emu(); e.stubs[0x48b090] = ('set_state', 2, 0)
+    rad = mk_type(e, energymake=5, energyuse=5)          # armrad
+    seer = mk_type(e, energymake=8, energyuse=8)         # armseer (mobile)
+    p = mk_player(e, E=100, M=0, baseE=1000, baseM=1000)
+    us = mk_units(e, p, [dict(type=rad, state=1), dict(type=rad, state=0),
+                         dict(type=seer, flags=0x10000000, state=1), dict(type=seer, flags=0x10000000, state=0),
+                         dict(type=rad, state=1, remaining=0.5)])
+    e.call(0x401360, [p]); dump_player(e, p, 'R1 on / off / mobile on / mobile off / unfinished')
+    for i, un in enumerate(us): dump_acc(e, un + 0xbc, f'R1 u{i}')
+    # stall: a radar tower (on) and a 60 E/s maker, nothing stored, no other income
+    e = Emu(); e.stubs[0x48b090] = ('set_state', 2, 0)
+    rad = mk_type(e, energymake=5, energyuse=5); maker = mk_type(e, energyuse=60, makesmetal=1)
+    p = mk_player(e, E=0, M=0, baseE=1000, baseM=1000)
+    us = mk_units(e, p, [dict(type=rad, state=1), dict(type=maker, state=1)])
+    for k in (1, 2, 3):
+        e.call(0x401360, [p]); dump_player(e, p, f'R2 stall settle {k}')
+        dump_acc(e, us[0] + 0xbc, f'R2.{k} radar'); dump_acc(e, us[1] + 0xbc, f'R2.{k} maker')
+        print(f'  radar state byte +0x10e = {e.u.mem_read(us[0] + 0x10e, 1)[0]}  state calls={e.calls}')
+
 
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'
-    for name, fn in (('settle', settle), ('extract', extract), ('build', build), ('repair', repair), ('wind', wind)):
+    for name, fn in (('settle', settle), ('extract', extract), ('build', build), ('repair', repair), ('wind', wind), ('radar', radar)):
         if what in (name, 'all'): fn()

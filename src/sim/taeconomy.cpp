@@ -117,8 +117,18 @@ void World::taSettle(int player) {
                 b.r[E].prod += mult * (-eu);
                 return false;
             };
+            // "Activated" is unit +0x10e bit 0 (0x4013c5 structures, 0x401617
+            // mobiles): the bit the radar, sonar and jammer sweeps read too
+            // (retailActivated: the script's state, which the flight missions'
+            // 0x48b090(1, 1) also set; u.active for a unit with no script). It
+            // gates EnergyUse only; EnergyMake below is paid to every finished
+            // unit, on or off (0x4016c5). So a radar tower (EnergyMake =
+            // EnergyUse = 5) shows +5 / -5 and runs free while on, and still
+            // makes 5 while off; a shortage leaves it on (no settle path turns
+            // a unit off) with its own make still credited.
+            const bool on = retailActivated(u);
             if (t.isStructure()) {
-                if (u.active) {
+                if (on) {
                     const bool ok = consume();
                     if (t.extractsMetal > 0) {
                         if (b.extractRate == 0) {   // once, at the first settle after creation
@@ -138,7 +148,7 @@ void World::taSettle(int player) {
                         b.r[E].prod += mult * (wind_tidal_ * t.tidalGenerator);
                     }
                 }
-            } else if (u.active || u.speed != Fixed()) {
+            } else if (on || u.speed != Fixed()) {
                 consume();
             }
             b.r[E].prod += mult * t.energyMake;
