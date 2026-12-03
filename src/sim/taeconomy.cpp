@@ -94,13 +94,6 @@ bool World::payShot(Unit& u, const Weapon& w, int slot) {
     return econPayShot(u, w);
 }
 
-void World::econCredit(int player, float energy, float metal) {
-    if (player < 0 || player >= numPlayers()) return;
-    auto& p = players_[size_t(player)].books;
-    p.own[E].prod += p.mult * energy;
-    p.own[M].prod += p.mult * metal;
-}
-
 void World::taSettle(int player) {
     auto& P = players_[size_t(player)].books;
     P.cap[E] = P.cap[M] = 0;

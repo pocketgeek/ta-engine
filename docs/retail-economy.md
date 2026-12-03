@@ -189,12 +189,16 @@ Order table at `0x4fc840` (record = status, handler, …, name).
   - Ground handler `0x404ad0`: timer = `trunc(15 + 0.5·(M+E))` ticks (`0x404bba`). VTOL handler `0x414770`: `trunc(30 + 0.5·(M+E))` (`0x414919`).
   - The timer counts down 2 every 2 ticks (`0x404c73..0x404c7f`) and **does not depend on WorkerTime**.
   - On completion, `0x4237d0` credits the **whole** feature energy and metal to the reclaimer's produced (AI mult applies, `0x4238b3..0x42395b`) and removes the feature.
+  - **Reclaim is not gradual** **[E]**. `0x4237d0` has exactly two callers, the removal stages of the two handlers (`0x404d66` ground, `0x414a4a` VTOL), and the only writes to a unit's produced (`+0xbc` E, `+0xd4` M) are the settle (`0x401360`), the factory's cancelled Nanolathing (`0x4026e3`), the deconstruct (`0x41bbf4`), this credit (`0x4238ef/0x4238ff`, `0x42395b`), the commander's spawn (`0x46547b`, `0x4654e7`) and the kind-5 death credit (`0x486d1e`). `tools/re/reclaim_emu.py` drives `0x404ad0` wake by wake. For a 25-metal rock (countdown 27), produced stays 0 through the 15 wakes that count down, and the removal wake 30 ticks after the work starts adds 25.0. A 250-energy tree pays 250 E at tick 142. A 40 E / 564 M wreck pays 20 / 282 to a computer on difficulty 0 and 28 / 394.8 on difficulty 1.
+    - The credit goes to the **reclaimer unit's own** produced, not to the player accumulator. So the next settle sums it in unit order (§2), and it shows for one second as the player's income and as the reclaimer's own make in the unit info. Storage caps it there, and the overflow is wasted (§2 step 5). A reclaimer that dies before that settle drops it, because the settle skips its slot.
+    - The countdown lives in the order (mission `+0x36`), and a feature carries no remaining value. A cancelled or interrupted reclaim pays nothing, and the feature stays whole. A new reclaim starts the full countdown again.
   - Wrecks are ordinary features; their metal comes from the corpse TDF (e.g. armlab_dead metal=564), not from the unit.
 - **Unit reclaim** (`0x404730`):
   - Every 15 ticks, damage of type 5 = `max(1, trunc(WT·((kills+5)/5)·MaxHP·15 / (max(BCM,10)·300)))` (`0x438650`, `0x404981`).
   - When the target dies from type-5 damage, the killer's M produced (unit `+0xd4`) += `(1 − remaining)·BuildCostMetal` (`0x486c9e..0x486d1e`), `remaining` the target's build fraction left (`+0x104`). A computer killer takes ×0.5 on difficulty 0 and ×0.7 on 1 (game `+0x37eee`). There is no energy refund.
   - The work wakes every 2 ticks; the record is dealt when the clock (+2 a wake) has reached 15, so one every 16 ticks. Ground reach: builddistance + the target type's `+0x184` (`(sx + sz)/3`, whole px); VTOL: builddistance alone (`0x414af0`).
   - So a full reclaim takes about `BCM·10/WT` seconds.
+  - The hit points drain gradually, but the metal does not. Nothing is paid until the kind-5 record that kills the target, and then the whole `(1 − remaining)·BCM` is paid at once (`reclaim_emu.py`: remaining 0.4 with BCM 100 pays 60). A reclaim that stops early pays nothing, and the target keeps its lost hit points. A target finished off by any other kind of record pays nothing either.
 - **Resurrect** (`0x404db0`): timer = `trunc(BuildTime·0.3 / (WT/30))`, WT/30 an integer division (`0x404fb0`), counted down one per tick (stage 4, `0x405005`, which only sprays nano particles and holds `unit+0xb0`): no resource cost **[S]**. The unit comes back finished at 1 HP (`0x405215`) and the caster gets REPAIRUNIT on it at the head of its queue (`0x405243`).
 - **Capture** (`0x404270`): timer = `min(trunc(15·BCE/1000 + 30·BCM/140 + 150), 1800)` ticks (`0x404359..0x40439b`). No resource transfer.
 - **Death or self-destruct**: no refund. The only payout on death is the type-5 reclaim case **[S]**.
@@ -282,7 +286,7 @@ Other rules:
   - `windF = min(speed/5000f, 1)`.
   - Initialise at map load with `nextChange = 0` and one update.
 - **Reclaim**:
-  - Feature: timer `(int)(15 + 0.5·(M+E))` ticks (VTOL 30+). At the end, `prodE += mult·E` and `prodM += mult·M` on the reclaimer.
+  - Feature: timer `(int)(15 + 0.5·(M+E))` ticks (VTOL 30+). Only at the end, the reclaimer **unit's** own accumulator gets `prodE += E` and `prodM += M`, a computer's `− E·(−k)` with k the double 0.5 / 0.7 (`retailFeatureReclaimCredit`).
   - Unit: type-5 damage every 15 ticks as in §7. On the kill, `prodM += mult·(1 − rem)·BCM` to the killer.
 - **Start**: `stored = startAmount`, `base = max(startAmount, 200)`. Optionally emulate the first-settle double credit, which only adds waste stats.
 - **Share**:

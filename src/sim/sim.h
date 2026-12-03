@@ -2919,8 +2919,6 @@ public:
     // A reclaim target's yield (feature or corpse type): metal and energy paid in full
     // when the reclaim ends (docs/retail-economy.md section 8).
     bool reclaimYield(int target, float& energy, float& metal) const;
-    // Credit a player's own accumulator (reclaim, gifts), scaled by its multiplier.
-    void econCredit(int player, float energy, float metal);
     const econ::PlayerBooks& books(int player) const { return players_[size_t(player)].books; }
     struct RngObservation {
         uint32_t tick;

@@ -36,7 +36,7 @@ struct PlayerBooks {
     float cap[2] = {0, 0};
     float base[2] = {0, 0};        // base storage max(start, 200); 0 = none
     bool hasBase = false;
-    Acc own[2];                    // the player accumulator (gifts, reclaim credits)
+    Acc own[2];                    // the player accumulator (gifts)
     float income[2] = {0, 0};      // last second: sum of prod
     float expense[2] = {0, 0};     // last second: sum of req
     // Lifetime totals (the result plate's columns), retail's qwords: produced

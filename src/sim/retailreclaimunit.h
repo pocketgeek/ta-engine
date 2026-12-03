@@ -52,11 +52,33 @@ inline bool retailReclaimUnitInReach(int32_t dx, int32_t dz, int32_t reach) {
 // fraction left (+0x104, 0 when finished). A computer player's (+0x73 2)
 // takes x 0.5 on difficulty 0 and x 0.7 on 1 (game +0x37eee; the double
 // constants -0.5 / -0.7 subtracted), as World's books.mult carries them.
-inline float retailReclaimCredit(float production, float remaining, float buildCostMetal, float mult) {
-    const double value = (1.0 - double(remaining)) * double(buildCostMetal);
+// The add both reclaim payouts make (0x486cb7..0x486d1e here, 0x4238b3..
+// 0x42395b for a feature): a human's production + value; a computer's
+// production - value x -0.5 on difficulty 0, x -0.7 on 1: the double
+// constants at 0x4fd708 / 0x4fd700 (0x4fd048 / 0x4fd040 for a feature).
+inline float retailProductionCredit(float production, double value, float mult) {
     if (mult == 1.0f) return float(double(production) + value);
     const double m = mult == 0.5f ? 0.5 : mult == 0.7f ? 0.7 : double(mult);
     return float(double(production) - value * -m);
+}
+inline float retailReclaimCredit(float production, float remaining, float buildCostMetal, float mult) {
+    return retailProductionCredit(production, (1.0 - double(remaining)) * double(buildCostMetal), mult);
+}
+
+// 0x4237d0, called only from a feature reclaim's removal wake (ground RECLAIM
+// 0x404d66, VTOL_Reclaim 0x414a4a): the feature type's WHOLE energy (+0xec)
+// into the reclaimer's energy production (+0xbc), then its whole metal (+0xf0)
+// into its metal production (+0xd4), each through retailProductionCredit.
+// Nothing is paid while the countdown runs (tools/re/reclaim_emu.py), and a
+// feature has no remaining value: an interrupted reclaim pays nothing and the
+// feature stays whole. The next settle sums the reclaimer's production with
+// the rest (taSettle), so the lump shows as one second of income and storage
+// caps it there (the overflow is wasted).
+struct RetailFeatureYield { float energy, metal; };
+inline void retailFeatureReclaimCredit(float& energyProduction, float& metalProduction,
+                                       RetailFeatureYield yield, float mult) {
+    energyProduction = retailProductionCredit(energyProduction, double(yield.energy), mult);
+    metalProduction = retailProductionCredit(metalProduction, double(yield.metal), mult);
 }
 
 } // namespace ta::sim

@@ -428,6 +428,93 @@ int main(int argc,char**) {
         check(heldFor==90+58-1 && retired-woke==heldFor && sank,
               "the wreck decays as a land corpse would, sinking on meanwhile");
     }
+    // ---- when a reclaim pays (TotalA.exe 0x4237d0, tools/re/reclaim_emu.py) --
+    // Only the removal wake (0x404d66) pays, and it pays the feature's WHOLE
+    // metal into the reclaimer's own production (+0xd4). Nothing moves while
+    // the countdown runs. The next settle sums it with the rest: one second of
+    // income, capped by storage (the overflow wasted). An interrupted reclaim
+    // pays nothing, and the feature keeps its whole value.
+    {
+        struct Rock { sim::World w; int id=-1; };
+        const auto rock=[](Rock& r,float storedMetal) {
+            flat(r.w);
+            r.w.setPlayerCount(1);
+            r.w.setStartResources(0,0,storedMetal);
+            sim::FeatType t;t.name="rock";t.reclaimable=t.blocking=true;t.metal=25;
+            r.w.setFeatureTypes({t});
+            r.w.addFeature(1,at(20,1),at(20,1),0,1,1,true,0);
+        };
+        auto type=builderType();
+        // Paid so far: the reclaimer's own production plus what is stored.
+        const auto paid=[](const Rock& r) {
+            return double(r.w.unit(r.id)->books.r[1].prod)+double(r.w.books(0).stored[1]);
+        };
+        // From the order to the payment: the work's start tick, the payment's
+        // tick, and whether every tick before paid exactly nothing.
+        struct Run { int start=-1,paidAt=-1; bool noneBefore=true,oneLump=false; };
+        const auto run=[&](Rock& r,double before) {
+            Run out;
+            for (int tick=0;tick<600 && out.paidAt<0;++tick) {
+                r.w.tick(1.f/30);
+                const auto* leg=reclaimLeg(r.w,r.id);
+                if (out.start<0 && leg && leg->mission.stage>=3) out.start=tick;
+                const double now=paid(r);
+                if (now!=before) { out.paidAt=tick;out.oneLump=now-before==25.0; }
+            }
+            return out;
+        };
+        {
+            Rock r;rock(r,0);
+            r.id=r.w.spawn(&type,at(19,1),at(20,1),0.0f,0);
+            r.w.reclaim(r.id,1,false);
+            const Run a=run(r,0);
+            // Countdown trunc(15 + 0.5 x 25) = 27, less 2 a wake: the removal
+            // wake (stage 5, two wakes after the count is spent) is 30 ticks after
+            // the first (reclaim_emu.py's rock).
+            check(a.start>=0 && a.paidAt-a.start==30 && a.oneLump,
+                  "a 25-metal rock pays all 25 at once on its removal wake, 30 ticks into the work (paid after "+
+                  std::to_string(a.paidAt-a.start)+")");
+            check(r.w.books(0).own[1].prod==0,"the credit is the reclaimer's own production, not the player's");
+            int settled=-1;
+            for (int tick=0;tick<40 && settled<0;++tick) {
+                r.w.tick(1.f/30);
+                if (r.w.books(0).stored[1]==25.0f) settled=tick;
+            }
+            check(settled>=0 && r.w.books(0).income[1]==25.0f && r.w.unit(r.id)->books.r[1].lastProd==25.0f,
+                  "the next settle stores it: one second of 25 metal income, the reclaimer's own make");
+            for (int i=0;i<30;++i) r.w.tick(1.f/30);
+            check(r.w.books(0).income[1]==0.0f && r.w.books(0).stored[1]==25.0f,"and nothing the second after");
+        }
+        {
+            Rock r;rock(r,0);
+            r.id=r.w.spawn(&type,at(19,1),at(20,1),0.0f,0);
+            r.w.reclaim(r.id,1,false);
+            int start=-1;
+            for (int tick=0;tick<200;++tick) {
+                r.w.tick(1.f/30);
+                const auto* leg=reclaimLeg(r.w,r.id);
+                if (start<0 && leg && leg->mission.stage>=3) start=tick;
+                if (start>=0 && tick-start==20) break;   // 20 of its 30 ticks
+            }
+            r.w.stop(r.id);
+            for (int i=0;i<90;++i) r.w.tick(1.f/30);
+            check(start>=0 && paid(r)==0 && r.w.feature(1)->alive && !r.w.feature(1)->fadeLeft,
+                  "a reclaim stopped 20 ticks into 30 pays nothing and leaves the rock whole");
+            r.w.reclaim(r.id,1,false);
+            const Run b=run(r,0);
+            check(b.start>=0 && b.paidAt-b.start==30 && b.oneLump,
+                  "reclaimed again, the rock takes the full countdown and pays its whole 25");
+        }
+        {
+            Rock r;rock(r,190);   // base storage max(190, 200) = 200
+            r.id=r.w.spawn(&type,at(19,1),at(20,1),0.0f,0);
+            r.w.reclaim(r.id,1,false);
+            const Run c=run(r,paid(r));
+            for (int i=0;i<40;++i) r.w.tick(1.f/30);
+            check(c.oneLump && r.w.books(0).stored[1]==200.0f && r.w.books(0).wasted[1]==15.0,
+                  "with 190 of 200 stored, the settle keeps 10 and wastes 15");
+        }
+    }
     std::printf(failures ? "\nFAILED (%d)\n" : "\nall passed\n",failures);
     return failures ? 1 : 0;
 }

@@ -13242,9 +13242,16 @@ void World::tickReclaim(Unit& b) {
     if (!reclaimTargetValid(target)) { quit(); return; }
     startWorkAnimation(b,tx,tz);
     if (retailReclaimRemoval(work.mission)) {
-        {   // The whole yield is paid at the end, to the reclaimer's player.
+        {   // The removal wake's 0x4237d0 (0x404d66, VTOL 0x414a4a): the
+            // feature's whole energy and metal into the RECLAIMER's own
+            // production (+0xbc / +0xd4), summed with the rest at the next
+            // settle; nothing before (retailFeatureReclaimCredit).
             float e=0,m=0;
-            if (reclaimYield(target,e,m)) econCredit(b.player,e,m);
+            if (reclaimYield(target,e,m)) {
+                const float mult=b.player>=0 && b.player<numPlayers()
+                    ? players_[size_t(b.player)].books.mult : 1.0f;
+                retailFeatureReclaimCredit(b.books.r[econ::E].prod,b.books.r[econ::M].prod,{e,m},mult);
+            }
         }
         finishReclaim(b,target);
         static const bool kRecLog = ta::devEnv("TA_BURNLOG") != nullptr;
