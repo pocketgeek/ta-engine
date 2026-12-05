@@ -3662,20 +3662,29 @@ private:
     // The Y lift is of the BODY, so a wading or floating unit's waterline sink is
     // folded in: over deep water it rides at sea - waterline, and every overlay
     // (health bar, squad marker, cull, camera centring) has to follow it there.
+    // A building stands at the height the sim gave it (TotalA.exe 0x47d820:
+    // a shipyard at the sea less its waterline, one on a slope at its lowest
+    // corner), not on the terrain under its centre.
     float uLiftY(const ta::sim::Unit& u) {
+        if (u.type && !u.type->canFly && u.type->isStructure()) return std::floor(u.groundY.toFloat() * kHeightScale_);
         const float x = u.x.toFloat(), z = u.z.toFloat();
         return terrainLift(x, z) - waterSink(u.type, x, z);
     }
-    float uLiftX(const ta::sim::Unit& u) { return terrainLiftX(u.x.toFloat(), u.z.toFloat()); }
+    float uLiftX(const ta::sim::Unit& u) {
+        if (u.type && !u.type->canFly && u.type->isStructure()) return u.groundY.toFloat() * kHeightScaleX_;
+        return terrainLiftX(u.x.toFloat(), u.z.toFloat());
+    }
     // Snapshot overloads. A FLYER rides the coarse dilated datum, not the relief
     // under its nose -- see flyerGround.
     float uLiftY(const UnitR& u) {
         if (u.corpsePhase && u.corpseSinking) return std::floor(u.corpseSinkY * kHeightScale_);
         if (u.type && u.type->canFly) return flyerDatum(u) * kHeightScale_;
+        if (u.type && u.type->isStructure()) return std::floor(float(u.worldPosition[1]) / 65536.0f * kHeightScale_);
         return terrainLift(u.x, u.z) - waterSink(u.type, u.x, u.z);
     }
     float uLiftX(const UnitR& u) {
         if (u.type && u.type->canFly) return flyerDatum(u) * kHeightScaleX_;
+        if (u.type && u.type->isStructure()) return float(u.worldPosition[1]) / 65536.0f * kHeightScaleX_;
         return terrainLiftX(u.x, u.z);
     }
     // Screen-space height a flying unit is lifted by its own altitude. ONE

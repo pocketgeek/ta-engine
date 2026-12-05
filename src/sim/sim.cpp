@@ -1,3 +1,4 @@
+#include "sim/buildingheight.h"
 #include "sim/sim.h"
 #include "sim/taweapons.h"
 #include "util/virtualpath.h"
@@ -1106,6 +1107,13 @@ void World::compactRetiredUnits() {
     rebuildGridAndOccupancy();
 }
 
+// TotalA.exe 0x47d820 (sim/buildingheight.h) on the World's map.
+int World::retailBuildingHeight(const UnitType& type,int cx,int cz) const {
+    if (heights_.empty()) return 0;
+    return ta::sim::retailBuildingHeight(heights_.data(),terW_,terH_,seaLevel_,type.yardMap,
+                                         type.footX,type.footZ,type.waterline,cx,cz);
+}
+
 Fixed World::surfaceHeight(const Unit& u,uint32_t clock,uint16_t* pitch,uint16_t* roll) const {
     if (!u.type || u.type->canFly || heights_.empty()) return u.groundY;
     const auto& type=*u.type;
@@ -1117,9 +1125,13 @@ Fixed World::surfaceHeight(const Unit& u,uint32_t clock,uint16_t* pitch,uint16_t
     if (type.upright) return Fixed::raw(retailUprightHeight(terrain(u.x.v,u.z.v),
         type.canHover,uint8_t(seaLevel_),uint8_t(type.waterline)));
     if (type.floater) return Fixed::raw(retailFloatingHeight(uint8_t(seaLevel_),uint8_t(type.waterline)));
-    // Structures have no moving support controller. Their birth position still
-    // needs the terrain Y supplied by native placement (511f50 copies XYZ).
-    if (type.isStructure()) return Fixed::fromInt(terrain(u.x.v,u.z.v));
+    // Structures have no moving support controller: a building keeps the height
+    // it was created at (0x485a40 stores the point it is handed, +0x6e). Its
+    // creators hand it the placement height: MobileBuild and the other site
+    // makers snap the point first (0x47ddc0: x / z to the footprint, y =
+    // 0x47d820 << 16), as the build cursor does (0x4198fe).
+    if (type.isStructure())
+        return Fixed::fromInt(retailBuildingHeight(type,footprintOrigin(u.x,type.footX),footprintOrigin(u.z,type.footZ)));
     if (!type.groundSupport) return u.groundY;
     Fixed effective=u.baseSpeed;
     if (u.groundTerrainFlags&0x800) effective=effective*type.roadMult;
@@ -8107,9 +8119,13 @@ void World::noteNoArc(Unit& u,const Unit& t) {
 // short. Such a target is no target for that weapon: not picked, not kept,
 // not ordered on. On a shore or in the shallows the body stands higher, its
 // SweetSpot above the surface, and it is a target again. Only a body over
-// water whose origin is under the surface is queried.
+// water whose origin is under the surface is queried. A building is never
+// excused: its hull above the water stops the shots (a torpedo launcher, its
+// SweetSpot under the surface, is hit as retail hits it); the rule had kept
+// every gun off the shipyards and torpedo launchers.
 bool World::aimPointSubmerged(const Weapon& w,const Unit& t) const {
-    if (w.waterWeapon || w.unitsOnly || noSeaLevelTrigger_ || !t.type || t.type->canFly) return false;
+    if (w.waterWeapon || w.unitsOnly || noSeaLevelTrigger_ || !t.type || t.type->canFly || t.type->isStructure())
+        return false;
     if (t.groundY.v>=int32_t(uint32_t(uint8_t(seaLevel_))<<16) || heights_.empty() || terW_<=0) return false;
     // Water under it (511170's interpolated ground below the surface).
     if (retailTerrainHeight(t.x.v,t.z.v,terW_,terH_,[&](int x,int z) {

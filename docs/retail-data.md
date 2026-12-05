@@ -176,7 +176,16 @@ Observed consumers:
   and `max(hi, wHi) > sea − minwaterdepth` (+0x1c0) fails (0x47d7df); the base is stored at
   0x51e684. An all-water yard (`w`/`C`/`Y`: floating structures, shipyards) therefore never
   meets its FBI maxwaterdepth (lo stays 255): it needs only its highest point at or below
-  both `sea − waterline` and `sea − minwaterdepth`. bit0 cells fail on a map cell with
+  both `sea − waterline` and `sea − minwaterdepth`.
+  **Creation height 0x47d820** [S]: the same rule gives the building its height. Over the
+  bit3 cells, `lo` (least +6) and `hi` (greatest +5); none (an all-water yard) gives the u8
+  `sea − waterline` (+0x22c), else `lo`; a corner off the inner bound gives 0. The snap
+  0x47ddc0 sets the point's y to it (<< 16) before MobileBuild creates the site (0x403d2f ->
+  0x485f50; 0x485a40 stores the point as +0x6a..), and the build cursor's point takes the
+  placement test's base (0x4198f5 -> +0x2c96). So a shipyard stands at `sea − waterline`,
+  not on the sea floor, and a building on a slope at its lowest corner. The engine had used
+  the terrain under the centre (shipyards and torpedo launchers sank to the sea floor, out of
+  every gun's reach): fixed in net 425 (`sim/buildingheight.h`). bit0 cells fail on a map cell with
   +0xc bit 1, bit1/2 cells on another unit's occupancy, bit5 on a blocking feature, bit6 on
   a feature with def +0xff bit 1, and a bit7 yard needs some cell on a feature with def
   +0xfe bit 5 (geothermal) [S].

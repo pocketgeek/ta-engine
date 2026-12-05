@@ -387,6 +387,45 @@ int main(int argc,char**argv) {
         expect(!w.canHitNow(*w.unit(tank),*w.unit(sub)),"a land tank cannot hit a submerged submarine");
         expect(w.stateHash()==before,"the AI's questions leave the World's state hash as it was");
     }
+    // A building's height is TotalA.exe 0x47d820's: an all-water yard stands at
+    // the sea less its waterline, not on the sea floor; one with land cells at
+    // their lowest corner. Guns then reach the shipyards and torpedo launchers
+    // (0x49abb0: their tops are above the sea; no aim-point rule for buildings).
+    {
+        ta::sim::TypeRegistry registry;ta::sim::setupRegistry(registry,vfs);
+        auto expect=[&](bool ok,const char* what) {
+            ++cases;if (!ok) ++failures;
+            std::printf("[%s] %s\n",ok?"PASS":"FAIL",what);
+        };
+        auto height=[&](const char* id,bool slope) {
+            ta::sim::World w;
+            std::vector<uint8_t> heights(256*256,10);
+            if (slope) for (int z=0;z<256;++z) for (int x=0;x<256;++x) heights[size_t(z)*256+x]=uint8_t(90+x/4);
+            w.setTerrain(heights,256,256,64);w.buildNavClasses(registry);
+            const auto* t=registry.find(id);
+            return w.unit(w.spawn(t,2000,2000,0,0))->groundY.toFloat()-float(64-t->waterline)*float(!slope);
+        };
+        expect(height("armsy",false)==0.f && height("corsy",false)==0.f && height("armtl",false)==0.f,
+               "shipyards and torpedo launchers stand at the sea less their waterline");
+        expect(height("armuwmex",false)+float(64-registry.find("armuwmex")->waterline)==10.f,
+               "an underwater extractor (land cells) stands on the sea floor");
+        // armsolar (5x5 at 2000: cells 123..127, corners 123..128) on 90 + x/4: lowest 120.
+        expect(height("armsolar",true)==120.f,"a building on a slope stands at its lowest corner");
+        for (const auto& [shooter,target]:{std::pair{"armbrawl","armsy"},{"armbrawl","corsy"},{"armpt","cortl"}}) {
+            ta::sim::World w;
+            w.setTerrain(std::vector<uint8_t>(256*256,10),256,256,64);w.buildNavClasses(registry);
+            const int b=w.spawn(registry.find(target),2000,2000,0,1);
+            const int a=w.spawn(registry.find(shooter),1700,2000,0,0);
+            w.spawn(registry.find("armpw"),200,200,0,0);w.spawn(registry.find("corak"),400,200,0,1);
+            w.attack(a,b,false);
+            const float hp0=w.unit(b)->hp.toFloat();
+            for (int t=0;t<900;++t) w.tick(1.f/30);
+            const auto* bu=w.unit(b);
+            const float hp=bu && bu->alive() ? bu->hp.toFloat() : 0.f;
+            std::printf("  %s -> %s: hp %.0f -> %.0f\n",shooter,target,hp0,hp);
+            expect(hp<hp0-50.f,"a gun's attack on a water building hurts it");
+        }
+    }
     std::printf("naval combat: %d cases, %d failures\n",cases,failures);
     return failures?1:0;
 }

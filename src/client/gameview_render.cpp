@@ -11,6 +11,8 @@
 #include "client/gameview.h"
 #include "client/cliprect.h"
 #include "client/cursortiming.h"
+#include "sim/buildingheight.h"
+#include "sim/footprint.h"
 #include "client/buildghost.h"
 #include "client/footprintboxes.h"
 #include "sim/footprint.h"
@@ -4842,14 +4844,19 @@
         // A flyer holds its height above the coarse dilated datum, not the relief
         // directly beneath it -- see flyerGround.
         const bool flying = u.type && u.type->canFly;
-        float liftX = flying ? flyerDatum(u) * kHeightScaleX_ : terrainLiftX(ix, iz);
-        float liftY = flying ? flyerDatum(u) * kHeightScale_ : terrainLift(ix, iz);
+        // A building stands at the height the sim gave it (TotalA.exe 0x47d820, World::
+        // retailBuildingHeight): a shipyard or a floating building at the sea less its
+        // waterline, one on a slope at its lowest corner -- not on the terrain under
+        // its centre.
+        const bool building = !flying && u.type && u.type->isStructure();
+        float liftX = flying ? flyerDatum(u) * kHeightScaleX_ : building ? uLiftX(u) : terrainLiftX(ix, iz);
+        float liftY = flying ? flyerDatum(u) * kHeightScale_ : building ? uLiftY(u) : terrainLift(ix, iz);
         float ax = (ix - mapView_.offX()) * zm - liftX * zm;
         float ay = (iz - mapView_.offY()) * zm - liftY * zm - altLift(u) * zm;
         // FBI waterline: a wading god or a floating hull sits BELOW the water
         // surface, so the sink is added where the terrain lift is subtracted.
         // Zero on land and for every type that carries neither canhover nor floater.
-        ay += waterSink(u.type, ix, iz) * zm;
+        if (!building) ay += waterSink(u.type, ix, iz) * zm;
         // A water grave is drawn at its feature's height as it sinks (uLiftY).
         if (u.corpsePhase && u.corpseSinking) ay = (iz - mapView_.offY()) * zm - uLiftY(u) * zm;
         // A decayed body sinks into the ground over its last 60 updates.
@@ -8644,9 +8651,18 @@
 #endif
         const GhostGeometry* g = reference ? nullptr : &ghostGeometry(model, atlas);
         float zm = mapView_.zoom();
-        // The ghost lifts onto the relief exactly like the finished unit/building will.
+        // The ghost lifts onto the relief exactly like the finished unit/building will:
+        // a building at its placement height (sim/buildingheight.h, TotalA.exe 0x47d820).
         float ax = (x - mapView_.offX()) * zm - terrainLiftX(x, z) * zm;
         float ay = (z - mapView_.offY()) * zm - terrainLift(x, z) * zm;
+        if (type->isStructure() && !mapView_.map().heights.empty()) {
+            const auto& m = mapView_.map();
+            const float h = float(ta::sim::retailBuildingHeight(m.heights.data(), m.width, m.height, m.seaLevel,
+                type->yardMap, type->footX, type->footZ, type->waterline,
+                ta::sim::footprintOrigin(x, type->footX), ta::sim::footprintOrigin(z, type->footZ)));
+            ax = (x - mapView_.offX()) * zm - h * kHeightScaleX_ * zm;
+            ay = (z - mapView_.offY()) * zm - std::floor(h * kHeightScale_) * zm;
+        }
         // Wholly outside the clip (the world viewport; else the render viewport), the
         // ghost draws no pixel: skip it before any triangle work. The placed bounds
         // are the model-local bounds under the same placement (monotone in each
