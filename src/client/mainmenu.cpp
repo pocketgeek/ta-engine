@@ -464,7 +464,7 @@ struct MainMenu::Impl {
             const float tw = uiTextWidth(text, dpx);                        // design-space width
             shadowText(text, ox + (dx + (dw - tw) / 2) * s, oy + dy * s, dpx * s, c);
         };
-        placard(std::string("VERSION ") + ta::kVersion, 174, 295, 409, 2.0f, {185, 180, 160, 220});
+        placard("VERSION " + ta::displayVersion(), 174, 295, 409, 2.0f, {185, 180, 160, 220});
         // One-time renderer fallback notice (Options -> RENDERER could not be used this
         // launch). Across the top; gone once this menu visit ends.
         if (std::string n = ta::renderdriver::pendingNotice(); !n.empty())

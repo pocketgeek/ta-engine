@@ -23,7 +23,25 @@
 #define TA_BUILD_ID "unknown"
 #endif
 
+#include <cctype>
+#include <string>
+
 namespace ta {
 inline constexpr const char* kVersion = TA_VERSION;
 inline constexpr const char* kBuildId = TA_BUILD_ID;
+
+// The version a player sees (the title screen): the release alone for a build of
+// its tag ("0.0.1" from v0.0.1) or with no git id to tell, else the release and the
+// build id with its commit hash cut to 7 digits ("0.0.1 (v0.0.1-1-gd38a7e6)"), so a
+// bug report says which build.
+inline std::string displayVersion(const std::string& version = kVersion, const std::string& buildId = kBuildId) {
+    if (buildId.empty() || buildId == "unknown" || buildId == version || buildId == "v" + version) return version;
+    std::string id = buildId;
+    if (const size_t g = id.rfind("-g"); g != std::string::npos) {   // describe's -g<hash>
+        size_t end = g + 2;
+        while (end < id.size() && std::isxdigit(static_cast<unsigned char>(id[end]))) ++end;
+        if (end - (g + 2) > 7) id.erase(g + 2 + 7, end - (g + 2 + 7));
+    }
+    return version + " (" + id + ")";
+}
 }

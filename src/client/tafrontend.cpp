@@ -16,6 +16,7 @@
 #include "tnt/tnt.h"
 #include "util/png.h"
 #include "util/virtualpath.h"
+#include "version.h"
 
 #include <algorithm>
 #include <cctype>
@@ -575,6 +576,13 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
     TaFont mottoFont;
     try { mottoFont.loadGaf(ren_, vfs_, "hattfont12", gaf::Palette::fromBytes(vfs_.read("bitmaps/frontendx.pcx"), "frontendx.pcx")); }
     catch (...) {}
+    // The engine's version, small in the title screen's bottom-right corner (under
+    // EXIT, clear of the pipes; the copyright sits bottom-left): the screen's smaller
+    // face, hattfont11, through the title backdrop's palette, dimmed.
+    TaFont versionFont;
+    try { versionFont.loadGaf(ren_, vfs_, "hattfont11", gaf::Palette::fromBytes(vfs_.read("bitmaps/frontendx.pcx"), "frontendx.pcx")); }
+    catch (...) {}
+    const std::string versionText = "TA Engine " + displayVersion();
     float mottoAlpha = 0;
     Uint64 mottoLast = SDL_GetTicks64();
     static const char* kControllers[3] = {"Open", "Player", "Computer"};
@@ -962,6 +970,12 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
                 mottoFont.draw(ren_, Sh, 0, 0, kMotto, SDL_Color{0, 0, 0, 255}, uint8_t(a * 0.8f), true);
                 mottoFont.draw(ren_, S, 0, 0, kMotto, SDL_Color{255, 255, 255, 255}, a);
             }
+        }
+        if (page_ == Page::Main && view && !picker && versionFont.height() > 0) {
+            // 640x480 GUI space, so it scales and letterboxes with the backdrop.
+            const float x = 636.0f - float(versionFont.width(versionText));
+            const float y = 478.0f - float(versionFont.height());
+            versionFont.draw(ren_, L, x, y, versionText, SDL_Color{255, 255, 255, 255}, 120);
         }
         if (page_ != Page::Skirmish && !message.empty() && (view || picker)) {
             // A failed launch's reason (or a NEWGAME refusal) on a dark band, wrapped to
