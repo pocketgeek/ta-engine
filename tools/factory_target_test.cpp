@@ -102,6 +102,7 @@ int main(int argc,char** argv) {
         check(out && w.unit(out) && w.factoryOutputOf(*w.unit(out))==w.unit(y),"the shipyard's boat under construction counts as its output");
         const int e=w.spawn(enemy,1600,1900,0.f,1);
         w.unit(e)->fireState=2;
+        const float yardHp0=w.unit(y)->hp.toFloat();
         bool tookOutput=false,tookYard=false;int outputsDied=0;
         std::vector<int> seenOut;
         for (int t=0;t<600;++t) {
@@ -126,6 +127,10 @@ int main(int argc,char** argv) {
         check(!tookOutput,"an enemy ship never targets a boat being built in the shipyard");
         check(tookYard,"it targets the shipyard instead");
         check(outputsDied==0,"and the boats on its pad take no hits of their own (none die while it stands)");
+        const Unit* yu=w.unit(y);
+        const float yardHp=yu && yu->alive() ? yu->hp.toFloat() : 0.f;
+        std::printf("  shipyard hp %.0f -> %.0f\n",yardHp0,yardHp);
+        check(yardHp<yardHp0-500.f,"the hits that strike the boat on its pad hurt the shipyard");
     }
 
     std::printf("factory_target: %d failures\n",failures);

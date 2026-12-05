@@ -6997,12 +6997,13 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     float atkMul = attacker && attacker->alive() && attacker->hp > Fixed()
         ? attacker->atkBuff * attacker->scenarioWeapon : 1.0f;
     // Damage + status one victim, honouring its kills, auras and immunities.
-    auto hurt = [&](Unit& e, float scale) {
-        if (benchmarkMode() && e.type && e.type->commander) return;   // benchmark: Commanders are invincible
+    auto hurt = [&](Unit& struck, float scale) {
         // Engine rule (factoryOutputOf): a unit still being built in a factory takes no
-        // hit of its own -- direct or splash -- as it is no target; the factory takes them,
-        // and its output dies with it.
-        if (factoryOutputOf(e)) return;
+        // hit of its own -- direct or splash -- as it is no target; the factory takes
+        // them, and its output dies with it. (The hit once stopped at the output: a
+        // shipyard with a boat on its pad, which fills most of the yard, took nothing.)
+        Unit& e = factoryOutputOf(struck) ? *unit(struck.productionOwner) : struck;
+        if (benchmarkMode() && e.type && e.type->commander) return;   // benchmark: Commanders are invincible
         // TotalA.exe 0x499cd0 (0x499d73..0x499d7b): the table damage (the
         // victim's unitname entry or the default word) `fild`, times the
         // float factor (1.0 for a direct hit, the area falloff), truncated by
@@ -7281,6 +7282,19 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
     std::vector<std::pair<int, float>> recipients;
     retailSplashUnits(point, aoe, w.edge, fromId, hW_, hH_, host,
         [&](int id, float fraction) { recipients.emplace_back(id, fraction); });
+    // A factory's output passes its share to the factory (hurt): a blast that
+    // reaches both is one hit on the factory, at the larger of the two
+    // fractions, where the first of them was met.
+    for (size_t i = 0; i < recipients.size(); ++i) {
+        const Unit* e = unit(recipients[i].first);
+        if (const Unit* f = e ? factoryOutputOf(*e) : nullptr) recipients[i].first = f->id;
+        for (size_t j = 0; j < i; ++j)
+            if (recipients[j].first == recipients[i].first) {
+                recipients[j].second = std::max(recipients[j].second, recipients[i].second);
+                recipients.erase(recipients.begin() + std::ptrdiff_t(i--));
+                break;
+            }
+    }
     for (const auto& [id, fraction] : recipients)
         if (Unit* e = unit(id)) hurt(*e, fraction);
     shotOutcome(false);
