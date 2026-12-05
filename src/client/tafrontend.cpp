@@ -582,7 +582,13 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
     TaFont versionFont;
     try { versionFont.loadGaf(ren_, vfs_, "hattfont11", gaf::Palette::fromBytes(vfs_.read("bitmaps/frontendx.pcx"), "frontendx.pcx")); }
     catch (...) {}
-    const std::string versionText = "TA Engine " + displayVersion();
+    // One line ("TA Engine 0.0.1 (v0.0.1-2-gd38a7e6)") while it stays clear of the
+    // pipe junction right of OPTIONS (x ~380-400); a longer build id (a dirty local
+    // build far past its tag) moves to its own line above, both right-aligned.
+    std::vector<std::string> versionLines{"TA Engine " + displayVersion()};
+    if (versionFont.height() > 0 && versionFont.width(versionLines[0]) > 200)
+        if (const size_t p = versionLines[0].find(" ("); p != std::string::npos)
+            versionLines = {versionLines[0].substr(p + 1), versionLines[0].substr(0, p)};
     float mottoAlpha = 0;
     Uint64 mottoLast = SDL_GetTicks64();
     static const char* kControllers[3] = {"Open", "Player", "Computer"};
@@ -973,9 +979,12 @@ TaFrontEnd::Choice TaFrontEnd::run(SkirmishSetup& setup, TaCampaign& camp) {
         }
         if (page_ == Page::Main && view && !picker && versionFont.height() > 0) {
             // 640x480 GUI space, so it scales and letterboxes with the backdrop.
-            const float x = 636.0f - float(versionFont.width(versionText));
-            const float y = 478.0f - float(versionFont.height());
-            versionFont.draw(ren_, L, x, y, versionText, SDL_Color{255, 255, 255, 255}, 120);
+            float y = 478.0f - float(versionFont.height() * int(versionLines.size()));
+            for (const std::string& line : versionLines) {
+                const float x = 636.0f - float(versionFont.width(line));
+                versionFont.draw(ren_, L, x, y, line, SDL_Color{255, 255, 255, 255}, 120);
+                y += float(versionFont.height());
+            }
         }
         if (page_ != Page::Skirmish && !message.empty() && (view || picker)) {
             // A failed launch's reason (or a NEWGAME refusal) on a dark band, wrapped to
