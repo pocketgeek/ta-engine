@@ -119,8 +119,8 @@ int main(int argc,char** argv) {
         std::snprintf(c.type,sizeof c.type,"%s","MAKENUKE");
         applyCommand(w,registry,c);
         applyCommand(w,registry,c);
-        check(w.queuedStock(*w.unit(s),0)==2 && w.unit(s)->orders.size()==1,
-              "two clicks queue two stock on one BuildWeapon mission");
+        check(w.queuedStock(*w.unit(s),0)==2 && w.unit(s)->stockBuilds.size()==1 && w.unit(s)->orders.empty(),
+              "two clicks queue two stock on one BuildWeapon mission, on the second list (0x43b0e1)");
         const uint32_t start=w.tickCount();
         uint32_t first=0,second=0;
         float spentHalf=-1;
@@ -142,7 +142,7 @@ int main(int argc,char** argv) {
         std::printf("  spent %.1f E, %.1f M for two stock\n",de,dm);
         check(std::fabs(de-360000.f)<1.f && std::fabs(dm-4000.f)<1.f,
               "two stock cost exactly 2 x (180000 E, 2000 M)");
-        check(w.unit(s)->orders.empty() && w.queuedStock(*w.unit(s),0)==0,"the mission ends with its count built");
+        check(w.unit(s)->stockBuilds.empty() && w.queuedStock(*w.unit(s),0)==0,"the mission ends with its count built");
 
         // Unqueue.
         applyCommand(w,registry,c);applyCommand(w,registry,c);applyCommand(w,registry,c);
@@ -150,7 +150,7 @@ int main(int argc,char** argv) {
         applyCommand(w,registry,un);
         check(w.queuedStock(*w.unit(s),0)==2,"a right click takes one queued stock back");
         un.targetId=5;applyCommand(w,registry,un);
-        check(w.unit(s)->orders.empty(),"taking back more than is queued removes the mission");
+        check(w.unit(s)->stockBuilds.empty(),"taking back more than is queued removes the mission");
         // PRODUCTION BATCH (net/lockstep.h): a count no client sends is applied as ten,
         // for stock and for a factory's queue alike (a forged 0x7fffffff once asked
         // World::train for two billion queue entries).
@@ -162,7 +162,7 @@ int main(int argc,char** argv) {
         un.targetId=std::numeric_limits<int>::max();applyCommand(w,registry,un);
         check(w.queuedStock(*w.unit(s),0)==ta::net::kMaxProductionBatch,"a forged take-back takes ten");
         applyCommand(w,registry,un);
-        check(w.unit(s)->orders.empty(),"the rest goes with the next");
+        check(w.unit(s)->stockBuilds.empty(),"the rest goes with the next");
         if (const UnitType* lab=registry.find("armlab")) {
             const int f=w.spawn(lab,1000,1600,0.f,0);
             ta::net::Command train;train.kind=ta::net::Cmd::Train;train.player=0;train.unitId=f;
@@ -178,8 +178,56 @@ int main(int argc,char** argv) {
         // Another unit's button refuses: no stockpile weapon.
         const int solar=w.spawn(registry.find("armsolar"),1400,1000,0.f,0);
         c.unitId=solar;applyCommand(w,registry,c);
-        check(w.unit(solar)->orders.empty(),"a unit without a stockpile weapon takes no BuildWeapon");
+        check(w.unit(solar)->stockBuilds.empty(),"a unit without a stockpile weapon takes no BuildWeapon");
     }
+
+    // The second list (0x43bad0) is no order's: an attack, a Stop and the shot
+    // leave the build alone (0x43adc0 and 0x439eb0(unit, 0) clear +0x5c only),
+    // and the silo fires while it builds.
+    {
+        World w;setup(w,registry);
+        const int s=w.spawn(silo,600,600,0.f,0);
+        const int target=w.spawn(registry.find("armsolar"),3400,3400,0.f,1);
+        w.tick(kTick);
+        w.unit(s)->stock[0]=1;
+        w.orderBuildWeapon(s,0,2);
+        for (int t=0;t<100;++t) w.tick(kTick);
+        const float before=w.stockProgress(*w.unit(s),0);
+        check(before>0.f && before<0.05f,"the build's progress shows (stockProgress)");
+        w.stop(s);
+        check(w.queuedStock(*w.unit(s),0)==2,"a Stop leaves the stock queue");
+        w.attack(s,target,false);
+        check(w.queuedStock(*w.unit(s),0)==2,"a plain attack order leaves the stock queue");
+        int shots=0;bool wasFlying=false;
+        for (int t=0;t<1500;++t) {
+            w.tick(kTick);
+            const bool flying=nukeShot(w,s)!=nullptr;
+            if (flying && !wasFlying) ++shots;
+            wasFlying=flying;
+        }
+        const Unit& u=*w.unit(s);
+        check(shots==1 && u.stock[0]==0,"the silo fires its stock while it builds");
+        check(w.queuedStock(u,0)==2 && w.stockProgress(u,0)>before,"and the build goes on through the shot");
+    }
+
+    // A mobile anti-nuke (Scarab): a plain move order leaves its stock build
+    // alone, and it builds on the march.
+    if (const UnitType* scarab=registry.find("armscab")) {
+        World w;setup(w,registry);
+        const int s=w.spawn(scarab,600,600,0.f,0);
+        w.tick(kTick);
+        w.orderBuildWeapon(s,0,2);
+        for (int t=0;t<100;++t) w.tick(kTick);
+        const float before=w.stockProgress(*w.unit(s),0);
+        const Fixed x0=w.unit(s)->x;
+        w.order(s,1400,600,false);
+        check(w.queuedStock(*w.unit(s),0)==2,"a Scarab's move order leaves its stock queue");
+        for (int t=0;t<300;++t) w.tick(kTick);
+        const Unit& u=*w.unit(s);
+        std::printf("  scarab moved %.0f px, progress %.3f -> %.3f\n",(u.x-x0).toFloat(),before,w.stockProgress(u,0));
+        check((u.x-x0).toFloat()>50.f,"the Scarab moves");
+        check(w.queuedStock(u,0)==2 && w.stockProgress(u,0)>before,"and its build goes on while it moves");
+    } else check(false,"armscab is in the roster");
 
     // Firing only from stock.
     {

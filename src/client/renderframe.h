@@ -100,6 +100,7 @@ struct UnitR {
     std::array<int32_t,3> weaponReloads{};
     std::array<uint8_t,3> stock{};   // sim Unit::stock (stockpile weapons)
     int stockQueued = 0;             // World::queuedStock(slot 0): the build button's " +N"
+    float stockProgress = -1.0f;     // World::stockProgress(slot 0): the missile under way, -1 none
     bool underConstruction = false, buildBegun = false;
     bool selectable = true;     // retail +0x130 & 0x20: false while a mission script runs it
     bool cloaked = false, cloakOn = true, active = true;

@@ -799,6 +799,17 @@ either side's missile.
 **Stock.** BuildWeapon (0x402b70) pays five ticks at a time, stage 1's first step at once,
 so one stock takes `(ceil(reload/5) - 1) * 5` ticks: 5395 for a silo, 3595 for an anti-nuke,
 for exactly energypershot / metalpershot.
+BuildWeapon's row flags (0xc0140) carry 0x40000, which puts it on the unit's SECOND mission
+list (+0x60; 0x43adc0 at 0x43aef0..0x43af03, and 0x43b0b0 merges and unqueues there). That
+list runs every update right after the main dispatcher (0x48af98 -> 0x48af9e, 0x43bad0), and
+no order's clear walks it (0x43adc0 and the hit response's 0x439eb0(unit, 0) take +0x5c only;
+the death handler's 0x439eb0(unit, 1) at 0x4867a1 frees it): an attack order, a Stop or a
+paralysis leaves the build running, and the silo fires while it builds. The engine had kept it
+on the main list, so a plain attack (firing the nuke) cleared the queue. Fixed (net 423,
+`Unit::stockBuilds`). Nothing but the mission itself and the mission constructors writes its
+progress (+0x3e): no builder can help a stockpile along. The button (0x4199b0) shows the
+stock and " +N" queued (0x439d80 over both lists) and no progress; the engine's progress bar
+under the label is ours.
 
 **Who fires.** The fire sweep 0x4089a0 passes over a unit unless it is finished
 (+0x104, the build fraction, == 0.0 at 0x408a0f..0x408a20) and set to fire at will

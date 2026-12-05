@@ -667,18 +667,28 @@ inline constexpr uint32_t kVtolMoveFlags = 0x1000402u;
 inline constexpr int kGoneUnit = -1;
 
 struct ScriptedOrder {
-    enum class Kind : uint8_t { AttackType, Train, WaitAttack, WaitNear, SelfDestruct, MakeSelectable, BuildWeapon };
+    enum class Kind : uint8_t { AttackType, Train, WaitAttack, WaitNear, SelfDestruct, MakeSelectable };
     Kind kind = Kind::AttackType;
     const UnitType* type = nullptr;
     int32_t count = 0;
     int32_t watched = 0;
     uint32_t heard = 0;
     int32_t radius = 0;
-    // BuildWeapon (TotalA.exe 0x402b70): the weapon slot it stocks (mission
-    // +0x36) and the ticks of the weapon's reloadtime paid for so far (+0x3e);
-    // `count` is the stock still to build (+0x3a).
-    int32_t slot = 0;
-    int32_t progress = 0;
+};
+
+// TotalA.exe's BuildWeapon mission (0x402b70, descriptor 0x4fc571 "Nanolathing",
+// flags 0xc0140): a stockpile weapon's missile build. Its descriptor's 0x40000
+// puts it on the unit's SECOND mission list (+0x60, 0x43aef0..0x43af03), which
+// 0x43bad0 runs every update after the main dispatcher (0x48af98 -> 0x48af9e)
+// and which no order's clear walks (0x43adc0 and 0x439eb0(unit, 0) take +0x5c
+// only; the death handler's 0x439eb0(unit, 1), 0x4867a1, frees it). So a silo
+// builds on through an attack order, a Stop or a paralysis, and fires while it
+// builds. World keeps the list in Unit::stockBuilds, in list order.
+struct StockBuild {
+    int32_t slot = 0;       // the weapon slot it stocks (mission +0x36)
+    int32_t count = 0;      // stock still to build (+0x3a)
+    int32_t progress = 0;   // ticks of the weapon's reloadtime paid for (+0x3e)
+    RetailMissionState mission;   // stage and sleep, as 0x43bad0 keeps them
 };
 
 // Field placement is part of the design (WE D2), checked by the static_asserts
@@ -1723,6 +1733,9 @@ struct alignas(64) Unit {
     // when none. Cleared by a fresh guard order. Hashed with a tag when set.
     int guardStallSite = 0, guardStallWard = 0;
     int32_t guardStallX = 0, guardStallZ = 0;
+    // The BuildWeapon missions on the unit's second mission list (StockBuild),
+    // in list order. Hashed when not empty.
+    std::vector<StockBuild> stockBuilds;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a
@@ -3528,6 +3541,9 @@ public:
     // The stock a unit's BuildWeapon missions on `slot` still have to build
     // (0x439d80: the queued count the build button shows after the stock).
     int queuedStock(const Unit& u, int slot) const;
+    // How far the missile being built on `slot` is (0..1: the reloadtime paid
+    // for), -1 when none is being built. For the build button's progress bar.
+    float stockProgress(const Unit& u, int slot) const;
     // Player::safeNukes' test: no unit of the shooter's side (its own or an ally's)
     // within the weapon's blast radius plus 160 px of the target.
     bool nukeTargetSafe(const Unit& shooter, const Unit& target, const Weapon& w) const;
@@ -4498,6 +4514,7 @@ private:
     bool selfDestructHit(Unit& u);
     bool tickSelfDestruct(Unit& u);
     bool runSecondList(Unit& u);
+    int tickStockBuild(Unit& u, StockBuild& b);   // BuildWeapon 0x402b70: 0x43bad0's return code
 
     // TotalA.exe 0x43b1f0 with force 0: insert an auto attack, leashed with
     // a return move on Maneuver, plain on Roam, none on Hold Position or Hold

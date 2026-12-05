@@ -5521,8 +5521,7 @@ void World::attachCargo(Unit& carrier,Unit& passenger,int piece) {
         passenger.beCarriedWake=0;
         std::erase_if(passenger.orders,[&](const Order& o) {
             const ScriptedOrder* s=scriptedOrder(o);
-            return !(o.wait>0 || o.waitAttack || (s && s->kind!=ScriptedOrder::Kind::SelfDestruct &&
-                                                  s->kind!=ScriptedOrder::Kind::BuildWeapon));
+            return !(o.wait>0 || o.waitAttack || (s && s->kind!=ScriptedOrder::Kind::SelfDestruct));
         });
         setSlotsAuto(passenger);
     }
@@ -6160,59 +6159,61 @@ void World::orderTrain(int factoryId, const UnitType* type, int count, bool queu
 
 // TotalA.exe 0x43b0b0(BUILDWEAPON, unit, slot, count), from the build menu's
 // MAKENUKE / MAKEANTI button (0x419b00: slot 0; left click +1, right -1,
-// Shift five). A positive count joins the LAST mission of the list when it
-// is a BuildWeapon on the same slot (0x43b0ed..0x43b10c), else a new one is
-// appended (0x43adc0 mode 1: no clear). Zero or less takes the count off the
-// last BuildWeapon on that slot anywhere in the list; one whose count it
-// covers is removed and the rest comes off the one before it
-// (0x43b149..0x43b1dc). Retail checks no weapon; the button exists only on
-// the stockpile units' pages, and a slot with no weapon would crash the
-// handler (0x402b89), so the engine refuses a slot without a stockpile weapon.
+// Shift five). BuildWeapon's row carries 0x40000, so 0x43b0b0 works on the
+// second list (+0x60, 0x43b0d3..0x43b0e9, 0x43b154..0x43b161): a positive
+// count joins the LAST mission of that list when it is a BuildWeapon on the
+// same slot (0x43b0ed..0x43b10c), else a new one is appended (0x43adc0 mode 1;
+// its 0x40 and 0x40000 clear nothing either way). Zero or less takes the count
+// off the last BuildWeapon on that slot; one whose count it covers is removed
+// and the rest comes off the one before it (0x43b149..0x43b1dc). Retail checks
+// no weapon; the button exists only on the stockpile units' pages, and a slot
+// with no weapon would crash the handler (0x402b89), so the engine refuses a
+// slot without a stockpile weapon. (The second list may also hold an armed
+// self-destruct countdown, World's selfDestructT, after a BuildWeapon: then
+// retail appends a new BuildWeapon where this joins the last one. The two
+// differ only in which of two concurrent builds on one slot takes the count,
+// for a unit that dies within seconds.)
 void World::orderBuildWeapon(int unitId, int slot, int count) {
     OrdersNote note{*this,unitId};
     Unit* u = unit(unitId);
     if (!u || !u->alive() || !u->type || u->underConstruction || slot < 0 || slot > 2 ||
         size_t(slot) >= u->type->weapons.size() || !u->type->weapons[size_t(slot)].hasTaFlag(kWStockpile))
         return;
-    auto matches = [&](const Order& o) {
-        const ScriptedOrder* s = scriptedOrder(o);
-        return s && s->kind == ScriptedOrder::Kind::BuildWeapon && s->slot == slot;
-    };
+    auto& list = u->stockBuilds;
     if (count > 0) {
-        if (!u->orders.empty() && matches(u->orders.back())) {
-            scriptedOrders_[u->orders.back().scripted - 1u].count += count;
-            return;
-        }
-        ScriptedOrder s;
-        s.kind = ScriptedOrder::Kind::BuildWeapon;
-        s.slot = slot;
-        s.count = count;
-        Order o;
-        o.x = u->x;
-        o.z = u->z;
-        o.scripted = addScriptedOrder(s);
-        if (!o.scripted) return;
-        u->orders.push_back(o);
+        if (!list.empty() && list.back().slot == slot) { list.back().count += count; return; }
+        StockBuild b;
+        b.slot = slot;
+        b.count = count;
+        list.push_back(b);
         return;
     }
     for (;;) {
-        auto last = std::find_if(u->orders.rbegin(), u->orders.rend(), matches);
-        if (last == u->orders.rend()) return;
-        ScriptedOrder& s = scriptedOrders_[last->scripted - 1u];
-        if (s.count > -count) { s.count += count; return; }
-        count += s.count;
-        const bool head = last.base() - 1 == u->orders.begin();
-        u->orders.erase(last.base() - 1);
-        if (head) cancelPath(*u);
+        auto last = std::find_if(list.rbegin(), list.rend(), [&](const StockBuild& b) { return b.slot == slot; });
+        if (last == list.rend()) return;
+        if (last->count > -count) { last->count += count; return; }
+        count += last->count;
+        list.erase(last.base() - 1);
     }
 }
 
+// 0x439d80: the counts of every row-flag-0x100 mission on the slot, over both
+// lists; of TA's missions only BuildWeapon carries 0x100.
 int World::queuedStock(const Unit& u, int slot) const {
     int queued = 0;
-    for (const Order& o : u.orders)
-        if (const ScriptedOrder* s = scriptedOrder(o); s && s->kind == ScriptedOrder::Kind::BuildWeapon && s->slot == slot)
-            queued += s->count;
+    for (const StockBuild& b : u.stockBuilds)
+        if (b.slot == slot) queued += b.count;
     return queued;
+}
+
+float World::stockProgress(const Unit& u, int slot) const {
+    if (!u.type || slot < 0 || size_t(slot) >= u.type->weapons.size()) return -1.0f;
+    const int32_t reload = int32_t(u.type->weapons[size_t(slot)].reloadTicks);
+    float best = -1.0f;
+    for (const StockBuild& b : u.stockBuilds)
+        if (b.slot == slot && b.count > 0 && b.mission.stage >= 1)
+            best = std::max(best, reload > 0 ? std::clamp(float(b.progress) / float(reload), 0.0f, 1.0f) : 1.0f);
+    return best;
 }
 
 void World::orderSelfDestruct(int unitId, bool queue) {
@@ -6263,9 +6264,8 @@ bool World::embarkInto(int passengerId, int transportId) {
     // and BeCarried goes in front; every clause after the `i` queues behind it.
     std::erase_if(p->orders, [&](const Order& o) {
         const ScriptedOrder* s = scriptedOrder(o);
-        // BuildWeapon's row (0xc0140) has no flag 4 either.
-        return !(o.wait > 0 || o.waitAttack || (s && s->kind != ScriptedOrder::Kind::SelfDestruct &&
-                                                s->kind != ScriptedOrder::Kind::BuildWeapon));
+        // (BuildWeapon is on the second list, Unit::stockBuilds: untouched.)
+        return !(o.wait > 0 || o.waitAttack || (s && s->kind != ScriptedOrder::Kind::SelfDestruct));
     });
     cancelPath(*p);
     if (p->scriptAimTarget) clearScriptWeaponTarget(*p);
@@ -6330,61 +6330,6 @@ void World::tickScriptedOrder(Unit& u) {
         if (s.count <= 0 || std::find(u.buildQueue.begin(), u.buildQueue.end(), s.type) == u.buildQueue.end())
             done();
         return;
-    }
-    case ScriptedOrder::Kind::BuildWeapon: {
-        // TotalA.exe BuildWeapon (0x402b70, descriptor 0x4fc571: "Nanolathing",
-        // flags 0xc0140, so a plain order clears it), one stock at a time. The
-        // dispatcher (0x43b7c0) runs it again at once on 0 / 1 and waits on 2.
-        Order& o = u.orders.front();
-        if (o.mission.deadline != 0xffffffffu) {
-            if (tickCounter_ < o.mission.deadline) return;
-            o.mission.deadline = 0xffffffffu;
-        }
-        const int slot = std::clamp(s.slot, 0, 2);
-        if (size_t(slot) >= u.type->weapons.size()) { done(); return; }
-        const Weapon& w = u.type->weapons[size_t(slot)];
-        for (;;) {
-            if (o.mission.stage == 0) {
-                // 0x402cb4: none left to build ends it (5); a full slot (200,
-                // 0x402cca) sleeps 300 ticks and looks again; else a fresh
-                // stock starts (+0x3e = 0) at stage 1 at once.
-                if (s.count <= 0) { done(); return; }
-                if (u.stock[size_t(slot)] >= 200) { o.mission.deadline = tickCounter_ + 300u; return; }
-                s.progress = 0;
-                o.mission.stage = 1;
-                continue;
-            }
-            if (o.mission.stage == 1) {
-                // 0x402bd4..0x402c9c: five more ticks of the weapon's
-                // reloadtime (+0xe4, ticks), capped at it; the step's share of
-                // metalpershot and energypershot, each trunc(next*cost/reload)
-                // less trunc(progress*cost/reload) (x87 at 53 bits: exact in
-                // double for these magnitudes), requested from the unit's own
-                // books (0x4011c0, as construction pays). Paid: progress moves
-                // on and, short of the reload, it sleeps 5 ticks; done, stage 2
-                // at once. Refused (the unit is in debt): a 10-tick sleep.
-                const int32_t reload = int32_t(w.reloadTicks);
-                const int32_t next = std::min(s.progress + 5, reload);
-                const auto share = [&](float cost, int32_t at) {
-                    return reload ? int32_t(std::trunc(double(at) * double(cost) / double(reload))) : 0;
-                };
-                const int32_t dM = share(w.metalPerShot, next) - share(w.metalPerShot, s.progress);
-                const int32_t dE = share(w.energyPerShot, next) - share(w.energyPerShot, s.progress);
-                if (!econ::requestBoth(u.books, float(dE), float(dM))) {
-                    o.mission.deadline = tickCounter_ + 10u;
-                    return;
-                }
-                s.progress = next;
-                if (next < reload) { o.mission.deadline = tickCounter_ + 5u; return; }
-                o.mission.stage = 2;
-                continue;
-            }
-            // 0x402bb3: one more in the slot's stock, one fewer to build, and
-            // back to stage 0 at once (0). 0x41c150 refreshes the build menu.
-            u.stock[size_t(slot)] = uint8_t(u.stock[size_t(slot)] + 1);
-            --s.count;
-            o.mission.stage = 0;
-        }
     }
     case ScriptedOrder::Kind::AttackType: {
         Order& o = u.orders.front();
@@ -6667,16 +6612,32 @@ bool World::selfDestructHit(Unit& u) {
 // sleeps one tick at a time; the 30-tick steps and the rand(15) wait of
 // 0x402010 fall on the same ticks. True when the countdown's hit landed and
 // left the unit at or below zero hit points.
+// The stock builds (Unit::stockBuilds) come first, the countdown after them:
+// a silo's missiles are queued long before its self-destruct is armed.
 bool World::runSecondList(Unit& u) {
+    if (u.stockBuilds.empty() && u.selfDestructT==-1) return false;
     struct Host {
         World& w; Unit& u;
         RetailMissionState countdown;
         bool armed, died=false;
-        RetailMissionState* head() { return armed ? &countdown : nullptr; }
-        RetailMissionState* next(RetailMissionState&) { return nullptr; }
+        std::vector<StockBuild>& builds() { return u.stockBuilds; }
+        size_t indexOf(const RetailMissionState& m) {
+            for (size_t i=0;i<builds().size();++i) if (&builds()[i].mission==&m) return i;
+            return builds().size();   // the countdown
+        }
+        RetailMissionState* at(size_t i) {
+            if (i<builds().size()) return &builds()[i].mission;
+            return i==builds().size() && armed ? &countdown : nullptr;
+        }
+        RetailMissionState* head() { return at(0); }
+        RetailMissionState* next(RetailMissionState& m) { return at(indexOf(m)+1); }
         uint32_t random(uint32_t n) { return w.gameRand(n); }
-        void remove(RetailMissionState&) { armed=false; }
+        void remove(RetailMissionState& m) {
+            if (&m==&countdown) armed=false;
+            else builds().erase(builds().begin()+std::ptrdiff_t(indexOf(m)));
+        }
         int handle(RetailMissionState& m) {
+            if (&m!=&countdown) return w.tickStockBuild(u,builds()[indexOf(m)]);
             died=w.tickSelfDestruct(u);
             if (u.selfDestructT==-1) return 5;   // the hit (0x402147) ends it
             m.sleep(w.tickCounter_,1);
@@ -6685,6 +6646,50 @@ bool World::runSecondList(Unit& u) {
     } host{*this,u,{},u.selfDestructT!=-1};
     retailDispatchSecondList(tickCounter_,host);
     return host.died;
+}
+
+// TotalA.exe BuildWeapon (0x402b70), one stock at a time; 0x43bad0 runs it
+// again at once on 0 / 1 and passes it over while it sleeps (2).
+int World::tickStockBuild(Unit& u, StockBuild& b) {
+    const int slot = std::clamp(b.slot, 0, 2);
+    if (!u.type || size_t(slot) >= u.type->weapons.size()) return 5;
+    const Weapon& w = u.type->weapons[size_t(slot)];
+    RetailMissionState& m = b.mission;
+    if (m.stage == 0) {
+        // 0x402cb4: none left to build ends it (5); a full slot (200,
+        // 0x402cca) sleeps 300 ticks and looks again; else a fresh stock
+        // starts (+0x3e = 0) at stage 1 at once.
+        if (b.count <= 0) return 5;
+        if (u.stock[size_t(slot)] >= 200) { m.sleep(tickCounter_, 300); return 2; }
+        b.progress = 0;
+        return 1;
+    }
+    if (m.stage == 1) {
+        // 0x402bd4..0x402c9c: five more ticks of the weapon's reloadtime
+        // (+0xe4, ticks), capped at it; the step's share of metalpershot and
+        // energypershot, each trunc(next*cost/reload) less
+        // trunc(progress*cost/reload) (x87 at 53 bits: exact in double for
+        // these magnitudes), requested from the unit's own books (0x4011c0, as
+        // construction pays). Paid: progress moves on and, short of the
+        // reload, it sleeps 5 ticks; done, stage 2 at once. Refused (the unit
+        // is in debt): a 10-tick sleep.
+        const int32_t reload = int32_t(w.reloadTicks);
+        const int32_t next = std::min(b.progress + 5, reload);
+        const auto share = [&](float cost, int32_t at) {
+            return reload ? int32_t(std::trunc(double(at) * double(cost) / double(reload))) : 0;
+        };
+        const int32_t dM = share(w.metalPerShot, next) - share(w.metalPerShot, b.progress);
+        const int32_t dE = share(w.energyPerShot, next) - share(w.energyPerShot, b.progress);
+        if (!econ::requestBoth(u.books, float(dE), float(dM))) { m.sleep(tickCounter_, 10); return 2; }
+        b.progress = next;
+        if (next < reload) { m.sleep(tickCounter_, 5); return 2; }
+        return 1;
+    }
+    // 0x402bb3: one more in the slot's stock, one fewer to build, and back to
+    // stage 0 at once (0). 0x41c150 refreshes the build menu.
+    u.stock[size_t(slot)] = uint8_t(u.stock[size_t(slot)] + 1);
+    --b.count;
+    return 0;
 }
 
 bool World::tickSelfDestruct(Unit& u) {
@@ -10038,6 +10043,7 @@ bool World::changeOwner(Unit& given, int newPlayer, MissionScript* notify) {
     u.aiGroup = 0;
     legionFormationSlots_.erase(unitId);   // no squad, so no Legion formation slot
     u.selfDestructT = -1;
+    u.stockBuilds.clear();    // the old object's second list died with it (0x4867a1)
     u.scenarioName.clear();   // 511990 zeroes the name pointer +4 (51f4c0's)
     u.paralyzedFor = 0; u.paralyzePending = 0;
     u.cloakOn = u.type->initCloaked; u.cloakBlockedUntil = 0;   // 511c77
@@ -21120,9 +21126,9 @@ void World::tick(float dt) {
         // Retail dispatches each unit's missions immediately before its mover,
         // not all ground missions before every other unit's activity.
         // TotalA.exe's second mission list (0x43bad0) runs after the main
-        // dispatcher (0x48af98 -> 0x48af9e), before the mover. Its one World
-        // mission is the self-destruct countdown (common row 10, 0x402010;
-        // the stockpile build, row 9, runs as ScriptedOrder BuildWeapon): 0x402147's
+        // dispatcher (0x48af98 -> 0x48af9e), before the mover. Its World
+        // missions are the stockpile builds (row 9, 0x402b70: Unit::stockBuilds)
+        // and the self-destruct countdown (common row 10, 0x402010): 0x402147's
         // hit of 30000 is lethal to every TA unit, and World ends the update
         // with the death there. The unit's own states that skip the main
         // dispatch below still run it.
@@ -22386,7 +22392,6 @@ uint64_t World::stateHash() const {
                     mix(uint8_t(s->kind)); mix(uint32_t(s->count)); mix(uint32_t(s->watched));
                     mix(s->heard); mix(uint32_t(s->radius));
                     if (s->type) { mix(s->type->id.size()); for (unsigned char c : s->type->id) mix(c); }
-                    if (s->kind == ScriptedOrder::Kind::BuildWeapon) { mix(uint32_t(s->slot)); mix(uint32_t(s->progress)); }
                 }
                 mix(order.mission.stage); mix(order.mission.deadline); mix(uint32_t(order.wait));
             }
@@ -22634,6 +22639,13 @@ uint64_t World::stateHash() const {
         }
         if (u.stock!=std::array<uint8_t,3>{})
             {mix(0x53544f434bull);mix(uint32_t(u.stock[0])|uint32_t(u.stock[1])<<8|uint32_t(u.stock[2])<<16);}
+        if (!u.stockBuilds.empty()) {
+            mix(0x53544b42u); mix(uint32_t(u.stockBuilds.size()));
+            for (const StockBuild& sb : u.stockBuilds) {
+                mix(uint32_t(sb.slot)); mix(uint32_t(sb.count)); mix(uint32_t(sb.progress));
+                mix(sb.mission.stage); mix(sb.mission.waitMask); mix(sb.mission.deadline);
+            }
+        }
         if (u.beCarriedWake) { mix(0x4245434152524945ull); mix(u.beCarriedWake); }
         mix(uint32_t(u.faceRequest));
         if (u.aimWait!=std::array<uint8_t,3>{})

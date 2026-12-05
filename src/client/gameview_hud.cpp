@@ -1453,6 +1453,17 @@
                 if (b->stock[0]) caption = std::to_string(int(b->stock[0]));
                 if (b->stockQueued) caption += (caption.empty() ? "+" : " +") + std::to_string(b->stockQueued);
                 if (!caption.empty()) badge(caption, r, {255, 235, 140, 255});
+                // Ours (retail shows only the counts): the missile under way, as a
+                // bar under the label that fills as its reloadtime is paid.
+                if (b->stockProgress >= 0) {
+                    const float bh = std::max(3.0f, 4.0f * bScale);
+                    const SDL_FRect track{r.x + 4 * bScale, r.y + 25 * bScale, r.w - 8 * bScale, bh};
+                    SDL_SetRenderDrawColor(ren_, 0, 0, 0, 200);
+                    SDL_RenderFillRectF(ren_, &track);
+                    const SDL_FRect fill{track.x, track.y, track.w * b->stockProgress, track.h};
+                    SDL_SetRenderDrawColor(ren_, 120, 230, 120, 255);
+                    SDL_RenderFillRectF(ren_, &fill);
+                }
                 stockIconRect_ = r;
                 stockIconName_ = stock;
                 if (hot) {
