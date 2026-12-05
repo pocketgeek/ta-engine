@@ -137,6 +137,8 @@ public:
     void reload(const ta::hpi::Vfs& vfs) {
         releaseOutput();
         for(auto& channel:channels_)channel=Channel{};
+        // A decode in flight reads the old VFS: let it finish before that goes.
+        retire(nextMusic_);retire(pendingTrack_);staleLoads_.clear();
         index_.clear();cache_.clear();peaks_.clear();playlist_.clear();music_=Pcm{};
         musicPos_=musicTrack_=0;musicDone_=false;
         init(vfs);
@@ -917,20 +919,29 @@ public:
 
     // Battle-status music (client/battlemusic.h) drives single tracks: play logical
     // track L (music/(L+1).mp3) once, report its end, fade, stop. Clears any playlist.
+    // The track decodes on a worker (a whole track took the frame it changed in:
+    // the game hitched at every battle-music change); pollMusic() puts it on once
+    // it is ready, and until then musicEnded() says no, so nothing picks again.
     void playTrack(const ta::hpi::Vfs& vfs, int logical) {
         vfs_ = &vfs;
-        if (nextMusic_.valid()) nextMusic_.get();
+        retire(nextMusic_);
+        retire(pendingTrack_);
         playlist_.assign(1, logical);
         singleShot_ = true;
-        if (dev_) loadTrack(0);
+        if (!dev_) return;
+        clearMusic();   // the old track stops now, not when the new one is decoded
+        pendingTrack_ = std::async(std::launch::async, [vfs = vfs_, logical, custom = musicCustom_] {
+            return ta::music::loadTrack(*vfs, logical, kMixRate, custom);
+        });
     }
     void stopMusic() {
         playlist_.clear();
-        if (nextMusic_.valid()) nextMusic_.get();
-        underMixLock([&] { music_.samples.clear(); musicPos_ = 0; musicDone_ = false; });
+        retire(nextMusic_);
+        retire(pendingTrack_);
+        clearMusic();
     }
-    // The single track finished (or nothing is loaded).
-    bool musicEnded() const { return musicDone_ || music_.samples.empty(); }
+    // The single track finished (or nothing is loaded, nor loading).
+    bool musicEnded() const { return !pendingTrack_.valid() && (musicDone_ || music_.samples.empty()); }
     // Fade gain 0..1 over the music volume (battle-music fade-outs).
     void setMusicFade(float g) { underMixLock([&] { musicFade_ = std::clamp(int(g * 256 + 0.5f), 0, 256); }); }
 
@@ -938,6 +949,13 @@ public:
     // one was decoded in the background meanwhile (a custom MP3 or FLAC takes a moment);
     // if it is not ready yet, the music waits a frame or two rather than the game.
     void pollMusic() {
+        // Decodes nobody wants any more finish on their own; drop them once done.
+        std::erase_if(staleLoads_, [](const auto& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+        if (pendingTrack_.valid()) {   // playTrack's decode
+            if (pendingTrack_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            if (auto pcm = pendingTrack_.get(); pcm && !playlist_.empty()) installTrack(std::move(*pcm), 0);
+            return;
+        }
         if (!musicDone_ || playlist_.empty() || singleShot_) return;
         if (playlist_.size() == 1 && !music_.samples.empty()) {   // one track: play it again
             SDL_LockAudioDevice(dev_);
@@ -996,7 +1014,7 @@ private:
         std::optional<ta::music::Pcm16> pcm;
         if (nextMusic_.valid() && nextMusicIdx_ == idx) pcm = nextMusic_.get();
         else if (vfs_) pcm = ta::music::loadTrack(*vfs_, playlist_[idx], kMixRate, musicCustom_);
-        if (nextMusic_.valid()) nextMusic_.get();   // a stale prefetch (the list changed)
+        retire(nextMusic_);   // a stale prefetch (the list changed)
         if (!pcm) return;   // loadTrack said why
         // Decode the one after while this one plays.
         if (vfs_ && playlist_.size() > 1 && !singleShot_) {
@@ -1005,16 +1023,32 @@ private:
                 return ta::music::loadTrack(*vfs, track, kMixRate, custom);
             });
         }
+        installTrack(std::move(*pcm), idx);
+    }
+
+    // Puts a decoded track on. The old samples are freed outside the device lock.
+    void installTrack(ta::music::Pcm16&& pcm, size_t idx) {
+        std::vector<int16_t> old;
         SDL_LockAudioDevice(dev_);
-        music_.samples = std::move(pcm->samples);
-        music_.rate = pcm->rate;
-        music_.channels = pcm->channels;
+        old.swap(music_.samples);
+        music_.samples = std::move(pcm.samples);
+        music_.rate = pcm.rate;
+        music_.channels = pcm.channels;
         musicStep_ = stepFor(double(music_.rate) / kMixRate);
         musicPos_ = 0;
         musicTrack_ = idx;
         musicDone_ = false;
         SDL_UnlockAudioDevice(dev_);
         std::fprintf(stderr, "music: now playing track%d\n", playlist_[idx]);   // (loadTrack named a custom file)
+    }
+    void clearMusic() {
+        std::vector<int16_t> old;
+        underMixLock([&] { old.swap(music_.samples); musicPos_ = 0; musicDone_ = false; });
+    }
+    // A decode no longer wanted: parked, not waited on (a future from std::async
+    // blocks in get() and in its destructor); pollMusic() drops it once it is done.
+    void retire(std::future<std::optional<ta::music::Pcm16>>& f) {
+        if (f.valid()) staleLoads_.push_back(std::move(f));
     }
 
     std::map<std::string, std::string> index_;
@@ -1027,6 +1061,8 @@ private:
     std::vector<int> playlist_;    // logical track numbers (music/(L+1).mp3)
     std::future<std::optional<ta::music::Pcm16>> nextMusic_;   // the next track, decoding
     size_t nextMusicIdx_ = 0;
+    std::future<std::optional<ta::music::Pcm16>> pendingTrack_;   // playTrack's track, decoding
+    std::vector<std::future<std::optional<ta::music::Pcm16>>> staleLoads_;   // superseded decodes
     Pcm music_;                    // the current track, at its own rate and channels
     uint64_t musicPos_ = 0;        // 32.32 position in music_'s frames
     uint64_t musicStep_ = kUnitStep;   // music_.rate / kMixRate, 32.32
