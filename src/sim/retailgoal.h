@@ -60,6 +60,17 @@ struct RetailRectGoal {
 
 struct RetailRingGoal {
     int x=0, z=0, innerRadius=0, outerTolerance=0, outerSquared=0;
+    // Ours (World::factoryHelpRing): a land factory's door lane, no part of the
+    // band. Its line starts at (laneX, laneZ) in footprint-origin px and runs
+    // along (laneDx, laneDz) (length 65536), laneHalf px either side. laneHalf
+    // 0: none, the retail ring.
+    int laneX=0, laneZ=0, laneDx=0, laneDz=0, laneHalf=0;
+    bool inLane(int cx, int cz) const {
+        if (!laneHalf) return false;
+        const int64_t rx=int64_t(cx)*16-laneX, rz=int64_t(cz)*16-laneZ;
+        const int64_t along=rx*laneDx+rz*laneDz, across=rx*laneDz-rz*laneDx;
+        return along>0 && (across<0 ? -across : across)<int64_t(laneHalf)*65536;
+    }
     bool operator==(const RetailRingGoal&) const = default;
     // 4e33b0: steer outward from the snapped ring center along the unit's
     // current bearing, to the midpoint between the two radii.
@@ -78,7 +89,7 @@ struct RetailRingGoal {
     bool accepts(int cx, int cz) const {
         const auto s=squared(cx,cz);
         const int64_t inner=innerRadius/16;
-        return int64_t(s)<=outerSquared && int64_t(s)>=inner*inner;
+        return int64_t(s)<=outerSquared && int64_t(s)>=inner*inner && !inLane(cx,cz);
     }
     // 0x44d840: outside, the octile distance past the outer radius; inside,
     // inner - (18*max + 7*min), floored at 0.
@@ -93,8 +104,8 @@ struct RetailRingGoal {
         // The world conversion and footprint offset cancel; preserve its
         // half-cell rounding, ordered samples and repeated cells.
         const auto sample=[&](int32_t dx,int32_t dz) {
-            emit(int16_t(x+((int64_t(dx)+0x80000)>>20)),
-                 int16_t(z+((int64_t(dz)+0x80000)>>20)));
+            const int16_t cx=int16_t(x+((int64_t(dx)+0x80000)>>20)),cz=int16_t(z+((int64_t(dz)+0x80000)>>20));
+            if (!inLane(cx,cz)) emit(cx,cz);   // (no lane: every sample, retail's)
         };
         sample(0,radius); sample(0,-radius); sample(radius,0); sample(-radius,0);
         for (uint16_t heading : {0x1000,0x2000,0x3000,0x5000,0x6000,0x7000,

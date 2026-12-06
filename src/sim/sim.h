@@ -1589,8 +1589,8 @@ struct alignas(64) Unit {
     // Hashed with a tag when set.
     uint32_t doorSerial = 0;
     // On a factory: its pad's offset from its centre (world px), from the last QueryBuildInfo point its BUILD
-    // stage asked for (World::productionPosition); padKnown once one was asked for. A guard of the factory keeps
-    // out of the lane in front of it (World::guardDoorLane). Hashed with a tag when set.
+    // stage asked for (World::productionPosition); padKnown once one was asked for. (A guard keeps out of the lane in
+    // front of the factory's door, which follows its facing: World::guardInDoorLane.) Hashed with a tag when set.
     int32_t padDx = 0, padDz = 0;
     bool padKnown = false;
     // A factory's refused output site (BUILD stage 2's point, world px), while
@@ -3963,6 +3963,8 @@ private:
     int guardWardJob(const Unit& u, const Unit& g, bool& working) const;
     void guardInsertJob(Unit& u, int help, int mend);
     RetailRingGoal guardRing(const Unit& u, const Unit& g) const;
+    bool hasDoorLane(const Unit& g) const;
+    RetailRingGoal factoryHelpRing(const Unit& u, const Unit& factory) const;
     bool guardInDoorLane(const Unit& u, const Unit& g, int64_t x, int64_t z) const;
     void guardDoorPoint(const Unit& u, const Unit& g, Fixed& x, Fixed& z) const;
     Order& guardStandAside(Unit& u);

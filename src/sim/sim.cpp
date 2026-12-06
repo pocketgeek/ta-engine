@@ -13770,6 +13770,7 @@ int World::guardWardJob(const Unit& u, const Unit& g, bool& working) const {
 // round a ward with no mover once the controller has reported; ours re-aims
 // it every tick, which for a structure is the same ring.
 RetailRingGoal World::guardRing(const Unit& u, const Unit& g) const {
+    if (u.type->isBuilder && !u.type->canFly && hasDoorLane(g)) return factoryHelpRing(u,g);
     const int inner=(std::max(g.type->footX,g.type->footZ)+u.type->footX+2)*16;
     const int outer=inner+3*16;
     return {footprintOrigin(g.x,u.type->footX),footprintOrigin(g.z,u.type->footZ),
@@ -13777,34 +13778,72 @@ RetailRingGoal World::guardRing(const Unit& u, const Unit& g) const {
 }
 
 // Engine deviation (user-requested 2026-11-19, "maybe we could just make guarding units never stand in front of the
-// door?"): a ground guard of a factory keeps out of the lane in front of its pad, so an output never has a guard to
-// move out of its way. Retail's ring takes any bearing. The lane runs from the factory's centre through its pad
-// (Unit::padDx/padDz, known once its BUILD stage has asked for a site) and outward, 3 cells either side of its line
-// (a 4x4 output's half and a cell) plus the guard's half-width. Before the factory has asked for a site, or with a
-// pad at its centre, there is no lane; clearYardDoor still moves guards for outputs that meet one anyway.
+// door?"): a ground guard of a land factory keeps out of the lane in front of its door, so an output never has a guard
+// to move out of its way. Retail's ring takes any bearing. The lane runs from the factory's centre along its facing
+// and outward, 3 cells either side of its line (a 4x4 output's half and a cell) plus the guard's half-width. Every
+// shipped land factory's yard opens to its front (its YardMap's open columns run out of its +z edge at heading 0);
+// its QueryBuildInfo pad sits near its centre, a few px either way (armvp's 10 px behind it, so a lane along the pad
+// pointed out of the back: 2026-12-06, "they always plug the door and then have to move"). A factory on water
+// (water cells in its YardMap: the shipyards) has no lane: its ships leave on any PARK bearing, and clearYardDoor moves its guards.
 static constexpr int64_t kDoorLaneHalf=3*16;
+static bool doorAxis(const Unit& g,int64_t& dx,int64_t& dz) {
+    if (!g.type || !g.type->isStructure() || !g.type->producesUnits() ||
+        g.type->yardMap.find_first_of("wWCY")!=std::string::npos) return false;
+    const SinCos sc=fxSinCos(g.heading);   // World forward is (+sin h, +cos h), length 65536
+    dx=sc.s.v;dz=sc.c.v;
+    return true;
+}
+bool World::hasDoorLane(const Unit& g) const {
+    int64_t dx=0,dz=0;
+    return doorAxis(g,dx,dz);
+}
+// Engine deviation (user-requested 2026-12-06, construction vehicles guarding a factory "always plug the door and then
+// have to move which slows everything down"): a ground builder helps a land factory's output from round the factory,
+// not from within builddistance of the output. Retail's HelpBuild ring is round the output (retailHelpBuildRing),
+// which stands on the pad in the yard, so a helper walked into the yard or the door, the output rolled into it as it
+// left, the helper stepped aside and walked back in for the next one (armvp, three armcv guards, 12 Flashes: ~5 steps
+// aside per output, 7,000-8,800 ticks). The ring starts a cell clear of the factory's footprint grown by the helper's
+// half (no spot in it touches the factory) and is builddistance deep, at least 3 cells; a builder guarding the
+// factory keeps to the same ring (guardRing), so it helps where it stands. Off the door lane (guardInDoorLane).
+RetailRingGoal World::factoryHelpRing(const Unit& u, const Unit& factory) const {
+    const int64_t ex=factory.type->footX+u.type->footX,ez=factory.type->footZ+u.type->footZ;
+    const int inner=(int(isqrt64(uint64_t(ex*ex+ez*ez)))+1)/2*16+16;
+    const int outer=inner+std::max(48,int(u.type->buildDist));
+    RetailRingGoal ring{footprintOrigin(factory.x,u.type->footX),footprintOrigin(factory.z,u.type->footZ),
+                        inner,outer,retailCircleRadiusSquared(outer)};
+    int64_t dx=0,dz=0;
+    if (doorAxis(factory,dx,dz)) {
+        ring.laneX=factory.x.floorInt()-u.type->footX*8;ring.laneZ=factory.z.floorInt()-u.type->footZ*8;
+        ring.laneDx=int32_t(dx);ring.laneDz=int32_t(dz);
+        // A cell wider than guardInDoorLane's: the ring tests footprint-origin cells, not the body's centre.
+        ring.laneHalf=int32_t(kDoorLaneHalf)+std::max(u.type->footX,u.type->footZ)*8+16;
+    }
+    return ring;
+}
 bool World::guardInDoorLane(const Unit& u, const Unit& g, int64_t x, int64_t z) const {
-    if (!g.padKnown || !g.type || !g.type->isStructure() || !g.type->producesUnits() || u.type->canFly) return false;
-    const int64_t dx=g.padDx,dz=g.padDz,len=int64_t(isqrt64(uint64_t(dx*dx+dz*dz)));
-    if (len<8) return false;
+    int64_t dx=0,dz=0;
+    if (u.type->canFly || !doorAxis(g,dx,dz)) return false;
     const int64_t rx=x-g.x.floorInt(),rz=z-g.z.floorInt();
     const int64_t along=rx*dx+rz*dz,across=std::abs(rx*dz-rz*dx);
-    return along>0 && across<(kDoorLaneHalf+std::max(u.type->footX,u.type->footZ)*8)*len;
+    return along>0 && across<(kDoorLaneHalf+std::max(u.type->footX,u.type->footZ)*8)*65536;
 }
 // A ring point in the lane goes round to the lane's edge on the guard's side, at the same distance from the centre.
+// The point goes clear of the lane by a cell more than factoryHelpRing's (which tests footprint-origin cells, up to a
+// cell off the body's centre), so it is in that ring's band: a point the ring refused was walked to for good.
 void World::guardDoorPoint(const Unit& u, const Unit& g, Fixed& x, Fixed& z) const {
-    if (!guardInDoorLane(u,g,x.floorInt(),z.floorInt())) return;
-    const int64_t dx=g.padDx,dz=g.padDz,len=int64_t(isqrt64(uint64_t(dx*dx+dz*dz)));
+    int64_t dx=0,dz=0;
+    if (u.type->canFly || !doorAxis(g,dx,dz)) return;
     const int64_t cx=g.x.floorInt(),cz=g.z.floorInt();
     const int64_t px=x.floorInt()-cx,pz=z.floorInt()-cz;
+    const int64_t need=kDoorLaneHalf+std::max(u.type->footX,u.type->footZ)*8+40;
+    if (px*dx+pz*dz<=0 || std::abs(px*dz-pz*dx)>=need*65536) return;
     const int64_t r=int64_t(isqrt64(uint64_t(px*px+pz*pz)));
-    const int64_t need=kDoorLaneHalf+std::max(u.type->footX,u.type->footZ)*8+8;
     if (need>=r) return;
     const int64_t ux=u.x.floorInt()-cx,uz=u.z.floorInt()-cz;
     const int64_t side=ux*dz-uz*dx>=0 ? 1 : -1;   // the guard's side of the lane's line
     const int64_t along=int64_t(isqrt64(uint64_t(r*r-need*need)));
-    x=Fixed::fromInt(int32_t(cx+(dx*along+side*dz*need)/len));
-    z=Fixed::fromInt(int32_t(cz+(dz*along-side*dx*need)/len));
+    x=Fixed::fromInt(int32_t(cx+(dx*along+side*dz*need)/65536));
+    z=Fixed::fromInt(int32_t(cz+(dz*along-side*dx*need)/65536));
 }
 
 // The guard's step aside for a job put ahead of it: the guard stays one
@@ -16225,10 +16264,15 @@ void World::prepareHelpApproach(Unit& u) {
     u.buildSiteId=goal.helpSite;
     goal.buildX=site->x;goal.buildZ=site->z;
     goal.buildRectangle.reset();
-    goal.helpRing=retailHelpBuildRing(site->x,site->z,int16_t(site->type->footX),int16_t(site->type->footZ),
-        u.type->footX,u.type->footZ,uint16_t(u.type->buildDist));
+    // A land factory's output is helped from round the factory, off its door lane (factoryHelpRing, ours).
+    const Unit* factory=productionOwnerOf(*site);
+    if (factory && !hasDoorLane(*factory)) factory=nullptr;
+    goal.helpRing=factory ? factoryHelpRing(u,*factory) :
+        retailHelpBuildRing(site->x,site->z,int16_t(site->type->footX),int16_t(site->type->footZ),
+                            u.type->footX,u.type->footZ,uint16_t(u.type->buildDist));
     const auto point=goal.helpRing->navigationPoint(u.x,u.z,u.type->footX,u.type->footZ);
     goal.x=point.x;goal.z=point.z;
+    if (factory) guardDoorPoint(u,*factory,goal.x,goal.z);
     goal.missionTarget.reset();
     goal.segmentX=Fixed::fromInt(u.x.floorInt());
     goal.segmentZ=Fixed::fromInt(u.z.floorInt());
@@ -22673,6 +22717,8 @@ uint64_t World::stateHash() const {
                 const auto& r=*order.helpRing;
                 mix(0x48524e47u);mix(uint32_t(r.x));mix(uint32_t(r.z));mix(uint32_t(r.innerRadius));
                 mix(uint32_t(r.outerTolerance));mix(uint32_t(order.buildX.v));mix(uint32_t(order.buildZ.v));
+                if (r.laneHalf) {mix(0x4c414e45u);mix(uint32_t(r.laneX));mix(uint32_t(r.laneZ));
+                                 mix(uint32_t(r.laneDx));mix(uint32_t(r.laneDz));mix(uint32_t(r.laneHalf));}
             }
             if (order.resumeSite) { mix(0x52534d45u); mix(uint32_t(order.resumeSite)); }
             if (order.guardRepair) { mix(0x47524550u); mix(uint32_t(order.repairTarget)); }

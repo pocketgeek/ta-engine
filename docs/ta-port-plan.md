@@ -119,6 +119,23 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   flyer_combat (fight-move bombers incl. armthund / corshad on Hold Fire; a
   bomb-only flyer leaves a ground enemy alone only when idle),
   fightmove_fire (a Hold Fire Peewee fights as on Fire At Will).
+- Builders help a land factory from beside it, off its door (owner's request,
+  2026-12-06, both pathfinding modes). Retail's HelpBuild walks a helper to
+  within builddistance of the output (retailHelpBuildRing round the output on
+  the pad), so a builder guarding a factory stood in its yard or door, stepped
+  aside for each output and walked back for the next. Here a ground helper of
+  a land factory's output works from a ring round the factory instead
+  (World::factoryHelpRing: a cell clear of its footprint, builddistance deep,
+  at least 3 cells), and a builder guarding the factory idles in the same ring
+  (guardRing), so it helps where it stands. The ring leaves out the door lane
+  (RetailRingGoal's lane: its band and goal samples); the lane follows the
+  factory's facing (every shipped land factory's yard opens to its front)
+  rather than its QueryBuildInfo pad, which sits near the centre (armvp's 10 px
+  behind it pointed the old lane out of the back). Shipyards keep the retail
+  ring and no lane. Evidence: factory_guard_door (three armcv guarding an
+  armvp, 12 Flashes: 6,968-8,658 ticks with 47-65 steps aside before, one run
+  never finished; 2,982-3,172 ticks with 0-6 now; armlab with three armck,
+  4,887-5,367 -> 4,110-4,228).
 - Area reclaim (owner's choice, kept 2026-11-24): a right-drag box over the map,
   or the armed CLEAR box, gives each selected reclaimer one area order that
   reclaims (or raises) every wreck and feature in the box in turn
