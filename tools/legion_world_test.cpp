@@ -2702,6 +2702,14 @@ std::array<uint64_t,3> planeincrementalSeed(uint32_t seed,bool serial) {
     std::vector<UnitType> types;
     for(int foot=1;foot<=4;++foot) {auto t=mover(foot);t.maxSlope=8+foot*4;types.push_back(t);}
     types.push_back(mover(2));types.back().footX=3;types.back().id=types.back().name="legion-rect";
+    // Two classes no terrain here tells apart: one plane refreshed, its twin taking the result.
+    // The second arrives part way through, so its plane is built after the churn has
+    // renumbered the first's and takes that numbering when they meet (joinTwin).
+    for(const int slope:{100,200}) {
+        types.push_back(mover(2));types.back().maxSlope=float(slope);
+        types.back().id=types.back().name="legion-twin"+std::to_string(slope);
+    }
+    const UnitType lateTwin=types.back();types.pop_back();
     UnitType yard{};yard.id=yard.name="legion-yard";yard.maxHp=100;yard.footX=4;yard.footZ=3;yard.buildTime=1;
     yard.yardMap="o..oo..ooooo";
     std::vector<int> ids;
@@ -2732,6 +2740,10 @@ std::array<uint64_t,3> planeincrementalSeed(uint32_t seed,bool serial) {
             const size_t i=size_t(rnd(int(structures.size())));
             f.world.destroy(structures[i]);structures.erase(structures.begin()+long(i));
         } else f.world.tick(1.f/30);
+        if(step==200) {
+            ids.push_back(f.spawn(lateTwin,2,2));
+            for(int t=0;t<5;++t)f.world.tick(1.f/30);
+        }
         if(step%3==0||kind>=9)for(int id:ids)
             check(legion->planeMatchesRebuild(*f.world.unit(id)),"incremental plane differs from a rebuild at step "+
                 std::to_string(step)+" for "+f.world.unit(id)->type->id);
@@ -2741,6 +2753,9 @@ std::array<uint64_t,3> planeincrementalSeed(uint32_t seed,bool serial) {
         (unsigned long long)stats.planeRefreshes,(unsigned long long)stats.planeRelabels);
     (void)builds0;
     check(stats.planeRefreshes>50,"churn never exercised the incremental path");
+    check(stats.planeTwins>50,"the twin classes never shared a refresh ("+std::to_string(stats.planeTwins)+")");
+    check(stats.planeAdoptions>=1,"the twin classes' planes never met with their own numberings");
+    check(stats.regionJoins>0,"no split was settled on the region graph");
     return {stats.planeRefreshes,stats.planeRelabels,f.world.stateHash()};
 }
 void planeincremental() {

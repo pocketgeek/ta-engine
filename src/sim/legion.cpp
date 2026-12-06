@@ -3281,6 +3281,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         // (The marks are sized on use, so a copy of the navigator does without them.)
         LeftEmptyOnCopy<std::vector<uint32_t>> seenGen;LeftEmptyOnCopy<std::vector<int>> seenBy;uint32_t markGen=0;
         uint64_t relabels=0;
+        LeftEmptyOnCopy<std::unordered_map<uint64_t,int>> regionSeen;   // regionsJoined's (storage reuse only)
         cluster::Clusters clusters;std::vector<std::array<int,4>> part;   // refreshPlane's (storage reuse only)
     };
     RefreshScratch refreshScratch;
@@ -3433,6 +3434,63 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         }
         return work;
     }
+    // Do the cells `reps` (one per local group of a label a change may have split) still all reach one
+    // another? Asked of the plane's region graph (legion_hier.h: two legal origins share a component
+    // exactly when their regions are joined by portals; the change's sectors were invalidated before
+    // relabel, so the sectors read are rebuilt on the current `legal`). Interleaved searches over regions
+    // from each rep's region, one region per search per round, as splitSearch does over cells: true once
+    // all have met. A search that runs dry first means a real cut (splitSearch then labels it, at the cost
+    // of the side cut off), as does a search past the budget. splitSearch over cells settled the joined
+    // case too, but the two sides of a wreck that closes a gap between blocks only meet round the block:
+    // the cells of that detour (tens of thousands a plane, a whole plane's worth late in a battle) where
+    // the region graph crosses it in a few dozen regions. `work` gains the sector cells read and the
+    // regions visited.
+    bool regionsJoined(Plane& p,const std::vector<int>& reps,uint64_t& work,RefreshScratch& scratch) {
+        auto& H=p.hier;
+        if(!H.ready()||p.stage>0||p.legal.empty())return false;
+        const uint8_t* const legal=p.legal.data();
+        const int k=int(reps.size());
+        auto& seen=scratch.regionSeen;seen.clear();
+        std::vector<std::vector<uint64_t>> q(static_cast<size_t>(k));std::vector<size_t> head(static_cast<size_t>(k),0);
+        std::vector<int> parent(static_cast<size_t>(k));
+        auto find=[&](int i) {while(parent[size_t(i)]!=i)i=parent[size_t(i)]=parent[size_t(parent[size_t(i)])];return i;};
+        int roots=k;
+        auto meet=[&](int a,int b) {a=find(a);b=find(b);if(a!=b) {parent[size_t(std::max(a,b))]=std::min(a,b);--roots;}};
+        for(int i=0;i<k;++i) {
+            parent[size_t(i)]=i;
+            const int c=reps[size_t(i)],sec=H.sectorOfCell(c);
+            H.ensure(sec,legal,work);
+            const uint16_t r=H.regionAt(c);
+            if(r==hier::kNoRegion)return false;
+            const uint64_t key=hier::Hierarchy::key(sec,r);
+            const auto [it,fresh]=seen.try_emplace(key,i);
+            if(fresh)q[size_t(i)].push_back(key);else meet(i,it->second);
+        }
+        const size_t budget=size_t(H.sectorCount())*4;
+        size_t visited=0;
+        while(roots>1) {
+            // A class whose searches have all run dry is a component of its own: the change did cut.
+            for(int r=0;r<k;++r) {
+                if(find(r)!=r)continue;
+                bool dry=true;
+                for(int i=0;i<k&&dry;++i)if(find(i)==r&&head[size_t(i)]<q[size_t(i)].size())dry=false;
+                if(dry)return false;
+            }
+            for(int i=0;i<k&&roots>1;++i) {
+                if(head[size_t(i)]>=q[size_t(i)].size())continue;
+                const uint64_t cur=q[size_t(i)][head[size_t(i)]++];
+                if(++visited>budget)return false;
+                ++work;
+                H.forPortals(int(cur>>16),uint16_t(cur&0xffff),legal,work,[&](const hier::Portal& portal,bool aSide,uint32_t) {
+                    const uint64_t next=aSide?hier::Hierarchy::key(portal.b,portal.rb):hier::Hierarchy::key(portal.a,portal.ra);
+                    const auto [it,fresh]=seen.try_emplace(next,i);
+                    if(fresh)q[size_t(i)].push_back(next);else meet(i,it->second);
+                });
+            }
+        }
+        ++stats.regionJoins;
+        return true;
+    }
     // Shrink a component's box to its cells after removals (exact).
     uint64_t shrinkBox(Plane& p,int label) {
         const int W=width();
@@ -3514,6 +3572,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         bool split=false;
         for(const auto& [l,cells]:reps) {
             if(cells.size()<2)continue;
+            if(regionsJoined(p,cells,work,scratch))continue;   // provably still one component: nothing to label
             const uint64_t spent=splitSearch(p,cells,touched,scratch);
             if(spent==~0ull) {labelPlane(p);++scratch.relabels;return work+uint64_t(W)*H*2;}
             work+=spent;split=true;
@@ -6916,11 +6975,21 @@ struct LegionNavigator::Impl : LegionWorldBinding {
             // results are merged in plane order (planeDebt's capped sum of
             // nonnegative work is order-independent anyway).
             refreshResults.assign(refreshed.size(),{});
+            // A plane the same as an earlier one here (joinTwin) is that plane's twin.
+            twinOf.assign(refreshed.size(),-1);
+            for(size_t k=1;k<refreshed.size();++k)
+                for(size_t j=0;j<k;++j)
+                    if(twinOf[j]<0&&joinTwin(*refreshed[j],*refreshed[k])) {twinOf[k]=int(j);break;}
             for(size_t k=0;k<refreshed.size();++k) {
                 Plane& p=*refreshed[k];
                 auto& r=refreshResults[k];
                 const auto start=gProbe?ProbeClock::now():ProbeClock::time_point{};
-                r.work=refreshPlane(p,rects,r.any,refreshScratch,&touch[size_t(&p-planes.data())]);
+                auto& out=touch[size_t(&p-planes.data())];
+                const uint64_t relabels=refreshScratch.relabels;
+                if(twinOf[k]<0||!takeTwin(p,*refreshed[size_t(twinOf[k])],rects,refreshResults[size_t(twinOf[k])],
+                                          touch[size_t(refreshed[size_t(twinOf[k])]-planes.data())],r,out))
+                    r.work=refreshPlane(p,rects,r.any,refreshScratch,&out);
+                r.relabels=refreshScratch.relabels-relabels;
                 if(gProbe)r.ms=probeMs(start,ProbeClock::now());
             }
             if(gProbe) {
@@ -6952,7 +7021,50 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     std::vector<std::vector<StaticChange>> touch;
     // syncStatic's scratch: the planes refreshed incrementally (plane order)
     // and each one's work and whether its legality changed.
-    struct RefreshResult {uint64_t work=0;bool any=false;double ms=0;};   // ms: LPROBE only
+    struct RefreshResult {uint64_t work=0;bool any=false;double ms=0;uint64_t relabels=0;};   // ms: LPROBE only
+    // Per refreshed plane, the earlier one it is the same as (joinTwin), else -1.
+    std::vector<int> twinOf;
+    // Planes of different classes are often the same plane: on a map without the
+    // terrain to tell their limits apart, every 3x3 walker class has the same cells
+    // and origins (three of Block Wars' nine). Each repeated the other's refresh of a
+    // wreck -- the same split search round the same block, 1-3 ms a plane, in the
+    // tick after every death in a late battle. A refresh reads only the plane's
+    // footprint, cells, origins and labels, and its limits through computeCells; it
+    // writes only those and the hierarchy's dirty sectors. So a plane the same as an
+    // earlier one (joinTwin) whose own computeCells over the same rectangles gives
+    // the cells its twin ended with ends exactly as its twin did: it takes that
+    // result (the arrays shared until either changes, which also makes the next
+    // joinTwin a pointer test), the same dirty sectors, change list, work and
+    // relabels.
+    // Planes built apart (a class's plane builds when its first unit moves) agree on
+    // their cells and origins but not on how their components are numbered, nor on
+    // the dead labels behind them. The later one takes the earlier one's labelling
+    // when they meet here: labels are only ever compared, sized and boxed (a group
+    // keeps a cell, never a label; the hierarchy keeps regions), so only the work a
+    // later refresh charges (planeDebt) can tell the numberings apart.
+    bool joinTwin(const Plane& a,Plane& b) {
+        if(a.footX!=b.footX||a.footZ!=b.footZ||!(a.legal==b.legal)||!(a.cell==b.cell))return false;
+        b.cell=a.cell;b.legal=a.legal;   // shared: the next comparison is a pointer test
+        if(a.liveComps!=b.liveComps||a.compSize!=b.compSize||a.compBox!=b.compBox||!(a.comp==b.comp)) {
+            b.comp=a.comp;b.compSize=a.compSize;b.compBox=a.compBox;b.liveComps=a.liveComps;
+            ++stats.planeAdoptions;
+        }
+        return true;
+    }
+    bool takeTwin(Plane& p,const Plane& twin,const std::vector<std::array<int,4>>& rects,const RefreshResult& done,
+                  const std::vector<StaticChange>& changes,RefreshResult& r,std::vector<StaticChange>& out) {
+        p.cell.edit();   // computeCells writes through owned()
+        for(const auto& c:rects)computeCells(p,c[0],c[1],c[0]+c[2]-1,c[1]+c[3]-1);
+        if(!(p.cell==twin.cell))return false;   // its limits tell it apart here: refresh it alone
+        p.cell=twin.cell;p.legal=twin.legal;p.comp=twin.comp;
+        p.compSize=twin.compSize;p.compBox=twin.compBox;p.liveComps=twin.liveComps;
+        for(const auto& c:changes)p.hier.invalidate(c.box);
+        out.insert(out.end(),changes.begin(),changes.end());
+        r.work=done.work;r.any=done.any;
+        refreshScratch.relabels+=done.relabels;
+        ++stats.planeTwins;
+        return true;
+    }
     std::vector<Plane*> refreshList;
     std::vector<RefreshResult> refreshResults;
     // Does a static change box (on the field's plane) reach the field? A field covers its seeds' component box; a

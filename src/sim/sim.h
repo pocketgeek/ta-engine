@@ -2079,6 +2079,15 @@ public:
     // scores road cells 7 vs 6 (icd 0x508527). `roads` must outlive the grid and
     // match its dimensions (World::roads_; null = no preference).
     void markClearanceDirty() { clearDirty_ = true; ++version_; }
+    // Bumped when cells_ changes after construction (block()): what a cache keyed on
+    // the walkable cells' content checks before trusting a comparison it made.
+    uint64_t cellsVersion() const { return cellsVersion_; }
+    // Same size, overlay and walkable cells: fits() answers alike for every foot.
+    bool sameWalkability(const NavGrid& o) const {
+        return w_ == o.w_ && h_ == o.h_ && obst_ == o.obst_ && cells_.size() == o.cells_.size() &&
+               (cells_.data() == o.cells_.data() ||
+                std::equal(cells_.begin(), cells_.end(), o.cells_.begin()));
+    }
     // A cell in the SHARED obstacle overlay changed. Every grid reads that overlay
     // through walkable(), so each one's clearance needs refreshing -- but only over
     // the band the edit can reach, exactly as block() does for a grid's own cells.
@@ -2151,6 +2160,7 @@ private:
     mutable SharedPackedArray<uint16_t> clear_;
     mutable bool clearDirty_ = true;
     uint64_t version_ = 1;
+    uint64_t cellsVersion_ = 0;
     const std::vector<uint8_t>* roads_ = nullptr;
     const std::vector<uint8_t>* obst_ = nullptr;   // shared obstacle overlay   // see setRoads
     int w_ = 0, h_ = 0;
@@ -4117,6 +4127,16 @@ private:
     };
     mutable std::map<std::pair<const NavGrid*, int>, CompGrid> compCache_;
     const CompGrid* components(const NavGrid& g, int foot) const;
+    // The grid whose labellings stand for g's: the first movement class with the
+    // same walkable cells (and so, over the shared overlay, the same fits() for
+    // every foot), else g. Classes whose limits differ only where this map has no
+    // terrain to tell them apart label identically, and one labelling carried
+    // across each wreck serves them all, where each used to redo the same split
+    // check. Per class: {canonical index, the two grids' cellsVersion() when it
+    // was decided}; an edit to either grid's cells decides again.
+    const NavGrid& compGrid(const NavGrid& g) const;
+    struct CompCanon { int index = -1; uint64_t own = 0, canon = 0; };
+    mutable std::vector<CompCanon> compCanon_;
     // Fast path for a walkability edit that only BLOCKS cells. Blocking can only ever
     // SPLIT a component, never merge one, and a split is provable locally: if every
     // still-passable cell around the edit that shared a label still reaches the others

@@ -39,7 +39,7 @@ public:
     // in the serial unit loop), and each work counter is summed in a local and
     // added once per call, so serial and --workers runs count identically.
     struct Stats {
-        uint64_t planeBuilds=0,planeRefreshes=0,planeRelabels=0,fieldWork=0,fieldsBuilt=0,fieldEvictions=0,fieldsShared=0;
+        uint64_t planeBuilds=0,planeRefreshes=0,planeRelabels=0,planeTwins=0,planeAdoptions=0,regionJoins=0,fieldWork=0,fieldsBuilt=0,fieldEvictions=0,fieldsShared=0;
         uint64_t groups=0,registrations=0,moves=0,holds=0,slides=0,passScans=0,passScansSkipped=0;
         uint64_t arrivals=0,contactArrivals=0,trapped=0,escapes=0;
         uint64_t detours=0,detourCells=0;
@@ -214,7 +214,7 @@ public:
         auto array=[&](const char* name,const uint64_t* v,size_t n) {
             for(size_t i=0;i<n;++i)f((std::string(name)+"_"+std::to_string(i)).c_str(),v[i]);
         };
-        f("plane_builds",s.planeBuilds);f("plane_refreshes",s.planeRefreshes);f("plane_relabels",s.planeRelabels);
+        f("plane_builds",s.planeBuilds);f("plane_refreshes",s.planeRefreshes);f("plane_relabels",s.planeRelabels);f("plane_twins",s.planeTwins);f("plane_adoptions",s.planeAdoptions);f("region_joins",s.regionJoins);
         f("field_work",s.fieldWork);f("fields_built",s.fieldsBuilt);f("field_evictions",s.fieldEvictions);f("fields_shared",s.fieldsShared);
         f("groups",s.groups);f("registrations",s.registrations);f("moves",s.moves);f("holds",s.holds);f("slides",s.slides);
         f("pass_scans",s.passScans);f("pass_scans_skipped",s.passScansSkipped);

@@ -16,7 +16,11 @@
 // The generated walls deliberately include ones that SEVER the map (the fast path must
 // refuse those and fall back) as well as ones that merely dent it.
 
+#include "hpi/hpi.h"
 #include "sim/sim.h"
+
+#include <algorithm>
+#include <memory>
 
 #include <cstdio>
 #include <vector>
@@ -276,6 +280,84 @@ int main() {
                             : after.splitJoined - before.splitJoined == 2);
                 check(wrong == 0 && path, what, d);
             }
+        }
+    }
+
+    // Movement classes whose grids have the same walkable cells share one labelling
+    // (World::compGrid): one relabel and one carry across each edit serve them all, with
+    // the answers of their own. A ramp (15 a cell) that the "flat" class (maxslope 10)
+    // cannot climb splits the map for it alone; "steep" (100) and "steeper" (200) both
+    // climb it, so their grids match. An edit to one of their own cells parts them.
+    {
+        const int W = 96, H = 96;
+        std::vector<uint8_t> heights(size_t(W) * size_t(H));
+        for (int z = 0; z < H; ++z)
+            for (int x = 0; x < W; ++x)
+                heights[size_t(z) * W + x] = uint8_t(std::clamp(100 + 15 * (x - 59), 100, 250));
+        auto files = std::make_shared<ta::hpi::Vfs::Files>();
+        for (const auto& [name, slope] : {std::pair<std::string, int>{"flat", 10}, {"steep", 100}, {"steeper", 200}}) {
+            const std::string fbi = "[UNITINFO]{\ncopyright=Copyright 1997 Humongous Entertainment. All rights reserved.;\nunitname=" + name + ";\nobjectname=" + name +
+                ";\nmaxdamage=100;\nmaxvelocity=2;\nfootprintx=2;\nfootprintz=2;\nmaxslope=" +
+                std::to_string(slope) + ";\n}";
+            (*files)["units/" + name + ".fbi"] = {fbi.begin(), fbi.end()};
+        }
+        ta::hpi::Vfs vfs; vfs.setMapFiles(files);
+        TypeRegistry reg; reg.loadDir(vfs, "units");
+        const UnitType* flat = reg.find("flat");
+        const UnitType* steep = reg.find("steep");
+        const UnitType* steeper = reg.find("steeper");
+        check(flat && steep && steeper, "synthetic movement classes load");
+        if (flat && steep && steeper) {
+            auto make = [&] {
+                auto w = std::make_unique<World>();
+                w->setTerrain(heights, W, H, /*seaLevel=*/20);
+                w->buildNavClasses(reg);
+                return w;
+            };
+            const float west = 32.0f, east = float(W * 16 - 32), mid = float(H * 8);
+            auto across = [&](const World& w, const UnitType* t, float z0, float z1) {
+                return w.pathExists(t, west, z0, east, z1);
+            };
+            auto warm = make();
+            check(&warm->navFor(steep) != &warm->navFor(steeper) && &warm->navFor(steep) != &warm->navFor(flat),
+                  "three distinct movement-class grids");
+            const auto r0 = warm->compStats().relabels;
+            const bool s0 = across(*warm, steep, mid, mid), x0 = across(*warm, steeper, mid, mid);
+            const auto r1 = warm->compStats().relabels;
+            const bool f0 = across(*warm, flat, mid, mid);
+            const auto r2 = warm->compStats().relabels;
+            check(s0 && x0 && !f0, "the ramp parts the map for the flat class alone");
+            check(r1 - r0 == 1 && r2 - r1 == 1, "matching grids share one labelling, the other has its own",
+                  "relabels " + std::to_string(r1 - r0) + " then " + std::to_string(r2 - r1));
+            // Random edits, queried between each through one class and checked at the end
+            // through the other against a cold world: the shared labelling carried across
+            // every edit answers for both.
+            const auto edits = makeEdits(7, 40, W, H);
+            auto cold = make();
+            for (const auto& e : edits) {
+                warm->blockCells(e.x, e.z, e.w, e.h, e.blocked);
+                cold->blockCells(e.x, e.z, e.w, e.h, e.blocked);
+                (void)across(*warm, steep, mid, mid);
+            }
+            // steep's queries kept the shared labelling current: steeper reads it as is.
+            const auto rEdits = warm->compStats().relabels;
+            (void)across(*warm, steeper, mid, mid);
+            check(warm->compStats().relabels == rEdits, "the other matching class reads the carried labelling");
+            int wrong = 0;
+            for (int a = 1; a < 8; ++a)
+                for (int b = 1; b < 8; ++b)
+                    for (const UnitType* t : {steep, steeper, flat}) {
+                        const float za = float(a * H * 16 / 8), zb = float(b * H * 16 / 8);
+                        if (across(*warm, t, za, zb) != across(*cold, t, za, zb)) ++wrong;
+                    }
+            check(wrong == 0, "shared labelling == cold labelling for every class after 40 edits",
+                  std::to_string(wrong) + " pairs disagree");
+            // A wall in steeper's own cells (no other grid's): the classes part.
+            auto split = make();
+            (void)across(*split, steep, mid, mid);
+            const_cast<NavGrid&>(split->navFor(steeper)).block(30, 0, 1, H, true);
+            const bool sAfter = across(*split, steep, mid, mid), xAfter = across(*split, steeper, mid, mid);
+            check(sAfter && !xAfter, "an edit to one grid's own cells ends the sharing");
         }
     }
 

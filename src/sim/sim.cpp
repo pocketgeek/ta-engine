@@ -1367,7 +1367,7 @@ void World::setTerrain(const std::vector<uint8_t>& heights, int w, int h, int se
     ++placementEpoch_;
     paths_.clear();legion_.reset();
     searchGrades_.clear(); activeSearchGrade_=-1;
-    compCache_.clear();
+    compCache_.clear(); compCanon_.clear();
     seaLevel_ = seaLevel;
     noSeaLevelTrigger_ = false;
     lavaWorld_ = false;
@@ -1503,6 +1503,7 @@ void NavGrid::block(int cx, int cz, int w, int h, bool blocked) {
             if (x >= 0 && z >= 0 && x < w_ && z < h_)
                 cells[size_t(z) * w_ + x] = blocked ? 0 : 1;
     ++version_;   // walkability changed: component caches over this grid are stale
+    ++cellsVersion_;
     // Footprint clearance depends on the walkability grid. When it has already been
     // built, refresh just the affected rect (values are clamped at kClearMax, so a
     // cell change can influence clearance at most kClearMax cells down-left) instead
@@ -5029,8 +5030,24 @@ bool World::tryIncrementalUnblock(const NavGrid& g, int foot, CompGrid& cg,
     return true;
 }
 
-const World::CompGrid* World::components(const NavGrid& g, int foot) const {
-    if (g.empty()) return nullptr;
+const NavGrid& World::compGrid(const NavGrid& g) const {
+    if (navClasses_.empty() || &g < navClasses_.data() || &g >= navClasses_.data() + navClasses_.size())
+        return g;
+    const size_t i = size_t(&g - navClasses_.data());
+    if (compCanon_.size() != navClasses_.size()) compCanon_.assign(navClasses_.size(), {});
+    CompCanon& c = compCanon_[i];
+    if (c.index >= 0 && c.own == g.cellsVersion() &&
+        c.canon == navClasses_[size_t(c.index)].cellsVersion())
+        return navClasses_[size_t(c.index)];
+    size_t j = 0;
+    while (j < i && !navClasses_[j].sameWalkability(g)) ++j;
+    c = {int(j), g.cellsVersion(), navClasses_[j].cellsVersion()};
+    return navClasses_[j];
+}
+
+const World::CompGrid* World::components(const NavGrid& grid, int foot) const {
+    if (grid.empty()) return nullptr;
+    const NavGrid& g = compGrid(grid);
     auto& cg = compCache_[{&g, foot}];
     if (cg.ver == g.version() && cg.w == g.width() && cg.h == g.height()) {
         // A current entry may have been carried across edits rather than built: check
@@ -10359,7 +10376,7 @@ void World::buildNavClasses(const TypeRegistry& reg) {
     paths_.clear();legion_.reset();
     searchGrades_.clear(); activeSearchGrade_=-1;
     // Labellings are keyed by grid address: a new table could reuse an old one's.
-    compCache_.clear();
+    compCache_.clear(); compCanon_.clear();
     navClasses_.clear();
     navIdx_.clear();navKeyIdx_.clear();
     if (heights_.empty() || terW_ <= 0) return;
