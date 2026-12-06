@@ -1052,6 +1052,12 @@ struct alignas(64) Order {
     // (prepareHelpApproach); the navigator reads it as the leg's goal
     // (navigationMissionOrder, groundMissionAccepts). Hashed when set.
     HeapOptional<RetailRingGoal> helpRing;
+    // Ours (World::clearBuildWay): a MobileBuild approach that failed short of
+    // builddistance while the player's or its allies' idle units stood in the way asked
+    // them to move this many times, and starts again at approachRetryTick.
+    // Zero until the first such clearing. Hashed with a tag when set.
+    uint8_t approachClears = 0;
+    uint32_t approachRetryTick = 0;
 };
 // Which line each field sits on (WE D2). Moving a field across a line, or
 // growing line 0/1 past 64 bytes, is a compile error here. (offsetof on a type
@@ -1088,6 +1094,7 @@ TA_ORDER_LINE(suppressReach, 5); TA_ORDER_LINE(suppressApproach, 5); TA_ORDER_LI
 TA_ORDER_LINE(airPoint, 5); TA_ORDER_LINE(attackFormation, 5); TA_ORDER_LINE(resumeSite, 5);
 TA_ORDER_LINE(transportHeading, 5); TA_ORDER_LINE(airPadId, 5);
 TA_ORDER_LINE(reclaimUnit, 5); TA_ORDER_LINE(reclaimUnitRate, 5); TA_ORDER_LINE(capture, 5); TA_ORDER_LINE(helpRing, 5);
+TA_ORDER_LINE(approachClears, 5); TA_ORDER_LINE(approachRetryTick, 5);
 static_assert(offsetof(Order, suppress) == 320, "lines 0-4 are full; line 5 starts with SUPPRESS");
 static_assert(sizeof(Order) == 384, "Order is six cache lines (line 5 has room left); a new field names its line above");
 #undef TA_ORDER_LINE
@@ -2569,7 +2576,7 @@ public:
     bool canPlaceSite(const UnitType* type, float x, float z, int player = -1) const;
     // Placement for a player's build ORDER (queueBuild and the build cursor):
     // canPlaceSite at the site the order stores (makeBuildOrder snaps the
-    // point to the footprint grid), except that the player's own units that
+    // point to the footprint grid), except that the player's and its allies' units that
     // would step aside for the builder (yieldsToSite) do not refuse the site,
     // nor does the conjurer `builderId` itself on a mobile type's site: it
     // has left the site before it places it. Engine deviation: retail's
@@ -2603,7 +2610,7 @@ public:
     // `out` with their feature ids, nearest-first is the caller's job. Returns false
     // when anything ELSE blocks -- terrain, a unit, a building, an unreclaimable
     // feature -- because those are refusals retail makes too and we keep (the
-    // player's own units that step aside excepted, as canPlaceOrder). Read-only:
+    // player's and its allies' units that step aside excepted, as canPlaceOrder). Read-only:
     // this is a query for the UI, and it changes no sim state.
     bool clearableForPlacement(const UnitType* type, float x, float z,
                                std::vector<int>& out, int player = -1) const;
@@ -3767,12 +3774,41 @@ private:
     bool placementCheck(const UnitType* type, float x, float z, int player,
                         std::vector<int>* clearFeatures,const std::vector<int>* candidates=nullptr,
                         int ignoreId=0,bool ignoreMobile=false,int yieldPlayer=-1,bool site=false) const;
-    // The player's own units in a build site step aside for its builder
-    // (engine deviation, user-requested; retail's MobileBuild only waits for
-    // them, 405824..405911). A unit yields when it is the player's, mobile,
-    // able to move and idle or guarding (its guard resumes afterwards).
+    // The player's own units and its allies' in a build site step aside for
+    // its builder (engine deviation, user-requested; retail's MobileBuild only
+    // waits for them, 405824..405911). A unit yields when it is the player's
+    // or an ally's, mobile, able to move and idle or guarding (its guard
+    // resumes afterwards).
     bool yieldsToSite(const Unit& k, int player) const;
     void clearBuildSite(const Unit& builder, const UnitType* type, Fixed x, Fixed z);
+    // Ours, with clearBuildSite: the player's and its allies' idle (or guarding) units
+    // standing on `mover`'s way -- its route over the static nav grid, bodies
+    // ignored, to the first cell `arrived` accepts -- each move to the nearest
+    // free spot off that way. The number sent; 0 when none stood on it or no
+    // route exists. `keepOut` (map cells, may be empty) is also kept clear.
+    static constexpr int kSideStepReach = 16;      // cells freeSpotNear searches out to
+    static constexpr int kSideStepUnits = 48;      // units one clearWay sends at most
+    static constexpr int kApproachClears = 6;      // clearBuildWay tries per build order
+    static constexpr int kApproachClearWait = 45;  // ticks before the approach starts again
+    // `inWay` (optional) gets the player's and its allies' units already walking on the way.
+    int clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z)>& arrived,
+                 const std::vector<std::array<int,4>>& keepOut = {}, int* inWay = nullptr);
+    // A MobileBuild approach that failed short of builddistance: clearWay to
+    // the site's reach (retailBuildWithinReach). The number sent, plus the
+    // player's units still walking on the way (worth waiting for).
+    int clearBuildWay(const Unit& builder, const Order& build);
+    // Send `id` to (px,pz): a plain move when idle; a guard keeps its guard
+    // order queued under the move (guardStandAside), as clearBuildSite does.
+    void sendAside(int id, float px, float pz);
+    // The nearest free origin for `k`'s footprint within `reach` cells, on k's
+    // own component, with no body on it and clear of `blocked` (map cells, a
+    // byte each) and of `taken` (footprint rectangles). False if none.
+    // `obstacle` (map cells) refuses a step of the search: the spot is one k
+    // can walk to, breadth first from where it stands; `path` gets the
+    // footprint origins along that walk (y * mapWidth + x), spot first.
+    bool freeSpotNear(const Unit& k, const std::vector<uint8_t>& blocked,
+                      const std::vector<std::array<int,4>>& taken, int reach, int& ox, int& oz,
+                      const std::vector<uint8_t>* obstacle = nullptr, std::vector<int>* path = nullptr) const;
     // A conjurer standing on its own site walks to the site's edge first:
     // the player's idle units on the perimeter cell it can step to, beside
     // the site and so not clearBuildSite's, make room the same way.
@@ -3782,7 +3818,7 @@ private:
     // producer's pad; the unscripted search has no point of its own.
     void clearProductionRoom(Unit& producer, const UnitType* type, Fixed x, Fixed z);
     // A factory's output waits in or just out of its yard (or its next site is
-    // refused): the player's own idle units in front of the yard, on the
+    // refused): the player's and its allies' idle units in front of the yard, on the
     // output's plane, move aside, out of the door's way (engine deviation,
     // user-requested; retail moves no idle body, see clearYardDoor).
     void clearYardDoor(const Unit& factory);

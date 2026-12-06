@@ -86,6 +86,28 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   Retail stays down: VTOL_Standby 0x40f9d3 / LandIfCan 0x40f6a3 make the slots
   manual and 0x43b1f0 refuses an attack on Hold (0x43b211), so idle flyers keep
   automatic slots here.
+- Builders clear their own and allied units out of the way (owner's
+  requirement, 2026-12-05, both pathfinding modes). Retail's MobileBuild only waits out
+  bodies on a site (31 tries 10 ticks apart, 405824..405911) and ends the order
+  on an approach that fails beyond builddistance (CANNOTREACHCONSTRUCTION,
+  0x403c2b); nothing in TotalA.exe moves a standing body. Here the idle or
+  guarding units of the builder's player and its allies (World::yieldsToSite)
+  step aside:
+  on the site, to just outside it (World::clearBuildSite), or further out
+  when a crowd holds every point next to it; and on the WAY to the site
+  (World::clearWay / clearBuildWay): the builder's route over its static nav
+  grid, bodies ignored, and every such unit on it walks to the nearest spot
+  it can reach off that route, the units on its own way out in turn. The
+  approach then starts again 45 ticks later instead of ending, up to 6 times
+  per order (Order::approachClears); a Retail search that fell short on such
+  bodies triggers the same. Enemy units, and units walking, fighting or
+  working, are never moved. The same rule lets allies' idle units step out
+  of a factory's door and a producer's output room (clearYardDoor,
+  clearProductionRoom) and not refuse a build site's placement. Evidence:
+  blocked_build (a plugged gap, a ringed builder, a site inside two rings of
+  units, a guard on the site, a walker in the gap, an ally's unit on the site
+  and in the gap; an enemy's unit on the site is not moved; a bystander
+  beside the way never moves).
 - Fight-move on any fire state (owner's choice, 2026-12-05): TotalA.exe has no
   fight-move; the engine's (response mode -1, World::markFightLeg) scans for
   targets and answers its last attacker on every fire state, Hold Fire

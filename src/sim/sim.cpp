@@ -2060,6 +2060,8 @@ void World::insertOrderFront(int unitId, bool rally, const std::function<void()>
         o.repairLooks = 0;
         o.placementFailures = 0;
         o.placementRetryTick = 0;
+        o.approachClears = 0;
+        o.approachRetryTick = 0;
         o.stationFree = 0;
         o.stationRefX = o.stationRefZ = 0;
         o.stationRefTick = 0;
@@ -11872,7 +11874,7 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
             // The body plane keeps one occupant per cell, which a unit
             // standing in a yard would hide, so stamp buildings alone. A
             // build order's test (canPlaceOrder) stamps the mobile bodies too,
-            // as searchBodyRect does, but not the player's own that step aside
+            // as searchBodyRect does, but not the player's or its allies' that step aside
             // nor (`ignoreId`) the conjurer the order is for.
             for (const auto& u:units_) {
                 if (u.id==ignoreId || !u.alive() || u.embarked() || !u.type) continue;
@@ -11919,7 +11921,7 @@ bool World::clearableForPlacement(const UnitType* type, float x, float z,
     out.clear();
     if (!type || !type->isStructure()) return false;
     // A build order's test, at the site the order stores (as canPlaceOrder):
-    // the player's own units that step aside do not count.
+    // the player's and its allies' units that step aside do not count.
     if (placementCheck(type,footprintSnap(Fixed::fromFloat(x),type->footX).toFloat(),
                        footprintSnap(Fixed::fromFloat(z),type->footZ).toFloat(),player,&out,nullptr,0,false,player)) return true;
     out.clear();
@@ -12059,6 +12061,12 @@ bool World::prepareBuildApproach(Unit& u) {
     // A reclaim leg's rectangle belongs to tickReclaim.
     if (!goal.buildType) return false;
     if (goal.resumeSite && goal.mission.stage==0 && resumeBuild(u)) return false;
+    // Ours (clearBuildWay): the units asked to move get a moment before the
+    // approach starts again.
+    if (goal.approachRetryTick && goal.mission.stage==0) {
+        if (tickCounter_<goal.approachRetryTick) return false;
+        goal.approachRetryTick=0;
+    }
     if (goal.buildRectangle && goal.mission.stage==0) {
         // A queued build computes its approach when it becomes active,
         // after earlier movement/build orders have changed our position.
@@ -12114,6 +12122,16 @@ bool World::prepareBuildApproach(Unit& u) {
         if (!retailBuildWithinReach(u.x,u.z,goal.buildX,goal.buildZ,
                 int16_t(u.type->footX),int16_t(u.type->footZ),
                 int16_t(goal.buildType->footX),int16_t(goal.buildType->footZ),uint16_t(u.type->buildDist))) {
+            // Ours (user-requested deviation): the player's and its allies' idle units on
+            // the way are asked to move off it (clearBuildWay) and the
+            // approach starts again kApproachClearWait ticks later, up to
+            // kApproachClears times; retail ends the order here.
+            if (goal.approachClears<kApproachClears && clearBuildWay(u,goal)) {
+                ++goal.approachClears;
+                goal.approachRetryTick=tickCounter_+kApproachClearWait;
+                goal.mission.stage=0;
+                return false;
+            }
             // 0x403c2b..0x403c40: CANNOTREACHCONSTRUCTION, once, through 0x47f780 (event 7,
             // the unit's "can't" sound), and the order ends -- it is never retried.
             unitSpeech_.push_back({u.id,7,"I can't reach the construction site"});
@@ -13851,7 +13869,8 @@ void World::guardInsertJob(Unit& u, int help, int mend) {
 }
 
 bool World::yieldsToSite(const Unit& k, int player) const {
-    if (player<0 || k.player!=player || !k.alive() || !k.type || k.type->isStructure() ||
+    // The player's own units and its allies' (owner's requirement, 2026-12-05).
+    if (player<0 || !allied(k.player,player) || !k.alive() || !k.type || k.type->isStructure() ||
         k.underConstruction || k.embarked() || k.incapacitated() || k.repeatType ||
         k.buildSiteId || k.repairId || k.reclaimId) return false;
     // Idle (an empty queue) or guarding: a unit already walking somewhere,
@@ -13935,15 +13954,15 @@ void World::leaveFactoryYard(int helperId) {
 // wait out the mobile units on a site, 31 tries 10 ticks apart, and drop the
 // order (405824..405911, 41f301..41f3e5); nothing in retail ever moves a
 // standing body (BUGGER_OFF is stored and never acted on). Ours, on each of
-// those tries, sends the builder player's own idle and guarding units that
+// those tries, sends the builder player's and its allies' idle and guarding units that
 // stand on the site to just outside it: past the nearest side for an idle
 // unit, past the side nearest the guarded unit for a guard, whose guard
 // order stays queued under the move and resumes when it arrives. A side the
 // builder stands beyond is the last choice: the builder's body would stop
 // the unit in the site, and a point another body stands on, or another
-// mover was sent to, gives way to the next one along that side. Other
-// players' units, and own units walking, fighting or working, still make
-// the builder wait as before.
+// mover was sent to, gives way to the next one along that side. Enemy
+// units, and units walking, fighting or working, still make the builder
+// wait as before.
 void World::clearBuildSite(const Unit& builder, const UnitType* type, Fixed x, Fixed z) {
     if (!type) return;
     // The site's footprint, a conjured unit's as a building's (placementCheck).
@@ -13969,19 +13988,231 @@ void World::clearBuildSite(const Unit& builder, const UnitType* type, Fixed x, F
         const std::array<bool,4> builderSide{bx<left,bx>=right,bz<top,bz>=bottom};
         const int rx=guarded ? guarded->x.floorInt() : k.x.floorInt(),rz=guarded ? guarded->z.floorInt() : k.z.floorInt();
         int bestX=0,bestZ=0;
-        if (!pointOutside(k,left,right,top,bottom,rx,rz,builderSide,taken,bestX,bestZ)) continue;
+        if (!pointOutside(k,left,right,top,bottom,rx,rz,builderSide,taken,bestX,bestZ)) {
+            // Ours: every point just outside the site is taken (a crowd round
+            // it). The nearest free spot further out, clear of the site, and
+            // the player's idle units on the way there move off it too.
+            std::vector<uint8_t> site(size_t(terW_)*terH_,0);
+            for (int j=std::max(0,cz-1);j<std::min(terH_,cz+type->footZ+1);++j)
+                for (int i=std::max(0,cx-1);i<std::min(terW_,cx+type->footX+1);++i) site[size_t(j)*terW_+i]=1;
+            int ox=0,oz=0;
+            if (!freeSpotNear(k,site,taken,kSideStepReach,ox,oz)) continue;
+            taken.push_back({ox,oz,k.type->footX,k.type->footZ});
+            const Fixed tx=Fixed::fromInt(ox*16+k.type->footX*8),tz=Fixed::fromInt(oz*16+k.type->footZ*8);
+            clearWay(k,[&](Fixed x,Fixed z) {
+                return std::abs((x-tx).floorInt())<=16 && std::abs((z-tz).floorInt())<=16;
+            },{{cx,cz,type->footX,type->footZ}});
+            sendAside(id,tx.toFloat(),tz.toFloat());
+            continue;
+        }
         taken.push_back({footprintOrigin(Fixed::fromInt(bestX),k.type->footX),
                          footprintOrigin(Fixed::fromInt(bestZ),k.type->footZ),k.type->footX,k.type->footZ});
-        const float px=float(bestX),pz=float(bestZ);
-        if (k.orders.empty()) {order(id,px,pz,false);continue;}
-        OrdersNote note{*this,id};
-        guardStandAside(k);
-        std::vector<Order> rest;rest.swap(k.orders);
-        cancelPath(k);k.routeStamp=0;
-        order(id,px,pz,false);
-        Unit& moved=*unit(id);
-        moved.orders.insert(moved.orders.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
+        sendAside(id,float(bestX),float(bestZ));
     }
+}
+
+void World::sendAside(int id, float px, float pz) {
+    Unit& k=*unit(id);
+    if (k.orders.empty()) {order(id,px,pz,false);return;}
+    OrdersNote note{*this,id};
+    guardStandAside(k);
+    std::vector<Order> rest;rest.swap(k.orders);
+    cancelPath(k);k.routeStamp=0;
+    order(id,px,pz,false);
+    Unit& moved=*unit(id);
+    moved.orders.insert(moved.orders.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
+}
+
+bool World::freeSpotNear(const Unit& k, const std::vector<uint8_t>& blocked,
+                         const std::vector<std::array<int,4>>& taken, int reach, int& bestX, int& bestZ,
+                         const std::vector<uint8_t>* obstacle, std::vector<int>* path) const {
+    if (!k.type) return false;
+    const int fx=k.type->footX,fz=k.type->footZ;
+    const NavGrid& grid=navFor(k.type);
+    if (grid.empty()) return false;
+    const int foot=std::clamp(std::max(fx,fz),1,15);
+    const CompGrid* cg=components(grid,foot);
+    if (!cg || cg->empty()) return false;
+    const int w=cg->w;
+    const int sx=footprintCell(k.x,foot),sz=footprintCell(k.z,foot);
+    const int32_t label=cg->componentAt(sx,sz);
+    if (label<0) return false;
+    // Breadth first from k over its own footprint component, 8-connected with
+    // no corner cut, within `reach` cells; a step whose footprint touches
+    // `obstacle` is refused. The first cell reached whose footprint is clear
+    // of `blocked`, of `taken` and of every body is the spot.
+    const auto rectAt=[&](int c,int& ox,int& oz) { ox=c%w-foot/2;oz=c/w-foot/2; };
+    const auto touches=[&](const std::vector<uint8_t>& m,int ox,int oz) {
+        for (int z=oz;z<oz+fz;++z)
+            for (int x=ox;x<ox+fx;++x)
+                if (x<0 || z<0 || x>=terW_ || z>=terH_ || m[size_t(z)*terW_+x]) return true;
+        return false;
+    };
+    const auto fits=[&](int x,int z) {
+        if (std::max(std::abs(x-sx),std::abs(z-sz))>reach || cg->componentAt(x,z)!=label) return false;
+        int ox=0,oz=0;rectAt(z*w+x,ox,oz);
+        return !obstacle || !touches(*obstacle,ox,oz);
+    };
+    std::map<int32_t,int32_t> parent;
+    std::vector<int32_t> queue{sz*w+sx};parent[sz*w+sx]=-1;
+    static constexpr int kDirs[8][2]={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
+    for (size_t head=0;head<queue.size();++head) {
+        const int c=queue[head],cx=c%w,cz=c/w;
+        int ox=0,oz=0;rectAt(c,ox,oz);
+        bool ok=head>0 && ox>=1 && oz>=1 && ox+fx<terW_-1 && oz+fz<terH_-1 && !touches(blocked,ox,oz);
+        for (const auto& t:taken) ok=ok && !(ox<t[0]+t[2] && t[0]<ox+fx && oz<t[1]+t[3] && t[1]<oz+fz);
+        if (ok) {
+            const auto bodies=searchBodyRect(ox,oz,fx,fz,k.id);
+            ok=std::none_of(bodies.cells.begin(),bodies.cells.end(),[](const Unit* b){return b!=nullptr;});
+        }
+        if (ok) {
+            bestX=ox;bestZ=oz;
+            if (path) for (int p=c;p>=0;p=parent[p]) path->push_back(p%w-foot/2+(p/w-foot/2)*terW_);
+            return true;
+        }
+        for (const auto& d:kDirs) {
+            const int nx=cx+d[0],nz=cz+d[1];
+            if (!fits(nx,nz) || (d[0] && d[1] && (!fits(cx+d[0],cz) || !fits(cx,cz+d[1])))) continue;
+            if (parent.emplace(nz*w+nx,c).second) queue.push_back(nz*w+nx);
+        }
+    }
+    return false;
+}
+
+// Ours (user-requested deviation, with clearBuildSite): a unit whose way is
+// held by its player's idle units asks them to move off it. The way is the
+// mover's route over its static nav grid (its own footprint component,
+// 8-connected with no corner cut, breadth first, so the fewest steps), bodies
+// ignored, to the first cell `arrived` accepts. Each idle or guarding unit
+// of the player or an ally (yieldsToSite) whose footprint overlaps the cells the
+// mover's footprint sweeps along it walks to the nearest free spot clear of
+// the way by a cell (freeSpotNear), in unit id order, each spot taken once.
+// Enemy units, and units walking, fighting or working, stay.
+int World::clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z)>& arrived,
+                    const std::vector<std::array<int,4>>& keepOut, int* inWay) {
+    if (inWay) *inWay=0;
+    if (!mover.type || mover.type->canFly || mover.player<0) return 0;
+    const NavGrid& grid=navFor(mover.type);
+    if (grid.empty()) return 0;
+    const int foot=std::clamp(std::max(mover.type->footX,mover.type->footZ),1,15);
+    const CompGrid* cg=components(grid,foot);
+    if (!cg || cg->empty()) return 0;
+    const int w=cg->w,h=cg->h;
+    const int sx=footprintCell(mover.x,foot),sz=footprintCell(mover.z,foot);
+    const int32_t label=cg->componentAt(sx,sz);
+    if (label<0) return 0;
+    const auto fits=[&](int x,int z) { return cg->componentAt(x,z)==label; };
+    std::vector<int32_t> parent(size_t(w)*h,-2);
+    std::vector<int32_t> queue;queue.reserve(4096);
+    parent[size_t(sz)*w+sx]=-1;queue.push_back(sz*w+sx);
+    static constexpr int kDirs[8][2]={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
+    int found=-1;
+    for (size_t head=0;head<queue.size();++head) {
+        const int c=queue[head],cx=c%w,cz=c/w;
+        if (arrived(footprintWaypoint(cx,foot),footprintWaypoint(cz,foot))) { found=c;break; }
+        for (const auto& d:kDirs) {
+            const int nx=cx+d[0],nz=cz+d[1];
+            if (!fits(nx,nz) || (d[0] && d[1] && (!fits(cx+d[0],cz) || !fits(cx,cz+d[1])))) continue;
+            const size_t n=size_t(nz)*w+nx;
+            if (parent[n]!=-2) continue;
+            parent[n]=c;queue.push_back(int32_t(n));
+        }
+    }
+    if (found<0) return 0;
+    // The cells the mover's footprint sweeps along the way (`way`), and the
+    // same grown by a cell plus the keep-out rectangles (`blocked`).
+    std::vector<uint8_t> way(size_t(terW_)*terH_,0),blocked(size_t(terW_)*terH_,0);
+    const auto mark=[&](std::vector<uint8_t>& m,int x0,int z0,int fw,int fh) {
+        for (int z=std::max(0,z0);z<std::min(terH_,z0+fh);++z)
+            for (int x=std::max(0,x0);x<std::min(terW_,x0+fw);++x) m[size_t(z)*terW_+x]=1;
+    };
+    for (int c=found;c>=0;c=parent[size_t(c)]) {
+        const int ox=c%w-foot/2,oz=c/w-foot/2;
+        mark(way,ox,oz,foot,foot);mark(blocked,ox-1,oz-1,foot+2,foot+2);
+    }
+    for (const auto& r:keepOut) mark(blocked,r[0],r[1],r[2],r[3]);
+    mark(blocked,footprintOrigin(mover.x,mover.type->footX)-1,footprintOrigin(mover.z,mover.type->footZ)-1,
+         mover.type->footX+2,mover.type->footZ+2);
+    // Obstacles to a stepping unit: the mover's body (grown by a cell) and
+    // every body that will not step aside itself.
+    std::vector<uint8_t> obstacle(size_t(terW_)*terH_,0);
+    mark(obstacle,footprintOrigin(mover.x,mover.type->footX)-1,footprintOrigin(mover.z,mover.type->footZ)-1,
+         mover.type->footX+2,mover.type->footZ+2);
+    const auto yields=[&](const Unit& k) {
+        return k.id!=mover.id && yieldsToSite(k,mover.player) && !(k.type->canFly && k.flightGroundMode!=1);
+    };
+    for (const auto& k:units_)
+        if (k.alive() && k.type && k.id!=mover.id && !yields(k) && !(k.type->canFly && k.flightGroundMode!=1))
+            mark(obstacle,footprintOrigin(k.x,k.type->footX),footprintOrigin(k.z,k.type->footZ),k.type->footX,k.type->footZ);
+    const auto overlaps=[&](const Unit& k,const std::vector<uint8_t>& m) {
+        const int ux=footprintOrigin(k.x,k.type->footX),uz=footprintOrigin(k.z,k.type->footZ);
+        for (int z=std::max(0,uz);z<std::min(terH_,uz+k.type->footZ);++z)
+            for (int x=std::max(0,ux);x<std::min(terW_,ux+k.type->footX);++x) if (m[size_t(z)*terW_+x]) return true;
+        return false;
+    };
+    // The units on the way, the furthest along it first (route index, then id),
+    // so the ones nearest the mover are not boxed in by those behind them.
+    std::vector<int> along(size_t(terW_)*terH_,-1);
+    {
+        int index=0;
+        for (int c=found;c>=0;c=parent[size_t(c)],++index) {
+            const int ox=c%w-foot/2,oz=c/w-foot/2;
+            for (int z=std::max(0,oz);z<std::min(terH_,oz+foot);++z)
+                for (int x=std::max(0,ox);x<std::min(terW_,ox+foot);++x) along[size_t(z)*terW_+x]=index;
+        }
+    }
+    std::vector<std::pair<int,int>> first;   // (route index from the far end, id)
+    for (const auto& k:units_) {
+        if (!yields(k) || !overlaps(k,way)) continue;
+        const int ux=footprintOrigin(k.x,k.type->footX),uz=footprintOrigin(k.z,k.type->footZ);
+        int at=INT32_MAX;
+        for (int z=std::max(0,uz);z<std::min(terH_,uz+k.type->footZ);++z)
+            for (int x=std::max(0,ux);x<std::min(terW_,ux+k.type->footX);++x)
+                if (along[size_t(z)*terW_+x]>=0) at=std::min(at,along[size_t(z)*terW_+x]);
+        first.push_back({at,k.id});
+    }
+    std::sort(first.begin(),first.end());
+    // The player's and its allies' units already walking on the way (stepping aside, or
+    // passing through) are still in it: the caller waits for them too.
+    int walking=0;
+    for (const auto& k:units_)
+        if (k.alive() && k.type && k.id!=mover.id && allied(k.player,mover.player) && !k.type->isStructure() &&
+            !yields(k) && !k.orders.empty() && !(k.type->canFly && k.flightGroundMode!=1) && overlaps(k,way)) ++walking;
+    std::deque<int> pending;std::vector<int> queued;
+    for (const auto& [at,id]:first) {pending.push_back(id);queued.push_back(id);}
+    std::vector<std::array<int,4>> taken;
+    int sent=0;
+    while (!pending.empty() && sent<kSideStepUnits) {
+        const int id=pending.front();pending.pop_front();
+        const Unit& k=*unit(id);
+        int ox=0,oz=0;std::vector<int> path;
+        if (!freeSpotNear(k,blocked,taken,kSideStepReach,ox,oz,&obstacle,&path)) continue;
+        taken.push_back({ox,oz,k.type->footX,k.type->footZ});
+        // Its way out stays clear for it: no later spot on it, and the
+        // player's idle units standing on it step aside in their turn.
+        std::vector<uint8_t> out(size_t(terW_)*terH_,0);
+        for (int p:path) {mark(out,p%terW_,p/terW_,k.type->footX,k.type->footZ);mark(blocked,p%terW_,p/terW_,k.type->footX,k.type->footZ);}
+        for (const auto& o:units_)
+            if (yields(o) && std::find(queued.begin(),queued.end(),o.id)==queued.end() && overlaps(o,out)) {
+                pending.push_back(o.id);queued.push_back(o.id);
+            }
+        sendAside(id,float(ox*16+k.type->footX*8),float(oz*16+k.type->footZ*8));
+        ++sent;
+    }
+    if (inWay) *inWay=walking;
+    return sent;
+}
+
+int World::clearBuildWay(const Unit& b, const Order& o) {
+    if (!o.buildType || !b.type) return 0;
+    const int sx=footprintOrigin(o.buildX,o.buildType->footX),sz=footprintOrigin(o.buildZ,o.buildType->footZ);
+    int walking=0;
+    const int sent=clearWay(b,[&](Fixed x,Fixed z) {
+        return retailBuildWithinReach(x,z,o.buildX,o.buildZ,int16_t(b.type->footX),int16_t(b.type->footZ),
+                                      int16_t(o.buildType->footX),int16_t(o.buildType->footZ),
+                                      uint16_t(b.type->buildDist));
+    },{{sx,sz,o.buildType->footX,o.buildType->footZ}},&walking);
+    return sent+walking;
 }
 
 // Ours, with clearBuildSite: a conjurer standing on its own site steps to the
@@ -20118,6 +20349,15 @@ void World::deliverSearchRoute(int unitId,const std::vector<PathCell>& route,Fix
     // 4e4f39: every route delivery, including an empty route, makes
     // the mover recheck nearby obstacles on its next update.
     if (u && u->alive()) u->groundScanTick=0;
+    // Ours (clearBuildWay): a build approach whose search fell short -- the
+    // player's or its allies' idle units parked on the way read as walls to it -- asks
+    // them to move; the mover walks the partial route as before and the next
+    // search finds the way open. Shares the order's kApproachClears budget.
+    if (u && u->alive() && failed && u->type && !u->type->canFly)
+        if (Order* goal=navigationMissionOrder(*u);
+            goal && goal->buildType && goal->buildRectangle && goal->approachClears<kApproachClears &&
+            clearBuildWay(*u,*goal))
+            ++goal->approachClears;
     static const bool kPqLog2 = ta::devEnv("TA_PATHLOG") != nullptr;
     if (kPqLog2) std::printf("[pq] t=%u id=%d DELIVER wps=%zu failed=%d "
                              "(alive=%d orders=%zu)\n",
@@ -22582,6 +22822,7 @@ uint64_t World::stateHash() const {
             if (order.convoyTick != ConvoyTable::kNone) {mix(0x434f4e5654494bull);mix(order.convoyTick);}
             if (order.orderSerial) {mix(0x4f52444552534e00ull);mix(order.orderSerial);}
             if (order.placementFailures) {mix(0x504c4143454dull);mix(order.placementFailures);mix(order.placementRetryTick);}
+            if (order.approachClears) {mix(0x415050434c52ull);mix(order.approachClears);mix(order.approachRetryTick);}
             if (order.attackChased || order.attackAimTick != Order::kAttackUnaimed) {
                 mix(0x415454414b41494dull);mix(order.attackChased);mix(order.attackAimTick);
             }
