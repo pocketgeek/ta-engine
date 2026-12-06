@@ -4559,8 +4559,10 @@ public:
     // Port of 4d8370, the mission scan: an armed unit on Fire At Will runs
     // the picker (412620) on its scanning slot with the mission radius,
     // max(sightdistance, range); anything else gets 0. Whether the unit's
-    // current mission is one that scans stays the host's test.
-    int retailMissionScan(Unit& u);
+    // current mission is one that scans stays the host's test. `fightLeg`
+    // (ours: the engine's fight-move, which TotalA.exe lacks) scans on every
+    // fire state: an explicit fight order is the player's leave to fire.
+    int retailMissionScan(Unit& u,bool fightLeg=false);
     // How a mission turns its scan's hit into an attack: who calls TotalA.exe
     // 0x43b1f0(unit, target, force). All but Forced pass force 0 (the stance
     // decides); the kinds differ in the flight return the VTOL calls get.
@@ -4583,8 +4585,9 @@ public:
                              const std::optional<MissionLeash>& leash={});
     // The host's stand-in for "the unit's current mission is one that scans"
     // (a powered-down switchable, a neutral owner, a builder at or holding
-    // work are in another mission in retail), then 4d8370.
-    int retailHostScan(Unit& u);
+    // work are in another mission in retail), then 4d8370. `fightLeg`: as
+    // retailMissionScan's.
+    int retailHostScan(Unit& u,bool fightLeg=false);
     // 4d7de0's refusals, without inserting anything: whether
     // retailIssueAutoAttack(u, target, forced) would issue.
     bool retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forced=false) const;
@@ -4597,8 +4600,9 @@ public:
     bool retailAnswersAttacker(const Unit& e,const Unit& a,int slot,bool mobile) const;
     // Move_Ground's and VTOL_Move's fallback when the scan finds nothing: the
     // stored attacker (+0xf8, lastHitBy) alive, finished and not allied,
-    // through retailAnswersAttacker. No sight, cloak or fire-state test.
-    int retailMoveFallback(const Unit& u) const;
+    // through retailAnswersAttacker. No sight or cloak test; Hold Fire answers
+    // none unless `fightLeg` (the engine's fight-move, as retailMissionScan's).
+    int retailMoveFallback(const Unit& u,bool fightLeg=false) const;
     // The attack a mission builds itself (4de530 kind 3, then 4d6c40(kind,
     // target, 0, 0, mode, leash) with origin +0x2e/+0x30): Move_Ground,
     // Move_Ground_Formation and VTOL_Move. mode != 0 is an

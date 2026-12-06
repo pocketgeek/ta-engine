@@ -2471,10 +2471,11 @@ void World::tickFlightPatrol(Unit& u) {
                         // The fight leg's scan (Kingdoms 418193..4185fe, kept
                         // for the engine's fight-move): the scan, the +0xf8
                         // fallback, an attack leashed at maneuverleashlength
-                        // with its origin where the flyer is.
+                        // with its origin where the flyer is. Both run on every
+                        // fire state (fightLeg): a Hold Fire Thunder bombs too.
                         auto& response=order.groundResponse;
-                        int found=w.retailHostScan(u);
-                        if (!found) found=w.retailMoveFallback(u);
+                        int found=w.retailHostScan(u,true);
+                        if (!found) found=w.retailMoveFallback(u,true);
                         // A bomber's pick (slot-0 `dropped`: AirStrike) gets
                         // no leash. The scan reaches only sightdistance, under
                         // AirStrike's 480 px, so its strike always opens with
@@ -4388,8 +4389,9 @@ void World::tickGroundMission(Unit& u,bool attackWalk) {
                 int16_t(u.type->footX),u.embarked(),response.mode,uint8_t(u.moveState),[&](int n) { return random(n); },
                 resetGoal,[&] {
                     // 402e2e: 4d8370, else the stored attacker (+0xf8).
-                    int target=w.retailHostScan(u);
-                    if (!target) target=w.retailMoveFallback(u);
+                    // A fight-move leg (mode < 0) scans on every fire state.
+                    int target=w.retailHostScan(u,response.mode<0);
+                    if (!target) target=w.retailMoveFallback(u,response.mode<0);
                     if (!target) return false;
                     const auto* enemy=w.unit(target);
                     // Mode > 0 on Maneuver: a hit at or beyond the leash from
@@ -8490,10 +8492,12 @@ int World::retailScanSlot(const Unit& u) const {
     return 0;
 }
 
-int World::retailMissionScan(Unit& u) {
+int World::retailMissionScan(Unit& u,bool fightLeg) {
     // 4d8370: armed (+0x130 & 0x8000000) and Fire At Will ((+0x130 & 0xc0000)
-    // == 0x80000), else 0; then 412620(unit, 519ac0(unit), sweep 0).
-    if (!u.type || u.type->weapons.empty() || u.fireState!=2) return 0;
+    // == 0x80000), else 0; then 412620(unit, 519ac0(unit), sweep 0). Ours: a
+    // fight-move leg scans on any fire state (Hold Fire is TA's default for
+    // the Thunder and the Shadow, whose fight-move otherwise did nothing).
+    if (!u.type || u.type->weapons.empty() || (u.fireState!=2 && !fightLeg)) return 0;
     TA_PROBE(++probe::tl.missionScans);
     return retailSelectTarget(u,retailScanSlot(u),false);
 }
@@ -8549,7 +8553,7 @@ void World::retailGuardNoMoveSlots(Unit& u,int draw) {
     }
 }
 
-int World::retailHostScan(Unit& u) {
+int World::retailHostScan(Unit& u,bool fightLeg) {
     if (!u.type) return 0;
     // VTOL landing also clears active; only a switchable unit reads it as
     // powered down. A neutral owner never scans. A builder at a site, a
@@ -8559,9 +8563,9 @@ int World::retailHostScan(Unit& u) {
     if (isNeutralPlayer(u.player)) return 0;
     if (u.buildSiteId || u.repairId || u.reclaimId) return 0;
     if (!u.type->isStructure() && (!u.buildQueue.empty() || u.repeatType)) return 0;
-    if (u.type->weapons.empty() || u.fireState!=2) return 0;   // 4d8370's own gate, before the queue walk
+    if (u.type->weapons.empty() || (u.fireState!=2 && !fightLeg)) return 0;   // 4d8370's own gate, before the queue walk
     if (hasQueuedWork(u)) return 0;
-    return retailMissionScan(u);
+    return retailMissionScan(u,fightLeg);
 }
 
 bool World::retailIssueAutoAttackAllowed(const Unit& u,int targetId,bool forced) const {
@@ -8595,7 +8599,7 @@ bool World::retailAnswersAttacker(const Unit& e,const Unit& a,int s,bool mobile)
         !(w.toAir && a.flightGroundMode!=2) && !(w.noAir && a.flightGroundMode==2) && eff>0;
 }
 
-int World::retailMoveFallback(const Unit& u) const {
+int World::retailMoveFallback(const Unit& u,bool fightLeg) const {
     // 402f..: +0xf8 alive, not dying, finished, of a player not allied; the
     // unit armed, selectable (402ece; VTOL_Move's 418250), finished and not
     // carried. Then the hit response's reach and weapon tests on the scanning
@@ -8603,11 +8607,11 @@ int World::retailMoveFallback(const Unit& u) const {
     if (!u.lastHitBy || u.type->weapons.empty() || !u.selectable || u.embarked() || u.underConstruction) return 0;
     // Hold Fire answers no attacker, as the scan before it (4d8370's
     // fireState gate) and TotalA.exe's hit response (0x4070f2..0x4071aa:
-    // nothing at Hold Fire, slotHitResponse) answer none. Without it a Hold
-    // Fire unit on a fight-move left its leg at every wake to chase whoever
-    // last hit it, returned, and went again (the response is the engine's
-    // fight-move, not a TotalA.exe rule).
-    if (u.fireState==0) return 0;
+    // nothing at Hold Fire, slotHitResponse) answer none. The engine's
+    // fight-move (fightLeg; no TotalA.exe counterpart) is the exception: the
+    // order itself is the leave to fight, so it answers on every fire state,
+    // as its scan does (retailMissionScan).
+    if (u.fireState==0 && !fightLeg) return 0;
     const Unit* a=unit(u.lastHitBy);
     if (!a || a==&u || !a->alive() || a->hp<=Fixed() || !a->type || a->underConstruction ||
         allied(u.player,a->player)) return 0;

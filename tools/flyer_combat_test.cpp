@@ -151,8 +151,18 @@ int main(int argc,char** argv) {
             // explicit order fires them) and its torpedoes waterweapon: a
             // flyer with no other weapon leaves a ground enemy alone unless
             // ordered to attack it (the Thunder, Shadow, Lancet, Titan).
-            bool autoWeapon=false;
-            for (const auto& weapon:type->weapons) autoWeapon|=!weapon.commandFire && !weapon.waterWeapon && !weapon.toAir;
+            // The engine's fight-move (order 1) is such an order for a bomb: its
+            // scan runs on every fire state and picks for the bomb slot, so a
+            // Thunder or a Shadow, Hold Fire as shipped, bombs on a fight-move.
+            bool autoWeapon=false,bombs=false;
+            for (const auto& weapon:type->weapons) {
+                autoWeapon|=!weapon.commandFire && !weapon.waterWeapon && !weapon.toAir;
+                bombs|=weapon.kind==ta::sim::Weapon::Kind::Dropped;
+            }
+            if (order==1 && !autoWeapon && bombs) {
+                check(attacked && fired,"a bomb-only flyer on a fight-move bombs the ground enemy it passes");
+                continue;
+            }
             if (order<2 && !autoWeapon) {
                 check(!attacked && !fired,"a flyer with only command-fire or water weapons leaves a ground enemy alone");
                 continue;
@@ -848,14 +858,16 @@ int main(int argc,char** argv) {
         // 0x412281: 2240 px through the target, radius 960), which ends
         // 1280 px out -- the leash (0x412084) killed every strike before
         // the release. A Fire At Will Phoenix on a fight-move dropped nothing.
-        for (const char* name:{"armpnix","corhurc"}) {
+        // The Thunder and the Shadow ship Hold Fire (StandingFireOrder=0) and
+        // keep it here: the fight-move scans on every fire state (fightLeg).
+        for (const char* name:{"armpnix","corhurc","armthund","corshad"}) {
             auto victim=*registry.find("corak");victim.maxHp=30000;victim.healTime=0;victim.maxVel={};
             victim.weapon.damage=0;victim.weapons.clear();
             ta::sim::World w;
             w.setTerrain(std::vector<uint8_t>(256*256,100),256,256,20);w.buildNavClasses(registry);
             w.setStartResources(0,100000,100000);
             const int me=w.spawn(registry.find(name),1000,1000,0,0),them=w.spawn(&victim,1800,1000,0,1);
-            w.unit(me)->fireState=2;
+            const bool holdFire=w.unit(me)->fireState==0;   // the type's StandingFireOrder
             w.attackMove(me,2800,1000,false);
             bool bombed=false,engaged=false;
             for (int tick=0;tick<1500 && !bombed;++tick) {
@@ -866,8 +878,9 @@ int main(int argc,char** argv) {
                     bombed|=h.weapon && h.weapon->kind==ta::sim::Weapon::Kind::Dropped &&
                             std::find(h.hurtUnits.begin(),h.hurtUnits.end(),them)!=h.hurtUnits.end();
             }
-            std::printf("fight-move bomber %s engaged=%d bombed=%d\n",name,int(engaged),int(bombed));
-            check(engaged && bombed,"a Fire At Will bomber on a fight-move bombs what its scan picks");
+            std::printf("fight-move bomber %s hold_fire=%d engaged=%d bombed=%d\n",name,int(holdFire),int(engaged),int(bombed));
+            check(engaged && bombed,holdFire ? "a Hold Fire bomber on a fight-move bombs what its scan picks" :
+                                               "a Fire At Will bomber on a fight-move bombs what its scan picks");
         }
         // TotalA.exe 0x499cd0 deals the table damage times the factor,
         // truncated (0x499d73..0x499d7b), with no random term: every direct

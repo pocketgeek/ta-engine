@@ -20,8 +20,9 @@
 //   - Legion: it keeps firing, at least kSustained shots in the 60 s, here
 //     and from every one of kPhases start phases (the order tick and its
 //     start point varied). Retail mode is not checked for continued fire;
-//   - on a Hold Fire attack-move past it the Peewee chases no attacker, holds
-//     its fire and walks on to the goal (World::retailMoveFallback);
+//   - on a Hold Fire attack-move past it the Peewee fights as on Fire At Will:
+//     the fight-move is the leave to fire (fightLeg in World::retailHostScan /
+//     retailMoveFallback), so it takes the A.K. and its attack fires;
 //   - on a plain move past it the Peewee fires (the sweep aims its automatic
 //     slot as it walks).
 // --trace prints its script state per tick of the attack-move; --pre and
@@ -230,18 +231,17 @@ int main(int argc, char** argv) {
               std::to_string(kPhases) + ")", worst);
     }
 
-    // Hold Fire: the fight-move's wake answers no attacker. The scan takes
-    // nothing at Hold Fire and the hit response drops it (slotHitResponse);
-    // the stored-attacker fallback did not, so the Peewee left its leg to
-    // chase the A.K. it would never shoot, came back, and went again.
+    // Hold Fire: an explicit fight-move scans and answers on every fire
+    // state (fightLeg), so the Peewee fights as on Fire At Will. The rule it
+    // replaced held its fire; the chase it guarded against was one whose
+    // attack never fired, and this one does.
     const Run hf = fight(vfs, reg, true, base, 0);
     std::printf("  attack-move, Hold Fire: %s, chased %d ticks, %.1f px from the goal\n", describe(hf).c_str(), hf.chased,
                 hf.goalDist);
-    check(hf.hits > 0, "Hold Fire: the A.K. hits the Peewee on the way", describe(hf));
-    check(hf.chased == 0 && hf.shots == 0, "Hold Fire: the Peewee chases no attacker and holds its fire", describe(hf));
-    // Its arrival circle: a plain move past the A.K. stops as far (100 px).
-    check(hf.goalDist < 160 && hf.standing, "Hold Fire: it walks on to the fight-move's goal",
-          std::to_string(int(hf.goalDist)) + " px off");
+    check(hf.acquired >= 0 && hf.seenAtAcquire, "Hold Fire: the attack-move takes the A.K. once its player sees it",
+          describe(hf));
+    check(hf.shots > 0 && hf.dealt > 0, "Hold Fire: the fight-move's attack fires and the A.K. loses hit points",
+          describe(hf));
 
     const Run mv = fight(vfs, reg, false);
     std::printf("  plain move: %s\n", describe(mv).c_str());

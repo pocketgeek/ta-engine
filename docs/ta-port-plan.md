@@ -86,6 +86,17 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   Retail stays down: VTOL_Standby 0x40f9d3 / LandIfCan 0x40f6a3 make the slots
   manual and 0x43b1f0 refuses an attack on Hold (0x43b211), so idle flyers keep
   automatic slots here.
+- Fight-move on any fire state (owner's choice, 2026-12-05): TotalA.exe has no
+  fight-move; the engine's (response mode -1, World::markFightLeg) scans for
+  targets and answers its last attacker on every fire state, Hold Fire
+  included (fightLeg in World::retailHostScan / retailMissionScan /
+  retailMoveFallback). The order is the player's leave to fire: a Thunder or a
+  Shadow (StandingFireOrder=0 as shipped, commandfire bombs) bombs what it
+  passes, and a Hold Fire ground unit engages and fires. Patrol, guard, idle
+  and a plain Move keep TA's Fire At Will gate (4d8370). Evidence:
+  flyer_combat (fight-move bombers incl. armthund / corshad on Hold Fire; a
+  bomb-only flyer leaves a ground enemy alone only when idle),
+  fightmove_fire (a Hold Fire Peewee fights as on Fire At Will).
 - Area reclaim (owner's choice, kept 2026-11-24): a right-drag box over the map,
   or the armed CLEAR box, gives each selected reclaimer one area order that
   reclaims (or raises) every wreck and feature in the box in turn
