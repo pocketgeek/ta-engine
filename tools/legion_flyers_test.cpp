@@ -1416,7 +1416,9 @@ void formationedge() {
 void predicates() {
     Fixture f(120,60);
     // A wall with one 2-cell gap, plugged by an idle enemy body: the body is ordered beyond it and
-    // holds at the plug with its order kept.
+    // holds at the plug with its order kept. An attack-move: a plain move of a small order, with no
+    // way round, stands down once held a while (longDetour, 2026-12-08), before kStationStall runs
+    // out (checked below).
     f.rect(60,0,4,29);f.rect(60,31,4,29);f.publish();
     const auto type=mover(2);
     const auto flyer=flyerType(3);
@@ -1427,7 +1429,7 @@ void predicates() {
     auto* legion=f.world.legionNavigator();
     check(legion!=nullptr,"predicates: no Legion navigator");
     check(!legion->advancing(id,LegionNavigator::kLiftStall),"predicates: an idle body is not advancing");
-    f.command(ta::net::Cmd::Move,id,0,100*16,30*16);
+    f.command(ta::net::Cmd::AttackMove,id,0,100*16,30*16);
     int firstAdv=-1,lastAdv=-1,lastAdvStation=-1;
     for(int t=0;t<1200;++t) {
         f.tick();
@@ -1458,6 +1460,19 @@ void predicates() {
     }
     std::printf("predicates flyer airborne=%d stage3=%d landed=%d\n",airborne,stage3,landed);
     check(airborne>=0&&stage3>=0&&landed>=stage3,"predicates: the flyer did not take off, descend and land");
+    {
+        // The same plug for a plain move: no way round, so it stands down rather than wait for good.
+        Fixture g(120,60);
+        g.rect(60,0,4,29);g.rect(60,31,4,29);g.publish();
+        g.spawn(type,61,30,1);
+        const int mv=g.spawn(type,20,30);
+        g.start();
+        g.command(ta::net::Cmd::Move,mv,0,100*16,30*16);
+        int ended=-1;
+        for(int t=0;t<1200&&ended<0;++t) {g.tick();if(g.world.unit(mv)->orders.empty())ended=t;}
+        std::printf("predicates plain move stood down at %d\n",ended);
+        check(ended>300,"predicates: a plain move stood down before it reached the plug");
+    }
 }
 
 int main(int argc,char** argv) {

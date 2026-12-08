@@ -3813,6 +3813,7 @@ private:
     static constexpr int kMoveClearReach = 48;            // cells a unit in a move's way looks for its spot
     int clearWayReach_ = kSideStepReach;                  // clearWay: how far its units look for spots
     static constexpr int kClearMoveMost = 12;             // clearMoveWay: the most idle units on the way it moves
+    static constexpr int kClearMoveHome = 128;            // clearMoveWay: px round the goal whose idle units stay put
     int clearWayMost_ = INT32_MAX;                        // clearWay: more units on the way than this: none moved
     // Send `id` to (px,pz): a plain move when idle; a guard keeps its guard
     // order queued under the move (guardStandAside), as clearBuildSite does.

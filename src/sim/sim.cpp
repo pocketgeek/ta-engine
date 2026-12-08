@@ -14308,7 +14308,14 @@ int World::clearMoveWay(Unit& u) {
     const uint32_t issued=leg.issuedTick;
     // (A unit this mover already sent aside stays eligible: it is idle anew where it stopped.)
     const int moverId=u.id;
-    clearWayFilter_=[issued,moverId](const Unit& k) { return k.asideFor==moverId || (k.idleSince && k.idleSince<issued); };
+    // Not those standing at its goal (within kClearMoveHome): it settles beside them, as a member of a crowd does. A
+    // straggler called to its squad's point otherwise shoved the squad off their spots (legion_formationreformai).
+    const int64_t hx=gx.floorInt(),hz=gz.floorInt();
+    clearWayFilter_=[issued,moverId,hx,hz](const Unit& k) {
+        const int64_t dx=k.x.floorInt()-hx,dz=k.z.floorInt()-hz;
+        if (dx*dx+dz*dz<=int64_t(kClearMoveHome)*kClearMoveHome) return false;
+        return k.asideFor==moverId || (k.idleSince && k.idleSince<issued);
+    };
     // A unit deep in a file (a corridor 20 cells long) has its nearest spot off the way beyond the file's end.
     clearWayReach_=kMoveClearReach;
     // A crowd on the way (more than kClearMoveMost idle units: an earlier order's settled bodies a late member of a

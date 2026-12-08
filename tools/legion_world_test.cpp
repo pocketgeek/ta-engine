@@ -1109,8 +1109,8 @@ void staticidle() {
         // re-plan itself must not stall the order (no body idle > 120 ticks before the field exists).
         check(built>0,"staticidle: the cut route was not re-planned");
     }
-    // Part 3: the blocked re-request. A pair sent through the one gap in a
-    // wall finds it plugged by another player's idle body: both end up
+    // Part 3: the blocked re-request. A group of nine sent through the one gap in a
+    // wall finds it plugged by another player's idle body: all end up
     // holding (the group is inactive). A second gap, closed by a feature,
     // then opens (a static change): no member moves, so only the blocked
     // re-request (a member held kBlockedRetry ticks outside its area on a way
@@ -1124,7 +1124,7 @@ void staticidle() {
         const auto type=mover(2);
         const int plug=f.spawn(type,101,49,1);   // another player's idle body in the gap
         std::vector<int> ids;
-        for(int i=0;i<2;++i)ids.push_back(f.spawn(type,80,46+i*4));
+        for(int i=0;i<9;++i)ids.push_back(f.spawn(type,74+(i%3)*3,44+(i/3)*3));
         f.start();
         auto gate=[&](bool closed) {f.world.addFeature(52*200+100,101*16.f,53*16.f,0,2,2,closed,-1,true);};
         gate(true);
@@ -1144,10 +1144,12 @@ void staticidle() {
         std::printf("staticidle blocked holding=%d arrived_after=%d blocked_rerequests=%llu refresh_suppressed=%llu demand_resumes=%llu\n",holding,open,
             (unsigned long long)s.blockedRerequests,(unsigned long long)s.refreshSuppressed,(unsigned long long)s.demandResumes);
         check(parked(),"staticidle: a blocked group did not re-plan through the gap that opened");
-        // Measured: 549 ticks at the step-0 base (refresh on every change) and with B1 (the plugged
-        // body had been blocked > 120 ticks, so the refresh starts at once); 892 with the blocked
-        // rule removed (the refresh waits until a body happens to move). Bound: base + 120.
-        check(open<=549+120,"staticidle: the blocked re-request did not start the refresh in time");
+        // Measured with a pair: 549 ticks at the step-0 base (refresh on every change) and with B1
+        // (the plugged body had been blocked > 120 ticks, so the refresh starts at once); 892 with
+        // the blocked rule removed (the refresh waits until a body happens to move). A pair is now a
+        // small order that stands down with no way round (longDetour, 2026-12-08), so nine: 732 with
+        // B1, 865 without it. Bound between.
+        check(open<=800,"staticidle: the blocked re-request did not start the refresh in time");
     }
     // Part 1: parked groups beside continuous construction. Twelve bodies guard
     // an idle friend in a corridor: they walk up to it and hold with their
