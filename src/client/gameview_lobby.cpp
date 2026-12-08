@@ -599,6 +599,7 @@ std::string defaultGameName(const std::string& player) {
         for (const auto& [name, path] : maps) {
             MapInfo mi; mi.name = name; mi.path = path;
             std::string missionName;
+            bool campaign = false;
             std::string otaPath = ta::vpath::replaceExtension(path,".ota");
             if (vfs_.has(otaPath)) {
                 try {
@@ -606,6 +607,19 @@ std::string defaultGameName(const std::string& player) {
                     auto root = ta::tdf::parseText(std::string(b.begin(), b.end()), otaPath);
                     const auto* gh = root.child("globalheader");
                     if (gh) {
+                        // A campaign map: schemas, none of them "Network 1".."Network 4".
+                        // Retail's skirmish and multiplayer load takes only those types and
+                        // stops on any other map ("No suitable schema type in mission file!",
+                        // TotalA.exe 0x436627); its one start and Easy/Medium/Hard layouts are
+                        // the campaign's. Left out of the list (2026-12-08, user).
+                        bool schemas = false, network = false;
+                        for (int i = 0; const auto* sc = gh->child("Schema " + std::to_string(i)); ++i) {
+                            schemas = true;
+                            std::string type = sc->valueOr("type", "");
+                            for (char& ch : type) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                            for (int n = 1; n <= 4; ++n) network |= type == "network " + std::to_string(n);
+                        }
+                        campaign = schemas && !network;
                         missionName = gh->valueOr("missionname", "");
                         mi.players = gh->intOr("numplayers", 0);
                         std::string sz = gh->valueOr("size", "");   // e.g. "16 x 16"
@@ -618,6 +632,7 @@ std::string defaultGameName(const std::string& player) {
                         mi.scenario = mapScenarioInfo(path);
                 } catch (const std::exception&) {}
             }
+            if (campaign) { ++completed; continue; }
             // A saved random map's .ota has no size: its .tnt header has (cells, 32 to a unit).
             if (mi.sizeW == 0 && vfs_.has(ta::vpath::replaceExtension(path, ".recipe"))) {
                 try {
@@ -628,8 +643,11 @@ std::string defaultGameName(const std::string& player) {
                 } catch (const std::exception&) {}
             }
             mi.starts = int(ta::sim::parseStartPositions(vfs_, path).size());
-            if (mi.players == 0)   // .ota had no numplayers: count the start positions
-                mi.players = mi.starts;
+            // The players a map seats are its start positions (the room's capacity,
+            // docs/multiplayer-design.md section 9): numplayers is only text, and a
+            // campaign map's (one start, no Network schema) says 4 or more. It counts
+            // only for a map with no starts at all.
+            if (mi.starts > 0) mi.players = mi.starts;
             mi.title = mapTitleFor(name, missionName);
             mapList_.push_back(std::move(mi));
             ++completed;
@@ -791,9 +809,12 @@ std::string defaultGameName(const std::string& player) {
         // numplayers; derive them from the tnt / start positions if the .ota omits them.
         std::string size = otaField(ota, "size");
         if (size.empty()) size = std::to_string(u32(4) / 32) + " x " + std::to_string(u32(8) / 32);
-        std::string players = otaField(ota, "numplayers");
-        if (players.empty() && !mapPreviewStarts_.empty())
-            players = std::to_string(mapPreviewStarts_.size());
+        // The players: the map's start positions (its most, as the room's capacity
+        // counts them, whatever schema these seats play), not numplayers -- a campaign
+        // map's says 4 or more over its one start (Yerrot Foothills).
+        std::string players;
+        if (const size_t most = ta::sim::parseStartPositions(from, tntPath).size()) players = std::to_string(most);
+        else players = otaField(ota, "numplayers");
         mapPreviewDims_ = size + (players.empty() ? "" : "   " + players + " PLAYER");
     }
 
