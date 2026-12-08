@@ -1743,6 +1743,11 @@ struct alignas(64) Unit {
     // The BuildWeapon missions on the unit's second mission list (StockBuild),
     // in list order. Hashed when not empty.
     std::vector<StockBuild> stockBuilds;
+    // Ours (World::clearMoveWay): the tick from which the unit has had no orders, 0 while it has some (set at the
+    // start of each tick). Hashed with a tag when set.
+    uint32_t idleSince = 0;
+    // Ours (World::clearWay): the unit whose way it last stepped out of, 0 none. Hashed with a tag when set.
+    int asideFor = 0;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a
@@ -3797,6 +3802,18 @@ private:
     // the site's reach (retailBuildWithinReach). The number sent, plus the
     // player's units still walking on the way (worth waiting for).
     int clearBuildWay(const Unit& builder, const Order& build);
+    // Ours (user request 2026-12-07): a ground move held short of its goal by the player's or its allies' idle
+    // units asks them out of its way (clearWay), kApproachClearWait ticks apart for up to a minute of the leg
+    // (Order::approachClears counts the sends, approachRetryTick). The units sent or walking off, 0 when none.
+    int clearMoveWay(Unit& mover);
+    bool smallMoveOrder(const Unit& u) const;
+    std::function<bool(const Unit&)> clearWayFilter_;   // clearWay: an extra test of a yielding unit, when set
+    static constexpr uint8_t kNoMoveClears = 255;         // Order::approachClears: a move leg that never clears
+    static constexpr int kClearMoveGroup = 8;             // clearMoveWay: the most units one cleared order may have
+    static constexpr int kMoveClearReach = 48;            // cells a unit in a move's way looks for its spot
+    int clearWayReach_ = kSideStepReach;                  // clearWay: how far its units look for spots
+    static constexpr int kClearMoveMost = 12;             // clearMoveWay: the most idle units on the way it moves
+    int clearWayMost_ = INT32_MAX;                        // clearWay: more units on the way than this: none moved
     // Send `id` to (px,pz): a plain move when idle; a guard keeps its guard
     // order queued under the move (guardStandAside), as clearBuildSite does.
     void sendAside(int id, float px, float pz);

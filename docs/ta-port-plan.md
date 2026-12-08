@@ -136,6 +136,35 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   armvp, 12 Flashes: 6,968-8,658 ticks with 47-65 steps aside before, one run
   never finished; 2,982-3,172 ticks with 0-6 now; armlab with three armck,
   4,887-5,367 -> 4,110-4,228).
+- A move held by idle units asks them out of its way (owner's request,
+  2026-12-07, both pathfinding modes). Retail's Move_Ground ends on an empty
+  route (0x403244); Legion held such a mover ~1,000 ticks and stood it down.
+  Here a ground move of a small order (World::smallMoveOrder: at most 8 units
+  given it, or a squad of at most 8) held short of its goal asks the
+  player's and its allies' idle units on its way to step off it
+  (World::clearMoveWay, the clearWay of the builders' entry): only units idle
+  since before the order was given (Unit::idleSince; the order's own arrivals
+  stay) or ones it already moved (Unit::asideFor), at most 12 of them (more is
+  a crowd, left to the navigator), each looking up to 48 cells for its spot.
+  It retries 45 ticks apart for up to a minute of the leg; under Retail the
+  move waits and searches again instead of ending. A step aside never clears
+  for itself. Legion only: a small click (Point::peak <= 8) held 150 ticks by
+  still bodies nothing could clear searches the whole plane round them
+  (LegionNavigator::longDetour) and walks the way it finds; with none, the
+  order stands down as Retail's does (it waited for good). Evidence:
+  blocked_move (a file of ten in a corridor, own / an ally's / an enemy's,
+  with and without a way round: every own and allied case arrives, the enemy
+  file is never moved and is gone round where it can be; with no way round
+  the order ends), the Legion gates unchanged.
+- Legion bodies face their motion (owner's request, 2026-12-07). A body more
+  than a quarter turn from its way drops to its facing cap and turns
+  (LegionNavigator::drive) instead of braking into the new way: ordered back
+  the way they came, 16 Bulldogs backed up ~1 px/tick for 45-68 ticks facing
+  the old way. Inside the course's 5.6 deg dead band the body eases onto its
+  averaged motion (faceMotion; the course, which crowds read, is unchanged):
+  vehicle columns drove 4-5 deg off their way, now 0.1-0.7 (Retail 0.4-1.0).
+  A ship ordered behind itself (keelturn) now stops and turns (16-78 statue
+  ticks) where it slid sideways. Evidence: unit_facing.
 - Area reclaim (owner's choice, kept 2026-11-24): a right-drag box over the map,
   or the armed CLEAR box, gives each selected reclaimer one area order that
   reclaims (or raises) every wreck and feature in the box in turn

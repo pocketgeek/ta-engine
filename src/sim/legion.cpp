@@ -1323,6 +1323,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         // plane: derived, never hashed.
         struct MeetLine {int from=-1,to=-1;uint64_t epoch=~0ull;const UnitType* type=nullptr;bool ok=false;} meetLine;
         uint32_t routeTicks=0,nextDetour=8,detourCount=0;
+        bool longRoute=false;             // route is a longDetour's way round (its clock restarts per cell). Hashed
         // The detour rules' record (see move): the least distance still to go
         // this body has read since its order began or it was re-seated, in
         // whichever measure it read (squared cells or potential x64), never
@@ -2495,6 +2496,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
     // packed area around the point (see assignFormation).
     struct Point {
         int refs=0;std::set<int> cells;
+        int peak=0;   // the most members it had at once (longDetour: the click's size, its arrivals counted). Hashed
         // Ids of the members whose entry names this point, ascending (the
         // order `members` iterates them in): assignFormation and the pivot
         // centroid read these instead of scanning every member. Derived,
@@ -4181,7 +4183,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         m.point={rule.area?u.player:-1-u.id,rule.area?command:issue,tx.v,tz.v};m.part=leg.issuedTick;
         {
             auto [pit,fresh]=points.try_emplace(m.point);
-            auto& pt=pit->second;++pt.refs;m.pt=&pt;
+            auto& pt=pit->second;++pt.refs;pt.peak=std::max(pt.peak,pt.refs);m.pt=&pt;
             if(fresh&&rule.area&&explicitArea(command))
                 destArea[{u.player,int32_t(tx.v>>20),int32_t(tz.v>>20)}]={command,{tx.v,tz.v}};
         }
@@ -9875,7 +9877,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         std::vector<int> path;
         for(int c=best;c!=start;c=parent[size_t(c)])path.push_back((oz+c/S-RR)*W+ox+c%S-RR);
         std::reverse(path.begin(),path.end());
-        m.route=std::move(path);m.routeTicks=0;m.lineCell=-1;
+        m.route=std::move(path);m.routeTicks=0;m.longRoute=false;m.lineCell=-1;
         // Stopped this update; the route starts next (as a detour's does).
         // Left held, the route branch dropped it at once (held 30 ticks or
         // more), and with holdUpdates unchanged (pressIn's hold does not
@@ -10148,7 +10150,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         std::vector<int> path;
         for(int c=best;parent[size_t(c)]!=c;c=parent[size_t(c)])path.push_back((oz+c/S-RR)*W+ox+c%S-RR);
         std::reverse(path.begin(),path.end());
-        m.route=std::move(path);m.routeTicks=0;m.lineCell=-1;m.pressX=kNoPress;m.detour=-1;
+        m.route=std::move(path);m.routeTicks=0;m.longRoute=false;m.lineCell=-1;m.pressX=kNoPress;m.detour=-1;
         m.walkOnEnd=m.route.back();m.walkOnFrom=here;++m.walkOns;
         ++stats.walkOns;
         return true;
@@ -10425,7 +10427,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         std::vector<int> path;
         for(int c=found;c!=wk.start;c=wk.parent[size_t(c)])path.push_back((wk.bz0+c/wk.bw)*W+wk.bx0+c%wk.bw);
         std::reverse(path.begin(),path.end());
-        m.route=std::move(path);m.routeTicks=0;m.lineCell=-1;m.spotFrom=-1;
+        m.route=std::move(path);m.routeTicks=0;m.longRoute=false;m.lineCell=-1;m.spotFrom=-1;
         ++stats.ringSpotRoutes;
         return 1;
     }
@@ -13894,7 +13896,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
             if(legal(p,c%W,c/W)&&compAt(p,c)==compAt(p,g.reachCentre)) {m.goal=c;slotCells(m,u.type->footX,u.type->footZ,true);}
             else {ringRelease(g,u.id,m);m.slot=-1;m.goal=m.requested;}
         } else {m.slot=-1;m.goal=m.requested;}
-        m.lineCell=-1;m.line=false;m.route.clear();m.routeTicks=0;
+        m.lineCell=-1;m.line=false;m.route.clear();m.routeTicks=0;m.longRoute=false;
         m.progress=m.nearest=m.nearestHere=0xffffffffu;m.rechoices=0;m.pivotCell=-1;m.pivotAim=-1;m.gateCell=-1;
         liveForget(m);
         markPass(u,m);
@@ -14490,8 +14492,13 @@ struct LegionNavigator::Impl : LegionWorldBinding {
             }
         }
         if(!m.route.empty()) {
-            while(!m.route.empty()&&m.route.front()==here)m.route.erase(m.route.begin());
-            if(m.route.empty()||++m.routeTicks>240||(m.state==Holding&&heldFor(m)>=30)) {m.route.clear();m.lineCell=-1;}
+            // A longDetour's way round (Member::longRoute), while more than 2 x kDetourCells cells are still to walk, restarts its
+            // 240-tick clock with each cell walked: it is dropped when it stops making progress, not half way.
+            while(!m.route.empty()&&m.route.front()==here) {
+                m.route.erase(m.route.begin());
+                if(m.longRoute&&m.route.size()>size_t(2*kDetourCells))m.routeTicks=0;
+            }
+            if(m.route.empty()||++m.routeTicks>240||(m.state==Holding&&heldFor(m)>=30)) {m.route.clear();m.lineCell=-1;m.longRoute=false;}
             else {
                 // Route cells are adjacent and were proven clear of still
                 // bodies cell by cell: follow them one at a time (a pulled
@@ -16734,7 +16741,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                 }
                 if(!ok)continue;   // a body in that lane: one more step aside
                 if(metric(rx,rz)>=metric(ox,oz))break;
-                m.route=std::move(lane);m.routeTicks=0;m.lineCell=-1;m.detour=-1;m.detourFlow=false;
+                m.route=std::move(lane);m.routeTicks=0;m.longRoute=false;m.lineCell=-1;m.detour=-1;m.detourFlow=false;
                 ++stats.overtakes;
                 if(click) {++stats.clickOvertakes;if(!laid)overtakeSlot(u,m);}
                 return true;
@@ -16934,6 +16941,14 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         else if(facing>4096)cap=Fixed::raw(cap.v/2);
         Fixed speed=fxMin(cap,u.speed+u.type->accel*multiplier);
         if(u.speed>cap)speed=fxMax(cap,u.speed-u.type->brake*multiplier);
+        // A body facing away from its way (more than a quarter turn, at the eighth cap) does not carry its speed
+        // into it: the step follows the way, not the heading, so braking down to the cap over many updates backed
+        // it up at near travel speed while it turned (2026-12-07, user: "mobile units aren't pointing in the
+        // direction they are going"; a group ordered back the way it came backed up ~1 px/tick for 45-68 ticks).
+        // It drops to the cap and turns, as a Retail body brakes along its heading and goes nowhere off it. Under a
+        // quarter turn it brakes as before: dropping there too stopped patrol boats turning out of a yard's door
+        // long enough for its idle units to drift back in (navyyard_exit).
+        if(cap.v<full.v/4&&facing>16384)speed=fxMin(speed,cap);
         // A work/logistics leg never creeps a body that cannot accelerate (a
         // released passenger stands on its landing point, as natively).
         if(speed<=Fixed()&&(m.kind<=Kind::Guard||u.type->accel>Fixed()))speed=Fixed::raw(std::max(1,cap.v/8));
@@ -17192,6 +17207,12 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                 // the body shuffles back, every ~250-400 ticks, never holding
                 // long enough to ask (a livelock).
                 const bool settled=f&&m.detour<0&&m.route.empty()&&blockedBySettled(u,m,nx,nz);
+                // Held by settled bodies (a file of them in a corridor, idle units
+                // boxed in by others): the player's and its allies' idle units on its whole way are asked out
+                // of it (World::clearMoveWay, 2026-12-07, user: blocked by units that "can't get out of the way
+                // it just waits forever"; a file of ten held a Peewee ~1,000 ticks before it stood down, a way
+                // round open).
+                if(settled&&m.detour<0&&m.route.empty()&&m.holdUpdates>=6&&w.clearMoveWay(u)) {m.why=LegionNavigator::WhyHoldAsk;hold(u,m);restartHold(m);return;}
                 if(settled&&int64_t(m.nearest)==m.detourBest&&m.holdUpdates>=6&&yieldLane(u,m,p,nx,nz)) {m.why=LegionNavigator::WhyHoldAsk;hold(u,m);restartHold(m);return;}
                 if(f&&m.detour<0&&m.route.empty()&&(m.holdUpdates>=m.nextDetour||(site&&!m.detourCount))&&
                    (settled||(m.holdUpdates>=60&&(formationMember(m)||blockedByJam(u,m,nx,nz))))) {
@@ -17201,6 +17222,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                     const uint32_t wait=std::min<uint32_t>(30u<<std::min<uint32_t>(m.detourCount,4u),480u);
                     ++m.detourCount;
                     if(localDetour(u,m,p,f,towardGoal)) {m.why=LegionNavigator::WhyHoldDetour;m.nextDetour=wait;u.speed=Fixed();return;}
+                    if(settled&&longDetour(u,m,p)) {m.why=LegionNavigator::WhyHoldDetour;m.nextDetour=wait;u.speed=Fixed();return;}
                     m.nextDetour=m.holdUpdates+wait;
                 }
                 if(f&&m.detour<0&&m.route.empty()&&m.holdUpdates>=12&&yieldLane(u,m,p,nx,nz)) {m.why=LegionNavigator::WhyHoldAsk;hold(u,m);restartHold(m);return;}
@@ -17307,8 +17329,29 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                 // on the step before) turns nothing: it requests nothing either, or the gait's
                 // TurnDirection walked a step that turned nothing (legion_stillturn, 2026-11-02:
                 // 1 of 122,737 unturned steps requested 1,680 BAM).
-                const bool turned=u.heading!=m.course;
-                u.heading=m.course;return turned?diff:0;
+                const Bam bodyWas=u.heading;
+                // Inside the course's dead band the body shows its actual way (its steps averaged, as for an
+                // unturned step), the course itself unchanged (2026-12-07, user: driving straight "they seem to be
+                // pointed a few degrees off"; a vehicle column drove 4-5 deg off its way on 99% of its moving
+                // ticks, Retail's under 1 deg). Easing the course instead changed what crowds read of a body's
+                // way (courseOf): backward steps, reversals and statue ticks +10-40% in the dead-end jams.
+                // The body keeps its offset from the course (within the band) and eases a quarter of the rest of
+                // the way per update: snapped whole, a crowd's wobble turned a held body 2 deg one way and back,
+                // a spin in place (legion_acceptance crowdheld). It eases only at a quarter of travel speed or
+                // more (kFacePace, as an unturned step turns): a creep in a packed crowd wobbles its averaged way.
+                const int32_t was=retailTurnRequest(u.heading,m.course);
+                int32_t offset=std::abs(was)<=1024?was:0;
+                const int64_t ax=m.faceX,az=m.faceZ,net=int64_t(isqrtFloor(uint64_t(ax*ax+az*az)));
+                if(kFacePace*step>=full.v&&net>=kFaceFloor&&2*net>=m.faceLen) {
+                    const int32_t way=retailTurnRequest(retailHeadingToPort(uint16_t(retailDirection(
+                        Fixed::raw(int32_t(-ax)),Fixed::raw(int32_t(-az))).v)),m.course);
+                    if(std::abs(way)<=1024) {
+                        const int32_t rest=way-offset;
+                        offset+=std::abs(rest)>=64?rest/4:rest;
+                    }
+                }
+                u.heading=m.course+Bam(offset);
+                return u.heading!=bodyWas?diff:0;
             }
         }
         else if(u.faceRequest<0&&(!engagesEnemies(m.kind)||notShooting(u))&&kFacePace*step>=full.v) {
@@ -17544,8 +17587,74 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         std::vector<int> path;
         for(int c=best;c!=start;c=parent[size_t(c)])path.push_back((oz+c/S-R)*W+ox+c%S-R);
         std::reverse(path.begin(),path.end());
-        m.route=std::move(path);m.routeTicks=0;++stats.detours;m.detourBest=int64_t(m.nearest);
+        m.route=std::move(path);m.routeTicks=0;m.longRoute=false;++stats.detours;m.detourBest=int64_t(m.nearest);
         m.state=Holding;restartHold(m);  // stopped this update; the route starts next
+        return true;
+    }
+    // The way round bodies that will not move (2026-12-07, user: blocked by units that "can't get out of the way it
+    // just waits forever"; "do that bigger change too"). localDetour looks kDetourCells round the body and judges by
+    // the field, which leads through the bodies: an enemy file in a corridor held a Peewee there for good with an open
+    // way round 40 cells long. A plain move of a small order (World::smallMoveOrder) held by still bodies that
+    // nothing could clear searches the whole plane, still bodies as walls (localDetour's test), up to kLongDetourCells
+    // cells, for its goal cell, and walks what it finds as a detour route. A crowd's members keep the crowd rules.
+    static constexpr size_t kLongDetourCells=65536;
+    // Searched all the way and found none (the goal cut off by bodies that will not move): the order stands down
+    // where it is, as Retail's ends on an empty route (0x403244), instead of waiting for good.
+    // Only once held kLongDetourHeld ticks: a body a crowd holds a moment is let go by the crowd, and sent the long
+    // way round at once it came back the short way, which read as spinning in place (legion_acceptance crowdheld).
+    static constexpr uint32_t kLongDetourHeld=150;
+    bool longDetour(Unit& u,Member& m,const Plane& p) {
+        if(m.kind!=Kind::Move||m.goal<0||heldFor(m)<kLongDetourHeld||!w.smallMoveOrder(u))return false;
+        // The click's size, its arrivals counted (Point::peak: World::smallMoveOrder sees only members still on
+        // their way, and a crowd's last few stragglers in a dead end read as a small order and stood down early).
+        if(!m.pt||m.pt->peak>World::kClearMoveGroup)return false;
+        const int W=width(),H=height(),fx=u.type->footX,fz=u.type->footZ;
+        const int ox=footprintOrigin(u.x,fx),oz=footprintOrigin(u.z,fz);
+        auto still=[&](int cx,int cz) {
+            if(cx<0||cz<0||cx>=w.occW_||cz>=w.occH_)return false;
+            const int32_t o=occAt(size_t(cz)*w.occW_+cx);
+            if(!o||o==u.id)return false;
+            const Unit* other=w.unit(o);
+            if(!other||other->speed!=Fixed())return false;
+            if(other->orders.empty())return true;
+            const Member* peer=member(o);
+            return !peer||peer->state==Holding||peer->state==Arrived||peer->state==Trapped||peer->state==Engaged;
+        };
+        auto open=[&](int x,int z) {
+            if(!legal(p,x,z))return false;
+            for(int j=0;j<fz;++j)for(int i=0;i<fx;++i)if(still(x+i,z+j))return false;
+            return true;
+        };
+        std::unordered_map<int,int> parent;parent.reserve(4096);
+        std::vector<int> queue;queue.reserve(4096);
+        const int start=oz*W+ox;parent[start]=start;queue.push_back(start);
+        int found=-1;
+        for(size_t head=0;head<queue.size()&&queue.size()<kLongDetourCells;++head) {
+            const int c=queue[head],x=c%W,z=c/W;
+            if(c==m.goal) {found=c;break;}
+            for(const auto& d:kDirections) {
+                const int nx=x+d[0],nz=z+d[1];
+                if(nx<0||nz<0||nx>=W||nz>=H)continue;
+                const int next=nz*W+nx;
+                if(parent.count(next))continue;
+                if(!step(p,x,z,d[0],d[1])||!open(nx,nz))continue;
+                if(d[0]&&d[1]&&(!open(nx,z)||!open(x,nz)))continue;
+                parent[next]=c;queue.push_back(next);
+            }
+        }
+        stats.detourCells+=queue.size();
+        if(found<0) {
+            // (Not while units it asked out of its way are still going: World::clearMoveWay's retry is due.)
+            const Order& leg=u.orders[World::currentLeg(u.orders)];
+            const bool clearing=leg.approachRetryTick&&w.tickCounter_<leg.approachRetryTick+World::kApproachClearWait;
+            if(queue.size()<kLongDetourCells&&!clearing) {standDown(u,m);return true;}
+            return false;
+        }
+        std::vector<int> path;
+        for(int c=found;c!=start;c=parent[c])path.push_back(c);
+        std::reverse(path.begin(),path.end());
+        m.route=std::move(path);m.routeTicks=0;++stats.detours;m.detourBest=int64_t(m.nearest);m.longRoute=true;
+        m.state=Holding;restartHold(m);
         return true;
     }
     // Opposing traffic: after a short hold, both bodies commit to a lateral
@@ -18547,7 +18656,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
         }
         for(const auto& [key,point]:points) {
             h=mix(h,uint64_t(std::get<0>(key)));h=mix(h,std::get<1>(key));
-            h=mix(h,uint32_t(std::get<2>(key)));h=mix(h,uint32_t(std::get<3>(key)));h=mix(h,uint64_t(point.refs));h=mix(h,point.tried);
+            h=mix(h,uint32_t(std::get<2>(key)));h=mix(h,uint32_t(std::get<3>(key)));h=mix(h,uint64_t(point.refs));h=mix(h,uint64_t(point.peak));h=mix(h,point.tried);
             if(point.assigned) {h=mix(h,uint64_t(point.centreX));h=mix(h,uint64_t(point.centreZ));
                 h=mix(h,uint64_t(point.scaleNum));h=mix(h,uint64_t(point.scaleDen));h=mix(h,uint64_t(point.limit));
                 if(!point.layout.empty()) {h=mix(h,0x6c61796f7574ull);
@@ -18654,6 +18763,7 @@ struct LegionNavigator::Impl : LegionWorldBinding {
                 h=mix(h,uint64_t(uint8_t(m.gateLane))|uint64_t(uint8_t(m.gateAxis))<<8|uint64_t(uint8_t(m.gateSign))<<16|uint64_t(m.gateCorner)<<24);
             }
             h=mix(h,m.routeTicks);h=mix(h,m.nextDetour);h=mix(h,m.detourCount);for(int c:m.route)h=mix(h,uint64_t(c));
+            if(m.longRoute)h=mix(h,0x4c4f4e47ull);
             if(m.kind!=Kind::Move) {
                 h=mix(h,uint64_t(m.kind));h=mix(h,uint64_t(uint32_t(m.seedX))<<32|uint32_t(m.seedZ));h=mix(h,m.seededAt);
             }

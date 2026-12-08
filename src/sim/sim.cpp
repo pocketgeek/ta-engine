@@ -1830,6 +1830,7 @@ void World::replaceLeg(Unit& u, const std::vector<Order>& path) {
             o.buildRectangle = tmpl.buildRectangle;
             o.helpRing = tmpl.helpRing;
             o.buildX = tmpl.buildX; o.buildZ = tmpl.buildZ;
+            o.approachClears = tmpl.approachClears; o.approachRetryTick = tmpl.approachRetryTick;
         }
         next.push_back(o);
     }
@@ -4384,7 +4385,12 @@ void World::tickGroundMission(Unit& u,bool attackWalk) {
                 // 0x200, deliverSearchRoute) ends the move (TA's 0x40); a partial
                 // route is walked and re-asked through the 60-tick gate. No
                 // Kingdoms radius growth (docs/retail-pathfinding.md D16).
-                if (events&0x200) events=(events&~0x2700u)|0x100u;
+                if (events&0x200) {
+                    // Ours (World::clearMoveWay): held by the player's or its allies' idle units, it asks them to
+                    // move and searches again kApproachClearWait ticks later (stage 0) instead of ending.
+                    if (w.clearMoveWay(u)) { m.waitMask=0; m.sleep(w.tickCounter_,World::kApproachClearWait); return 0; }
+                    events=(events&~0x2700u)|0x100u;
+                }
                 else events&=~0x2600u;
             }
             const int result=retailGroundMove(m,goal.missionRadius,w.tickCounter_,events,
@@ -14052,12 +14058,15 @@ void World::clearBuildSite(const Unit& builder, const UnitType* type, Fixed x, F
 
 void World::sendAside(int id, float px, float pz) {
     Unit& k=*unit(id);
-    if (k.orders.empty()) {order(id,px,pz,false);return;}
+    // A step aside asks nobody out of its own way in turn (clearMoveWay): its leg's tries are spent.
+    const auto spent=[&] { Unit& s=*unit(id); if (!s.orders.empty()) s.orders.front().approachClears=kNoMoveClears; };
+    if (k.orders.empty()) {order(id,px,pz,false);spent();return;}
     OrdersNote note{*this,id};
     guardStandAside(k);
     std::vector<Order> rest;rest.swap(k.orders);
     cancelPath(k);k.routeStamp=0;
     order(id,px,pz,false);
+    spent();
     Unit& moved=*unit(id);
     moved.orders.insert(moved.orders.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
 }
@@ -14178,7 +14187,8 @@ int World::clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z
     mark(obstacle,footprintOrigin(mover.x,mover.type->footX)-1,footprintOrigin(mover.z,mover.type->footZ)-1,
          mover.type->footX+2,mover.type->footZ+2);
     const auto yields=[&](const Unit& k) {
-        return k.id!=mover.id && yieldsToSite(k,mover.player) && !(k.type->canFly && k.flightGroundMode!=1);
+        return k.id!=mover.id && yieldsToSite(k,mover.player) && !(k.type->canFly && k.flightGroundMode!=1) &&
+            (!clearWayFilter_ || clearWayFilter_(k));
     };
     for (const auto& k:units_)
         if (k.alive() && k.type && k.id!=mover.id && !yields(k) && !(k.type->canFly && k.flightGroundMode!=1))
@@ -14211,6 +14221,7 @@ int World::clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z
         first.push_back({at,k.id});
     }
     std::sort(first.begin(),first.end());
+    if (int(first.size())>clearWayMost_) return 0;   // a crowd (clearMoveWay): nobody is moved
     // The player's and its allies' units already walking on the way (stepping aside, or
     // passing through) are still in it: the caller waits for them too.
     int walking=0;
@@ -14225,7 +14236,7 @@ int World::clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z
         const int id=pending.front();pending.pop_front();
         const Unit& k=*unit(id);
         int ox=0,oz=0;std::vector<int> path;
-        if (!freeSpotNear(k,blocked,taken,kSideStepReach,ox,oz,&obstacle,&path)) continue;
+        if (!freeSpotNear(k,blocked,taken,clearWayReach_,ox,oz,&obstacle,&path)) continue;
         taken.push_back({ox,oz,k.type->footX,k.type->footZ});
         // Its way out stays clear for it: no later spot on it, and the
         // player's idle units standing on it step aside in their turn.
@@ -14236,6 +14247,7 @@ int World::clearWay(const Unit& mover, const std::function<bool(Fixed x, Fixed z
                 pending.push_back(o.id);queued.push_back(o.id);
             }
         sendAside(id,float(ox*16+k.type->footX*8),float(oz*16+k.type->footZ*8));
+        if (Unit* moved=unit(id)) moved->asideFor=mover.id;
         ++sent;
     }
     if (inWay) *inWay=walking;
@@ -14251,6 +14263,68 @@ int World::clearBuildWay(const Unit& b, const Order& o) {
                                       int16_t(o.buildType->footX),int16_t(o.buildType->footZ),
                                       uint16_t(b.type->buildDist));
     },{{sx,sz,o.buildType->footX,o.buildType->footZ}},&walking);
+    return sent+walking;
+}
+
+// A plain or fight move (no target, guard, patrol, work, transport, PARK or production exit) of a ground unit,
+// held short of its goal: the goal circle is the leg's own arrival (a body's half, at least 16 px) and a cell more.
+// Units walking or working stay, as for clearBuildWay; enemy units are never moved.
+// Whether the unit's current leg was given to at most kClearMoveGroup units at once (its 64-unit part of a click,
+// issuedTick), or the unit is in a squad of at most that many (a formation re-orders its stragglers one at a time).
+// Units of the order that already arrived are not counted.
+bool World::smallMoveOrder(const Unit& u) const {
+    if (u.orders.empty()) return false;
+    const uint32_t issued=u.orders[currentLeg(u.orders)].issuedTick;
+    int given=0;
+    for (const auto& k:units_)
+        if (k.alive() && k.player==u.player &&
+            (u.squad ? k.squad==u.squad : !k.orders.empty() && k.orders[currentLeg(k.orders)].issuedTick==issued) &&
+            ++given>kClearMoveGroup) return false;
+    return true;
+}
+
+int World::clearMoveWay(Unit& u) {
+    if (!u.type || u.type->canFly || u.orders.empty()) return 0;
+    Order& leg=u.orders[currentLeg(u.orders)];
+    if (leg.targetId || leg.guard || leg.patrol || leg.buildType || leg.helpSite || leg.reclaimFeat ||
+        leg.repairTarget || leg.load || leg.unload || leg.wait || leg.waitAttack || leg.park || leg.productionExit)
+        return 0;
+    // Tries are bounded by time (kClearMoveFor), not count: units sent out of a file of them one body wide hold each
+    // other up, and under Retail a held move ends where it stands, so they are sent again as the file drains.
+    // kNoMoveClears marks a leg that never clears (a step aside, a crowd's member).
+    static constexpr uint32_t kClearMoveFor=1800;
+    if (leg.approachClears==kNoMoveClears || tickCounter_<leg.approachRetryTick ||
+        tickCounter_-leg.issuedTick>=kClearMoveFor) return 0;
+    // A small order only (kClearMoveGroup units given it at once): a crowd's members hold for each other and for
+    // the bodies its earlier orders settled, and Legion's own yields sort those out (a 60-body order through a door
+    // its first 60 settled beyond: 49 of B arrived without this, 3 with it). Counted once: a bigger order spends
+    // the leg's tries.
+    if (!leg.approachClears && !smallMoveOrder(u)) { leg.approachClears=kNoMoveClears; return 0; }
+    const Fixed gx=leg.missionTarget ? leg.missionTarget->first : leg.x;
+    const Fixed gz=leg.missionTarget ? leg.missionTarget->second : leg.z;
+    const int64_t reach=std::max(16,std::max(u.type->footX,u.type->footZ)*8)+16;
+    // Only units that stood idle since before this leg was given: not its own group's arrivals (idle the moment
+    // they arrive), whose spots a late member of a crowd waits for.
+    const uint32_t issued=leg.issuedTick;
+    // (A unit this mover already sent aside stays eligible: it is idle anew where it stopped.)
+    const int moverId=u.id;
+    clearWayFilter_=[issued,moverId](const Unit& k) { return k.asideFor==moverId || (k.idleSince && k.idleSince<issued); };
+    // A unit deep in a file (a corridor 20 cells long) has its nearest spot off the way beyond the file's end.
+    clearWayReach_=kMoveClearReach;
+    // A crowd on the way (more than kClearMoveMost idle units: an earlier order's settled bodies a late member of a
+    // later one waits behind) is left to the navigator: 48 of them were shoved for one straggler of a 60-body order.
+    clearWayMost_=kClearMoveMost;
+    int walking=0;
+    const int sent=clearWay(u,[&](Fixed x,Fixed z) {
+        const int64_t dx=x.floorInt()-gx.floorInt(),dz=z.floorInt()-gz.floorInt();
+        return dx*dx+dz*dz<=reach*reach;
+    },{},&walking);
+    clearWayFilter_=nullptr;clearWayReach_=kSideStepReach;clearWayMost_=INT32_MAX;
+    // Units already sent from this leg's way and still walking off it (a file of them leaves a corridor one at a
+    // time): wait for them rather than give up, without spending a try, for at most kClearMoveFor ticks of the leg.
+    if (!sent && !(walking && leg.approachClears)) return 0;
+    if (sent && leg.approachClears<kNoMoveClears-1) ++leg.approachClears;
+    leg.approachRetryTick=tickCounter_+kApproachClearWait;
     return sent+walking;
 }
 
@@ -20863,6 +20937,7 @@ void World::tick(float dt) {
         convoys_.prune(tickCounter_ + 1);
     }
     ++tickCounter_;
+    for (auto& u:units_) u.idleSince=u.orders.empty() ? (u.idleSince ? u.idleSince : tickCounter_) : 0;
     collectSonar();   // this tick's sonar contacts read the positions it starts from
     {
         std::optional<PhaseSpan> _nav;
@@ -23019,6 +23094,8 @@ uint64_t World::stateHash() const {
         if (u.doorYieldFactory) { mix(0x444f4f52u); mix(uint32_t(u.doorYieldFactory)); mix(u.doorYieldSerial); }
         if (u.doorSerial) { mix(0x44534552u); mix(u.doorSerial); }
         if (u.padKnown) { mix(0x50414444u); mix(uint32_t(u.padDx)); mix(uint32_t(u.padDz)); }
+        if (u.idleSince) { mix(0x49444c45u); mix(u.idleSince); }
+        if (u.asideFor) { mix(0x41534944u); mix(uint32_t(u.asideFor)); }
         if (u.reviveTarget) {
             mix(0x52455649u);mix(uint32_t(u.reviveTarget));mix(uint32_t(u.reviveWork));mix(uint8_t(u.reviveMode));
         }
