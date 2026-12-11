@@ -999,7 +999,16 @@ struct alignas(64) Order {
     // RECLAIMAREA's. Its radius is missionRadius + 4 (the circle's). Hashed
     // with a tag when set.
     bool suppressApproach = false;
-    int32_t padSuppress1_ = 0;      // was Kingdoms' approach ring; kept for Order's layout
+    // Ours (World::planBreaches, sim/breach.h): a breach -- this SUPPRESS shoots the
+    // wall whose anchor cell is breachCell - 1 (0 none) out of a planned way, and ends
+    // once no blocking feature stands there. It stays the head after each shot (no
+    // rotation behind the leg it opens the way for). Hashed with the suppress.
+    int32_t breachCell = 0;
+    // The wall's hit points (its featuredead chain's) at the breach's last shot
+    // that hurt it, and the shots since that did not: a breacher whose shells
+    // keep bursting where they do not count walks in closer (suppressStage).
+    int32_t breachLeft = 0;
+    uint16_t breachDry = 0;
     // A flyer's attack at a point (TotalA.exe's resolver 0x43f1b7, by slot
     // 0's weapon): AIRSTRIKE (`dropped`) or AIRTOGROUND, each with no target
     // unit (mission +0x16 is 0); a hover gunship gets AIRTOGROUND too. Its
@@ -1090,7 +1099,7 @@ TA_ORDER_LINE(formationLevel, 1); TA_ORDER_LINE(stationFree, 1); TA_ORDER_LINE(m
 TA_ORDER_LINE(orderSerial, 4);
 static_assert(offsetof(Order, mission) == 128, "line 1 ends at byte 127; line 2 starts with mission");
 TA_ORDER_LINE(suppress, 5); TA_ORDER_LINE(padSuppress0_, 5); TA_ORDER_LINE(suppressSlot, 5);
-TA_ORDER_LINE(suppressReach, 5); TA_ORDER_LINE(suppressApproach, 5); TA_ORDER_LINE(padSuppress1_, 5);
+TA_ORDER_LINE(suppressReach, 5); TA_ORDER_LINE(suppressApproach, 5); TA_ORDER_LINE(breachCell, 5); TA_ORDER_LINE(breachLeft, 5); TA_ORDER_LINE(breachDry, 5);
 TA_ORDER_LINE(airPoint, 5); TA_ORDER_LINE(attackFormation, 5); TA_ORDER_LINE(resumeSite, 5);
 TA_ORDER_LINE(transportHeading, 5); TA_ORDER_LINE(airPadId, 5);
 TA_ORDER_LINE(reclaimUnit, 5); TA_ORDER_LINE(reclaimUnitRate, 5); TA_ORDER_LINE(capture, 5); TA_ORDER_LINE(helpRing, 5);
@@ -1748,6 +1757,9 @@ struct alignas(64) Unit {
     uint32_t idleSince = 0;
     // Ours (World::clearWay): the unit whose way it last stepped out of, 0 none. Hashed with a tag when set.
     int asideFor = 0;
+    // Ours (World::planBreaches): plan this unit's current Fight / Attack leg for a
+    // way through breakable walls at the start of the next tick. Hashed with a tag when set.
+    bool breachReplan = false;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a
@@ -3813,6 +3825,7 @@ private:
     static constexpr int kMoveClearReach = 48;            // cells a unit in a move's way looks for its spot
     int clearWayReach_ = kSideStepReach;                  // clearWay: how far its units look for spots
     static constexpr int kClearMoveMost = 12;             // clearMoveWay: the most idle units on the way it moves
+    static constexpr int kBreachDry = 6;                  // breach shots that hurt nothing before walking in closer
     static constexpr int kClearMoveHome = 128;            // clearMoveWay: px round the goal whose idle units stay put
     int clearWayMost_ = INT32_MAX;                        // clearWay: more units on the way than this: none moved
     // Send `id` to (px,pz): a plain move when idle; a guard keeps its guard
@@ -3922,6 +3935,21 @@ private:
     bool clearableBlockerAt(Fixed x,Fixed z,std::array<int,4>* footprint=nullptr) const;
     int suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events);
     void pushSuppressApproach(Unit& u,Fixed x,Fixed z,int32_t outer);
+    // Breach routes (ours, sim/breach.h): units flagged breachReplan, grouped by
+    // their leg, plan it with breakable walls passable at the time the group's
+    // wall-hurting members take to shoot them down; a way through one puts a
+    // breach SUPPRESS on each wall of the first crossing ahead of the leg.
+    void planBreaches();
+    // The wall standing on cell (cx, cz) that `player` may breach: its anchor
+    // cell id, or -1 (none, or its own or an ally's). hp: its remaining hit
+    // points down the blocking featuredead chain.
+    int breachWallAt(int cx,int cz,int player,int64_t* hp=nullptr) const;
+    // Does a blocking feature (or corpse) still stand anchored on `anchor`?
+    bool breachStanding(int anchor) const;
+    // A ground unit's damage per 1000 ticks to a wall `height` px high, as far as
+    // its shots count (0: it cannot hurt walls).
+    int64_t breachDamage(const Unit& u,int height) const;
+    std::vector<uint8_t> breachWallType_;   // per FeatType: a wall or its rubble (derived, lazily)
     void clearScriptWeaponTarget(Unit& u,bool fromCommand=false);
     // Convert a unit to another player (contact charm + mind-control weapons).
     void captureUnit(Unit& t, int newPlayer);

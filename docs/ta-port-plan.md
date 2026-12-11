@@ -156,6 +156,27 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   with and without a way round: every own and allied case arrives, the enemy
   file is never moved and is gone round where it can be; with no way round
   the order ends), the Legion gates unchanged.
+- Fight and Attack break through walls when that is the cheaper way (owner's
+  request, 2026-12-10, both pathfinding modes). TotalA.exe never targets a
+  feature; a player breaks a wall with a ground attack (Suppress, 0x4038a0).
+  Here a ground Fight leg or an Attack on a unit (the AI attacks with these)
+  plans its way at the start of the next tick (World::planBreaches,
+  sim/breach.h): an A* over footprint origins in a window round start and
+  goal, where enemy and neutral walls (the corpse of an isfeature type --
+  Dragon's Teeth, Fortification Walls -- and its blocking featuredead chain)
+  are passable at the time the group's members take to shoot them down,
+  as walking distance plus a quarter; own and allied walls never. Each
+  weapon counts by its splash against the wall's height (a shell bursting on
+  the wall's top lies above the ground points the area pass measures to,
+  0x49a626): 100% * (aoe/2) / height - 50%, so a Bulldog counts most, a
+  Stumpy about a quarter, lasers and the E.M.G. not at all. A group plans a
+  way one cell wider than its widest body. When the way crosses a wall,
+  every armed member gets a breach SUPPRESS ahead of the leg for each wall
+  of that crossing (Order::breachCell); it stays the head after a shot, walks
+  in closer after six shots that hurt nothing, ends when the wall is down
+  and plans the way again. Evidence: breach_test (a column of teeth: neutral
+  and enemy walls broken and crossed, own never shot, a short way round
+  walked, an Attack broken through; --aim and --gap the measurements).
 - Legion bodies face their motion (owner's request, 2026-12-07). A body more
   than a quarter turn from its way drops to its facing cap and turns
   (LegionNavigator::drive) instead of braking into the new way: ordered back

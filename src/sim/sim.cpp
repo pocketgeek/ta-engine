@@ -26,6 +26,7 @@
 #include "sim/retailreach.h"
 #include "sim/retailaipatrol.h"
 #include "sim/retailplacement.h"
+#include "sim/breach.h"
 #include "tdf/tdf.h"
 #include "tdo/tdo.h"
 
@@ -1808,6 +1809,7 @@ void World::replaceLeg(Unit& u, const std::vector<Order>& path) {
             o.reclaimAreaApproach = tmpl.reclaimAreaApproach;
             o.suppress = tmpl.suppress;
             o.suppressSlot = tmpl.suppressSlot; o.suppressReach = tmpl.suppressReach;
+            o.breachCell = tmpl.breachCell; o.breachLeft = tmpl.breachLeft; o.breachDry = tmpl.breachDry;
             o.suppressApproach = tmpl.suppressApproach;
             if (tmpl.suppress || tmpl.suppressApproach) { o.attackPointX = tmpl.attackPointX; o.attackPointZ = tmpl.attackPointZ; }
             o.controller = tmpl.controller;
@@ -5969,6 +5971,7 @@ void World::attackMove(int unitId, float x, float z, bool queue) {
     // fight-move's mission with response mode -1, as a ground leg's
     // Move_Ground.
     for (size_t i = before; i < u->orders.size(); ++i) markFightLeg(u->orders[i]);
+    u->breachReplan = true;   // a way through walls? (planBreaches)
 }
 
 void World::patrol(int unitId, float x, float z) {
@@ -6885,6 +6888,7 @@ void World::attack(int unitId, int targetId, bool queue) {
     u->orders.push_back({Fixed(), Fixed(), targetId});
     u->orders.back().goal = true;                 // an attack order IS its own leg
     u->orders.back().issuedTick = tickCounter_;
+    u->breachReplan = true;   // a way through walls? (planBreaches)
 }
 
 
@@ -9770,6 +9774,297 @@ void World::pushSuppressApproach(Unit& u,Fixed x,Fixed z,int32_t outer) {
     resetGroundSegment(u,u.orders.front());
 }
 
+// ---- Breach routes (ours, sim/breach.h) -------------------------------------
+
+int64_t World::breachDamage(const Unit& u,int height) const {
+    if (!u.alive() || !u.type || u.type->canFly || u.type->isStructure() || !u.type->canMove ||
+        u.type->maxVel <= Fixed() || u.embarked() || u.underConstruction)
+        return 0;
+    if (!suppressAccepts(u.id, 0, 0)) return 0;
+    // SUPPRESS fires native slots 0 and 1 (suppressStage stage 1). A wall takes
+    // only splash (the area pass, 0x49a626): a weapon with no area, a
+    // unitsonly one or an anti-air one never hurts it. And a shell that meets
+    // the wall's own height (projectileEnvironment) bursts up there, while the
+    // area pass measures to points on the ground under it: the smaller the
+    // burst against that height, the fewer shots count. Measured on a 2x2
+    // Dragon's Tooth (height 20; breach_test --aim): a Bulldog (aoe 48) does
+    // most of its damage, a Stumpy (aoe 32) about a quarter, a laser or the
+    // E.M.G. (aoe 8) next to none. Hence the share, aoe/2 against the height:
+    // 100% * r / height - 50%, clamped to 0..100%.
+    int64_t sum = 0;
+    const int n = int(std::min<size_t>(3, u.type->weapons.size()));
+    for (int s = 0; s < n; ++s) {
+        if (u.type->nativeWeaponSlot(s) >= 2) continue;
+        const Weapon& w = u.type->weapons[size_t(s)];
+        if (w.toAir || w.unitsOnly || w.commandFire || w.aoe < 2 || w.damage <= 0) continue;
+        const int64_t share = std::clamp<int64_t>(int64_t(w.aoe / 2) * 100 / std::max(1, height) - 50, 0, 100);
+        if (!share) continue;
+        const int64_t reload = std::max<int64_t>(1, w.reloadTicks);
+        sum += int64_t(w.damage) * std::max<int64_t>(1, w.burst) * 10 * share / reload;
+    }
+    return sum;
+}
+
+int World::breachWallAt(int cx, int cz, int player, int64_t* hp) const {
+    if (cx < 0 || cz < 0 || cx >= terW_ || cz >= terH_ || featTypes_.empty()) return -1;
+    int ax = cx, az = cz;
+    if (!mapPlacementCells_.empty()) {
+        const auto& cell = mapPlacementCells_[size_t(cz) * size_t(terW_) + size_t(cx)];
+        if (cell.feature == 0xfffe) { ax -= cell.backX; az -= cell.backZ; }
+    }
+    if (ax < 0 || az < 0) return -1;
+    const int id = az * terW_ + ax;
+    auto wall = [&](int type) {
+        return type >= 0 && size_t(type) < breachWallType_.size() && breachWallType_[size_t(type)] != 0;
+    };
+    // What still stands after this stage: the blocking featuredead chain.
+    auto rest = [&](int type) -> int64_t {
+        int64_t sum = 0;
+        int t = featTypes_[size_t(type)].deadType;
+        for (int guard = 0; t >= 0 && size_t(t) < featTypes_.size() && guard < 8; ++guard) {
+            const FeatType& d = featTypes_[size_t(t)];
+            if (!d.blocking) break;
+            if (d.indestructible || d.hp <= 0) return -1;
+            sum += d.hp;
+            t = d.deadType;
+        }
+        return sum;
+    };
+    int type = -1;
+    int64_t left = 0;
+    if (const auto c = corpseAnchors_.find(id); c != corpseAnchors_.end()) {
+        const Unit* corpse = unit(c->second);
+        if (!corpse || corpse->corpseFading) return -1;
+        // A wall built by a player: never its own or an ally's.
+        if (allied(player, corpse->player)) return -1;
+        const auto fp = corpseFootprints_.find(c->second);
+        if (fp == corpseFootprints_.end()) return -1;
+        type = fp->second.type;
+        if (!wall(type)) return -1;
+        left = int64_t(featTypes_[size_t(type)].hp) - fp->second.damage;
+    } else if (const auto f = featureIdx_.find(id); f != featureIdx_.end()) {
+        const Feature& feat = features_[f->second];
+        if (!feat.alive || !feat.blocks || feat.fadeLeft) return -1;
+        type = feat.type;
+        if (!wall(type)) return -1;
+        // A dying stage takes no damage: only what replaces it counts.
+        left = feat.dieLeft ? 0 : int64_t(featTypes_[size_t(type)].hp) - feat.dmg;
+    } else return -1;
+    const FeatType& ft = featTypes_[size_t(type)];
+    if (ft.indestructible || ft.hp <= 0) return -1;
+    const int64_t after = rest(type);
+    if (after < 0) return -1;
+    if (hp) *hp = std::max<int64_t>(0, left) + after;
+    return id;
+}
+
+bool World::breachStanding(int anchor) const {
+    if (anchor < 0) return false;
+    if (const auto c = corpseAnchors_.find(anchor); c != corpseAnchors_.end()) {
+        const Unit* corpse = unit(c->second);
+        return corpse && !corpse->corpseFading;
+    }
+    if (const auto f = featureIdx_.find(anchor); f != featureIdx_.end()) {
+        const Feature& feat = features_[f->second];
+        return feat.alive && feat.blocks && !feat.fadeLeft;
+    }
+    return false;
+}
+
+void World::planBreaches() {
+    bool any = false;
+    for (const auto& u : units_) any |= u.breachReplan;
+    if (!any) return;
+    if (breachWallType_.size() != featTypes_.size()) {
+        // The walls: the corpse of each isfeature type and its blocking
+        // featuredead chain (DragonsTeeth -> RockTeeth).
+        breachWallType_.assign(featTypes_.size(), 0);
+        for (const auto& [t, ct] : corpseType_) {
+            if (!t || !t->classicFbi.isFeature) continue;
+            for (int k = ct, guard = 0; k >= 0 && size_t(k) < featTypes_.size() && guard < 8; ++guard) {
+                if (!featTypes_[size_t(k)].blocking) break;
+                breachWallType_[size_t(k)] = 1;
+                k = featTypes_[size_t(k)].deadType;
+            }
+        }
+    }
+    // No wall stands anywhere (most matches): nothing to plan.
+    bool standing = false;
+    for (const auto& [id, fp] : corpseFootprints_)
+        standing |= fp.type >= 0 && size_t(fp.type) < breachWallType_.size() && breachWallType_[size_t(fp.type)];
+    for (size_t i = 0; i < features_.size() && !standing; ++i) {
+        const Feature& f = features_[i];
+        standing = f.alive && f.blocks && f.type >= 0 && size_t(f.type) < breachWallType_.size() &&
+                   breachWallType_[size_t(f.type)];
+    }
+    if (!standing) {
+        for (auto& u : units_) u.breachReplan = false;
+        return;
+    }
+    // The leg a unit would plan: its first goal past any auto attack (and the
+    // leash return move one may carry), as insertOrderFront finds it.
+    auto legOf = [&](Unit& u) -> Order* {
+        size_t i = 0;
+        while (i < u.orders.size()) {
+            const Order& o = u.orders[i];
+            if (o.goal && o.autoTarget && o.targetId) { i += o.chaseLeashed ? 2 : 1; continue; }
+            if (o.goal) break;
+            ++i;
+        }
+        if (i >= u.orders.size()) return nullptr;
+        Order& o = u.orders[i];
+        if (o.suppress || o.guard || o.load || o.unload || o.patrol || o.dgun || o.buildType || o.reclaimFeat ||
+            o.repairTarget || o.airPoint)
+            return nullptr;
+        if (o.targetId) {
+            const Unit* t = unit(o.targetId);
+            return t && t->alive() && !allied(u.player, t->player) ? &o : nullptr;
+        }
+        return o.attackMove ? &o : nullptr;
+    };
+    // Damage is judged against a Dragon's Tooth's height (kBreachHeight) to form
+    // the groups, then per wall height for its cost.
+    static constexpr int kBreachHeight = 20;
+    struct Ask { Unit* u; int64_t damage; };
+    std::map<std::tuple<int, int, int64_t, int64_t, uint32_t>, std::vector<Ask>> groups;
+    for (auto& u : units_) {
+        if (!u.breachReplan) continue;
+        u.breachReplan = false;
+        // Every armed ground member joins: one that cannot hurt walls stands
+        // by the breach under the same orders, rather than give its leg up
+        // short of the gap.
+        if (!u.type || u.type->canFly || u.type->isStructure() || !u.type->canMove || u.embarked() ||
+            !suppressAccepts(u.id, 0, 0))
+            continue;
+        const int64_t damage = breachDamage(u, kBreachHeight);
+        const Order* o = legOf(u);
+        if (!o) continue;
+        const auto key = o->targetId
+            ? std::tuple<int, int, int64_t, int64_t, uint32_t>{u.player, o->targetId, 0, 0, o->issuedTick}
+            : std::tuple<int, int, int64_t, int64_t, uint32_t>{u.player, 0, o->clickX.v ? o->clickX.v : o->x.v,
+                                                                o->clickZ.v ? o->clickZ.v : o->z.v, o->issuedTick};
+        groups[key].push_back({&u, damage});
+    }
+    const auto& obst = obstacles();
+    for (auto& [key, asks] : groups) {
+        const auto breaker = std::find_if(asks.begin(), asks.end(), [](const Ask& a) { return a.damage > 0; });
+        if (breaker == asks.end()) continue;
+        Unit& lead = *breaker->u;
+        const Order* leg = legOf(lead);
+        if (!leg) continue;
+        int64_t damage = 0;
+        Fixed speed = lead.type->maxVel;
+        int fx = 1, fz = 1, reach = 1;
+        for (const auto& a : asks) {
+            if (!a.damage) continue;
+            damage += a.damage;
+            speed = std::min(speed, a.u->type->maxVel);
+            fx = std::max(fx, a.u->type->footX);
+            fz = std::max(fz, a.u->type->footZ);
+        }
+        // A group plans a way a cell wider than its widest body: through a gap
+        // exactly one body wide, two members arriving together block each
+        // other and Retail's mover gives both legs up (breach_test).
+        if (asks.size() > 1) { ++fx; ++fz; }
+        Fixed gx, gz;
+        if (leg->targetId) {
+            const Unit* t = unit(leg->targetId);
+            gx = t->x; gz = t->z;
+            int32_t range = 0;
+            for (const auto& w : lead.type->weapons) range = range ? std::min(range, w.range) : w.range;
+            reach = std::max(1, int(range / 16) - 1);
+        } else {
+            gx = leg->clickX.v ? leg->clickX : leg->x;
+            gz = leg->clickZ.v ? leg->clickZ : leg->z;
+        }
+        // Cost of a wall cell in search units (10 a cell walked): the ticks the
+        // group takes to shoot its share of the wall down, as cells its slowest
+        // member would have walked meanwhile, and a quarter again in favour of
+        // walking.
+        const NavGrid& nav = navFor(lead.type);
+        // The search covers a window round the start and the goal: a margin of
+        // half their distance, at least 48 cells (a way round farther than that
+        // is not one a breach would lose to).
+        const int sx = std::clamp(footprintOrigin(lead.x, fx), 0, terW_ - fx);
+        const int sz = std::clamp(footprintOrigin(lead.z, fz), 0, terH_ - fz);
+        const int tx = std::clamp(gx.floorInt() / 16, 0, terW_ - 1);
+        const int tz = std::clamp(gz.floorInt() / 16, 0, terH_ - 1);
+        const int margin = std::max(48, std::max(std::abs(tx - sx), std::abs(tz - sz)) / 2);
+        const int wx0 = std::max(0, std::min(sx, tx) - margin), wz0 = std::max(0, std::min(sz, tz) - margin);
+        const int wx1 = std::min(terW_, std::max(sx + fx, tx + 1) + margin);
+        const int wz1 = std::min(terH_, std::max(sz + fz, tz + 1) + margin);
+        BreachSearch s;
+        std::unordered_map<int, int32_t> wallIndex;   // anchor -> k
+        s.w = wx1 - wx0; s.h = wz1 - wz0; s.fx = fx; s.fz = fz;
+        s.cell.assign(size_t(s.w) * size_t(s.h), 0);
+        bool walls = false;
+        std::map<int, int64_t> hurtBy;   // the group's damage by wall height
+        for (int z = wz0; z < wz1; ++z)
+            for (int x = wx0; x < wx1; ++x) {
+                const size_t at = size_t(z) * size_t(terW_) + size_t(x);
+                const size_t i = size_t(z - wz0) * size_t(s.w) + size_t(x - wx0);
+                if (!nav.terrainWalkable(x, z)) { s.cell[i] = -1; continue; }
+                if (at >= obst.size() || !obst[at]) continue;
+                int64_t hp = 0;
+                const int anchor = breachWallAt(x, z, lead.player, &hp);
+                if (anchor < 0) { s.cell[i] = -1; continue; }
+                const FeatType* ft = nullptr;
+                if (const auto c = corpseAnchors_.find(anchor); c != corpseAnchors_.end())
+                    ft = &featTypes_[size_t(corpseFootprints_.at(c->second).type)];
+                else ft = &featTypes_[size_t(features_[featureIdx_.at(anchor)].type)];
+                const int height = std::max<int>(1, ft->projectileHeight);
+                auto [by, fresh] = hurtBy.try_emplace(height, 0);
+                if (fresh) for (const auto& a : asks) by->second += breachDamage(*a.u, height);
+                const int64_t hurt = by->second;
+                if (!hurt) { s.cell[i] = -1; continue; }
+                auto [k, added] = wallIndex.try_emplace(anchor, int32_t(s.wallCost.size()) + 1);
+                if (added) {
+                    const int64_t ticks = hp * 1000 / hurt;
+                    s.wallCost.push_back(std::max<int64_t>(1, ticks * int64_t(speed.v) * 10 / (int64_t(16) << 16) * 5 / 4));
+                }
+                s.cell[i] = k->second;
+                walls = true;
+            }
+        if (!walls) continue;
+        s.sx = sx - wx0; s.sz = sz - wz0;
+        s.gx = tx - wx0; s.gz = tz - wz0;
+        s.reach = reach;
+        const BreachRoute route = breachRoute(s);
+        if (!route.found) continue;
+        size_t first = 0;
+        while (first < route.wall.size() && !route.wall[first]) ++first;
+        if (first == route.wall.size()) continue;   // walking round is cheaper
+        // The walls of the first crossing, in the order the way meets them.
+        std::vector<int> anchors;
+        for (size_t j = first; j < route.wall.size() && route.wall[j] && anchors.size() < 8; ++j)
+            for (int z = wz0 + route.origins[j].second; z < wz0 + route.origins[j].second + fz; ++z)
+                for (int x = wx0 + route.origins[j].first; x < wx0 + route.origins[j].first + fx; ++x) {
+                    const int anchor = breachWallAt(x, z, lead.player);
+                    if (anchor >= 0 && std::find(anchors.begin(), anchors.end(), anchor) == anchors.end())
+                        anchors.push_back(anchor);
+                }
+        if (anchors.empty()) continue;
+        for (const auto& a : asks) {
+            Unit& u = *a.u;
+            if (!legOf(u)) continue;
+            const int id = u.id;
+            insertOrderFront(id, false, [&] {
+                for (const int anchor : anchors) {
+                    const FeatType* ft = nullptr;
+                    if (const auto c = corpseAnchors_.find(anchor); c != corpseAnchors_.end())
+                        ft = &featTypes_[size_t(corpseFootprints_.at(c->second).type)];
+                    else if (const auto f = featureIdx_.find(anchor); f != featureIdx_.end())
+                        ft = &featTypes_[size_t(features_[f->second].type)];
+                    if (!ft) continue;
+                    const float px = float((anchor % terW_) * 16 + ft->fx * 8);
+                    const float pz = float((anchor / terW_) * 16 + ft->fz * 8);
+                    if (suppress(id, px, pz, true)) unit(id)->orders.back().breachCell = anchor + 1;
+                }
+            });
+        }
+    }
+}
+
 // TotalA.exe Suppress (0x4038a0, ground row 4; handler args unit, mission,
 // events). TA's unit event word carries a slot's shot as 0x400 (0x800 for a
 // commandfire weapon) and a refused aim as 0x1000 (0x49e4f2..0x49e50b,
@@ -9795,6 +10090,9 @@ int World::suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events)
     int slot=0;
     for (int s=0;s<n;++s) if (u.type->nativeWeaponSlot(s)==int(o.suppressSlot)) slot=s;
     const Weapon& w=u.type->weapons[size_t(slot)];
+    // A breach (planBreaches) ends once its wall is down, and the way past it
+    // is planned again.
+    if (o.breachCell && !breachStanding(o.breachCell-1)) { u.breachReplan=true; return 5; }
     if (events&0x40000u) return 5;
     switch (m.stage) {
     case 0:
@@ -9817,7 +10115,24 @@ int World::suppressStage(Unit& u,Order& o,RetailMissionState& m,uint32_t events)
     }
     case 2: {
         for (int s=0;s<3;++s) setSlotMode(u,s,true);
-        if (events&0x10000u) { m.stage=1; return 6; }
+        // A breach stays the head: rotating it behind its leg would walk the
+        // leg into the wall it is shooting.
+        if (events&0x10000u) {
+            m.stage=1;
+            if (!o.breachCell) return 6;
+            int64_t hp=0;
+            const int anchor=o.breachCell-1;
+            if (breachWallAt(anchor%terW_,anchor/terW_,u.player,&hp)<0) { u.breachReplan=true; return 5; }
+            if (!o.breachLeft || hp<o.breachLeft) { o.breachLeft=int32_t(hp); o.breachDry=0; return 2; }
+            if (++o.breachDry<kBreachDry) return 2;
+            // Nothing it fires counts from here: in closer, as the approach
+            // below does when out of reach, until there is no reach left.
+            o.breachDry=0;
+            o.suppressReach-=std::max<int32_t>(16,w.range/4);
+            if (o.suppressReach<=32 || !u.type->canMove) return 9;
+            pushSuppressApproach(u,o.attackPointX,o.attackPointZ,o.suppressReach);
+            return 4;
+        }
         if (!u.type->canMove || u.type->isStructure()) return 9;
         if (o.suppressReach<=0) return 9;
         const Fixed px=o.attackPointX,pz=o.attackPointZ;
@@ -20945,6 +21260,7 @@ void World::tick(float dt) {
     }
     ++tickCounter_;
     for (auto& u:units_) u.idleSince=u.orders.empty() ? (u.idleSince ? u.idleSince : tickCounter_) : 0;
+    planBreaches();
     collectSonar();   // this tick's sonar contacts read the positions it starts from
     {
         std::optional<PhaseSpan> _nav;
@@ -22970,6 +23286,10 @@ uint64_t World::stateHash() const {
                 mix(0x5355505052455353ull);
                 mix(uint32_t(order.attackPointX.v));mix(uint32_t(order.attackPointZ.v));
                 mix(order.suppressSlot);mix(uint32_t(order.suppressReach));
+                if (order.breachCell) {
+                    mix(0x425245414348ull); mix(uint32_t(order.breachCell));
+                    mix(uint32_t(order.breachLeft)); mix(uint32_t(order.breachDry));
+                }
                 mix(order.mission.stage);mix(order.mission.waitMask);mix(order.mission.deadline);
                 mix(order.mission.pending);mix(order.mission.flags);mix(order.controller);
                 mix(order.buildRectangle.has_value());
@@ -23103,6 +23423,7 @@ uint64_t World::stateHash() const {
         if (u.padKnown) { mix(0x50414444u); mix(uint32_t(u.padDx)); mix(uint32_t(u.padDz)); }
         if (u.idleSince) { mix(0x49444c45u); mix(u.idleSince); }
         if (u.asideFor) { mix(0x41534944u); mix(uint32_t(u.asideFor)); }
+        if (u.breachReplan) mix(0x42524541u);
         if (u.reviveTarget) {
             mix(0x52455649u);mix(uint32_t(u.reviveTarget));mix(uint32_t(u.reviveWork));mix(uint8_t(u.reviveMode));
         }
