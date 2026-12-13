@@ -7281,6 +7281,50 @@ void World::applyHit(const Weapon& w, float hx, float hz, int fromPlayer, int fr
                 if (corpseId) damageCorpse(id, corpseId);
                 else damageFeature(*feature);
             }
+        // ENGINE DEVIATION (user request 2026-12-13): a shot that struck no unit
+        // and stops in a cell a feature or wreck covers -- on it, or on the ground
+        // under it -- hits that feature with its full damage, unless the area pass
+        // above already did. Retail reaches scenery only through that pass (aoe>>1
+        // to the cells' ground points), so a small-splash weapon (the E.M.G., a
+        // laser) stopping on a wreck's edge never hurt it and a group could not
+        // clear wreckage. A burst above the feature (past its projectileHeight, at
+        // least 16 px: flak, an intercepted nuke) still spares it.
+        if (!primary) {
+            const int cx = int(point[0] >> 20), cz = int(point[2] >> 20);
+            if (cx >= 0 && cz >= 0 && cx < terW_ && cz < terH_) {
+                int ax = cx, az = cz;
+                if (!mapPlacementCells_.empty()) {
+                    const auto& cell = mapPlacementCells_[size_t(cz) * size_t(terW_) + size_t(cx)];
+                    if (cell.feature == 0xfffe) { ax -= cell.backX; az -= cell.backZ; }
+                }
+                const int id = az * terW_ + ax;
+                if (ax >= 0 && az >= 0 &&
+                    std::find(heads.begin(), heads.begin() + headCount, id) == heads.begin() + headCount) {
+                    int corpseId = 0, type = -1;
+                    Feature* feature = nullptr;
+                    if (const auto owner = corpseAnchors_.find(id); owner != corpseAnchors_.end()) {
+                        const Unit* corpse = unit(owner->second);
+                        if (!(sparedCorpse_ && owner->second == sparedCorpse_) && corpse && !corpse->corpseFading) {
+                            corpseId = owner->second;
+                            type = corpseFootprints_.at(corpseId).type;
+                        }
+                    } else if (const auto it = featureIdx_.find(id); it != featureIdx_.end()) {
+                        feature = &features_[it->second];
+                        if (feature->alive && feature->type >= 0 && !feature->fadeLeft) type = feature->type;
+                        else feature = nullptr;
+                    }
+                    if (type >= 0 && size_t(type) < featTypes_.size()) {
+                        const int ground = heights_.empty() ? 0 : retailTerrainHeight(point[0], point[2], terW_, terH_,
+                            [&](int x, int z) { return heights_[size_t(z) * size_t(terW_) + size_t(x)]; });
+                        const int above = int(point[1] >> 16) - ground;
+                        if (above <= std::max(16, int(featTypes_[size_t(type)].projectileHeight))) {
+                            if (corpseId) damageCorpse(id, corpseId);
+                            else damageFeature(*feature);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // The unit side of 529dc0 (retailSplashUnits). Each cell of the window
@@ -9776,31 +9820,26 @@ void World::pushSuppressApproach(Unit& u,Fixed x,Fixed z,int32_t outer) {
 
 // ---- Breach routes (ours, sim/breach.h) -------------------------------------
 
-int64_t World::breachDamage(const Unit& u,int height) const {
+int64_t World::breachDamage(const Unit& u) const {
     if (!u.alive() || !u.type || u.type->canFly || u.type->isStructure() || !u.type->canMove ||
         u.type->maxVel <= Fixed() || u.embarked() || u.underConstruction)
         return 0;
     if (!suppressAccepts(u.id, 0, 0)) return 0;
-    // SUPPRESS fires native slots 0 and 1 (suppressStage stage 1). A wall takes
-    // only splash (the area pass, 0x49a626): a weapon with no area, a
-    // unitsonly one or an anti-air one never hurts it. And a shell that meets
-    // the wall's own height (projectileEnvironment) bursts up there, while the
-    // area pass measures to points on the ground under it: the smaller the
-    // burst against that height, the fewer shots count. Measured on a 2x2
-    // Dragon's Tooth (height 20; breach_test --aim): a Bulldog (aoe 48) does
-    // most of its damage, a Stumpy (aoe 32) about a quarter, a laser or the
-    // E.M.G. (aoe 8) next to none. Hence the share, aoe/2 against the height:
-    // 100% * r / height - 50%, clamped to 0..100%.
+    // SUPPRESS fires native slots 0 and 1 (suppressStage stage 1). A shot that
+    // stops on a wall or wreck, or in its cells, hits it in full (applyHit's
+    // impact-cell hit, an engine deviation): every slot that can shoot the
+    // ground counts at its whole damage. A unitsonly, anti-air or D-gun slot
+    // never does. (Under retail's splash-only rule this was the splash's share
+    // against the wall's height, and a laser or the E.M.G. hurt a wall next to
+    // nothing.)
     int64_t sum = 0;
     const int n = int(std::min<size_t>(3, u.type->weapons.size()));
     for (int s = 0; s < n; ++s) {
         if (u.type->nativeWeaponSlot(s) >= 2) continue;
         const Weapon& w = u.type->weapons[size_t(s)];
-        if (w.toAir || w.unitsOnly || w.commandFire || w.aoe < 2 || w.damage <= 0) continue;
-        const int64_t share = std::clamp<int64_t>(int64_t(w.aoe / 2) * 100 / std::max(1, height) - 50, 0, 100);
-        if (!share) continue;
+        if (w.toAir || w.unitsOnly || w.commandFire || w.damage <= 0) continue;
         const int64_t reload = std::max<int64_t>(1, w.reloadTicks);
-        sum += int64_t(w.damage) * std::max<int64_t>(1, w.burst) * 10 * share / reload;
+        sum += int64_t(w.damage) * std::max<int64_t>(1, w.burst) * 1000 / reload;
     }
     return sum;
 }
@@ -9835,12 +9874,13 @@ int World::breachWallAt(int cx, int cz, int player, int64_t* hp) const {
     if (const auto c = corpseAnchors_.find(id); c != corpseAnchors_.end()) {
         const Unit* corpse = unit(c->second);
         if (!corpse || corpse->corpseFading) return -1;
-        // A wall built by a player: never its own or an ally's.
-        if (allied(player, corpse->player)) return -1;
         const auto fp = corpseFootprints_.find(c->second);
         if (fp == corpseFootprints_.end()) return -1;
         type = fp->second.type;
         if (!wall(type)) return -1;
+        // A wall built by a player: never its own or an ally's. A wreck is
+        // anyone's.
+        if (breachWallType_[size_t(type)] == kWallBuilt && allied(player, corpse->player)) return -1;
         left = int64_t(featTypes_[size_t(type)].hp) - fp->second.damage;
     } else if (const auto f = featureIdx_.find(id); f != featureIdx_.end()) {
         const Feature& feat = features_[f->second];
@@ -9877,13 +9917,17 @@ void World::planBreaches() {
     if (!any) return;
     if (breachWallType_.size() != featTypes_.size()) {
         // The walls: the corpse of each isfeature type and its blocking
-        // featuredead chain (DragonsTeeth -> RockTeeth).
+        // featuredead chain (DragonsTeeth -> RockTeeth), kWallBuilt; and every
+        // other unit's wreck and its blocking chain (armpw_dead -> armpw_heap),
+        // kWallWreck (user request 2026-12-13: a Fight leg shoots through
+        // wreckage in the way, anyone's). A built wall's type wins.
         breachWallType_.assign(featTypes_.size(), 0);
         for (const auto& [t, ct] : corpseType_) {
-            if (!t || !t->classicFbi.isFeature) continue;
+            if (!t) continue;
+            const uint8_t kind = t->classicFbi.isFeature ? kWallBuilt : kWallWreck;
             for (int k = ct, guard = 0; k >= 0 && size_t(k) < featTypes_.size() && guard < 8; ++guard) {
                 if (!featTypes_[size_t(k)].blocking) break;
-                breachWallType_[size_t(k)] = 1;
+                breachWallType_[size_t(k)] = std::max(breachWallType_[size_t(k)], kind);
                 k = featTypes_[size_t(k)].deadType;
             }
         }
@@ -9922,9 +9966,6 @@ void World::planBreaches() {
         }
         return o.attackMove ? &o : nullptr;
     };
-    // Damage is judged against a Dragon's Tooth's height (kBreachHeight) to form
-    // the groups, then per wall height for its cost.
-    static constexpr int kBreachHeight = 20;
     struct Ask { Unit* u; int64_t damage; };
     std::map<std::tuple<int, int, int64_t, int64_t, uint32_t>, std::vector<Ask>> groups;
     for (auto& u : units_) {
@@ -9936,7 +9977,7 @@ void World::planBreaches() {
         if (!u.type || u.type->canFly || u.type->isStructure() || !u.type->canMove || u.embarked() ||
             !suppressAccepts(u.id, 0, 0))
             continue;
-        const int64_t damage = breachDamage(u, kBreachHeight);
+        const int64_t damage = breachDamage(u);
         const Order* o = legOf(u);
         if (!o) continue;
         const auto key = o->targetId
@@ -9998,7 +10039,7 @@ void World::planBreaches() {
         s.w = wx1 - wx0; s.h = wz1 - wz0; s.fx = fx; s.fz = fz;
         s.cell.assign(size_t(s.w) * size_t(s.h), 0);
         bool walls = false;
-        std::map<int, int64_t> hurtBy;   // the group's damage by wall height
+        const int64_t hurt = damage;   // the group's damage per 1000 ticks
         for (int z = wz0; z < wz1; ++z)
             for (int x = wx0; x < wx1; ++x) {
                 const size_t at = size_t(z) * size_t(terW_) + size_t(x);
@@ -10008,14 +10049,6 @@ void World::planBreaches() {
                 int64_t hp = 0;
                 const int anchor = breachWallAt(x, z, lead.player, &hp);
                 if (anchor < 0) { s.cell[i] = -1; continue; }
-                const FeatType* ft = nullptr;
-                if (const auto c = corpseAnchors_.find(anchor); c != corpseAnchors_.end())
-                    ft = &featTypes_[size_t(corpseFootprints_.at(c->second).type)];
-                else ft = &featTypes_[size_t(features_[featureIdx_.at(anchor)].type)];
-                const int height = std::max<int>(1, ft->projectileHeight);
-                auto [by, fresh] = hurtBy.try_emplace(height, 0);
-                if (fresh) for (const auto& a : asks) by->second += breachDamage(*a.u, height);
-                const int64_t hurt = by->second;
                 if (!hurt) { s.cell[i] = -1; continue; }
                 auto [k, added] = wallIndex.try_emplace(anchor, int32_t(s.wallCost.size()) + 1);
                 if (added) {

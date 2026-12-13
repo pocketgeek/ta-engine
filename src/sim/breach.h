@@ -3,8 +3,9 @@
 // never picks a feature as a target; a player breaks a wall by hand with a
 // ground attack (Suppress, 0x4038a0). Ours: a ground Fight leg or an Attack on
 // a unit plans its way with breakable walls (enemy or neutral dragon's teeth,
-// fortification walls and their rubble) as passable at a cost, the time its
-// group takes to shoot them down expressed as walking distance. When the
+// fortification walls and their rubble, and anyone's wreckage) as passable at a
+// cost, the time its group takes to shoot them down expressed as walking
+// distance. When the
 // cheapest way crosses a wall, the members that can hurt it ground-attack it
 // first (World::planBreaches); the route finders then walk the gap.
 //

@@ -165,11 +165,12 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   goal, where enemy and neutral walls (the corpse of an isfeature type --
   Dragon's Teeth, Fortification Walls -- and its blocking featuredead chain)
   are passable at the time the group's members take to shoot them down,
-  as walking distance plus a quarter; own and allied walls never. Each
-  weapon counts by its splash against the wall's height (a shell bursting on
-  the wall's top lies above the ground points the area pass measures to,
-  0x49a626): 100% * (aoe/2) / height - 50%, so a Bulldog counts most, a
-  Stumpy about a quarter, lasers and the E.M.G. not at all. A group plans a
+  as walking distance plus a quarter; own and allied walls never. Since net
+  428 (owner's request, 2026-12-13) anyone's wreckage (every other unit's
+  corpse and its blocking featuredead chain) is breakable too, and each
+  ground-capable weapon counts at its full damage, as a shot stopping on a
+  feature now hits it (below); before, each counted by its splash against
+  the wall's height, so lasers and the E.M.G. not at all. A group plans a
   way one cell wider than its widest body. When the way crosses a wall,
   every armed member gets a breach SUPPRESS ahead of the leg for each wall
   of that crossing (Order::breachCell); it stays the head after a shot, walks
@@ -177,6 +178,16 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   and plans the way again. Evidence: breach_test (a column of teeth: neutral
   and enemy walls broken and crossed, own never shot, a short way round
   walked, an Attack broken through; --aim and --gap the measurements).
+- Shots hit the feature they stop on (owner's request, 2026-12-13, net 428).
+  TotalA.exe damages scenery only through the area pass (0x49a120: aoe>>1 to
+  the cells' ground points, docs/retail-weapon-scripts.md), so a small-splash
+  weapon stopping on a wreck's edge never touched it: 13 Peewees
+  ground-attacking a wreck for 40 s did nothing. Here a shot that struck no
+  unit and stops in a cell a destructible feature or wreck covers, at most its
+  projectileHeight (16 px at least) above the ground there, deals that feature
+  its full damage, unless the area pass already hit it (World::applyHit). A
+  burst higher up (flak, an intercepted nuke) still spares it. Evidence:
+  stockpile_test (the aoe-0 burst on a rock's cell), breach_test.
 - Legion bodies face their motion (owner's request, 2026-12-07). A body more
   than a quarter turn from its way drops to its facing cap and turns
   (LegionNavigator::drive) instead of braking into the new way: ordered back

@@ -3946,10 +3946,13 @@ private:
     int breachWallAt(int cx,int cz,int player,int64_t* hp=nullptr) const;
     // Does a blocking feature (or corpse) still stand anchored on `anchor`?
     bool breachStanding(int anchor) const;
-    // A ground unit's damage per 1000 ticks to a wall `height` px high, as far as
-    // its shots count (0: it cannot hurt walls).
-    int64_t breachDamage(const Unit& u,int height) const;
-    std::vector<uint8_t> breachWallType_;   // per FeatType: a wall or its rubble (derived, lazily)
+    // A ground unit's damage per 1000 ticks to a wall or wreck it ground-attacks
+    // (0: it cannot hurt walls).
+    int64_t breachDamage(const Unit& u) const;
+    // per FeatType (derived, lazily): 0 none, kWallWreck a unit's wreck or its
+    // rubble, kWallBuilt a built wall (isfeature) or its rubble
+    static constexpr uint8_t kWallWreck = 1, kWallBuilt = 2;
+    std::vector<uint8_t> breachWallType_;
     void clearScriptWeaponTarget(Unit& u,bool fromCommand=false);
     // Convert a unit to another player (contact charm + mind-control weapons).
     void captureUnit(Unit& t, int newPlayer);

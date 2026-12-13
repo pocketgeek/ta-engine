@@ -811,14 +811,16 @@ int main(int argc,char** argv) {
         }
         {
             // A burst 300 px up over a rock (a nuke shot down low, flak at an
-            // aircraft) and an aoe-0 hit on a rock's own point: nothing.
+            // aircraft): nothing. An aoe-0 hit on a rock's own point: retail's
+            // area pass has r = 0 and spares it, but the engine's impact-cell
+            // hit (net 428, an owner's deviation) takes it down.
             World w;world(w);
             const int under=put(w,c,c,0),struck=put(w,c+40,c,0);
             RetailReplayProbe::blast(w,nuke,{centre[0],ground+(300<<16),centre[2]},0);
             Weapon pin=nuke;pin.aoe=0;
             RetailReplayProbe::blast(w,pin,{((c+40)*16+8)<<16,ground,(c*16+8)<<16},0);
             check(standing(w,under),"a nuke bursting 300 px over a rock leaves it standing");
-            check(standing(w,struck),"an aoe-0 burst on a rock's own point leaves it standing (r = 0)");
+            check(!w.feature(struck)->alive,"an aoe-0 burst on a rock's own point hits it (the impact-cell hit)");
         }
         // The 64-head list (0x49a5ce..0x49a60e): a 3x3 whose nine cells are
         // all under r takes one hit while the list has room; behind 64 other

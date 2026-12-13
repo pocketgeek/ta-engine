@@ -15,6 +15,10 @@
 //     it: they break through (unseen, the attack then walks to where it was).
 // A Peewee (aoe 8, E.M.G.) in the Fight group cannot hurt walls: it stands by
 // the breach with the group and follows through the gap the Stumpies make.
+// Wreckage (net 428, user request 2026-12-13): a column of Stumpy wrecks (2x2,
+// half of them the group's own side's) and a Fight by six Peewees only, whose
+// E.M.G. stops on a wreck's edge: the shot hits the wreck it stops on
+// (World::applyHit's impact-cell hit), so they shoot a way through and arrive.
 // Measured: --aim (one shooter at one tooth, by aim offset; see
 // World::breachDamage) and --gap (a lone Stumpy walks a one-tooth gap).
 #include "hpi/hpi.h"
@@ -92,6 +96,50 @@ int teethHurt(const sim::World& w, int wallEnd) {
         n += hurt;
     }
     return n;
+}
+// A column of Stumpy wrecks at WallX, rows [Top, Bottom), every other one the
+// Fight group's own side's; six Peewees Fight to (80, 30).
+struct WreckOutcome { int wrecks = 0, hurt = 0, left = 0, ended = -1; bool through = true; };
+WreckOutcome wreckRun(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion) {
+    Scene s;
+    build(s, vfs, reg, legion, Owner::Neutral, Top);   // no teeth
+    const sim::UnitType* stump = reg.find("armstump");
+    std::vector<int> dead;
+    for (int z = Top, i = 0; z < Bottom; z += 2, ++i) {
+        const int id = s.w.spawn(stump, float(WallX * 16 + 16), float(z * 16 + 16), {}, i % 2);
+        dead.push_back(id);
+    }
+    s.w.tick(1.f / 30);
+    for (int id : dead) s.w.unit(id)->hp = {};
+    for (int i = 0; i < 300; ++i) s.w.tick(1.f / 30);   // the deaths play out, the wrecks go down
+    WreckOutcome out;
+    auto blocked = [&](int z) { return s.w.obstacles()[size_t(z) * W + WallX] != 0; };
+    for (int z = Top; z < Bottom; z += 2) out.wrecks += blocked(z);
+    std::vector<int32_t> before;   // the death blasts hurt neighbours too: count only the Fight's
+    for (int id : dead) before.push_back(s.w.corpseDamage(id));
+    const sim::UnitType* pw = reg.find("armpw");
+    std::vector<int> group;
+    for (int i = 0; i < 6; ++i) group.push_back(s.w.spawn(pw, float(12 * 16 + (i % 2) * 32), float(26 * 16 + (i / 2) * 32), {}, 0));
+    for (int i = 0; i < 10; ++i) s.w.tick(1.f / 30);
+    for (int id : group) s.w.attackMove(id, 80 * 16, 30 * 16, false);
+    for (int t = 0; t < 18000 && out.ended < 0; ++t) {
+        s.w.tick(1.f / 30);
+        bool busy = false;
+        for (int id : group)
+            if (const auto* u = s.w.unit(id); u && !u->orders.empty()) busy = true;
+        if (!busy) out.ended = t;
+    }
+    for (size_t i = 0; i < dead.size(); ++i) {
+        const auto* u = s.w.unit(dead[i]);
+        out.hurt += !u || u->corpseFading || s.w.corpseDamage(dead[i]) > before[i];
+    }
+    for (int id : group) {
+        const auto* u = s.w.unit(id);
+        if (!u) continue;
+        out.left = std::max(out.left, int(std::hypot(u->x.toFloat() - 80 * 16, u->z.toFloat() - 30 * 16)));
+        out.through &= u->x.floorInt() > (WallX + 2) * 16 + 16;
+    }
+    return out;
 }
 struct Outcome { int ended = -1, left = 0, hurt = 0, peeweeLeft = 0; bool through = true; uint64_t hash = 0; };
 Outcome run(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion, Owner owner, int wallEnd, bool attack) {
@@ -206,6 +254,12 @@ int main(int argc, char** argv) {
         const Outcome attack = run(vfs, reg, legion, Owner::Enemy, Bottom, true);
         say("enemy wall, attack behind it", attack);
         check(attack.hurt > 0 && attack.through, std::string(m) + ": an Attack breaks through towards its target");
+        const WreckOutcome wreck = wreckRun(vfs, reg, legion);
+        std::printf("%-6s %-30s ended %5d, %4d px from the goal, %d of %d wrecks hurt%s\n", m, "wreckage, Peewees only",
+                    wreck.ended, wreck.left, wreck.hurt, wreck.wrecks, wreck.through ? ", all through" : "");
+        check(wreck.wrecks >= 20, std::string(m) + ": the column of wrecks blocks the way");
+        check(wreck.hurt > 0 && wreck.left <= 128 && wreck.through,
+              std::string(m) + ": Peewees on a Fight shoot through wreckage and arrive");
     }
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

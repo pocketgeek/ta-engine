@@ -899,6 +899,10 @@ the window is the impact cell +-(r/16 + 1), clamped, its far edges exclusive.
   list (one hit behind 63 others, one per cell behind 64), and an armfig at cruise
   height: a ground burst 199 px off its box in 3D takes the box-distance fraction, one
   under r flat but 257 px off in 3D nothing.
+  **Engine deviation (net 428, owner's request):** a shot that struck no unit and stops
+  in a cell a feature or wreck covers, at most the feature's projectileHeight (16 px at
+  least) above the ground, also hits that feature with its full damage when this pass
+  did not (docs/ta-port-plan.md). Retail has no such hit.
 
 **The engine's AI** (not retail: Hard / Absurd / Absurdly Defensive,
 `TaRetailBrain::nukes_ / antiNukes_`). With two factories on 20 metal and 800 energy a
