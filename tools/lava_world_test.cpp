@@ -7,7 +7,9 @@
 // 1.7). On a synthetic map split by a channel under the sea level: without the flag a
 // ship floats in the channel, a hovercraft crosses it and a floating building goes
 // down on it; with it none does, the land is as it was, and the hovercraft sent to the
-// far side stays on its own.
+// far side stays on its own. And on either map no building goes down on the other
+// boundary cells: the last two columns and the rows projected off the top or past the
+// playable height (steps 2 to 4).
 #include "sim/footprint.h"
 #include "sim/sim.h"
 #include <cstdio>
@@ -74,6 +76,14 @@ int main() {
         check(w.mobilePlacement(walker,0,10,row,false) && w.mobilePlacement(hover,0,70,row,false),"the land takes its movers");
         check(w.canPlace(&dock,midPx,rowPx,0)==!lava,lava?"a floating building does not go down on lava":"a floating building goes down on the channel");
         check(w.canPlace(&hut,10*16+16,rowPx,0),"a land building goes down on the land");
+        // The other boundary cells (0x4833b0 steps 2 to 4; flat ground at 100, so a
+        // cell projects 50 px up): the last two columns, rows 0..3 (z*16 - 50 < 0) and
+        // rows 91..94 (z*16 - 50 past the playable 96*16 - 128). A 2x2 hut is refused
+        // with any cell on one and goes down a cell clear of them (net 427).
+        const auto hutAt=[&](int cx,int cz){return w.canPlace(&hut,float(cx*16+16),float(cz*16+16),0);};
+        check(!hutAt(10,91) && hutAt(10,89),"no building in the hidden bottom rows, one just above them");
+        check(!hutAt(93,row) && hutAt(91,row),"no building on the last two columns, one just inside them");
+        check(!hutAt(10,3) && hutAt(10,4),"no building on the rows that project above the top");
         // A hovercraft on the west land, sent to the east land.
         const int id=w.spawn(&hover,10*16+16,rowPx,{},0);
         w.order(id,float(70*16+16),rowPx,false);

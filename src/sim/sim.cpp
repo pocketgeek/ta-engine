@@ -12095,11 +12095,14 @@ bool World::placementCheck(const UnitType* type, float x, float z, int player,
                 if (water) wHi = std::max(wHi, cellHi);
                 if (cell == 'G') { geoYard = true; onVent = onVent || geothermalAt(gx, gz); }
                 const size_t at = size_t(gz) * terW_ + gx;
-                // A lava world's sea (setLavaWorld): its cells are 0xfffd, which the
-                // building test refuses under every yard cell with bit 5 -- all but
-                // 'G' (TotalA.exe 0x47d567..0x47d5f5, the feature test 0x47de60 makes).
-                if (lavaWorld_ && cell != 'G' && mapPlacementCells_.size() == size_t(hW_) * hH_ && terW_ == hW_ &&
-                    mapPlacementCells_[at].feature == 0xfffd && int(mapPlacementCells_[at].low) <= sea) return false;
+                // The map loader's boundary cells (TotalA.exe 0x4833b0, retailMapBoundary):
+                // the last two columns, the rows that project above the map's top or
+                // below its playable height (pixel height - 128) and a lava world's sea
+                // are 0xfffd, which the building test refuses under every yard cell
+                // with bit 5 -- all but 'G' (0x47d567..0x47d5f5, the feature test
+                // 0x47de60 makes). So nothing is built where the camera never goes.
+                if (cell != 'G' && mapPlacementCells_.size() == size_t(hW_) * hH_ && terW_ == hW_ &&
+                    mapPlacementCells_[at].feature == 0xfffd) return false;
                 if (obst_.empty() || !obst_[at]) continue;
                 if (!clearObstacle(gx,gz)) return false;
             }

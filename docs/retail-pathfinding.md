@@ -145,9 +145,9 @@ lava / water explosion art (0x42ee1f: docs/retail-data.md §3.2).
 
 The engine: `retailMapBoundary` (`sim/retailmap.h`) is this routine, and
 `World::setLavaWorld` (from the `.ota`, or `mapgen::lavaWorld` for a random map) turns
-on step 5. `World::placementCheck` refuses a building on a lava cell. Not ported:
-the building test on the other boundary cells (steps 2 to 4), which the engine still
-bounds with the map rectangle only.
+on step 5. `World::placementCheck` refuses a building on every 0xfffd cell under a
+yard cell but `G`: a lava cell and the boundary cells of steps 2 to 4 alike (net 427;
+before it only the lava, so an extractor could go down in the hidden bottom strip).
 
 ---
 

@@ -1913,10 +1913,6 @@ the Cartographer's RANDOM MAP SETTINGS. `kNetVersion` 377 -> 378.
 
 Left as they are:
 
-- Buildings on the map-boundary cells (the last two columns and the rows that project
-  off the map, TotalA.exe 0x4833b0 steps 2 to 4): retail's building test refuses them
-  (0x47d570); the engine tests them only on a lava world's sea
-  (docs/retail-pathfinding.md 1.7).
 - WATER can put starts on separate land masses (it always could); nothing joins them
   -- except on Lava from recipe version 12, whose sea nothing crosses (below).
 - Metal's walls sections (`walls/center*`, a 139 / 255 two-level set) could give
