@@ -822,6 +822,49 @@ int main(int argc,char** argv) {
             check(!ordered && !autoOk && bombs==0,"a bomber gets no attack mission on an enemy that can fly");
             check(ground,"...and still takes an AirStrike on a ground enemy");
         }
+        // Engine deviation (user report 2026-12-23: bombers miss long): the
+        // release ring leads the bomb by its real fall, from the bomber's own
+        // height to the target's ground, at its exact speed. TotalA.exe's
+        // (0x4123a8) assumes a fall of cruisealt at the mover's whole pixels:
+        // a bomber holds cruisealt over the highest ground round it
+        // (flightGround), so over a pit -- a valley on The Pass -- its bombs
+        // fell twice as far as that and burst well past the target.
+        for (const char* name:{"armthund","corshad"}) {
+          double flatMiss=0;
+          for (int pit=0;pit<2;++pit) {
+            auto tank=*registry.find("corak");tank.maxHp=300000;tank.healTime=0;tank.maxVel={};
+            tank.weapon.damage=0;tank.weapons.clear();
+            ta::sim::World w;
+            std::vector<uint8_t> ground(256*256,uint8_t(pit ? 220 : 20));
+            if (pit) for (int z=0;z<256;++z) for (int x=0;x<256;++x)
+                if (std::abs(x-125)<=20 && std::abs(z-62)<=20) ground[size_t(z)*256+x]=20;
+            w.setTerrain(ground,256,256,0);w.buildNavClasses(registry);
+            w.setStartResources(0,100000,100000);
+            const int me=w.spawn(registry.find(name),600,1000,0,0),them=w.spawn(&tank,2000,1000,0,1);
+            w.tick(1.f/30.f);
+            w.attack(me,them,false);
+            int bombs=0,onTarget=0;
+            double miss=0;
+            for (int tick=0;tick<2400;++tick) {
+                w.tick(1.f/30.f);
+                const auto* t=w.unit(them);
+                for (const auto& h:w.hits()) {
+                    if (!h.weapon || h.weapon->kind!=ta::sim::Weapon::Kind::Dropped) continue;
+                    ++bombs;
+                    const double d=std::hypot(double(h.x)-t->x.toFloat(),double(h.z)-t->z.toFloat());
+                    miss+=d;
+                    onTarget+=d<=48.0;
+                }
+            }
+            const double mean=bombs ? miss/bombs : 1e9;
+            std::printf("bomber %s %s: bombs=%d within 48 px=%d mean miss=%.0f px\n",name,pit ? "over a pit" : "on flat ground",
+                        bombs,onTarget,mean);
+            check(bombs>=8,"the bomber makes its passes");
+            if (!pit) { flatMiss=mean; continue; }
+            // Retail's ring: the Thunder's mean miss over the pit 135 px, 37 on flat ground.
+            check(mean<=flatMiss*1.5+16,"...and over a pit its bombs land about as close as on flat ground");
+          }
+        }
         // Patrol (TotalA.exe 0x4033a0, 0x4033e7..0x4033eb) and VTOL_Patrol
         // (0x410e70, 0x411076..0x411079) put their scan's find in through
         // 0x43b1f0(unit, found, 0): Hold Position gives no attack

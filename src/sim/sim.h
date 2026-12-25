@@ -1760,6 +1760,12 @@ struct alignas(64) Unit {
     // Ours (World::planBreaches): plan this unit's current Fight / Attack leg for a
     // way through breakable walls at the start of the next tick. Hashed with a tag when set.
     bool breachReplan = false;
+    // Ours (World::watchHeldUnits): where a ground unit with orders has stood, within kStillMove px, since
+    // stillSince (whole px), on its current leg's movement controller stillController. stillSince is 0 while it
+    // has no orders, flies or is carried. Hashed with a tag when set.
+    int32_t stillX = 0, stillZ = 0;
+    uint32_t stillSince = 0;
+    uint64_t stillController = 0;
 };
 // Which line each hot field sits on (WE D1); see the layout note above Unit.
 // Moving a field across a line, or growing lines 0-4 past their bytes, is a
@@ -3831,6 +3837,16 @@ private:
     // Send `id` to (px,pz): a plain move when idle; a guard keeps its guard
     // order queued under the move (guardStandAside), as clearBuildSite does.
     void sendAside(int id, float px, float pz);
+    // Ours (user request 2026-12-23: "people don't get out of the way when builders need to go build something; if
+    // they can't, the builder should give up"). Each tick, after the idle marks: every ground unit with orders keeps
+    // the spot it has stood on (Unit::stillX/Z/Since). A builder walking to its site (a build leg with its approach
+    // rectangle, no site yet) that has stood kBuildHeldAsk ticks asks the units on its way to move (clearBuildWay),
+    // every kApproachClearWait ticks, and gives the order up ("I can't reach the construction site") once it has
+    // stood kBuildHeldGiveUp. A Fight or Attack leg held kBreachHeld ticks is planned again for a way through walls
+    // and wrecks (planBreaches), with the rest of its order: wreckage left by the fight it walked into.
+    void watchHeldUnits();
+    static constexpr int kStillMove = 16;
+    static constexpr uint32_t kBuildHeldAsk = 60, kBuildHeldGiveUp = 450, kBreachHeld = 90;
     // The nearest free origin for `k`'s footprint within `reach` cells, on k's
     // own component, with no body on it and clear of `blocked` (map cells, a
     // byte each) and of `taken` (footprint rectangles). False if none.

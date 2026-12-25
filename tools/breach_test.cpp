@@ -19,6 +19,11 @@
 // half of them the group's own side's) and a Fight by six Peewees only, whose
 // E.M.G. stops on a wreck's edge: the shot hits the wreck it stops on
 // (World::applyHit's impact-cell hit), so they shoot a way through and arrive.
+// A pass (net 429, user report 2026-12-23): a three-cell gap in a column of the
+// group's own teeth, plugged by a Samson wreck, and four Flashes with two
+// Samsons on a Fight -- too wide for a way one cell wider than a Samson --
+// shoot it and come through; again with the wreck made after the order
+// (World::watchHeldUnits plans the held legs again).
 // Measured: --aim (one shooter at one tooth, by aim offset; see
 // World::breachDamage) and --gap (a lone Stumpy walks a one-tooth gap).
 #include "hpi/hpi.h"
@@ -43,9 +48,10 @@ struct Scene {
     tnt::Map map;
     sim::World w;
 };
-constexpr int W = 96, H = 64, WallX = 40, Top = 4, Bottom = 60;
+constexpr int W = 96, H = 64, WallX = 40, Top = 4, Bottom = 60, PassTop = 30;
 // rows [Top, wallEnd) of the column carry teeth.
-void build(Scene& s, const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion, Owner owner, int wallEnd) {
+void build(Scene& s, const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion, Owner owner, int wallEnd,
+           bool pass = false) {
     s.map.width = W;
     s.map.height = H;
     s.map.seaLevel = 0;
@@ -67,6 +73,19 @@ void build(Scene& s, const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool leg
     s.w.setPathService(true);
     s.w.setStartResources(0, 100000, 100000);
     s.w.setStartResources(1, 100000, 100000);
+    if (pass) {
+        // passRun: the group's own Dragon's Teeth (never a breach) down the column but for a gap of three
+        // rows, PassTop..PassTop+2.
+        const sim::UnitType* drag = reg.find("armdrag");
+        for (int z = Top; z + 2 <= Bottom; ) {
+            if (z + 2 > PassTop && z < PassTop + 3) { z = PassTop + 3; continue; }
+            const float x = float(WallX * 16 + 16), wz = float(z * 16 + 16);
+            const int id = s.w.spawn(drag, x, wz, {}, 0);
+            s.w.blockFoot(*drag, x, wz, true);
+            s.w.finishAsFeature(id);
+            z += 2;
+        }
+    }
     if (owner != Owner::Neutral) {
         const sim::UnitType* drag = reg.find("armdrag");
         for (int z = Top; z < wallEnd; z += 2) {
@@ -99,7 +118,7 @@ int teethHurt(const sim::World& w, int wallEnd) {
 }
 // A column of Stumpy wrecks at WallX, rows [Top, Bottom), every other one the
 // Fight group's own side's; six Peewees Fight to (80, 30).
-struct WreckOutcome { int wrecks = 0, hurt = 0, left = 0, ended = -1; bool through = true; };
+struct WreckOutcome { int wrecks = 0, hurt = 0, left = 0, ended = -1, passed = 0; bool through = true; };
 WreckOutcome wreckRun(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion) {
     Scene s;
     build(s, vfs, reg, legion, Owner::Neutral, Top);   // no teeth
@@ -138,6 +157,59 @@ WreckOutcome wreckRun(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool le
         if (!u) continue;
         out.left = std::max(out.left, int(std::hypot(u->x.toFloat() - 80 * 16, u->z.toFloat() - 30 * 16)));
         out.through &= u->x.floorInt() > (WallX + 2) * 16 + 16;
+    }
+    return out;
+}
+// A pass three cells wide (rows PassTop..PassTop+2) in a column of the
+// group's own Dragon's Teeth, plugged by a Samson wreck (3x3); four Flashes and two
+// Samsons Fight to (80, 30) (user report 2026-12-23, The Pass). A group plans
+// a cell wider than its widest body: 4x4, which no way through the pass fits,
+// so the planner found nothing at all and nobody shot the wreck. With `late`
+// the Samson dies in the pass after the Fight is given: the members held
+// behind its wreck plan again (World::watchHeldUnits).
+WreckOutcome passRun(const hpi::Vfs& vfs, const sim::TypeRegistry& reg, bool legion, bool late) {
+    Scene s;
+    build(s, vfs, reg, legion, Owner::Neutral, Top, true);
+    const sim::UnitType* sam = reg.find("armsam");
+    const sim::UnitType* flash = reg.find("armflash");
+    WreckOutcome out;
+    const float px = float(WallX * 16 + 24), pz = float(PassTop * 16 + 24);   // cells WallX.., PassTop..: 3x3
+    auto plug = [&] {
+        const int id = s.w.spawn(sam, px, pz, {}, 1);
+        s.w.tick(1.f / 30);
+        s.w.unit(id)->hp = {};
+        return id;
+    };
+    int dead = late ? 0 : plug();
+    if (!late)
+        for (int i = 0; i < 300; ++i) s.w.tick(1.f / 30);   // the death plays out, the wreck goes down
+    std::vector<int> group;
+    for (int i = 0; i < 4; ++i)
+        group.push_back(s.w.spawn(flash, float(10 * 16 + (i % 2) * 40), float(24 * 16 + (i / 2) * 40), {}, 0));
+    for (int i = 0; i < 2; ++i) group.push_back(s.w.spawn(sam, float(16 * 16), float(24 * 16 + i * 56), {}, 0));
+    for (int i = 0; i < 10; ++i) s.w.tick(1.f / 30);
+    for (int id : group) s.w.attackMove(id, 80 * 16, 30 * 16, false);
+    if (late) {
+        dead = plug();
+        for (int i = 0; i < 120; ++i) s.w.tick(1.f / 30);
+    }
+    const size_t plugCell = size_t(PassTop + 1) * W + WallX + 1;
+    out.wrecks = s.w.obstacles()[plugCell] != 0;
+    for (int t = 0; t < 18000 && out.ended < 0; ++t) {
+        s.w.tick(1.f / 30);
+        bool busy = false;
+        for (int id : group)
+            if (const auto* u = s.w.unit(id); u && !u->orders.empty()) busy = true;
+        if (!busy) out.ended = t;
+    }
+    const auto* wreck = s.w.unit(dead);
+    out.hurt = !wreck || wreck->corpseFading || s.w.corpseDamage(dead) > 0 || !s.w.obstacles()[plugCell];
+    for (int id : group) {
+        const auto* u = s.w.unit(id);
+        if (!u) continue;
+        out.left = std::max(out.left, int(std::hypot(u->x.toFloat() - 80 * 16, u->z.toFloat() - 30 * 16)));
+        out.through &= u->x.floorInt() > (WallX + 6) * 16;
+        out.passed += u->x.floorInt() > (WallX + 6) * 16;
     }
     return out;
 }
@@ -260,6 +332,19 @@ int main(int argc, char** argv) {
         check(wreck.wrecks >= 20, std::string(m) + ": the column of wrecks blocks the way");
         check(wreck.hurt > 0 && wreck.left <= 128 && wreck.through,
               std::string(m) + ": Peewees on a Fight shoot through wreckage and arrive");
+        for (const bool late : {false, true}) {
+            const WreckOutcome pass = passRun(vfs, reg, legion, late);
+            std::printf("%-6s %-30s ended %5d, %4d px from the goal, wreck %s%s, %d of 6 through\n", m,
+                        late ? "pass, wreck after the order" : "pass plugged by a wreck", pass.ended, pass.left,
+                        pass.wrecks ? "blocks" : "does not block", pass.hurt ? ", shot" : "", pass.passed);
+            check(pass.wrecks, std::string(m) + ": the wreck plugs the pass");
+            // Retail's movers give a crowded leg up in a gap three cells wide, wreck or none (six bodies, two
+            // of them 3x3): there the wreck is shot and members come through; Legion's arrive.
+            const bool done = legion ? pass.left <= 128 && pass.through : pass.passed >= 2;
+            check(pass.hurt && done,
+                  std::string(m) + (late ? ": a Fight held behind a wreck made after the order shoots it and comes through"
+                                         : ": a mixed group wider than the pass shoots the wreck and comes through"));
+        }
     }
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

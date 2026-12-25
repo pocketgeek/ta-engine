@@ -95,6 +95,11 @@ struct RetailAirStrike {
     int16_t speed=0;               // the mover's +0x22, its whole-pixel speed
     int8_t traffic=0;              // unit +0x12a, the air-traffic counter
     int16_t footX=1;               // unit +0x78
+    // Engine deviation (ours, user report 2026-12-23: bombers miss long): the bomb's
+    // forward carry in whole px, when the host has it (World::tickAirStrike: the
+    // fall from the flyer's own height to the target's ground, times its exact
+    // speed). -1: retail's cruisealt estimate (retailStrikeRelease).
+    int32_t carry=-1;
 };
 
 namespace detail {
@@ -118,6 +123,7 @@ inline uint16_t retailStrikeHeading(RetailFlightVector unit,RetailFlightVector p
 // the mover's whole-pixel speed (mover +0x22: the high word of its 16.16 speed
 // +0x20, 0x43cc2d), _ftol'd, plus attackrunlength + 1.
 inline int32_t retailStrikeRelease(const RetailAirStrike& in) {
+    if (in.carry>=0) return in.carry+int32_t(in.runLength)+1;
     const double fall=std::sqrt(double(int32_t(in.cruiseAlt))*2.0/double(in.gravity));
     return std::bit_cast<int32_t>(retailFtol(fall*double(30.0f)*double(in.speed))+uint32_t(in.runLength)+1u);
 }

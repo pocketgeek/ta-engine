@@ -100,14 +100,23 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   it can reach off that route, the units on its own way out in turn. The
   approach then starts again 45 ticks later instead of ending, up to 6 times
   per order (Order::approachClears); a Retail search that fell short on such
-  bodies triggers the same. Enemy units, and units walking, fighting or
-  working, are never moved. The same rule lets allies' idle units step out
+  bodies triggers the same. A unit on the way looks for its spot as far as a
+  held move's do (48 cells: one deep in a corridor, the builder at its mouth,
+  steps out past the far end). Net 429 (user report 2026-12-23: a CV stood 38
+  s beside its site, and "if they can't get out of the way the builder should
+  give up"): a ground builder still walking to its site that has stood within
+  16 px for 2 s asks again every 45 ticks, whatever its navigator reports
+  (Legion's never reports a failure, it holds), and after 15 s gives the
+  order up ("I can't reach the construction site") for its next one
+  (World::watchHeldUnits, Unit::stillX / stillZ / stillSince). Enemy units,
+  and units walking, fighting or working, are never moved. The same rule lets allies' idle units step out
   of a factory's door and a producer's output room (clearYardDoor,
   clearProductionRoom) and not refuse a build site's placement. Evidence:
   blocked_build (a plugged gap, a ringed builder, a site inside two rings of
   units, a guard on the site, a walker in the gap, an ally's unit on the site
-  and in the gap; an enemy's unit on the site is not moved; a bystander
-  beside the way never moves).
+  and in the gap, a walker head on in a corridor; an enemy's unit on the site
+  is not moved, enemy units in the gap make the builder give up and build its
+  next job; a bystander beside the way never moves).
 - Fight-move on any fire state (owner's choice, 2026-12-05): TotalA.exe has no
   fight-move; the engine's (response mode -1, World::markFightLeg) scans for
   targets and answers its last attacker on every fire state, Hold Fire
@@ -171,13 +180,30 @@ update (one tick late), aim only in range, and the engine's line-of-fire tests
   ground-capable weapon counts at its full damage, as a shot stopping on a
   feature now hits it (below); before, each counted by its splash against
   the wall's height, so lasers and the E.M.G. not at all. A group plans a
-  way one cell wider than its widest body. When the way crosses a wall,
+  way one cell wider than its widest body, and where none that wide exists
+  its widest body's own size, then its lead's (net 429, user report
+  2026-12-23: on The Pass a group with Samsons planned 4x4, which no way
+  fits, and shot no wreck). A Fight or Attack leg held 3 s (it has stood
+  within 16 px) is planned again with the rest of its order: wreckage the
+  fight left in its way after the order (World::watchHeldUnits). When the way crosses a wall,
   every armed member gets a breach SUPPRESS ahead of the leg for each wall
   of that crossing (Order::breachCell); it stays the head after a shot, walks
   in closer after six shots that hurt nothing, ends when the wall is down
   and plans the way again. Evidence: breach_test (a column of teeth: neutral
   and enemy walls broken and crossed, own never shot, a short way round
-  walked, an Attack broken through; --aim and --gap the measurements).
+  walked, an Attack broken through, a mixed group wider than a three-cell pass
+  plugged by a wreck, before the order or after it; --aim and --gap the
+  measurements).
+- Bombers lead their bombs by the real fall (user report 2026-12-23, net 429).
+  TotalA.exe's AirStrike release ring (0x4123a8) leads the bomb by a fall of
+  cruisealt at the mover's whole pixels a tick; a flyer holds cruisealt over
+  the highest ground within a sector of it (flightGround, 0x482dc0), so over a
+  valley (The Pass) a Thunder's bombs fell half as long again and burst 100 to
+  250 px past the target. Here the ring's carry is the bomb's own fall from
+  the flyer's height to the target's ground (retailDroppedFallTicks, the
+  projectile's gravity) at its 16.16 speed (RetailAirStrike::carry). Evidence:
+  flyer_combat (a tank in a pit: the Thunder's mean miss 47 px, 135 with
+  retail's ring, 39 on flat ground).
 - Shots hit the feature they stop on (owner's request, 2026-12-13, net 428).
   TotalA.exe damages scenery only through the area pass (0x49a120: aoe>>1 to
   the cells' ground points, docs/retail-weapon-scripts.md), so a small-splash

@@ -10005,8 +10005,14 @@ void World::planBreaches() {
         }
         // A group plans a way a cell wider than its widest body: through a gap
         // exactly one body wide, two members arriving together block each
-        // other and Retail's mover gives both legs up (breach_test).
-        if (asks.size() > 1) { ++fx; ++fz; }
+        // other and Retail's mover gives both legs up (breach_test). Where no
+        // way that wide exists (a pass, or the lead standing hemmed in), the
+        // widest body's own size, then the lead's (below).
+        std::vector<std::pair<int,int>> sizes;
+        if (asks.size() > 1) sizes.push_back({fx + 1, fz + 1});
+        sizes.push_back({fx, fz});
+        sizes.push_back({lead.type->footX, lead.type->footZ});
+        fx = sizes.front().first; fz = sizes.front().second;
         Fixed gx, gz;
         if (leg->targetId) {
             const Unit* t = unit(leg->targetId);
@@ -10059,10 +10065,17 @@ void World::planBreaches() {
                 walls = true;
             }
         if (!walls) continue;
-        s.sx = sx - wx0; s.sz = sz - wz0;
         s.gx = tx - wx0; s.gz = tz - wz0;
         s.reach = reach;
-        const BreachRoute route = breachRoute(s);
+        BreachRoute route;
+        for (size_t k = 0; k < sizes.size() && !route.found; ++k) {
+            if (std::find(sizes.begin(), sizes.begin() + long(k), sizes[k]) != sizes.begin() + long(k)) continue;
+            fx = sizes[k].first; fz = sizes[k].second;
+            s.fx = fx; s.fz = fz;
+            s.sx = std::clamp(footprintOrigin(lead.x, fx), 0, terW_ - fx) - wx0;
+            s.sz = std::clamp(footprintOrigin(lead.z, fz), 0, terH_ - fz) - wz0;
+            route = breachRoute(s);
+        }
         if (!route.found) continue;
         size_t first = 0;
         while (first < route.wall.size() && !route.wall[first]) ++first;
@@ -14275,6 +14288,47 @@ bool World::yieldsToSite(const Unit& k, int player) const {
     return k.orders.empty() || k.orders[currentLeg(k.orders)].guard;
 }
 
+void World::watchHeldUnits() {
+    for (size_t i=0;i<units_.size();++i) {
+        Unit& u=units_[i];
+        if (!u.alive() || !u.type || u.type->canFly || u.type->isStructure() || u.embarked() || u.orders.empty()) {
+            u.stillSince=0;
+            continue;
+        }
+        const Order& leg=u.orders[currentLeg(u.orders)];
+        const int x=u.x.floorInt(),z=u.z.floorInt();
+        if (!u.stillSince || leg.controller!=u.stillController ||
+            std::abs(x-u.stillX)>kStillMove || std::abs(z-u.stillZ)>kStillMove) {
+            u.stillX=x;u.stillZ=z;u.stillSince=tickCounter_;u.stillController=leg.controller;
+            continue;
+        }
+        const uint32_t held=tickCounter_-u.stillSince;
+        if (leg.buildType && leg.buildRectangle && !u.buildSiteId && leg.mission.stage==1) {
+            if (held>=kBuildHeldGiveUp) {
+                unitSpeech_.push_back({u.id,7,"I can't reach the construction site"});
+                dropLeg(u);
+                u.stillSince=0;
+            } else if (held>=kBuildHeldAsk && (held-kBuildHeldAsk)%uint32_t(kApproachClearWait)==0) {
+                const Order copy=leg;
+                clearBuildWay(u,copy);
+            }
+            continue;
+        }
+        // A Fight leg, or an attack on a unit that is not an automatic one, held: planned again.
+        if (held>=kBreachHeld && held%kBreachHeld==0 && leg.goal && !leg.autoTarget && !leg.suppress &&
+            (leg.attackMove ? !leg.targetId : leg.targetId!=0)) {
+            const uint32_t issued=leg.issuedTick;
+            const bool fight=leg.attackMove;
+            const int player=u.player;
+            for (auto& k:units_)
+                if (k.player==player && !k.orders.empty() && k.alive()) {
+                    const Order& o=k.orders[currentLeg(k.orders)];
+                    if (o.issuedTick==issued && o.attackMove==fight && !o.autoTarget) k.breachReplan=true;
+                }
+        }
+    }
+}
+
 // A point just outside the rectangle [left,right) x [top,bottom) (world px)
 // for `k` to walk to: clear of it by the body's half size plus a final goal's
 // arrival circle (tickGroundMission: 16 px or the footprint) and 8. The side
@@ -14609,11 +14663,15 @@ int World::clearBuildWay(const Unit& b, const Order& o) {
     if (!o.buildType || !b.type) return 0;
     const int sx=footprintOrigin(o.buildX,o.buildType->footX),sz=footprintOrigin(o.buildZ,o.buildType->footZ);
     int walking=0;
+    // A unit deep in a corridor, the builder at its mouth, has its nearest spot off the way past the far end
+    // (clearMoveWay's reach, user report 2026-12-23).
+    clearWayReach_=kMoveClearReach;
     const int sent=clearWay(b,[&](Fixed x,Fixed z) {
         return retailBuildWithinReach(x,z,o.buildX,o.buildZ,int16_t(b.type->footX),int16_t(b.type->footZ),
                                       int16_t(o.buildType->footX),int16_t(o.buildType->footZ),
                                       uint16_t(b.type->buildDist));
     },{{sx,sz,o.buildType->footX,o.buildType->footZ}},&walking);
+    clearWayReach_=kSideStepReach;
     return sent+walking;
 }
 
@@ -15858,6 +15916,22 @@ void World::tickAirStrike(Unit& u,const Unit* target) {
             // Mover +0x22: the whole pixels of its scalar speed (+0x20, 0x43cc2d).
             in.speed=int16_t(uint32_t(u.speed.v)>>16);
             in.traffic=0;in.footX=int16_t(u.type->footX);   // TA: no VTOL_StepOut (mission tables 0x4fc6e8 / 0x4fca18)
+            // Engine deviation (ours, user report 2026-12-23): retail's ring
+            // assumes the bomb falls cruisealt and moves at the mover's whole
+            // pixels a tick. A flyer holds cruisealt over the highest ground
+            // round it (flightGround), so over a valley or a pass the bombs
+            // fell up to half as long again and burst past the target. The
+            // carry here is the fall the bomb will make (fire's Dropped
+            // release: no vertical speed, the projectile's gravity) from the
+            // flyer's height to the target's ground, at its 16.16 speed.
+            {
+                int32_t groundY=in.targetPoint.y;
+                if (!target)
+                    groundY=w.heights_.empty() ? 0 : int32_t(uint32_t(retailTerrainHeight(order.attackPointX.v,order.attackPointZ.v,w.terW_,w.terH_,
+                        [&](int x,int z){return w.heights_[size_t(z)*size_t(w.terW_)+size_t(x)];}))<<16);
+                const uint32_t fall=retailDroppedFallTicks(u.flightY.v,groundY,w.ballisticGravityRaw_);
+                in.carry=int32_t(std::min<int64_t>(int64_t(fall)*int64_t(std::max(0,u.speed.v))>>16,1<<20));
+            }
             RetailFlightVector point{order.attackPointX.v,0,order.attackPointZ.v};
             const int result=retailAirStrike(m,point,w.tickCounter_,events,in,*this);
             // Mission +0x22, the point a lost target's seek circles.
@@ -21296,6 +21370,7 @@ void World::tick(float dt) {
     }
     ++tickCounter_;
     for (auto& u:units_) u.idleSince=u.orders.empty() ? (u.idleSince ? u.idleSince : tickCounter_) : 0;
+    watchHeldUnits();
     planBreaches();
     collectSonar();   // this tick's sonar contacts read the positions it starts from
     {
@@ -23460,6 +23535,10 @@ uint64_t World::stateHash() const {
         if (u.idleSince) { mix(0x49444c45u); mix(u.idleSince); }
         if (u.asideFor) { mix(0x41534944u); mix(uint32_t(u.asideFor)); }
         if (u.breachReplan) mix(0x42524541u);
+        if (u.stillSince) {
+            mix(0x5354494cu); mix(uint32_t(u.stillX)); mix(uint32_t(u.stillZ)); mix(u.stillSince);
+            mix(uint32_t(u.stillController)); mix(uint32_t(u.stillController>>32));
+        }
         if (u.reviveTarget) {
             mix(0x52455649u);mix(uint32_t(u.reviveTarget));mix(uint32_t(u.reviveWork));mix(uint8_t(u.reviveMode));
         }

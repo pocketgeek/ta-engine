@@ -9,8 +9,11 @@
 //   4. a Peewee guarding the builder stands on the site beside it;
 //   5. an own Peewee walking to a far goal passes through the gap;
 //   6. an ally's idle Peewee stands on the site;
-//   7. an ally's idle Peewees plug the gap.
-// An enemy's idle Peewee on the site is never moved (8: the build waits).
+//   7. an ally's idle Peewees plug the gap;
+//   9. an own Peewee walking the other way meets the builder head on in a corridor.
+// An enemy's idle Peewee on the site is never moved (8: the build waits), and
+// enemy Peewees plugging the gap make the builder give the job up after 15 s
+// and build its next one (10: World::watchHeldUnits, net 429).
 // Each must build within 2400 ticks, and an idle bystander beside the way
 // (not on it) is never sent anywhere.
 #include "hpi/hpi.h"
@@ -18,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <string>
 #include <vector>
 using namespace ta;
 
@@ -43,8 +47,9 @@ int main(int argc,char** argv) {
     site.maxHp=100;site.buildTime=20;site.buildCostMetal=1;
     constexpr int N=96;
     int failures=0;
+    // `next`: a second build queued behind the first, on the builder's side (10: the first is given up).
     auto run=[&](const char* name,bool legion,float sx,float sz,
-                 const std::function<void(sim::World&,int)>& setup,bool expectBuilt=true) {
+                 const std::function<void(sim::World&,int)>& setup,bool expectBuilt=true,bool next=false) {
         sim::World w;w.setPathService(true);
         if (legion) w.setPathfindingMode(sim::PathfindingMode::Legion);
         w.setPlayerCount(3);w.setTeam(0,0);w.setTeam(1,0);w.setTeam(2,1);   // 1 an ally, 2 an enemy
@@ -58,14 +63,21 @@ int main(int argc,char** argv) {
         auto& known=w.editNavigationExploration();std::fill(known.begin(),known.end(),0xffff);
         for (int i=0;i<30;++i) w.tick(1.f/30);
         w.queueBuild(bid,&site,sx,sz,false);
-        int built=-1;bool bystanderSent=false;
-        for (int t=0;t<2400 && built<0;++t) {
+        if (next) w.queueBuild(bid,&site,240,1300,true);
+        int built=-1,second=-1;bool bystanderSent=false;
+        for (int t=0;t<2400 && (next ? second<0 : built<0);++t) {
             w.tick(1.f/30);
             bystanderSent|=!w.unit(bystander)->orders.empty();
-            for (const auto& u:w.units()) if (u.type==&site && u.alive()) built=t;
+            for (const auto& u:w.units()) if (u.type==&site && u.alive()) {
+                if (u.x.floorInt()<600 && next) second=t; else built=t;
+            }
         }
-        std::printf("%-7s %-36s built=%d hash=%016llx\n",legion ? "legion" : "retail",name,built,
-                    (unsigned long long)w.stateHash());
+        std::printf("%-7s %-36s built=%d%s hash=%016llx\n",legion ? "legion" : "retail",name,built,
+                    next ? (" next=" + std::to_string(second)).c_str() : "",(unsigned long long)w.stateHash());
+        if (next && second<0) {
+            ++failures;std::fprintf(stderr,"FAIL: %s (%s): the builder never gave the job up for its next one\n",
+                                    name,legion ? "legion" : "retail");
+        }
         if ((built>=0)!=expectBuilt) {
             ++failures;std::fprintf(stderr,"FAIL: %s (%s): %s\n",name,legion ? "legion" : "retail",
                                     expectBuilt ? "never built" : "built over an enemy unit");
@@ -73,6 +85,7 @@ int main(int argc,char** argv) {
         if (bystanderSent) {++failures;std::fprintf(stderr,"FAIL: %s (%s): a bystander was moved\n",name,legion ? "legion" : "retail");}
     };
     const std::vector<Rect> gapWall{{40,0,2,47},{40,50,2,N-50}};
+    const std::vector<Rect> corridor{{30,0,18,47},{30,50,18,N-50}};
     for (bool legion:{false,true}) {
         run("1 idle units plug the gap",legion,1100,768,[&](sim::World& w,int) {
             walls(w,N,N,gapWall);
@@ -107,6 +120,24 @@ int main(int argc,char** argv) {
             const int e=w.spawn(pw,800,768,std::nullopt,2);
             w.unit(e)->fireState=0;w.unit(e)->moveState=0;   // it stands still and does not fight
         },false);
+        // An own unit walking the other way meets the builder head on in a corridor one body wide (user
+        // report 2026-12-23): under Retail its move ends where it stands, deep in the corridor, and its
+        // nearest spot off the way is past the far end, beyond the side-step's 16 cells (clearBuildWay
+        // looks as far as clearMoveWay, kMoveClearReach). Legion's own yields sort it out.
+        run("9 own walker head on in a corridor",legion,1100,768,[&](sim::World& w,int) {
+            walls(w,N,N,corridor);
+            const int k=w.spawn(pw,44*16+16,48*16+8,std::nullopt,0);
+            w.order(k,200,776,false);
+        });
+        // ...and units that never move (an enemy's, plugging the gap): the builder gives the job up
+        // ("I can't reach the construction site", World::watchHeldUnits) and builds its next one.
+        run("10 enemy units plug the gap",legion,1100,768,[&](sim::World& w,int) {
+            walls(w,N,N,gapWall);
+            for (int i=-1;i<=1;++i) {
+                const int e=w.spawn(pw,40*16+16+i*32,48*16+8,std::nullopt,2);
+                w.unit(e)->fireState=0;w.unit(e)->moveState=0;
+            }
+        },false,true);
     }
     std::printf("%s\n",failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
