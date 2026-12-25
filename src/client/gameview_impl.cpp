@@ -3317,6 +3317,10 @@
             nanoGamePalette_[size_t(i)] = uint32_t(e[0]) << 24 | uint32_t(e[1]) << 16 | uint32_t(e[2]) << 8 | 0xffu;
         }
         nanoGamePaletteSet_ = true;
+        // The under-sea tint's palette search (client/retailwater.h).
+        for (int i = 0; i < 256; ++i)
+            for (int c = 0; c < 4; ++c) waterPalette_[size_t(i)][size_t(c)] = pals.at("ta").rgba[i][c];
+        waterSearch_.emplace(reinterpret_cast<const uint8_t (*)[4]>(waterPalette_.data()));
         try {
             const auto gui = ta::gaf::Palette::fromBytes(vread("palettes/guipal.pal"), "palettes/guipal.pal");
             taGuiColourMap_ = ta::taGuiColourMap(gui.rgba, pals.at("ta").rgba);

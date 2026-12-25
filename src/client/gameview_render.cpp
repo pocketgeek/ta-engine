@@ -5008,11 +5008,14 @@
                                                g.shadowLocal.size()+g.maskedShadowLocal.size()));
         };
         // The nanoframe follows the build fraction and the game tick: rebuilt every frame.
-        g.nano=nano;
+        // A unit under the sea is drawn through the same bitmap (waterCutLevel).
+        const int waterCut=waterCutLevel(u,flying,nano);
+        const bool waterBlue=noFog_ || u.sightShared || u.sonarSeen;
+        g.nano=nano || waterCut>=0;
         // A structure being built keeps its textures' first frames (its per-frame
         // redraw is skipped, 0x45960d); a mobile unit's play (0x459641).
-        if (nano) buildNanoframe(u,g,vt->second,isStructure(u.type) ? &vt->second.still : &vt->second.meta,
-                                 anim,atlas,facing,zm,ax,ay-discoBob);
+        if (g.nano) buildNanoframe(u,g,vt->second,isStructure(u.type) ? &vt->second.still : &vt->second.meta,
+                                   anim,atlas,facing,zm,ax,ay-discoBob,nano,waterCut,waterBlue);
         else if (!g.nanoPixels.empty()) g.nanoPixels.clear();
         if(cacheHit && !bodyStages && !verify) {
             g.nextCost=CM::pack(CM::estimateNs(0,0,key.size(),0,0));
@@ -5151,7 +5154,19 @@
         // Interleave those particles with the model through drawUnit.
         bool working = u.type && (u.buildSiteId != 0 || u.reclaimId != 0);
         return occluded || conjuring || working || !u.constructionParticles.empty() ||
-               dancing(u) || headbanging(u);
+               dancing(u) || headbanging(u) || waterCutLevel(u, canFly, false) >= 0;
+    }
+
+    // Under the sea a height-buffered unit -- ZBuffer=1, every sub and amphibian,
+    // or one under construction -- is cut at the surface (client/retailwater.h,
+    // TotalA.exe 0x4596eb): blue below it for the local player's own or shared
+    // units and sonar contacts, cleared for any other. -1: no cut (above the sea,
+    // a flyer, a dying body). Drawn through drawUnit's object bitmap.
+    int GameView::waterCutLevel(const UnitR& u, bool canFly, bool nano) const {
+        if (!u.type || !(u.type->zbuffer || nano) || canFly || u.corpsePhase || !u.alive() ||
+            !waterSearch_ || ta::devFlag("TA_NO_WATER_CUT"))
+            return -1;
+        return ta::water::cutLevel(mapView_.map().seaLevel, int(u.worldPosition[1] >> 16), u.type->digger);
     }
 
     // Keep construction, clipped models, translucent bodies and special effects on
@@ -5587,7 +5602,7 @@
     // the bitmap and scales it by the zoom.
     void GameView::buildNanoframe(const UnitR& u, UnitGeom& g, const Visual& visual, const PieceMeta* meta,
                                   const Anim* anim, SDL_Texture* atlas, float facing, float zm,
-                                  float ax, float ay) {
+                                  float ax, float ay, bool nano, int waterCut, bool waterBlue) {
         using namespace ta::nanoframe;
         thread_local std::vector<Tri> tris;
         thread_local NanoCollect nc;
@@ -5701,7 +5716,7 @@
             });
         }
         // 0x458d30: every drawn pixel by its height byte against the cut.
-        for (size_t at=0;at<covered.size();++at) {
+        if (nano) for (size_t at=0;at<covered.size();++at) {
             if (!covered[at]) continue;
             const uint8_t n=zbuffer[at];
             const int code=n<lower ? bands.below : n<upper ? bands.band : bands.above;
@@ -5712,7 +5727,7 @@
         // second green where the buffer's byte is not above its own; the byte is
         // written (a cut-away surface still hides what lies below it).
         const uint32_t outline=green(second);
-        for (size_t index:order) {
+        if (nano) for (size_t index:order) {
             const auto& prim=nc.prims[index];
             walkPolygon(polygon(prim),int(prim.count),rows,[&](int32_t y,const RasterRow& row) {
                 if (y<0 || y>=h) return;
@@ -5726,6 +5741,27 @@
                 plot(row.left,row.hl);
                 plot(row.right,row.hr);
             });
+        }
+        // The sea cut (client/retailwater.h, 0x459724..0x459750): every pixel at or
+        // under the surface through the blue table (0x4b96e0, a cleared pixel left
+        // as it is), or cleared (0x4ba1b0). A pixel's colour is mapped as its
+        // palette entry is: the nearest entry to (r/2, g/2, b/2 + 50).
+        if (waterCut>=0 && waterSearch_) {
+            thread_local std::unordered_map<uint32_t,uint32_t> blue;
+            if (blue.size()>4096) blue.clear();
+            for (size_t at=0;at<covered.size();++at) {
+                if (!covered[at] || zbuffer[at]>uint8_t(waterCut)) continue;
+                uint32_t& pixel=g.nanoPixels[at];
+                if (!waterBlue) {pixel=0;continue;}
+                if (!pixel) continue;
+                auto it=blue.find(pixel);
+                if (it==blue.end()) {
+                    const auto t=ta::water::blueTarget(uint8_t(pixel>>24),uint8_t(pixel>>16),uint8_t(pixel>>8));
+                    const auto& e=waterPalette_[waterSearch_->nearest(t[0],t[1],t[2])];
+                    it=blue.emplace(pixel,uint32_t(e[0])<<24 | uint32_t(e[1])<<16 | uint32_t(e[2])<<8 | 0xffu).first;
+                }
+                pixel=it->second;
+            }
         }
         g.nanoDst={ax+float(minX)*zm,ay+float(minY)*zm,float(w)*zm,float(h)*zm};
     }

@@ -662,6 +662,19 @@ What these entries describe is ported; what is left of each is under "Open".
   0x4c7b53), so they wrap past 205; bias 50, 125 for an FBI `digger` (UnitDef
   +0x241 bit 30, 0x42c885, 0x459a2f); outlines are each row's two end pixels
   of every primitive, depth-tested and writing (0x4c0a90).
+- Under the sea (client/retailwater.h, user report 2026-12-24: a Triton under
+  water looked surfaced): a `zbuffer=1` unit (every sub and amphibian) or a
+  nanoframe whose whole-pixel height is under the sea level is drawn through
+  the same object bitmap, and every pixel whose height byte is at or below
+  (sea - height + bias) & 0xff is recoloured through the BLUE TABLE for the
+  local player's (and, D2, allies') units and sonar contacts (0x4b96e0), else
+  cleared (0x4ba1b0) (0x4596eb..0x459750). The blue table is each palette
+  entry's nearest to (r/2, g/2, b/2 + 50) by retail's sum-sorted search
+  (0x4baf30, 0x4ba920, 0x4ba9d0); `tools/re/blue_emu.py` runs those on the
+  game palette and matches the header for all 256 entries. A live unit keeps
+  its shadow under the sea (0x4592d5 skips it only for a dead one, +0xa6 == 0).
+  `noFog` (spectating) tints every unit instead of clearing others'.
+  `TA_NO_WATER_CUT=1` turns it off for comparisons.
 - Animated textures: only dont-cache pieces play (cached ones are drawn with
   frame 0 into the cached layer, 0x4586a0(obj, 0, 1) -> 0x459830 arg 1 ->
   0x459b67); a `zbuffer=1` type (UnitDef +0x241 bit 7, 0x42c5bb -> unit +0x114

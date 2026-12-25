@@ -7,6 +7,7 @@
 #include "client/hudcolumn.h"
 #include "client/emotetiming.h"
 #include "client/retailmodellighting.h"
+#include "client/retailwater.h"
 #include "client/primitivedraw.h"
 #include "client/tabeamdraw.h"
 #include <ctime>
@@ -1918,10 +1919,10 @@ private:
 #ifndef NDEBUG
         uint32_t verifiedTick=~0u;
 #endif
-        // Under construction (client/nanoframe.h): the body as retail's nanoframe
-        // object bitmap (nanoraster.h), RGBA, one texel per game pixel, rebuilt
-        // every frame while `nano` is set; drawUnit draws it at nanoDst instead of
-        // verts/runs.
+        // Under construction (client/nanoframe.h) or a ZBuffer unit under the sea
+        // (client/retailwater.h): the body as retail's object bitmap
+        // (nanoraster.h), RGBA, one texel per game pixel, rebuilt every frame
+        // while `nano` is set; drawUnit draws it at nanoDst instead of verts/runs.
         bool nano=false;
         std::vector<uint32_t> nanoPixels;
         int nanoW=0, nanoH=0;
@@ -2563,6 +2564,7 @@ private:
     void buildUnitGeom(const UnitR& u, UnitGeom& g, std::vector<Tri>& scratch, bool mayDeferBody=false);
     // Workstream G: the distant-image eligibility of a unit (before the vertex
     // count and zoom rules), from its snapshot and this frame's placement.
+    int waterCutLevel(const UnitR& u, bool canFly, bool nano) const;
     bool specialUnit(const UnitR& u, bool canFly, float occY, float ay) const;
     bool distantEligible(const UnitR& u, bool canFly, float occY, float ay) const;
     // Generates a deferred body now (render thread) and refreshes its distant item.
@@ -2686,8 +2688,15 @@ private:
     // reaches the lockstep simulation (client/tabeamdraw.h).
     ta::TaCrtRand crtRand_{uint32_t(std::time(nullptr))};
     void drawTaLineShot(const ta::sim::Projectile& p);
+    // `nano`: the nanoframe bands and outline (nanoframe.h). `waterCut` >= 0: the
+    // sea cut level (retailwater.h), the pixels at or under it tinted blue when
+    // `waterBlue`, else cleared.
     void buildNanoframe(const UnitR& u, UnitGeom& g, const Visual& visual, const PieceMeta* meta,
-                        const Anim* anim, SDL_Texture* atlas, float facing, float zm, float ax, float ay);
+                        const Anim* anim, SDL_Texture* atlas, float facing, float zm, float ax, float ay,
+                        bool nano = true, int waterCut = -1, bool waterBlue = false);
+    // The game palette's search (retailwater.h), built with nanoGamePalette_.
+    std::optional<ta::water::PaletteSearch> waterSearch_;
+    std::array<std::array<uint8_t,4>,256> waterPalette_{};
     struct NanoCollect {
         struct Prim {
             uint32_t first = 0, count = 0;   // into points
